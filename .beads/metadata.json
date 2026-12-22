@@ -1,0 +1,7 @@
+{
+  "database": "dolt",
+  "backend": "dolt",
+  "dolt_mode": "embedded",
+  "dolt_database": "orvion",
+  "project_id": "c0c609c5-f8b5-42d2-95f7-f64fae8e5eb5"
+}
