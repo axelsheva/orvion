@@ -90,8 +90,8 @@
 
 | Основное место | ID из D1 | Связь с D2 | Как использовать |
 |---|---|---|---|
-| [A07.1](../d0/plan.md#L119) | [ROLE-04](../d1/register.md#r-role-04), [NET-04.a](../d1/register.md#r-net-04-a) | [A06.3](a06-architecture.md#a06-3) | Уточнить вход нового и вернувшегося клиента, источники доверия и альтернативные адреса. |
-| [A07.3](../d0/plan.md#L121) | [NET-04.b](../d1/register.md#r-net-04-b) | [A11.4](a11-data.md#a11-4) | Проверить независимую доступность данных и происхождение контрольной точки. |
+| [A07.1](../d0/plan.md#L119) | [ROLE-04](../d1/register.md#r-role-04), [NET-04.a](../d1/register.md#r-net-04-a) | [A06.3](a06-architecture.md#a06-3) | Уточнить вход нового и вернувшегося клиента, источники доверия и альтернативные адреса. [Проект A07.1](../d3/a07-network.md#a07-1). |
+| [A07.3](../d0/plan.md#L121) | [NET-04.b](../d1/register.md#r-net-04-b) | [A11.4](a11-data.md#a11-4) | Проверить независимую доступность данных и происхождение контрольной точки. [Проект A07.3](../d3/a07-network.md#a07-3). |
 | [A08.1](../d0/plan.md#L131) | [DEC-NET](../d1/register.md#r-dec-net), [NET-02.a](../d1/register.md#r-net-02-a), [NET-02.b](../d1/register.md#r-net-02-b), [GATE-01](../d1/register.md#r-gate-01) | [A11.2](a11-data.md#a11-2) | До P1 нужны выбор BFT, журнала и формата, ADR, проверка восстановления и образцы. В P1 проверить T01 и T02 с реальными сертификатами. |
 | [A08.2](../d0/plan.md#L132) | [NET-02.c](../d1/register.md#r-net-02-c) | [A06.3](a06-architecture.md#a06-3) | Остановить финализацию при недостатке подтверждённого веса. |
 | [A08.3](../d0/plan.md#L133) | [NET-03.a](../d1/register.md#r-net-03-a), [NET-03.b](../d1/register.md#r-net-03-b), [NET-03.c](../d1/register.md#r-net-03-c), [NET-03.d](../d1/register.md#r-net-03-d), [TX-03.f](../d1/register.md#r-tx-03-f), [ECO-01.d](../d1/register.md#r-eco-01-d), [GATE-03](../d1/register.md#r-gate-03) | [A06.3](a06-architecture.md#a06-3) | Сверить назначение, безопасность состава, историю голоса и передачу незавершённого X. |
