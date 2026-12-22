@@ -16,7 +16,7 @@
 | A15. Рынок вычислений | [Правила](a15-market.md) и [примеры](a15-market-examples.md) | Проект. Ждёт проверки D5 |
 | A09. Шарды и миграции | [Правила A09.1–A09.3](a09-shards.md) и [примеры](a09-examples.md) | Проект. Ждёт проверки D5 |
 | A16. Orvion Cloud | [Правила A16.1–A16.5](a16-cloud.md) и [примеры](a16-cloud-examples.md) | Проект. Ждёт проверки D5 |
-| A17. Приложения и интерфейсы | Нет | Не начат. После A09, A15, A16 |
+| A17. Приложения и интерфейсы | [Правила A17.3 и A17.4](a17-clients.md) и [примеры](a17-clients-examples.md) | Проект. Ждёт проверки D5. A17.1, A17.2 и A17.5 не начаты |
 
 Строки идут в порядке подготовки. Полный перечень входов — в [передаче D2](../d2/handoff.md#next). Записи для A10 даёт [словарь A11](../d2/records.md).
 
@@ -40,9 +40,11 @@
 | Узнать, как проверяют работу и куда обжаловать отказ | [Паспорта классов](a15-market.md#a15-3) и [правила доверия](a15-market.md#a15-4) |
 | Узнать, где работает приложение, кто пишет в том и что будет, когда кончатся деньги | [Планировщик](a16-cloud.md#a16-2), [хранение](a16-cloud.md#a16-3) и [окно выдачи](a16-cloud.md#end) |
 | Узнать, кому принадлежит имя .orvion и как войти в сервис | [Сеть и имена](a16-cloud.md#a16-4) |
-| Решить примеры без подсказки | A10: [входы](a10-examples.md#inputs), затем [ответы](a10-examples.md#answers). A07: [входы](a07-examples.md#inputs), затем [ответы](a07-examples.md#answers). A08: [входы](a08-examples.md#inputs), затем [ответы](a08-examples.md#answers). A09: [входы](a09-examples.md#inputs), затем [ответы](a09-examples.md#answers). A13: [входы](a13-examples.md#inputs), затем [ответы](a13-examples.md#answers). A14: [входы](a14-examples.md#inputs), затем [ответы](a14-examples.md#answers). A15: [входы](a15-market-examples.md#inputs), затем [ответы](a15-market-examples.md#answers). A16: [входы](a16-cloud-examples.md#inputs), затем [ответы](a16-cloud-examples.md#answers) |
-| Увидеть выбор автора и отклонённые варианты | [A10](a10-ledger.md#choices), [A07](a07-network.md#choices), [A08](a08-consensus.md#choices), [A09](a09-shards.md#choices), [A13](a13-contracts.md#choices), [A14](a14-economy.md#choices), [A15](a15-market.md#choices), [A16](a16-cloud.md#choices) |
-| Найти, что просят у вашего направления | [Требования A10](a10-ledger.md#next), [требования A07](a07-network.md#next), [требования A08](a08-consensus.md#next), [требования A09](a09-shards.md#next), [требования A13](a13-contracts.md#next), [требования A14](a14-economy.md#next), [требования A15](a15-market.md#next), [требования A16](a16-cloud.md#next) |
+| Узнать, что показывает кошелёк и когда можно платить снова | [Отправка](a17-clients.md#send) и [замена](a17-clients.md#replace) |
+| Узнать метод, код ответа или код выхода команды | [Контракты CLI и RPC](a17-clients.md#a17-4) |
+| Решить примеры без подсказки | A10: [входы](a10-examples.md#inputs), затем [ответы](a10-examples.md#answers). A07: [входы](a07-examples.md#inputs), затем [ответы](a07-examples.md#answers). A08: [входы](a08-examples.md#inputs), затем [ответы](a08-examples.md#answers). A09: [входы](a09-examples.md#inputs), затем [ответы](a09-examples.md#answers). A13: [входы](a13-examples.md#inputs), затем [ответы](a13-examples.md#answers). A14: [входы](a14-examples.md#inputs), затем [ответы](a14-examples.md#answers). A15: [входы](a15-market-examples.md#inputs), затем [ответы](a15-market-examples.md#answers). A16: [входы](a16-cloud-examples.md#inputs), затем [ответы](a16-cloud-examples.md#answers). A17: [входы](a17-clients-examples.md#inputs), затем [ответы](a17-clients-examples.md#answers) |
+| Увидеть выбор автора и отклонённые варианты | [A10](a10-ledger.md#choices), [A07](a07-network.md#choices), [A08](a08-consensus.md#choices), [A09](a09-shards.md#choices), [A13](a13-contracts.md#choices), [A14](a14-economy.md#choices), [A15](a15-market.md#choices), [A16](a16-cloud.md#choices), [A17](a17-clients.md#choices) |
+| Найти, что просят у вашего направления | [Требования A10](a10-ledger.md#next), [требования A07](a07-network.md#next), [требования A08](a08-consensus.md#next), [требования A09](a09-shards.md#next), [требования A13](a13-contracts.md#next), [требования A14](a14-economy.md#next), [требования A15](a15-market.md#next), [требования A16](a16-cloud.md#next), [требования A17](a17-clients.md#next) |
 
 ## Границы
 
@@ -54,5 +56,6 @@
 Правила A14 — тоже проект. Они дают ответ на [F21](../d1/gaps.md#f21), [F22](../d1/gaps.md#f22), [F23](../d1/gaps.md#f23), [F24](../d1/gaps.md#f24) и платную часть [F07](../d1/gaps.md#f07). Числа G1 — гипотезы, до P4 их выбирает владелец.
 Правила A15 — тоже проект. Они дают ответ на [F25](../d1/gaps.md#f25), [F26](../d1/gaps.md#f26), [F27](../d1/gaps.md#f27), [F29](../d1/gaps.md#f29) и часть [F24](../d1/gaps.md#f24) и [F28](../d1/gaps.md#f28). Числа J1 и J2 — гипотезы. GATE-04 остаётся открытым.
 Правила A16 — тоже проект. Они дают ответ на [F30](../d1/gaps.md#f30), [F31](../d1/gaps.md#f31), [F32](../d1/gaps.md#f32), [F33](../d1/gaps.md#f33) и часть [F39](../d1/gaps.md#f39) и [F43](../d1/gaps.md#f43). Числа C1 — гипотезы. Нулевую потерю данных A16 не обещает.
+Правила A17.3 и A17.4 — тоже проект. Они дают ответ на [F35](../d1/gaps.md#f35), [F36](../d1/gaps.md#f36) и клиентскую часть [F02](../d1/gaps.md#f02). Числа W1 — гипотезы. Понимают ли люди тексты кошелька, никто не проверял.
 Кода P0, прогонов T02 и испытаний сети нет. Тариф, реальные сертификаты и смену комитета A10 не выбирает: сертификат и смену предлагает A08. Профиль защиты сеанса A07 называет только кандидатом.
 Этап D3 не разрешает начать код.
