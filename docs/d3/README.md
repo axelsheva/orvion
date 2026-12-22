@@ -11,7 +11,7 @@
 | A10. Транзакции и учёт ORV | [Правила A10.1–A10.3](a10-ledger.md) и [эталоны A10.4](a10-examples.md) | Проект. Ждёт проверки D5 |
 | A07. Сетевой протокол | [Правила A07.1–A07.3](a07-network.md) и [примеры](a07-examples.md) | Проект. Ждёт проверки D5 |
 | A13. Контракты и Wasm | [Правила A13.1–A13.3](a13-contracts.md) и [примеры](a13-examples.md) | Проект. Ждёт проверки D5 |
-| A14. Экономика и выпуск | Нет | Не начат. После A10 |
+| A14. Экономика и выпуск | [Правила A14.1–A14.5](a14-economy.md) и [примеры](a14-examples.md) | Проект. Ждёт проверки D5 |
 | A08. Консенсус и эпохи | [Правила A08.1–A08.3](a08-consensus.md) и [примеры](a08-examples.md) | Проект. Ждёт проверки D5 |
 | A15. Рынок вычислений | Нет | Не начат. После A13, A14 |
 | A09. Шарды и миграции | [Правила A09.1–A09.3](a09-shards.md) и [примеры](a09-examples.md) | Проект. Ждёт проверки D5 |
@@ -35,9 +35,10 @@
 | Узнать, как диапазон переходит к другому комитету | [Миграция](a09-shards.md#a09-3) |
 | Узнать, что вправе делать контракт и чем кончится вызов | [Контракт среды](a13-contracts.md#a13-1) |
 | Узнать, кто видит закрытую ставку | [Видимость ставки](a13-contracts.md#visibility) |
-| Решить примеры без подсказки | A10: [входы](a10-examples.md#inputs), затем [ответы](a10-examples.md#answers). A07: [входы](a07-examples.md#inputs), затем [ответы](a07-examples.md#answers). A08: [входы](a08-examples.md#inputs), затем [ответы](a08-examples.md#answers). A09: [входы](a09-examples.md#inputs), затем [ответы](a09-examples.md#answers). A13: [входы](a13-examples.md#inputs), затем [ответы](a13-examples.md#answers) |
-| Увидеть выбор автора и отклонённые варианты | [A10](a10-ledger.md#choices), [A07](a07-network.md#choices), [A08](a08-consensus.md#choices), [A09](a09-shards.md#choices), [A13](a13-contracts.md#choices) |
-| Найти, что просят у вашего направления | [Требования A10](a10-ledger.md#next), [требования A07](a07-network.md#next), [требования A08](a08-consensus.md#next), [требования A09](a09-shards.md#next), [требования A13](a13-contracts.md#next) |
+| Узнать, откуда берутся ORV и кто получает комиссию | [Выпуск](a14-economy.md#a14-2) и [комиссии](a14-economy.md#a14-3) |
+| Решить примеры без подсказки | A10: [входы](a10-examples.md#inputs), затем [ответы](a10-examples.md#answers). A07: [входы](a07-examples.md#inputs), затем [ответы](a07-examples.md#answers). A08: [входы](a08-examples.md#inputs), затем [ответы](a08-examples.md#answers). A09: [входы](a09-examples.md#inputs), затем [ответы](a09-examples.md#answers). A13: [входы](a13-examples.md#inputs), затем [ответы](a13-examples.md#answers). A14: [входы](a14-examples.md#inputs), затем [ответы](a14-examples.md#answers) |
+| Увидеть выбор автора и отклонённые варианты | [A10](a10-ledger.md#choices), [A07](a07-network.md#choices), [A08](a08-consensus.md#choices), [A09](a09-shards.md#choices), [A13](a13-contracts.md#choices), [A14](a14-economy.md#choices) |
+| Найти, что просят у вашего направления | [Требования A10](a10-ledger.md#next), [требования A07](a07-network.md#next), [требования A08](a08-consensus.md#next), [требования A09](a09-shards.md#next), [требования A13](a13-contracts.md#next), [требования A14](a14-economy.md#next) |
 
 ## Границы
 
@@ -46,5 +47,6 @@
 Правила A08 — тоже проект. Они дают ответ на [F11](../d1/gaps.md#f11), [F16](../d1/gaps.md#f16) и часть [F12](../d1/gaps.md#f12). GATE-01 и GATE-03 остаются открытыми.
 Правила A09 — тоже проект. Они дают ответ на [F15](../d1/gaps.md#f15) и порядок решения для [F14](../d1/gaps.md#f14). Пороги F14 остаются гипотезами.
 Правила A13 — тоже проект. Они дают ответ на [F19](../d1/gaps.md#f19) и [F20](../d1/gaps.md#f20). Числа E1 — гипотезы, схему доказательств выбирает ORV-06.
+Правила A14 — тоже проект. Они дают ответ на [F21](../d1/gaps.md#f21), [F22](../d1/gaps.md#f22), [F23](../d1/gaps.md#f23), [F24](../d1/gaps.md#f24) и платную часть [F07](../d1/gaps.md#f07). Числа G1 — гипотезы, до P4 их выбирает владелец.
 Кода P0, прогонов T02 и испытаний сети нет. Тариф, реальные сертификаты и смену комитета A10 не выбирает: сертификат и смену предлагает A08. Профиль защиты сеанса A07 называет только кандидатом.
 Этап D3 не разрешает начать код.
