@@ -35,7 +35,7 @@ python3 emission.py --annual-burn 1000000000000 > burn.csv
 | `Orvion_SRS_RU_v0.1.md` и вся папка `docs/`, вместе с таблицами CSV | [CC BY 4.0](LICENSE-docs.txt), [D14](docs/d1/decisions.md#d14). Укажите автора и ссылку на этот репозиторий |
 | `LICENSE`, `LICENSE-docs.txt` и `.beads/LICENSE-beads.txt` | Тексты самих лицензий, их не меняют |
 | `.beads/README.md`, `.beads/config.yaml` и `.beads/.gitignore` — шаблоны [Beads](https://github.com/steveyegge/beads) | [MIT](.beads/LICENSE-beads.txt), Beads Contributors |
-| Все остальные файлы: README, AGENTS.md, прочее в `records/` и `.beads/`, `baseline.csv`, `burn.csv`, `.gitignore` | Лицензии пока нет. Их можно читать, другие права не выданы |
+| Все остальные файлы: README, AGENTS.md, прочее в `records/` и `.beads/`, `baseline.csv`, `burn.csv`, `.gitignore` | [CC BY 4.0](LICENSE-docs.txt), [D16](docs/d1/decisions.md#d16) |
 
 ## Как идёт работа
 
