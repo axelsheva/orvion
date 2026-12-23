@@ -9,7 +9,7 @@
 | Направление | Документ | Статус |
 |---|---|---|
 | A19. Стратегия проверок | [Стратегия и симулятор, A19.1 и A19.2](a19-verification.md), [каталог приёмки, A19.3](a19-catalog.md), [178 записей](a19-records.md), [правила доказательств, A19.4](a19-evidence.md). Примеры: [P0](a19-verification-examples.md), [приёмка и отчёт](a19-acceptance-examples.md) | Проект. Ждёт проверки D5 |
-| A20. Эксплуатация, управление и выпуск | — | Не начат |
+| A20. Эксплуатация, управление и выпуск | [Правила A20.1–A20.5](a20-operations.md). [Примеры](a20-operations-examples.md) | Проект. Ждёт проверки D5 |
 
 ## С чего начать
 
@@ -29,10 +29,16 @@
 | Спланировать нагрузку P1–P3 | [Матрица](a19-catalog.md#load) и [устойчивость](a19-catalog.md#stable) |
 | Написать отчёт и поставить статус | [Пять статусов](a19-evidence.md#statuses) и [14 граф](a19-evidence.md#report) |
 | Узнать, закрыт ли этап | [Готовность P0–P4](a19-evidence.md#stages) |
-| Решить примеры без подсказки | P0: [входы](a19-verification-examples.md#inputs), затем [ответы](a19-verification-examples.md#answers). Приёмка: [входы](a19-acceptance-examples.md#inputs), затем [ответы](a19-acceptance-examples.md#answers) |
-| Увидеть выбор автора и требования | [Выбор](a19-verification.md#choices), [соседи](a19-verification.md#next) |
+| Узнать, как сеть меняет правила | [Три группы](a20-operations.md#groups), [этапы](a20-operations.md#stages-time), [таблица состояний](a20-operations.md#proposal-table) |
+| Действовать при сбое | [Сигналы](a20-operations.md#signals), [сценарии](a20-operations.md#scenarios), [потеря кворума](a20-operations.md#quorum-lost) |
+| Пройти T13 | [12 шагов](a20-operations.md#t13-steps) |
+| Открыть репозиторий | [Порядок](a20-operations.md#before-open) |
+| Разрешить или запретить этап | [Решение по этапу](a20-operations.md#stage-refusal), [разрешение на реальные средства](a20-operations.md#permission) |
+| Решить примеры без подсказки | P0: [входы](a19-verification-examples.md#inputs), затем [ответы](a19-verification-examples.md#answers). Приёмка: [входы](a19-acceptance-examples.md#inputs), затем [ответы](a19-acceptance-examples.md#answers). Эксплуатация: [входы](a20-operations-examples.md#inputs), затем [ответы](a20-operations-examples.md#answers) |
+| Увидеть выбор автора и требования | A19: [выбор](a19-verification.md#choices), [соседи](a19-verification.md#next). A20: [выбор](a20-operations.md#choices), [соседи и открытые вопросы](a20-operations.md#next) |
 
 ## Границы
 
 Все правила A19 — проект. Они дают ответы на [F06](../d1/gaps.md#f06), [F07](../d1/gaps.md#f07), [F08](../d1/gaps.md#f08), [F09](../d1/gaps.md#f09) и [F41](../d1/gaps.md#f41), проверку для [F03](../d1/gaps.md#f03) и [F27](../d1/gaps.md#f27) и связь каждой записи с проверкой для [F42](../d1/gaps.md#f42), но не закрывают их до [D5](../d0/roadmap.md#L58-L74).
+Правила A20 — тоже проект. Они отвечают на [F37](../d1/gaps.md#f37), [F38](../d1/gaps.md#f38), [F39](../d1/gaps.md#f39) и [F44](../d1/gaps.md#f44). Кворумы, имя, тикер, порядок публичного старта и правовые выводы остаются открытыми.
 Кода P0, прогонов и измерений нет. Этап D4 не разрешает начать код.
