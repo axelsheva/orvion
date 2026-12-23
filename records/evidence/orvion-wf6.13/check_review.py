@@ -5,7 +5,7 @@ here = pathlib.Path(__file__).parent
 review = (here / "../../../docs/d5/review.md").resolve().read_text(encoding="utf-8")
 errors = []
 found = {}
-for name in sorted(here.glob("r[1-7].md")):
+for name in sorted(here.glob("r[1-8].md")):
     for line in name.read_text(encoding="utf-8").splitlines():
         m = re.match(r"\| (?:\*\*)?(R\d-\d\d)(?:\*\*)? \| (?:\*\*)?(\w+)", line)
         if m:
