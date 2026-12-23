@@ -1,10 +1,13 @@
 """Search of orvion-w59. Usage: search.py git <label> <mirror> | search.py dolt <label> <db> | search.py range <label> <repo> <base>..<head>
 Reads local copies only. Prints kind, count and place. Values go only to hits-<label>.tsv in a new private temporary folder: delete it after use.
-The patterns lie outside Git (D15): without that file the script stops."""
+The patterns lie outside Git (D15): without that file the script stops.
+The range mode reads commits only: check tag messages and ref names by hand."""
 import collections, json, pathlib, re, subprocess, sys, tempfile
 
 HERE = pathlib.Path(tempfile.mkdtemp(prefix="orvion-search-"))
 KINDS = {k: (v["pattern"], v["control"]) for k, v in json.loads((pathlib.Path.home() / ".config/orvion/search-patterns.json").read_text()).items()}
+if not KINDS:
+    raise SystemExit("no patterns")
 RX = {k: re.compile(p) for k, (p, _) in KINDS.items()}
 for kind, (_, control) in KINDS.items():
     assert RX[kind].search(control), "control failed: " + kind
@@ -81,17 +84,17 @@ def scan_git(repo):
 
 def scan_range(repo):
     def git(*a):
-        return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, check=True).stdout
+        return subprocess.run(["git", "-C", repo, *a], capture_output=True, text=True, errors="replace", check=True).stdout
 
     commits = git("rev-list", sys.argv[4]).split()
     for c in commits:
         look(f"{c[:7]} header and message", git("log", "-1", "--format=%an %ae %cn %ce%n%B", c))
+        look(f"{c[:7]} file names", git("-c", "core.quotePath=false", "show", "-m", "--format=", "--name-only", c))
         name = None
         # -m: a merge shows its changes against each parent
-        for line in git("show", "-m", "--format=", "-U0", "--no-color", c).splitlines():
+        for line in git("show", "-m", "--text", "--format=", "-U0", "--no-color", c).splitlines():
             if line.startswith("+++ "):
                 name = line[6:]
-                look(f"{c[:7]} file name", name)
             elif line.startswith("+"):
                 look(f"{c[:7]} {name}", line[1:])
     print("  commits", len(commits))
