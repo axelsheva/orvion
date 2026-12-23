@@ -8,7 +8,7 @@
 
 | Направление | Документ | Статус |
 |---|---|---|
-| A19. Стратегия проверок | [Правила A19.1 и A19.2](a19-verification.md) и [примеры](a19-verification-examples.md) | Проект. Ждёт проверки D5. A19.3 и A19.4 ещё не написаны |
+| A19. Стратегия проверок | [Стратегия и симулятор, A19.1 и A19.2](a19-verification.md), [каталог приёмки, A19.3](a19-catalog.md), [178 записей](a19-records.md), [правила доказательств, A19.4](a19-evidence.md). Примеры: [P0](a19-verification-examples.md), [приёмка и отчёт](a19-acceptance-examples.md) | Проект. Ждёт проверки D5 |
 | A20. Эксплуатация, управление и выпуск | — | Не начат |
 
 ## С чего начать
@@ -24,10 +24,15 @@
 | Повторить и сократить сбой | [Трасса](a19-verification.md#trace), [команды](a19-verification.md#commands), [сокращение](a19-verification.md#shrink) |
 | Собрать первую версию | [Точные версии](../d2/a18-development.md#toolchain) и [ответы CI](../d2/a18-development.md#ci) |
 | Подготовить замеры или отчёт PRIV | [Измерения P0](a19-verification.md#measure), [план ORV-06](a19-verification.md#priv) |
-| Решить примеры без подсказки | [Входы](a19-verification-examples.md#inputs), затем [ответы](a19-verification-examples.md#answers) |
+| Принять сценарий T01–T16 | [Каталог](a19-catalog.md) |
+| Найти, чем подтвердят требование | [178 записей](a19-records.md) |
+| Спланировать нагрузку P1–P3 | [Матрица](a19-catalog.md#load) и [устойчивость](a19-catalog.md#stable) |
+| Написать отчёт и поставить статус | [Пять статусов](a19-evidence.md#statuses) и [14 граф](a19-evidence.md#report) |
+| Узнать, закрыт ли этап | [Готовность P0–P4](a19-evidence.md#stages) |
+| Решить примеры без подсказки | P0: [входы](a19-verification-examples.md#inputs), затем [ответы](a19-verification-examples.md#answers). Приёмка: [входы](a19-acceptance-examples.md#inputs), затем [ответы](a19-acceptance-examples.md#answers) |
 | Увидеть выбор автора и требования | [Выбор](a19-verification.md#choices), [соседи](a19-verification.md#next) |
 
 ## Границы
 
-Все правила A19 — проект. Они дают ответы на [F06](../d1/gaps.md#f06), [F07](../d1/gaps.md#f07) и [F08](../d1/gaps.md#f08) и проверку для [F03](../d1/gaps.md#f03), но не закрывают их до [D5](../d0/roadmap.md#L58-L74).
+Все правила A19 — проект. Они дают ответы на [F06](../d1/gaps.md#f06), [F07](../d1/gaps.md#f07), [F08](../d1/gaps.md#f08), [F09](../d1/gaps.md#f09) и [F41](../d1/gaps.md#f41), проверку для [F03](../d1/gaps.md#f03) и [F27](../d1/gaps.md#f27) и связь каждой записи с проверкой для [F42](../d1/gaps.md#f42), но не закрывают их до [D5](../d0/roadmap.md#L58-L74).
 Кода P0, прогонов и измерений нет. Этап D4 не разрешает начать код.
