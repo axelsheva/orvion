@@ -34,7 +34,7 @@ if rows != {f"A{n:02}" for n in range(1, 21)}:
 directions = {}
 for line in re.findall(r"^\| A\d\d \| `44aa3c0` \|.*$", review, re.M):
     cell = line.strip("|").split(" | ")[-1]
-    for a, x, y in re.findall(r"(R\d|D5)-(\d\d)(?: – R\d-(\d\d))?", cell):
+    for a, x, y in re.findall(r"(R\d|D5)-(\d\d)(?: – (?:R\d|D5)-(\d\d))?", cell):
         for n in range(int(x), int(y or x) + 1):
             directions.setdefault(f"{a}-{n:02}", []).append(line[2:5])
 for i in table:
