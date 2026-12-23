@@ -1,0 +1,32 @@
+#cloud-config
+write_files:
+- path: /root/check.sh
+  permissions: '0755'
+  content: |
+    #!/bin/bash
+    export HOME=/root DEBIAN_FRONTEND=noninteractive
+    S=20261213T000000Z
+    say() { echo "SB1 $*"; }
+    say "os $(. /etc/os-release; echo $PRETTY_NAME) $(uname -m)"
+    for c in cc gcc ld clang; do command -v $c >/dev/null && say "before: $c есть" || say "before: $c нет"; done
+    curl -sSf --retry 3 https://static.rust-lang.org/rustup/rustup-init.sh -o /root/ri.sh
+    sh /root/ri.sh -y --profile minimal --default-toolchain 1.100.1 -c clippy -c rustfmt >/root/ri.log 2>&1; say "rustup code $?"
+    . /root/.cargo/env
+    rustc -Vv | sed 's/^/SB1 /'; cargo --version | sed 's/^/SB1 /'; cargo clippy --version | sed 's/^/SB1 /'; rustfmt --version | sed 's/^/SB1 /'
+    mkdir -p /root/ws/crates && cd /root/ws
+    printf '[workspace]\nresolver = "3"\nmembers = ["crates/*"]\n' > Cargo.toml
+    for p in types ledger simulator integration-tests; do mkdir -p crates/$p/src; printf '[package]\nname = "%s"\nversion = "0.1.0"\nedition = "2024"\n' $p > crates/$p/Cargo.toml; printf '#[cfg(test)]\nmod t {\n    #[test]\n    fn ok() {}\n}\n' > crates/$p/src/lib.rs; done
+    cargo generate-lockfile; 
+    cargo test --workspace --locked >/root/t1.log 2>&1; say "cargo test без gcc: code $?"; grep -m2 -i "linker" /root/t1.log | sed 's/^/SB1   /'
+    apt-get update --snapshot $S >/root/u.log 2>&1; say "apt update code $?"; grep -m3 snapshot /root/u.log | sed 's/^/SB1   /'
+    apt-get install -y --no-install-recommends --snapshot $S gcc=4:13.2.0-7ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 binutils=2.42-4ubuntu2.11 libc6-dev=2.39-0ubuntu8.13 >/root/i.log 2>&1; say "apt install code $?"; tail -3 /root/i.log | sed 's/^/SB1   /'
+    grep -A12 "NEW packages" /root/i.log | sed 's/^/SB1   /'
+    dpkg-query -W -f 'SB1 pkg ${Package} ${Version}\n' gcc gcc-13 binutils libc6 libc6-dev libgcc-13-dev libgcc-s1
+    cc --version | head -1 | sed 's/^/SB1 /'; ld --version | head -1 | sed 's/^/SB1 /'
+    cargo fmt --all -- --check; say "fmt code $?"
+    cargo build --workspace --locked >/root/b.log 2>&1; say "build code $?"
+    cargo clippy --workspace --all-targets --locked -- -D warnings >/root/c.log 2>&1; say "clippy code $?"
+    cargo test --workspace --locked >/root/t2.log 2>&1; say "cargo test с gcc: code $?"; grep -c "test result: ok. 1 passed" /root/t2.log | sed 's/^/SB1 пакетов с пройденным тестом: /'
+    say "END"
+runcmd:
+- [ bash, -c, "/root/check.sh > /dev/ttyS0 2>&1; poweroff" ]

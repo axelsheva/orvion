@@ -1,0 +1,54 @@
+SB1 os Ubuntu 24.04.5 LTS x86_64
+SB1 before: cc нет
+SB1 before: gcc нет
+SB1 before: ld нет
+SB1 before: clang нет
+SB1 rustup code 0
+SB1 rustc 1.100.1 (20ddd0171 2026-11-25)
+SB1 binary: rustc
+SB1 commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+SB1 commit-date: 2026-11-25
+SB1 host: x86_64-unknown-linux-gnu
+SB1 release: 1.100.1
+SB1 LLVM version: 23.1.5
+SB1 cargo 1.100.1 (3acc79c0c 2026-11-05)
+SB1 clippy 0.1.100 (20ddd01716 2026-11-25)
+SB1 rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+SB1 cargo test без gcc: code 101
+SB1   error: linker `cc` not found
+SB1 apt update code 0
+SB1   Get:4 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble InRelease [256 kB]
+SB1   Get:7 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates InRelease [126 kB]
+SB1   Get:11 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-backports InRelease [126 kB]
+SB1 apt install code 0
+SB1   No user sessions are running outdated binaries.
+SB1   
+SB1   No VM guests are running outdated hypervisor (qemu) binaries on this host.
+SB1   The following NEW packages will be installed:
+SB1     binutils binutils-common binutils-x86-64-linux-gnu cpp cpp-13
+SB1     cpp-13-x86-64-linux-gnu cpp-x86-64-linux-gnu gcc gcc-13 gcc-13-base
+SB1     gcc-13-x86-64-linux-gnu gcc-x86-64-linux-gnu libasan8 libatomic1 libbinutils
+SB1     libcc1-0 libctf-nobfd0 libctf0 libgcc-13-dev libgomp1 libgprofng0 libhwasan0
+SB1     libisl23 libitm1 liblsan0 libmpc3 libquadmath0 libsframe1 libtsan2 libubsan1
+SB1   0 upgraded, 30 newly installed, 0 to remove and 0 not upgraded.
+SB1   Need to get 50.5 MB of archives.
+SB1   After this operation, 167 MB of additional disk space will be used.
+SB1   Get:1 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates/main amd64 binutils-common amd64 2.42-4ubuntu2.11 [241 kB]
+SB1   Get:2 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates/main amd64 libsframe1 amd64 2.42-4ubuntu2.11 [16.6 kB]
+SB1   Get:3 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates/main amd64 libbinutils amd64 2.42-4ubuntu2.11 [578 kB]
+SB1   Get:4 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates/main amd64 libctf-nobfd0 amd64 2.42-4ubuntu2.11 [98.8 kB]
+SB1 pkg binutils 2.42-4ubuntu2.11
+SB1 pkg gcc 4:13.2.0-7ubuntu1
+SB1 pkg gcc-13 13.3.0-6ubuntu2~24.04.2
+SB1 pkg libc6 2.39-0ubuntu8.13
+SB1 pkg libc6-dev 2.39-0ubuntu8.13
+SB1 pkg libgcc-13-dev 13.3.0-6ubuntu2~24.04.2
+SB1 pkg libgcc-s1 14.2.0-4ubuntu2~24.04.2
+SB1 cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+SB1 GNU ld (GNU Binutils for Ubuntu) 2.42
+SB1 fmt code 0
+SB1 build code 0
+SB1 clippy code 0
+SB1 cargo test с gcc: code 0
+SB1 пакетов с пройденным тестом: 4
+SB1 END
