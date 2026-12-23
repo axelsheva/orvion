@@ -23,6 +23,8 @@ for line in section.splitlines():
         table[m[1]] = level
         if not re.search(r"\]\(\.\./d\d/", cells[1]) or not re.fullmatch(r"A\d\d(, A\d\d)*", cells[-2]) or not re.search(r"P\d", cells[-1]):
             errors.append(f"{m[1]}: нет места, владельца или срока")
+# Тяжесть, которую ведущий изменил после ревью. Причины — в review-1.md.
+found |= {"R2-03": "блокирующее", "R7-03": "блокирующее", "R7-04": "малое"}
 for i in sorted(found.keys() | {k for k in table if k[0] == "R"}):
     if found.get(i) != table.get(i):
         errors.append(f"{i}: в записи {found.get(i)}, в протоколе {table.get(i)}")
