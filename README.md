@@ -31,7 +31,7 @@ python3 emission.py --annual-burn 1000000000000 > burn.csv
 
 | Что | Лицензия |
 |---|---|
-| Код: `emission.py`, файлы `.py` и `.sh` в `records/`, будущие пакеты Orvion | [Apache-2.0](LICENSE), [D12](docs/d1/decisions.md#d12) |
+| Код: `emission.py`, файлы `.py`, `.sh` и `sb1/user-data` в `records/`, будущие пакеты Orvion | [Apache-2.0](LICENSE), [D12](docs/d1/decisions.md#d12) |
 | `Orvion_SRS_RU_v0.1.md` и вся папка `docs/`, вместе с таблицами CSV | [CC BY 4.0](LICENSE-docs.txt), [D14](docs/d1/decisions.md#d14). Укажите автора и ссылку на этот репозиторий |
 | `LICENSE`, `LICENSE-docs.txt` и `.beads/LICENSE-beads.txt` | Тексты самих лицензий, их не меняют |
 | `.beads/README.md`, `.beads/config.yaml` и `.beads/.gitignore` — шаблоны [Beads](https://github.com/steveyegge/beads) | [MIT](.beads/LICENSE-beads.txt), Beads Contributors |
