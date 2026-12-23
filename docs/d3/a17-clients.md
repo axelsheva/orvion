@@ -635,6 +635,7 @@ api    2 из 3 готовы      db   1 из 1 готов, одна база
 | BUSY | «Ваши места заняты» или «Места новичков заняты» | Ждать |
 | OFFERS_FULL | «Заказ больше не берёт заявок» | Ждать других |
 | OFFER_EXPIRED | «Заявка опоздала» | Узел подаст новую сам |
+| RECIPIENT | «Заказ уже закрыт» | Ждать других |
 
 <a id="a17-3"></a>
 
@@ -996,13 +997,13 @@ COMMIT приходит с кодом `OK`, ABORT — с кодом `ABORTED`.
 | `proof.get` | Любой узел с историей | Чтение | Нет | К4 |
 | `state.get` | Комитет или реестр, чей это предмет | Чтение | PENDING у `new_slice`, OUT_OF_WINDOW у `applied` | К3 |
 | `events.read` | Любой узел с историей | Чтение после курсора | CURSOR_EXPIRED | К4, одна страница на запрос. Нет права на содержание — [событие без него](#cursor), а не DENIED |
-| `job.close`, `job.receipt`, `job.refund` | D своей X | X | ABORTED. `job.close` до конца [окна закрытого отбора](a15-market.md#sealed) — NOT_READY. `job.receipt` после записи [«заказ закончен»](a15-market.md#close) — RECIPIENT | К3 |
-| `job.refund`, если [последний возврат](a15-market.md#close) не прошёл | Комитет заказа | По записи: `job_id` и номер X возврата. Можно назвать другое право возврата | REFUSED с NOT_READY, CLAIM_OPEN или CLAIM_NUMBER | К3 |
+| `job.close`, `job.receipt`, `job.refund` | D своей X | X | ABORTED. `job.close` до конца [окна закрытого отбора](a15-market.md#sealed) — NOT_READY. Второе `job.close` и `job.receipt` после записи [«заказ закончен»](a15-market.md#close) — RECIPIENT, `job.receipt` до принятой сдачи — NOT_READY | К3 |
+| `job.refund`, если [последний возврат](a15-market.md#close) не прошёл | Комитет заказа | По записи: `job_id`, номер X возврата и право возврата. Можно назвать другое право: это новая просьба | REFUSED с NOT_READY, CLAIM_OPEN или CLAIM_NUMBER | К3 |
 | `job.object` | Комитет заказа | По записи: `job_id`, `unit_id`, номер попытки | REFUSED | К3 |
 | `job.offer` | Платная — D своей X. Бесплатная заявка новичка — комитет заказа | X. Бесплатная — по записи: `job_id`, ключ исполнителя, номер заявки | [Причина](#offer-reasons) одна и та же. Платная — ABORTED, бесплатная — REFUSED | К3 |
 | `job.release` | Исполнитель с историей — D своей X. Новичок — всегда комитет заказа, на любой единице, плата [из φ](a15-market.md#records-fee) | X. У новичка — по записи: `job_id`, `unit_id`, номер попытки | Попытка не действует — LEASE_EXPIRED, уже сдана — REFUSED с ALREADY_SUBMITTED. С X — ABORTED с той же причиной | К3 |
 | `job.deliver` | Комитет заказа | По записи: `job_id`, `unit_id`, номер попытки, хеш результата | LEASE_EXPIRED, REFUSED | К3. До сдачи файл отдают `job.upload` |
-| `job.claim` | Комитет заказа | По записи: `job_id`, `unit_id`, номер расчёта. Повтор записанной просьбы — прежний OK при любом состоянии единицы, пока [заказ не закончен](a15-market.md#close) | REFUSED с NOT_READY, CLAIM_OPEN, CLAIM_NUMBER или JOB_FINISHED | К3 |
+| `job.claim` | Комитет заказа | По записи: `job_id`, `unit_id`, номер расчёта, право выплаты. Тот же номер с другим правом — новая просьба. Повтор записанной просьбы — прежний OK при любом состоянии единицы, пока [заказ не закончен](a15-market.md#close) | REFUSED с NOT_READY, CLAIM_OPEN, CLAIM_NUMBER или JOB_FINISHED | К3 |
 | `job.appeal` | Взнос — D своей X, апелляцию ведёт реестр | X. На один спор — одна апелляция | ABORTED с NOT_READY, TOO_LATE или ALREADY_SUBMITTED | К3 |
 | `job.upload` | Хранитель | По хешу: уже принятую часть не просит снова. Успех — подпись «принято» | PROOF_INVALID | Запрос и список частей — К3, части — К5 |
 | `job.fetch` | Хранитель | Чтение | PROOF_INVALID | Запрос и список частей — К3, части — К5 |
