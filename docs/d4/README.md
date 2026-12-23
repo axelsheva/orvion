@@ -31,7 +31,7 @@
 | Узнать, закрыт ли этап | [Готовность P0–P4](a19-evidence.md#stages) |
 | Узнать, как сеть меняет правила | [Три группы](a20-operations.md#groups), [этапы](a20-operations.md#stages-time), [таблица состояний](a20-operations.md#proposal-table) |
 | Действовать при сбое | [Сигналы](a20-operations.md#signals), [сценарии](a20-operations.md#scenarios), [потеря кворума](a20-operations.md#quorum-lost) |
-| Пройти T13 | [12 шагов](a20-operations.md#t13-steps) |
+| Пройти T13 | [12 шагов, три прогона и контрольный](a20-operations.md#t13-steps) |
 | Открыть репозиторий | [Порядок](a20-operations.md#before-open) |
 | Разрешить или запретить этап | [Решение по этапу](a20-operations.md#stage-refusal), [разрешение на реальные средства](a20-operations.md#permission) |
 | Решить примеры без подсказки | P0: [входы](a19-verification-examples.md#inputs), затем [ответы](a19-verification-examples.md#answers). Приёмка: [входы](a19-acceptance-examples.md#inputs), затем [ответы](a19-acceptance-examples.md#answers). Эксплуатация: [входы](a20-operations-examples.md#inputs), затем [ответы](a20-operations-examples.md#answers) |
