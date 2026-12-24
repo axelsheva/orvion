@@ -2,7 +2,7 @@
 
 **Результат.** На каждом изменении GitHub Actions загружает образ [СБ1](../../docs/d2/a18-development.md#toolchain) и выполняет в нём команды 1–6 и 9 из [A18](../../docs/d2/a18-development.md#commands). На commit `762708371df8efa39053a9c9785b0cf12544ec1a` запуск зелёный. Четыре намеренные ошибки на том же commit дали четыре красных запуска, каждый по своей причине.
 
-Выбор сервера — [ADR 0001](../../docs/adr/0001-ci-server.md). Сценарии — в [`ci/`](../../ci/vm.sh), задание — [ci.yml](../../.github/workflows/ci.yml).
+Выбор сервера — [ADR 0001](../../docs/adr/0001-ci-server.md). Сценарии — в [`ci/`](../../ci/vm.sh), задание — [ci.yml](https://github.com/axelsheva/orvion/blob/cd9f46281d9a42717b1da43f511a6365bf649a73/.github/workflows/ci.yml).
 
 | Запуск | Событие | Итог | Где остановился | Вывод |
 |---|---|---|---|---|
