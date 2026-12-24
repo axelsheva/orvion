@@ -80,6 +80,10 @@
 
 Файл `rust-toolchain.toml` в корне называет канал `1.100.1`, части `clippy` и `rustfmt` и набор `minimal`. Слов `stable`, `nightly` и `latest` в нём нет.
 Комплект ставит `rustup`. Его версию не закрепляют, а записывают в паспорт среды: комплект проверяют по сумме описания канала и четырём строкам версий.
+
+    curl -fsS https://static.rust-lang.org/rustup/rustup-init.sh -o rustup-init.sh
+    sh rustup-init.sh -y --profile minimal --default-toolchain 1.100.1 -c clippy -c rustfmt
+
 <a id="linker"></a>
 
 **Компоновщик.** Для этой цели `rustc` вызывает программу `cc`. В образе её нет: ни `gcc`, ни `binutils`, ни `clang` в него не входят. Поэтому перед сборкой ставят четыре пакета из [снимка архива Ubuntu](https://snapshot.ubuntu.com/) на `20261213T000000Z`:
