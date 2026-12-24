@@ -9,7 +9,7 @@ pub type Pair = (
     &'static str,
 );
 
-pub const PAIRS: [Pair; 267] = [
+pub static PAIRS: [Pair; 267] = [
     (
         "K1",
         "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1",
