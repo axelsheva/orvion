@@ -1,0 +1,61 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+status: done
+== Пакеты и Rust
+channel.toml: OK
+== Паспорт среды, снимок архива 20261213T000000Z
+2026-12-24T15:28:52Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+Linux 6.8.0-155-generic x86_64
+виртуализация: kvm
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+4
+Mem:            7941         570        5911           1        1722        7370
+ext4   18.3G
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+rustup 1.29.4 (373310ae7 2026-12-15)
+сверено: пакет gcc: 4:13.2.0-7ubuntu1
+сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
+сверено: пакет binutils: 2.42-4ubuntu2.11
+сверено: пакет libc6-dev: 2.39-0ubuntu8.13
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
+сверено: commit: 762708371df8efa39053a9c9785b0cf12544ec1a
+намеренная ошибка: lock
+намеренная ошибка: lock
+
+ Cargo.lock | 31 -------------------------------
+ 1 file changed, 31 deletions(-)
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+error: cannot create the lock file orvion/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+код 101
+СТОП: команда 2: код 101
