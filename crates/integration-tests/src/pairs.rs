@@ -9,7 +9,7 @@ pub type Pair = (
     &'static str,
 );
 
-pub static PAIRS: [Pair; 267] = [
+pub static PAIRS: [Pair; 289] = [
     (
         "K1",
         "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1",
@@ -1656,5 +1656,137 @@ pub static PAIRS: [Pair; 267] = [
         "1//N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
         None,
         "K5, пустое поле внутри",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/Ab/B/25/50/K1/0/Standard/MODEL/1",
+        None,
+        "K1, строчная буква внутри метки",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/Ab/25/50/K1/0/Standard/MODEL/1",
+        None,
+        "K1, строчная буква внутри метки",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/Ab/0/Standard/MODEL/1",
+        None,
+        "K1, строчная буква внутри метки",
+    ),
+    (
+        "K3",
+        "1/Ab/1/0/PREPARE/PA/IA",
+        None,
+        "K3, строчная буква внутри метки",
+    ),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/Ab/IA",
+        None,
+        "K3, строчная буква внутри метки",
+    ),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/PA/Ab",
+        None,
+        "K3, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/Ab/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/Ab/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/Ab/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/Ab/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/Ab/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/Ab/TEST/TA",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/Ab",
+        None,
+        "K4, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/Ab/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/Ab/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/Ab/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/Ab/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/Ab/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/Ab/TEST/TC",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/Ab",
+        None,
+        "K5, строчная буква внутри метки",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A-B/B/25/50/K1/0/Standard/MODEL/1",
+        None,
+        "K1, чужой знак внутри метки",
+    ),
+    (
+        "K4",
+        "1/N/X.1/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, чужой знак внутри метки",
     ),
 ];
