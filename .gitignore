@@ -8,3 +8,6 @@
 
 # SDLC local files
 .local/
+
+# Rust
+/target/
