@@ -71,5 +71,8 @@
 # - linear.api_key  → use LINEAR_API_KEY env var instead
 # - github.token    → use GITHUB_TOKEN env var instead
 
+# The live database syncs with an internal server; its address is only in the local
+# database settings. The reserved host below makes a new clone import issues.jsonl
+# instead of taking the outdated refs/dolt/data of GitHub as its remote (D15).
 sync:
-    remote: "git+ssh://git@github.com/axelsheva/orvion.git"
+    remote: "git+ssh://git@orvion-tracker.invalid/axelsheva/orvion.git"
