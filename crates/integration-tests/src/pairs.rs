@@ -9,7 +9,7 @@ pub type Pair = (
     &'static str,
 );
 
-pub const PAIRS: [Pair; 175] = [
+pub const PAIRS: [Pair; 267] = [
     (
         "K1",
         "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1",
@@ -1065,5 +1065,596 @@ pub const PAIRS: [Pair; 175] = [
             "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=LATE|evidence_class=TEST|proof_ref=TC",
         ),
         "правила чтения: основание не связывают с verdict",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A_1/B/25/50/K1/0/Standard/MODEL/1",
+        Some(
+            "chain_id=N|intent_v=1|kind=TRANSFER|source=A_1|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1",
+        ),
+        "K1, знак _ в метке",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/A_1/25/50/K1/0/Standard/MODEL/1",
+        Some(
+            "chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=A_1|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1",
+        ),
+        "K1, знак _ в метке",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/A_1/0/Standard/MODEL/1",
+        Some(
+            "chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=A_1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1",
+        ),
+        "K1, знак _ в метке",
+    ),
+    (
+        "K3",
+        "1/A_1/1/0/PREPARE/PA/IA",
+        Some(
+            "store_v=1|owner=A_1|seq=1|prev=0|record_kind=PREPARE|payload_ref=PA|integrity_ref=IA",
+        ),
+        "K3, знак _ в метке",
+    ),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/A_1/IA",
+        Some("store_v=1|owner=A|seq=1|prev=0|record_kind=PREPARE|payload_ref=A_1|integrity_ref=IA"),
+        "K3, знак _ в метке",
+    ),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/PA/A_1",
+        Some("store_v=1|owner=A|seq=1|prev=0|record_kind=PREPARE|payload_ref=PA|integrity_ref=A_1"),
+        "K3, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/C_1/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=C_1|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/C_1/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=C_1,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/C_1/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,C_1|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/C_1/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=C_1|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/C_1/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=C_1|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/C_1/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=C_1|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/C_1",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=C_1",
+        ),
+        "K4, знак _ в метке",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/L0000000000000000000000000000000/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=L0000000000000000000000000000000,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, участник 32",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/L00000000000000000000000000000000/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, участник 33",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/L0000000000000000000000000000000/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,L0000000000000000000000000000000|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, участник 32",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/L00000000000000000000000000000000/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, участник 33",
+    ),
+    (
+        "K4",
+        "1/N/X/999999999999/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=999999999999|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, наибольший номер",
+    ),
+    (
+        "K4",
+        "1/N/X/1000000000000/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, 13 цифр",
+    ),
+    (
+        "K4",
+        "1/N/X/2/999999999999/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=999999999999|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, наибольший номер",
+    ),
+    (
+        "K4",
+        "1/N/X/2/1000000000000/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, 13 цифр",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/999999999999/17/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=999999999999|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, наибольший номер",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/1000000000000/17/PA/TEST/TA",
+        None,
+        "K4, 13 цифр",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/999999999999/PA/TEST/TA",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=999999999999|basis_ref=PA|evidence_class=TEST|proof_ref=TA",
+        ),
+        "K4, наибольший номер",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/1000000000000/PA/TEST/TA",
+        None,
+        "K4, 13 цифр",
+    ),
+    (
+        "K4",
+        "1/N/X/07/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, ведущий ноль",
+    ),
+    (
+        "K4",
+        "1/N/X/2/07/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, ведущий ноль",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/07/17/PA/TEST/TA",
+        None,
+        "K4, ведущий ноль",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/07/PA/TEST/TA",
+        None,
+        "K4, ведущий ноль",
+    ),
+    (
+        "K4",
+        "01/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, ведущий ноль в версии",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/17/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, длина 17 при двух участниках",
+    ),
+    (
+        "K5",
+        "1/N/C_1/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=C_1|epoch=2|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/C_1/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=C_1,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/C_1/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,C_1|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/C_1/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=C_1|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/C_1/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=C_1|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/C_1/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=C_1|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/C_1",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=C_1",
+        ),
+        "K5, знак _ в метке",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/L0000000000000000000000000000000/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=L0000000000000000000000000000000,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, участник 32",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/L00000000000000000000000000000000/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, участник 33",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/L0000000000000000000000000000000/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,L0000000000000000000000000000000|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, участник 32",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/L00000000000000000000000000000000/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, участник 33",
+    ),
+    (
+        "K5",
+        "1/N/X/999999999999/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=999999999999|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, наибольший номер",
+    ),
+    (
+        "K5",
+        "1/N/X/1000000000000/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, 13 цифр",
+    ),
+    (
+        "K5",
+        "1/N/X/2/999999999999/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=999999999999|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, наибольший номер",
+    ),
+    (
+        "K5",
+        "1/N/X/2/1000000000000/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, 13 цифр",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/999999999999/40/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=999999999999|height=40|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, наибольший номер",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/1000000000000/40/BOTH/TEST/TC",
+        None,
+        "K5, 13 цифр",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/999999999999/BOTH/TEST/TC",
+        Some(
+            "cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=D|verdict=COMMIT|expiry=50|height=999999999999|basis_ref=BOTH|evidence_class=TEST|proof_ref=TC",
+        ),
+        "K5, наибольший номер",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/1000000000000/BOTH/TEST/TC",
+        None,
+        "K5, 13 цифр",
+    ),
+    (
+        "K5",
+        "1/N/X/07/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, ведущий ноль",
+    ),
+    (
+        "K5",
+        "1/N/X/2/07/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, ведущий ноль",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/07/40/BOTH/TEST/TC",
+        None,
+        "K5, ведущий ноль",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/07/BOTH/TEST/TC",
+        None,
+        "K5, ведущий ноль",
+    ),
+    (
+        "K5",
+        "01/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, ведущий ноль в версии",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/17/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, длина 17 при двух участниках",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/999999999999/K1/0/Standard/MODEL/1",
+        Some(
+            "chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=999999999999|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1",
+        ),
+        "K1, наибольший номер",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/999999999999/Standard/MODEL/1",
+        Some(
+            "chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=999999999999|priority=Standard|mode=MODEL|protection_v=1",
+        ),
+        "K1, наибольший номер",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/1000000000000/K1/0/Standard/MODEL/1",
+        None,
+        "K1, 13 цифр",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/07/K1/0/Standard/MODEL/1",
+        None,
+        "K1, ведущий ноль",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/1000000000000/Standard/MODEL/1",
+        None,
+        "K1, 13 цифр",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/07/Standard/MODEL/1",
+        None,
+        "K1, ведущий ноль",
+    ),
+    (
+        "K1",
+        "N/01/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1",
+        None,
+        "K1, ведущий ноль в версии",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/01",
+        None,
+        "K1, ведущий ноль в версии",
+    ),
+    (
+        "K3",
+        "01/A/1/0/PREPARE/PA/IA",
+        None,
+        "K3, ведущий ноль в версии",
+    ),
+    ("K3", "1/A/01/0/PREPARE/PA/IA", None, "K3, ведущий ноль"),
+    ("K3", "1/A/2/01/PREPARE/PA/IA", None, "K3, ведущий ноль"),
+    ("K3", "1/A/1//PREPARE/PA/IA", None, "K3, пустое поле"),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1 ",
+        None,
+        "K1, пробел в конце",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1\t",
+        None,
+        "K1, табуляция в конце",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1\r",
+        None,
+        "K1, возврат каретки в конце",
+    ),
+    (
+        "K1",
+        "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1\0",
+        None,
+        "K1, нулевой байт в конце",
+    ),
+    (
+        "K1",
+        "N /1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1",
+        None,
+        "K1, пробел перед /",
+    ),
+    (
+        "K1",
+        "N//1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1",
+        None,
+        "K1, пустое поле внутри",
+    ),
+    ("K3", "1/A/1/0/PREPARE/PA/IA ", None, "K3, пробел в конце"),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/PA/IA\t",
+        None,
+        "K3, табуляция в конце",
+    ),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/PA/IA\r",
+        None,
+        "K3, возврат каретки в конце",
+    ),
+    (
+        "K3",
+        "1/A/1/0/PREPARE/PA/IA\0",
+        None,
+        "K3, нулевой байт в конце",
+    ),
+    ("K3", "1 /A/1/0/PREPARE/PA/IA", None, "K3, пробел перед /"),
+    (
+        "K3",
+        "1//A/1/0/PREPARE/PA/IA",
+        None,
+        "K3, пустое поле внутри",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA ",
+        None,
+        "K4, пробел в конце",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA\t",
+        None,
+        "K4, табуляция в конце",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA\r",
+        None,
+        "K4, возврат каретки в конце",
+    ),
+    (
+        "K4",
+        "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA\0",
+        None,
+        "K4, нулевой байт в конце",
+    ),
+    (
+        "K4",
+        "1 /N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, пробел перед /",
+    ),
+    (
+        "K4",
+        "1//N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA",
+        None,
+        "K4, пустое поле внутри",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC ",
+        None,
+        "K5, пробел в конце",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC\t",
+        None,
+        "K5, табуляция в конце",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC\r",
+        None,
+        "K5, возврат каретки в конце",
+    ),
+    (
+        "K5",
+        "1/N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC\0",
+        None,
+        "K5, нулевой байт в конце",
+    ),
+    (
+        "K5",
+        "1 /N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, пробел перед /",
+    ),
+    (
+        "K5",
+        "1//N/X/2/5/2/A/B/D/D/COMMIT/50/40/BOTH/TEST/TC",
+        None,
+        "K5, пустое поле внутри",
     ),
 ];
