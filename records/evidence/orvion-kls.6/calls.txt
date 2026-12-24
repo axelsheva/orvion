@@ -1,0 +1,14 @@
+1. Bash: cd <папка> && find . -type f -not -path './reader/target/*' | head -100 && wc -l docs/d2/compatibility.md docs/d2/records.md docs/d4/a19-verification.md && cat reader/src/*.rs reader/Cargo.toml rust-toolchain.toml
+2. Bash: cd <папка> && cat docs/d2/compatibility.md
+3. Bash: cd <папка> && sed -n 1,200p docs/d2/records.md
+4. Bash: cd <папка> && sed -n 200,384p docs/d2/records.md
+5. Bash: cd <папка> && grep -n 'p0-pairs' -A80 docs/d4/a19-verification.md | head -200
+6. Read: {"file_path": "<папка>/docs/d2/records.md", "limit": 110}
+7. Bash: cd <папка> && sed -n 195,300p docs/d2/records.md
+8. Bash: cd <папка> && sed -n 300,384p docs/d2/records.md
+9. Bash: cd <папка> && grep -rnE 'K1|K3|K4|K5|ДП-07|p0-pairs' docs --include=*.md | grep -v '^docs/d2/compatibility.md' | cut -c1-400 | head -80
+10. Bash: cd <папка> && grep -rnE 'ДП-07|p0-pairs|compatibility\.md|members|durable_through|integrity_ref|payload_ref|basis_ref|proof_ref|ошибк[аиу] формы|отказ формы' docs Orvion_SRS_RU_v0.1.md --include=*.md | grep -vE '^docs/d2/(compatibility|records)\.md' | cut -c1-500 | head -60; sed -n 300,400p docs/d2/a11-data.md | head -5; grep -nE 'журнал|строк' docs/d2/a11-data.md | cut -c1-300 | head -30
+11. Bash: cd <папка> && sed -n 110,194p docs/d2/records.md
+12. Write: {"file_path": "<папка>/reader/src/second_reader.rs", "content": "<16071 символов>"}
+13. Bash: cd <папка>/reader && cargo fmt --all 2>&1 | tail -n 20; cargo fmt --all -- --check 2>&1 | tail -n 20; echo "fmt=$pipestatus[1]"; cargo clippy --all-targets -- -D warnings 2>&1 | tail -n 40; echo "clippy=$pipestatus[1]"; cargo test 2>&1 | tail -n 60; echo "test=$pipestatus[1]"
+14. Bash: cd <папка> && grep -nE 'replay_key` \||Ссылка M1 —|Правило метки действует|`kind`, `mode`|`members` — от 1|любая метка|Чтение \*\*не\*\*|`evidence_class` — только|`record_kind` — код|Для множества примените|Предел строки|Оборвана строка|Список M1|`basis_ref` \||\| `verdict` \|' docs/d2/records.md docs/d2/compatibility.md | cut -c1-200; grep -nE 'оборванная строка|отказ формы при чтении|Строки \[K1|чужой источник' docs/d4/a19-verification.md | cut -c1-150
