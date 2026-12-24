@@ -1,0 +1,170 @@
+commit d114d994adec681893e1da6c7fec3a4f1444b258
+команда: cargo test --locked -p integration-tests two_readers_agree, в отдельной копии на каждую порчу
+
+types: decider и issuer переставлены при чтении и записи | код 101, compare::two_readers_agree FAILED, расхождений 32 из 289 | первая пара: образец K4
+    правка   crates/types/src/line.rs: 'decider: f.label()?,\n                issuer: f.label()?,' → 'issuer: f.label()?,\n                decider: f.label()?,'
+    правка   crates/types/src/line.rs: 'self.decider.as_str(),\n            self.issuer.as_str(),' → 'self.issuer.as_str(),\n            self.decider.as_str(),'
+    строка   "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=A|issuer=D|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+types: source и recipient переставлены при чтении и записи | код 101, compare::two_readers_agree FAILED, расхождений 13 из 289 | первая пара: образец K1
+    правка   crates/types/src/line.rs: 'source: f.label()?,\n                recipient: f.label()?,' → 'recipient: f.label()?,\n                source: f.label()?,'
+    правка   crates/types/src/line.rs: 'f.source.as_str(),\n            f.recipient.as_str(),' → 'f.recipient.as_str(),\n            f.source.as_str(),'
+    строка   "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1"
+    документ Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    types    Some("chain_id=N|intent_v=1|kind=TRANSFER|source=B|recipient=A|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+types: epoch и bound_map переставлены при чтении и записи | код 101, compare::two_readers_agree FAILED, расхождений 54 из 289 | первая пара: образец K4
+    правка   crates/types/src/line.rs: 'epoch: f.number()?,\n                bound_map: f.number()?,' → 'bound_map: f.number()?,\n                epoch: f.number()?,'
+    правка   crates/types/src/line.rs: '&self.epoch.get().to_string(),\n            &self.bound_map.get().to_string(),' → '&self.bound_map.get().to_string(),\n            &self.epoch.get().to_string(),'
+    строка   "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=5|bound_map=2|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+types: повторная запись не сверяется с входом | код 101, compare::two_readers_agree FAILED, расхождений 33 из 289 | первая пара: K1, ошибка: amount
+    правка   crates/types/src/line.rs: 'if write(&value) == line' → 'if write(&value) == line || true'
+    строка   "N/1/TRANSFER/A/B/025/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    второй   None
+types: сеть не сверяется | код 101, compare::two_readers_agree FAILED, расхождений 3 из 289 | первая пара: K1, ошибка: chain_id
+    правка   crates/types/src/line.rs: 'if chain == *expected' → 'if chain == *expected || true'
+    строка   "M/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    Some("chain_id=M|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    второй   None
+types: предел строки 257 | код 101, compare::two_readers_agree FAILED, расхождений 2 из 289 | первая пара: K4, 257 байт
+    правка   crates/types/src/line.rs: 'const LINE_MAX: usize = 256' → 'const LINE_MAX: usize = 257'
+    строка   "1/N/X/2/5/6/M0000000000000000000000000000000/M1000000000000000000000000000000/M2000000000000000000000000000000/M3000000000000000000000000000000/M4000000000000000000000000000000/M5000000000000000000000000000000/D/A/PREPARED/50/17/…
+    документ None
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=M0000000000000000000000000000000,M1000000000000000000000000000000,M2000000000000000000000000000000,M3000000000000000000000000000000,M4000000000000000000000000000000,M50…
+    второй   None
+types: предел строки 255 | код 101, compare::two_readers_agree FAILED, расхождений 2 из 289 | первая пара: K4, 256 байт
+    правка   crates/types/src/line.rs: 'const LINE_MAX: usize = 256' → 'const LINE_MAX: usize = 255'
+    строка   "1/N/X/2/5/6/M0000000000000000000000000000000/M1000000000000000000000000000000/M2000000000000000000000000000000/M3000000000000000000000000000000/M4000000000000000000000000000000/M5000000000000000000000000000000/D/A/PREPARED/50/17/…
+    документ Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=M0000000000000000000000000000000,M1000000000000000000000000000000,M2000000000000000000000000000000,M3000000000000000000000000000000,M4000000000000000000000000000000,M50…
+    types    None
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=M0000000000000000000000000000000,M1000000000000000000000000000000,M2000000000000000000000000000000,M3000000000000000000000000000000,M4000000000000000000000000000000,M50…
+types: повтор участника разрешён | код 101, compare::two_readers_agree FAILED, расхождений 4 из 289 | первая пара: K4, ошибка: второй участник
+    правка   crates/types/src/value.rs: '|| repeated {' → '|| (repeated && false) {'
+    строка   "1/N/X/2/5/2/A/A/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ None
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,A|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    второй   None
+types: список до 17 | код 101, compare::two_readers_agree FAILED, расхождений 2 из 289 | первая пара: K4, список 17
+    правка   crates/types/src/value.rs: 'items.len() > LIST_MAX' → 'items.len() > LIST_MAX + 1'
+    строка   "1/N/X/2/5/17/M0/M1/M2/M3/M4/M5/M6/M7/M8/M9/M10/M11/M12/M13/M14/M15/M16/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ None
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=M0,M1,M2,M3,M4,M5,M6,M7,M8,M9,M10,M11,M12,M13,M14,M15,M16|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    второй   None
+types: метка до 33 | код 101, compare::two_readers_agree FAILED, расхождений 20 из 289 | первая пара: K1, метка 33
+    правка   crates/types/src/value.rs: 'rest.len() < LABEL_MAX' → 'rest.len() < LABEL_MAX + 1'
+    строка   "N/1/TRANSFER/L00000000000000000000000000000000/B/25/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    Some("chain_id=N|intent_v=1|kind=TRANSFER|source=L00000000000000000000000000000000|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    второй   None
+второй: decider и issuer переставлены | код 101, compare::two_readers_agree FAILED, расхождений 56 из 289 | первая пара: образец K4
+    правка   crates/integration-tests/src/second_reader.rs: '("decider", Label),\n            ("issuer", Label)' → '("issuer", Label),\n            ("decider", Label)'
+    строка   "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|issuer=D|decider=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+второй: участники в обратном порядке | код 101, compare::two_readers_agree FAILED, расхождений 54 из 289 | первая пара: образец K4
+    правка   crates/integration-tests/src/second_reader.rs: 'members.join(",")' → 'members.iter().rev().copied().collect::<Vec<_>>().join(",")'
+    строка   "1/N/X/2/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    types    Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=B,A|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+второй: сеть K1 не сверяется | код 101, compare::two_readers_agree FAILED, расхождений 1 из 289 | первая пара: K1, ошибка: chain_id
+    правка   crates/integration-tests/src/second_reader.rs: '("chain_id", chain),\n            ("intent_v"' → '("chain_id", Label),\n            ("intent_v"'
+    строка   "M/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    None
+    второй   Some("chain_id=M|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+второй: ведущий ноль разрешён | код 101, compare::two_readers_agree FAILED, расхождений 18 из 289 | первая пара: K1, ошибка: amount
+    правка   crates/integration-tests/src/second_reader.rs: '&& (text == "0" || !text.starts_with(\'0\'))' → ''
+    строка   "N/1/TRANSFER/A/B/025/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    None
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=025|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+второй: prev не проверяется | код 101, compare::two_readers_agree FAILED, расхождений 2 из 289 | первая пара: K3, ошибка: prev
+    правка   crates/integration-tests/src/second_reader.rs: '("prev", Prev)' → '("prev", Number)'
+    строка   "1/A/1/1/PREPARE/PA/IA"
+    документ None
+    types    None
+    второй   Some("store_v=1|owner=A|seq=1|prev=1|record_kind=PREPARE|payload_ref=PA|integrity_ref=IA")
+второй: повтор участника разрешён | код 101, compare::two_readers_agree FAILED, расхождений 4 из 289 | первая пара: K4, ошибка: второй участник
+    правка   crates/integration-tests/src/second_reader.rs: ' && !members.contains(m)' → ''
+    строка   "1/N/X/2/5/2/A/A/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ None
+    types    None
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,A|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+второй: WINDOW разрешён | код 101, compare::two_readers_agree FAILED, расхождений 1 из 289 | первая пара: K3, ошибка: record_kind
+    правка   crates/integration-tests/src/second_reader.rs: '"BIND", "LINK", "DENY"' → '"WINDOW", "BIND", "LINK", "DENY"'
+    строка   "1/A/1/0/WINDOW/PA/IA"
+    документ None
+    types    None
+    второй   Some("store_v=1|owner=A|seq=1|prev=0|record_kind=WINDOW|payload_ref=PA|integrity_ref=IA")
+второй: лишнее поле разрешено | код 101, compare::two_readers_agree FAILED, расхождений 8 из 289 | первая пара: K1, лишнее поле
+    правка   crates/integration-tests/src/second_reader.rs: 'if parts.next().is_some()' → 'if parts.next().is_some() && false'
+    строка   "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1/A"
+    документ None
+    types    None
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+второй: 13 цифр разрешены | код 101, compare::two_readers_agree FAILED, расхождений 12 из 289 | первая пара: K1, сумма: ноль, знак, дробь, 13 цифр
+    правка   crates/integration-tests/src/second_reader.rs: 'text.len() <= 12' → 'text.len() <= 13'
+    строка   "N/1/TRANSFER/A/B/1000000000000/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    None
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=1000000000000|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+второй: K4 принимает COMMIT | код 101, compare::two_readers_agree FAILED, расхождений 2 из 289 | первая пара: K4, ошибка: verdict
+    правка   crates/integration-tests/src/second_reader.rs: '&["PREPARED"]' → '&["PREPARED", "COMMIT"]'
+    строка   "1/N/X/2/5/2/A/B/D/A/COMMIT/50/17/PA/TEST/TA"
+    документ None
+    types    None
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=A,B|decider=D|issuer=A|verdict=COMMIT|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+types: знак _ в метке запрещён | код 101, compare::two_readers_agree FAILED, расхождений 20 из 289 | первая пара: K1, знак _ в метке
+    правка   crates/types/src/value.rs: " || *b == b'_'" → ''
+    строка   "N/1/TRANSFER/A_1/B/25/50/K1/0/Standard/MODEL/1"
+    документ Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A_1|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    types    None
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A_1|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+второй: знак _ в метке запрещён | код 101, compare::two_readers_agree FAILED, расхождений 20 из 289 | первая пара: K1, знак _ в метке
+    правка   crates/integration-tests/src/second_reader.rs: " || b == b'_'" → ''
+    строка   "N/1/TRANSFER/A_1/B/25/50/K1/0/Standard/MODEL/1"
+    документ Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A_1|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    types    Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A_1|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    второй   None
+второй: длина участника не ограничена | код 101, compare::two_readers_agree FAILED, расхождений 8 из 289 | первая пара: K4, участник 33
+    правка   crates/integration-tests/src/second_reader.rs: '.filter(|m| is_label(m) && !members.contains(m))' → '.filter(|m| m.starts_with(|c: char| c.is_ascii_uppercase()) && !members.contains(m))'
+    строка   "1/N/X/2/5/2/L00000000000000000000000000000000/B/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ None
+    types    None
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=2|bound_map=5|members=L00000000000000000000000000000000,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+второй: пробел в конце строки обрезан | код 101, compare::two_readers_agree FAILED, расхождений 4 из 289 | первая пара: K1, пробел в конце
+    правка   crates/integration-tests/src/second_reader.rs: "let mut parts = line.split('/');" → "let mut parts = line.trim_end_matches(' ').split('/');"
+    строка   "N/1/TRANSFER/A/B/25/50/K1/0/Standard/MODEL/1 "
+    документ None
+    types    None
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=A|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+второй: ведущий ноль в prev разрешён | код 101, compare::two_readers_agree FAILED, расхождений 1 из 289 | первая пара: K3, ведущий ноль
+    правка   crates/integration-tests/src/second_reader.rs: 'Prev => number(text)\n' → 'Prev => text.parse::<u64>().ok()\n'
+    строка   "1/A/2/01/PREPARE/PA/IA"
+    документ None
+    types    None
+    второй   Some("store_v=1|owner=A|seq=2|prev=01|record_kind=PREPARE|payload_ref=PA|integrity_ref=IA")
+второй: 13 цифр в epoch разрешены | код 101, compare::two_readers_agree FAILED, расхождений 2 из 289 | первая пара: K4, 13 цифр
+    правка   crates/integration-tests/src/second_reader.rs: 'Number => number(text).is_some(),' → 'Number => number(text).is_some() || (name == "epoch" && text.len() == 13),'
+    строка   "1/N/X/1000000000000/5/2/A/B/D/A/PREPARED/50/17/PA/TEST/TA"
+    документ None
+    types    None
+    второй   Some("cert_v=1|chain_id=N|op_id=X|epoch=1000000000000|bound_map=5|members=A,B|decider=D|issuer=A|verdict=PREPARED|expiry=50|height=17|basis_ref=PA|evidence_class=TEST|proof_ref=TA")
+обе программы: строчная буква внутри метки разрешена | код 101, compare::two_readers_agree FAILED, расхождений 20 из 289 | первая пара: K1, строчная буква внутри метки
+    правка   crates/types/src/value.rs: '|b: &u8| b.is_ascii_uppercase()' → '|b: &u8| b.is_ascii_alphabetic()'
+    правка   crates/integration-tests/src/second_reader.rs: '.all(|b| b.is_ascii_uppercase()' → '.all(|b| b.is_ascii_alphabetic()'
+    строка   "N/1/TRANSFER/Ab/B/25/50/K1/0/Standard/MODEL/1"
+    документ None
+    types    Some("chain_id=N|intent_v=1|kind=TRANSFER|source=Ab|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+    второй   Some("chain_id=N|intent_v=1|kind=TRANSFER|source=Ab|recipient=B|amount=25|expiry=50|replay_key=K1|fee_limit=0|priority=Standard|mode=MODEL|protection_v=1")
+порч 27, поймано 27

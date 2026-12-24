@@ -1,0 +1,25 @@
+commit 00729de30c6448bb4051fb998d0ea685e5c303cf
+команда: cargo test --locked -p integration-tests compare -- --show-output
+   Compiling integration-tests v0.1.0 (<папка>/crates/integration-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.52s
+     Running unittests src/lib.rs (<target>/debug/build/integration-tests/cc1ca6c48a149663/out/integration_tests-cc1ca6c48a149663)
+
+running 2 tests
+test compare::every_element_has_a_refused_pair ... ok
+test compare::two_readers_agree ... ok
+
+successes:
+
+---- compare::every_element_has_a_refused_pair stdout ----
+ДП-07: элементов с испорченной парой 51
+
+---- compare::two_readers_agree stdout ----
+ДП-07: пар 267, принять 88, отказать 179, расхождений 0
+
+
+successes:
+    compare::every_element_has_a_refused_pair
+    compare::two_readers_agree
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.01s
+
