@@ -1,0 +1,128 @@
+//! Перечисления P0. Чего в них нет намеренно: docs/d4/a19-verification.md#p0-out.
+
+/// Перечисление, у которого каждому варианту соответствует код из документа.
+macro_rules! codes {
+    ($(#[$about:meta])* $name:ident { $($variant:ident = $code:literal),+ $(,)? }) => {
+        $(#[$about])*
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        pub enum $name { $($variant),+ }
+
+        impl $name {
+            pub const ALL: &[Self] = &[$(Self::$variant),+];
+
+            pub fn code(self) -> &'static str {
+                match self { $(Self::$variant => $code),+ }
+            }
+        }
+    };
+}
+
+codes! {
+    /// Вид записи журнала: docs/d2/records.md#kinds.
+    RecordKind {
+        Bind = "BIND",
+        Link = "LINK",
+        Deny = "DENY",
+        Read = "READ",
+        Prepare = "PREPARE",
+        Refuse = "REFUSE",
+        Evidence = "EVIDENCE",
+        Height = "HEIGHT",
+        Result = "RESULT",
+        Apply = "APPLY",
+    }
+}
+
+codes! {
+    /// Причина отказа участника: docs/d2/records.md#reasons.
+    Reason {
+        Replay = "REPLAY",
+        Conflict = "CONFLICT",
+        Insufficient = "INSUFFICIENT",
+        Recipient = "RECIPIENT",
+        Limit = "LIMIT",
+    }
+}
+
+codes! {
+    /// Итог X.
+    Outcome {
+        Commit = "COMMIT",
+        Abort = "ABORT",
+    }
+}
+
+/// Ответ на запрос: docs/d2/records.md#answers. `NotApplied` — docs/d4/a19-verification.md, ответ A или B на вопрос K.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Answer {
+    Accepted,
+    StaleMap,
+    IdempotencyConflict,
+    Expired,
+    FeeLimit,
+    FormRefusal,
+    AuthorizationRefusal,
+    Pending,
+    Final(Outcome),
+    NotBound,
+    Prepared,
+    Refused(Reason),
+    Applied(Outcome),
+    NotApplied,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn record_kinds_of_p0() {
+        let codes: Vec<_> = RecordKind::ALL.iter().map(|k| k.code()).collect();
+        let expected = [
+            "BIND", "LINK", "DENY", "READ", "PREPARE", "REFUSE", "EVIDENCE", "HEIGHT", "RESULT",
+            "APPLY",
+        ];
+        assert_eq!(codes, expected);
+    }
+
+    #[test]
+    fn reasons_and_outcomes_of_p0() {
+        let reasons: Vec<_> = Reason::ALL.iter().map(|r| r.code()).collect();
+        assert_eq!(
+            reasons,
+            ["REPLAY", "CONFLICT", "INSUFFICIENT", "RECIPIENT", "LIMIT"]
+        );
+        let outcomes: Vec<_> = Outcome::ALL.iter().map(|o| o.code()).collect();
+        assert_eq!(outcomes, ["COMMIT", "ABORT"]);
+    }
+
+    /// Новый или удалённый ответ не соберётся, пока его не сверят со списком документа.
+    #[test]
+    fn answers_of_p0() {
+        fn name(answer: Answer) -> &'static str {
+            match answer {
+                Answer::Accepted => "X принята",
+                Answer::StaleMap => "STALE_MAP",
+                Answer::IdempotencyConflict => "IDEMPOTENCY_CONFLICT",
+                Answer::Expired => "EXPIRED",
+                Answer::FeeLimit => "FEE_LIMIT",
+                Answer::FormRefusal => "отказ формы",
+                Answer::AuthorizationRefusal => "отказ разрешения",
+                Answer::Pending => "PENDING",
+                Answer::Final(outcome) => outcome.code(),
+                Answer::NotBound => "X не привязана",
+                Answer::Prepared => "PREPARED",
+                Answer::Refused(reason) => reason.code(),
+                Answer::Applied(Outcome::Commit) => "применён COMMIT",
+                Answer::Applied(Outcome::Abort) => "применён ABORT",
+                Answer::NotApplied => "не применён",
+            }
+        }
+        assert_eq!(name(Answer::Final(Outcome::Abort)), "ABORT");
+        assert_eq!(name(Answer::Refused(Reason::Limit)), "LIMIT");
+        assert_ne!(
+            Answer::Final(Outcome::Commit),
+            Answer::Applied(Outcome::Commit)
+        );
+    }
+}
