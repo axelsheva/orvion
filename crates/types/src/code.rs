@@ -1,5 +1,13 @@
 //! Перечисления P0. Чего в них нет намеренно: docs/d4/a19-verification.md#p0-out.
 
+use crate::value::FormError;
+
+/// Значение, которое документ записывает кодом.
+pub trait Code: Copy {
+    fn code(self) -> &'static str;
+    fn from_code(code: &str) -> Result<Self, FormError>;
+}
+
 /// Перечисление, у которого каждому варианту соответствует код из документа.
 macro_rules! codes {
     ($(#[$about:meta])* $name:ident { $($variant:ident = $code:literal),+ $(,)? }) => {
@@ -9,9 +17,15 @@ macro_rules! codes {
 
         impl $name {
             pub const ALL: &[Self] = &[$(Self::$variant),+];
+        }
 
-            pub fn code(self) -> &'static str {
+        impl Code for $name {
+            fn code(self) -> &'static str {
                 match self { $(Self::$variant => $code),+ }
+            }
+
+            fn from_code(code: &str) -> Result<Self, FormError> {
+                match code { $($code => Ok(Self::$variant),)+ _ => Err(FormError::Code) }
             }
         }
     };
@@ -49,6 +63,43 @@ codes! {
     Outcome {
         Commit = "COMMIT",
         Abort = "ABORT",
+    }
+}
+
+codes! {
+    /// Утверждение участника в свидетельстве K4. Код отказа закрепят к P1.
+    Prepared {
+        Prepared = "PREPARED",
+    }
+}
+
+codes! {
+    /// Тип свидетельства. В P0 только условное.
+    EvidenceClass {
+        Test = "TEST",
+    }
+}
+
+codes! {
+    /// Вид действия. В P0 только перевод.
+    Kind {
+        Transfer = "TRANSFER",
+    }
+}
+
+codes! {
+    /// Режим перевода. В P0 только открытая модель.
+    Mode {
+        Model = "MODEL",
+    }
+}
+
+codes! {
+    /// Класс обслуживания: docs/d2/records.md#intent.
+    Priority {
+        Economy = "Economy",
+        Standard = "Standard",
+        Priority = "Priority",
     }
 }
 

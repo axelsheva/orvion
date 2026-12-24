@@ -14,12 +14,18 @@ pub enum FormError {
     Number,
     Version,
     List,
-    /// Сумма перевода или срок равны нулю.
+    /// Сумма перевода, срок или номер записи равны нулю.
     Zero,
     /// Лимит комиссии задан в другом профиле, чем сумма.
     Profile,
-    /// Намерение и запрос называют разные сети.
+    /// Сеть не та, которую назвал вызывающий.
     Chain,
+    /// Кода нет в перечислении.
+    Code,
+    /// `prev` не равен `seq` − 1.
+    Prev,
+    /// Строка длиннее предела, короче записи или не равна своей повторной записи.
+    Line,
 }
 
 /// Метка: от 1 до 32 символов, первый — заглавная буква, дальше заглавные буквы, цифры и `_`.
@@ -87,6 +93,29 @@ impl Expiry {
 
     pub fn height(self) -> Height {
         self.0
+    }
+}
+
+/// Номер записи журнала: от 1 без пропусков.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Seq(Number);
+
+impl Seq {
+    pub fn new(number: Number) -> Result<Self, FormError> {
+        if number.get() == 0 {
+            Err(FormError::Zero)
+        } else {
+            Ok(Self(number))
+        }
+    }
+
+    pub fn number(self) -> Number {
+        self.0
+    }
+
+    /// Номер предыдущей записи, у первой 0.
+    pub fn prev(self) -> Number {
+        Number(self.0.get() - 1)
     }
 }
 

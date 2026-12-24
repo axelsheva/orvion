@@ -1,25 +1,7 @@
 //! Намерение: docs/d2/records.md#intent. Запрос и нормализованное действие: docs/d2/records.md#normal.
 
+use crate::code::{Kind, Mode, Priority};
 use crate::value::{Amount, Expiry, FormError, Label, Number, OpId, Version};
-
-/// Вид действия. В P0 только перевод.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Kind {
-    Transfer,
-}
-
-/// Режим перевода. В P0 только открытая модель.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Mode {
-    Model,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Priority {
-    Economy,
-    Standard,
-    Priority,
-}
 
 /// Двенадцать полей намерения в порядке документа, до проверки.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]

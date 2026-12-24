@@ -2,14 +2,16 @@
 //! Неверное значение создать нельзя: конструктор возвращает [`FormError`] и ничего не исправляет.
 
 mod code;
+mod line;
 mod request;
 mod value;
 
-pub use code::{Answer, Outcome, Reason, RecordKind};
-pub use request::{
-    Action, Intent, IntentFields, Kind, Method, Mode, Priority, Request, RequestKey,
+pub use code::{
+    Answer, Code, EvidenceClass, Kind, Mode, Outcome, Prepared, Priority, Reason, RecordKind,
 };
+pub use line::{Certificate, Decision, Evidence, JournalLine};
+pub use request::{Action, Intent, IntentFields, Method, Request, RequestKey};
 pub use value::{
-    Amount, AmountError, Expiry, FormError, Height, Label, List, MAX, Number, OpId, Profile, Tick,
-    Version,
+    Amount, AmountError, Expiry, FormError, Height, Label, List, MAX, Number, OpId, Profile, Seq,
+    Tick, Version,
 };
