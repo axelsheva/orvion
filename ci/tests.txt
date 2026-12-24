@@ -1,0 +1,10 @@
+# Ожидаемое число тестов в каждой цели, для ci/tests.py. Меняют тем же коммитом, что и тесты.
+# цель, файл цели или doc, число
+integration_tests src/lib.rs 1
+integration_tests doc 0
+ledger src/lib.rs 1
+ledger doc 0
+simulator src/lib.rs 1
+simulator doc 0
+types src/lib.rs 1
+types doc 0

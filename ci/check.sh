@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Команды 1–6 и 9 из docs/d2/a18-development.md#commands внутри машины СБ1. Запускает ci/vm.sh.
+# check.sh <bundle> <commit> <ошибка или none>. Первая ошибка останавливает остальные команды.
+set -euo pipefail
+export PATH="$HOME/.cargo/bin:$PATH"
+bundle=$(realpath "$1"); commit=$2; defect=$3
+work=$(mktemp -d)
+
+stop() { echo "СТОП: $*"; exit 1; }
+same() { [ "$2" = "$3" ] || stop "$1: ожидалось «$3», получено «$2»"; echo "сверено: $1: $2"; }
+run() {
+  local number=$1 code=0; shift
+  echo; echo "== Команда $number: $*"
+  "$@" > "$work/out" 2>&1 < /dev/null || code=$?
+  cat "$work/out"; echo "код $code"
+  [ "$code" = 0 ] || stop "команда $number: код $code"
+}
+clean() {
+  local changes; changes=$(git status --porcelain) || stop "git status"
+  [ -z "$changes" ] || stop "дерево изменилось: $changes"
+  echo "сверено: дерево и Cargo.lock не изменились"
+}
+# Предупреждения самого Cargo не меняют код завершения, «-D warnings» их не ловит.
+quiet() { ! grep '^warning' "$work/out" || stop "команда $1: есть предупреждения"; echo "сверено: предупреждений нет"; }
+
+# Намеренная ошибка — отдельный коммит в копии, чтобы сверка дерева не сработала раньше.
+spoil() {
+  local lib=crates/types/src/lib.rs
+  case $defect in
+    none) return ;;
+    format) printf '\n#[cfg(test)]\nmod defect {\n  #[test]\n    fn defect() {}\n}\n' >> $lib ;;
+    warning) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        let unused = 1;\n    }\n}\n' >> $lib ;;
+    test) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        panic!();\n    }\n}\n' >> $lib ;;
+    edge) printf '\n[dev-dependencies]\nledger = { path = "../ledger" }\n' >> crates/types/Cargo.toml; cargo generate-lockfile ;;
+    notest) sed -i 's/#\[test\]/#[cfg(any())]/' $lib ;;
+    lock) rm Cargo.lock ;;
+    channel) sed -i 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
+    version) rustup toolchain install 1.99.0 --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
+    *) stop "неизвестная ошибка" ;;
+  esac
+  git -c user.name=ci -c user.email=ci@invalid commit -qam "намеренная ошибка: $defect"
+  git show --stat --format='%s' HEAD; git show --format= -U0 HEAD -- crates rust-toolchain.toml
+}
+
+check() {
+  echo "== Паспорт среды, снимок архива 20261213T000000Z"
+  date -u +%FT%TZ; grep PRETTY_NAME /etc/os-release; uname -srm
+  echo "виртуализация: $(systemd-detect-virt)"; lscpu | grep 'Model name'; nproc; free -m | sed -n 2p; findmnt -no FSTYPE,SIZE /
+  cc --version | sed -n 1p; ld --version | sed -n 1p; rustup --version 2> /dev/null
+  for p in gcc=4:13.2.0-7ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 binutils=2.42-4ubuntu2.11 libc6-dev=2.39-0ubuntu8.13; do
+    same "пакет ${p%%=*}" "$(dpkg-query -W -f '${Version}' "${p%%=*}")" "${p#*=}"
+  done
+  dpkg-query -W > "$work/packages"; echo "пакетов $(wc -l < "$work/packages"), SHA-256 списка $(sha256sum < "$work/packages" | cut -d' ' -f1)"
+
+  git init -q "$work/orvion"; cd "$work/orvion"
+  git fetch -q "$bundle" HEAD; git checkout -q --detach FETCH_HEAD
+  same commit "$(git rev-parse HEAD)" "$commit"
+  echo "намеренная ошибка: $defect"; spoil; clean
+
+  same "канал в rust-toolchain.toml" "$(grep '^channel' rust-toolchain.toml)" 'channel = "1.100.1"'
+  run 1 rustc -Vv;              same rustc "$(sed -n 1p "$work/out")" "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  run 1 cargo --version;        same cargo "$(cat "$work/out")" "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+  run 1 rustfmt --version;      same rustfmt "$(cat "$work/out")" "rustfmt 1.11.0-stable (20ddd01716 2026-11-25)"
+  run 1 cargo clippy --version; same clippy "$(cat "$work/out")" "clippy 0.1.100 (20ddd01716 2026-11-25)"
+  run 2 cargo fetch --locked; clean
+  echo; echo "== Команда 3: cargo metadata --locked --format-version 1"
+  cargo metadata --locked --format-version 1 > "$work/metadata" < /dev/null || stop "команда 3: код $?"
+  echo "код 0"; python3 ci/graph.py < "$work/metadata" || stop "команда 3: сверка графа"
+  run 4 cargo fmt --all -- --check; [ ! -s "$work/out" ] || stop "команда 4: есть вывод"
+  run 5 cargo build --workspace --locked; quiet 5; clean
+  run 6 cargo clippy --workspace --all-targets --locked -- -D warnings; quiet 6
+  echo; echo "== Команды 7 и 8: пропуск, цели T02 ещё нет. Их включает orvion-kls.32"
+  run 9 cargo test --workspace --locked; quiet 9
+  python3 ci/tests.py < "$work/out" || stop "команда 9: число тестов"
+  clean
+  echo; echo "ВСЁ СОВПАЛО"
+}
+
+check 2>&1 | sed -u "s#$work/##g; s#$HOME#~#g"
