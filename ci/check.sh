@@ -72,6 +72,8 @@ check() {
   echo; echo "== Команды 7 и 8: пропуск, цели T02 ещё нет. Их включает orvion-kls.32"
   run 9 cargo test --workspace --locked; quiet 9
   python3 ci/tests.py < "$work/out" || stop "команда 9: число тестов"
+  run 9 cargo test --locked -p integration-tests compare -- --show-output; quiet 9
+  grep -q '^ДП-07: пар [1-9]' "$work/out" || stop "ДП-07: число пар"
   clean
   echo; echo "ВСЁ СОВПАЛО"
 }

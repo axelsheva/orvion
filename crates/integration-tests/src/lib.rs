@@ -5,3 +5,8 @@ use types as _;
 
 /// Вторая программа чтения для ДП-07. Её меняет только автор, который не читал `types` (orvion-kls.6).
 pub mod second_reader;
+
+#[cfg(test)]
+mod compare;
+#[cfg(test)]
+mod pairs;

@@ -42,10 +42,10 @@
 - Вид строки, профиль сумм K1 и сеть называет вызывающий. Другой `chain_id` в K1, K4 и K5 — отказ формы.
 - `members` — от 1 до 16 разных меток в любом порядке. Что это ровно A и B в этом порядке, проверяет привязка.
 - `verdict` в K4 — только PREPARED, в K5 — COMMIT или ABORT. Код для отказа участника закрепят [к P1](records.md#d3-debt).
-- `kind` — только TRANSFER, `mode` — только MODEL, `priority` — Economy, Standard или Priority. `source`, `recipient`, `owner`, `decider` и `issuer` — любая метка. `epoch`, `bound_map`, `height` и `fee_limit` могут быть 0.
+- `kind` — только TRANSFER, `mode` — только MODEL, `priority` — Economy, Standard или Priority. `source`, `recipient`, `replay_key`, `owner`, `decider`, `issuer` и каждая ссылка — любая метка. `epoch`, `bound_map`, `height` и `fee_limit` могут быть 0.
 - `record_kind` — код из [таблицы видов](records.md#kinds), кроме WINDOW. `seq` не меньше 1, `prev` равен `seq` − 1 у каждой записи.
 - `evidence_class` — только TEST. Версии равны 1, сумма K1 и срок не меньше 1.
-- Чтение **не** проверяет, может ли `owner` писать такой `record_kind`, кто такой `issuer`, вовремя ли `height`, существует ли цель ссылки, разные ли `source` и `recipient` и не больше ли MAX сумма m + `fee_limit`. Это решают состояние, полномочие или [приём](../d3/a10-ledger.md#limits).
+- Чтение **не** проверяет, может ли `owner` писать такой `record_kind`, кто такой `issuer`, вовремя ли `height`, существует ли цель ссылки, подходит ли `basis_ref` к `verdict`, разные ли `source` и `recipient` и не больше ли MAX сумма m + `fee_limit`. Это решают состояние, полномочие или [приём](../d3/a10-ledger.md#limits).
 
 **Общие входы C1.** N — испытательная сеть. Версии правил, сообщения, защиты и хранения равны 1.
 Эпоха 2, карта привязки 5, участники A и B, решает D, срок 50, высота D при своевременном приёме 40.
