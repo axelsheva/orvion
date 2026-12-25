@@ -1,5 +1,6 @@
 //! Независимый последовательный эталон: docs/d3/a10-ledger.md#reference. Состав корня: docs/d2/records.md#root.
-//! Суммы он считает сам: намерение берёт из входа, комиссию и базу из привязки, числа подготовки и проводок не читает.
+//! Суммы он считает сам: намерение берёт из входа, комиссию и базу из привязки, но только из пар входа.
+//! Числа подготовки и проводок не читает.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,6 +13,8 @@ pub struct Start {
     pub free: BTreeMap<Label, Amount>,
     /// Намерения по X такие, какими их подали: из них деньги, стороны и `replay_key`.
     pub intents: BTreeMap<OpId, Intent>,
+    /// Пары «комиссия, база», которые вход предлагает для X: строка `op` и строки `request`.
+    pub fees: BTreeMap<OpId, Vec<(Amount, Amount)>>,
     /// Права, которые не принимают зачисления.
     pub no_credit: BTreeSet<Label>,
 }
@@ -31,6 +34,12 @@ pub enum Error {
     Unbound(OpId),
     /// Запись называет X, намерения которой нет во входе.
     NoIntent(OpId),
+    /// Комиссии и базы записи нет среди пар входа или комиссия выше `fee_limit`.
+    Fee(OpId),
+    /// У X одно право на обеих сторонах: docs/d3/a10-ledger.md#same-right.
+    SameRight(OpId),
+    /// Отказ по X, о которой участник уже писал: docs/d3/a10-ledger.md#participant.
+    Repeat(OpId),
     /// У отправителя не хватает денег.
     Funds(OpId),
     /// Зачисление превышает предел получателя.
@@ -149,12 +158,28 @@ impl Expected {
     }
 }
 
-/// Привязка с намерением из входа: ошибка в намерении записи не должна попасть в ожидаемое.
+/// Привязка записи, сверенная со входом: ошибка роли в намерении или комиссии не должна попасть в ожидаемое.
 fn own(start: &Start, binding: &Binding) -> Result<Binding, Error> {
     let intent = start
         .intents
         .get(&binding.op_id)
         .ok_or_else(|| Error::NoIntent(binding.op_id.clone()))?;
+    let fields = intent.fields();
+    if fields.source == fields.recipient {
+        return Err(Error::SameRight(binding.op_id.clone()));
+    }
+    let pair = (binding.fee, binding.fee_base);
+    let offered = start
+        .fees
+        .get(&binding.op_id)
+        .is_some_and(|pairs| pairs.contains(&pair));
+    let within = binding
+        .fee
+        .compare(fields.fee_limit)
+        .is_ok_and(|order| order.is_le());
+    if !offered || !within {
+        return Err(Error::Fee(binding.op_id.clone()));
+    }
     Ok(Binding {
         intent: intent.clone(),
         ..binding.clone()
@@ -222,6 +247,16 @@ pub fn check_refusal(start: &Start, before: &[Record], refusal: &Record) -> Resu
         return Err(Error::NotRefusal);
     };
     let binding = own(start, binding)?;
+    let recorded = before.iter().any(|record| match &record.content {
+        Content::Prepare { binding: b, .. } | Content::Refuse { binding: b, .. } => {
+            b.op_id == binding.op_id
+        }
+        Content::Apply { op_id, .. } => *op_id == binding.op_id,
+        _ => false,
+    });
+    if recorded {
+        return Err(Error::Repeat(binding.op_id));
+    }
     let who = &refusal.owner;
     let mut state = Expected::new(start);
     // Подготовленные и ещё не применённые X.
@@ -249,12 +284,11 @@ pub fn check_refusal(start: &Start, before: &[Record], refusal: &Record) -> Resu
     let balances = *state.of(who, intent.amount);
     let due = if *who == intent.source {
         let key = (who.clone(), intent.replay_key.clone());
-        let taken = state.spent.get(&key).is_some_and(|x| *x != binding.op_id)
+        // Своих записей по X здесь нет, поэтому расход и связанное принадлежат другим X.
+        let taken = state.spent.contains_key(&key)
             || held.values().any(|other| {
-                let other_intent = other.intent.fields();
-                other.op_id != binding.op_id
-                    && other_intent.source == *who
-                    && other_intent.replay_key == intent.replay_key
+                let other = other.intent.fields();
+                other.source == *who && other.replay_key == intent.replay_key
             });
         let need = m + binding.fee.units();
         let free = balances.free.units();

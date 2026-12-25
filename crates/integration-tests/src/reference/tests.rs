@@ -58,7 +58,12 @@ fn bound(profile: Profile, x: &str, from: &str, to: &str, m: u64, key: &str) -> 
         rules_v: Version::new(1).unwrap(),
         epoch: number(2),
         bound_map: number(5),
-        members: List::new(vec![label(from), label(to)]).unwrap(),
+        members: List::new(if from == to {
+            vec![label(from)]
+        } else {
+            vec![label(from), label(to)]
+        })
+        .unwrap(),
         decider: label("D"),
         fee: amount(profile, fee),
         fee_base: amount(profile, base),
@@ -148,7 +153,7 @@ fn refuse(owner: &str, binding: Binding, reason: Reason) -> Record {
     record(owner, content)
 }
 
-/// Вход с намерениями всех X, которые названы в записях.
+/// Вход с намерениями и комиссиями всех X, которые названы в записях.
 fn known<'a>(mut start: Start, records: impl IntoIterator<Item = &'a Record>) -> Start {
     for record in records {
         if let Content::Bind { binding, .. }
@@ -158,6 +163,8 @@ fn known<'a>(mut start: Start, records: impl IntoIterator<Item = &'a Record>) ->
             start
                 .intents
                 .insert(binding.op_id.clone(), binding.intent.clone());
+            let pairs = start.fees.entry(binding.op_id.clone()).or_default();
+            pairs.push((binding.fee, binding.fee_base));
         }
     }
     start
@@ -177,6 +184,7 @@ fn start(profile: Profile, a: u64, b: u64) -> Start {
     Start {
         free: BTreeMap::from(free),
         intents: BTreeMap::new(),
+        fees: BTreeMap::new(),
         no_credit: BTreeSet::new(),
     }
 }
@@ -277,6 +285,96 @@ fn a_wrong_intent_in_the_records_changes_nothing() {
     );
 }
 
+/// Комиссию и базу задаёт вход: docs/d4/a19-verification.md#input. Иную пару роли эталон не принимает.
+#[test]
+fn a_fee_that_the_input_does_not_offer_is_an_error() {
+    let paid = bound(Profile::M3, "X", "A", "B", 2_500, "K1");
+    let pair = |fee, base| (amount(Profile::M3, fee), amount(Profile::M3, base));
+    let with = |(fee, fee_base)| Binding {
+        fee,
+        fee_base,
+        ..paid.clone()
+    };
+    let mut input = known(start(Profile::M3, 2_600, 700), &[bind(paid.clone())]);
+    let fee_error = Error::Fee(op("X"));
+    let next = bound(Profile::M3, "Y", "A", "B", 1, "K2");
+    input = known(input, &[bind(next.clone())]);
+    for wrong in [pair(14, 0), pair(500, 11)].map(with) {
+        assert_eq!(
+            expected(&input, &commit(wrong.clone())),
+            Err(fee_error.clone())
+        );
+        // Комиссия 500 оправдала бы ложный INSUFFICIENT.
+        let refusal = refuse("A", wrong.clone(), Reason::Insufficient);
+        assert_eq!(check_refusal(&input, &[], &refusal), Err(fee_error.clone()));
+        let refusal = refuse("A", next.clone(), Reason::Insufficient);
+        let before = [prepare("A", wrong)];
+        assert_eq!(
+            check_refusal(&input, &before, &refusal),
+            Err(fee_error.clone())
+        );
+    }
+
+    // Вторую пару даёт строка `request`: привязка с ней верна.
+    let offered = input.fees.get_mut(&op("X")).unwrap();
+    offered.extend([pair(12, 9), pair(500, 11)]);
+    let state = expected(&input, &commit(with(pair(12, 9)))).unwrap();
+    assert_eq!(units(&state, "A"), [88, 0, 0, 8, 4]);
+    // Пара из входа выше fee_limit 14 тоже неверна: D такую не привязывает.
+    let above = commit(with(pair(500, 11)));
+    assert_eq!(expected(&input, &above), Err(fee_error));
+}
+
+/// docs/d3/a10-ledger.md#numbers: в M1 комиссии нет.
+#[test]
+fn a_fee_in_m1_is_an_error() {
+    let input = known(start(Profile::M1, 100, 7), &[bind(c1())]);
+    let fee = amount(Profile::M1, 5);
+    let wrong = Binding { fee, ..c1() };
+    assert_eq!(expected(&input, &commit(wrong)), Err(Error::Fee(op("X"))));
+}
+
+/// docs/d3/a10-ledger.md#same-right: такую X не привязывают и не готовят.
+#[test]
+fn a_transfer_to_the_same_right_is_an_error() {
+    let same = bound(Profile::M1, "X", "A", "A", 25, "K1");
+    let other = bound(Profile::M1, "Y", "A", "B", 1, "K2");
+    let input = known(
+        start(Profile::M1, 100, 7),
+        &[bind(same.clone()), bind(other.clone())],
+    );
+    let error = Err(Error::SameRight(op("X")));
+    assert_eq!(expected(&input, &commit(same.clone())).map(drop), error);
+    let refusal = refuse("A", same.clone(), Reason::Insufficient);
+    assert_eq!(check_refusal(&input, &[], &refusal), error);
+    let refusal = refuse("A", other, Reason::Insufficient);
+    let before = [prepare("A", same)];
+    assert_eq!(check_refusal(&input, &before, &refusal), error);
+}
+
+/// docs/d3/a10-ledger.md#participant: по X с записью участник новый отказ не пишет.
+#[test]
+fn a_refusal_of_a_recorded_x_is_an_error() {
+    let x = bound(Profile::M1, "X", "A", "B", 80, "K1");
+    let input = known(start(Profile::M1, 100, 7), &[bind(x.clone())]);
+    let held = prepare("A", x.clone());
+    for before in [
+        vec![held.clone()],
+        vec![held, apply("A", "X", debit())],
+        vec![refuse("A", x.clone(), Reason::Insufficient)],
+        vec![apply("A", "X", Posting::Nothing)],
+    ] {
+        for reason in [Reason::Conflict, Reason::Replay] {
+            let refusal = refuse("A", x.clone(), reason);
+            assert_eq!(
+                check_refusal(&input, &before, &refusal),
+                Err(Error::Repeat(op("X"))),
+                "{before:?}"
+            );
+        }
+    }
+}
+
 /// X без намерения во входе посчитать не из чего.
 #[test]
 fn a_binding_without_an_intent_is_an_error() {
@@ -361,7 +459,7 @@ fn ac3_every_reason_true_and_false() {
         Option<Reason>,
     );
     let cases: Vec<Case> = vec![
-        // REPLAY: ключ занят, израсходован, свободен после ABORT и своя X.
+        // REPLAY: ключ занят, израсходован, свободен после ABORT и в другом праве.
         (&plain, vec![y(25)], "A", x(25, "K1"), Replay, Some(Replay)),
         (
             &plain,
@@ -380,6 +478,15 @@ fn ac3_every_reason_true_and_false() {
             None,
         ),
         (&plain, vec![y(25)], "A", x(25, "K2"), Replay, None),
+        // Ожидаемое зачисление с тем же ключом чужого права ключ A не занимает.
+        (
+            &plain,
+            vec![prepare("A", m1("Y", "B", "A", 7, "K1"))],
+            "A",
+            x(25, "K1"),
+            Replay,
+            None,
+        ),
         // CONFLICT и INSUFFICIENT: граница — свободно плюс связанное по другим X.
         (
             &plain,
