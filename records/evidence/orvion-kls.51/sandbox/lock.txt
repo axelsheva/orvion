@@ -1,0 +1,49 @@
+случай lock
+
+ Cargo.lock | 31 -------------------------------
+ 1 file changed, 31 deletions(-)
+== Разница папки ci/ между базой и копией
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-25T13:46:13Z
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+сверено: commit: cb520ae8d7782690ebbcb46ccd86a6bf51cac5d5
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+error: cannot create the lock file orvion/Cargo.lock because --locked was passed to prevent this
+help: to generate the lock file without accessing the network, remove the --locked flag and use --offline instead.
+код 101
+СТОП: команда 2: код 101
+код песочницы 79 (0 — успех, 79 — отказ проверки, 2 — ошибка песочницы)

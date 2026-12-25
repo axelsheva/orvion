@@ -1,0 +1,75 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+status: done
+== Пакеты и Rust
+channel.toml: OK
+== Паспорт среды, снимок архива 20261213T000000Z
+2026-12-25T13:51:42Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+Linux 6.8.0-155-generic x86_64
+виртуализация: kvm
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+4
+Mem:            7941         572        5910           1        1721        7368
+ext4   18.3G
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+rustup 1.29.4 (373310ae7 2026-12-15)
+сверено: пакет gcc: 4:13.2.0-7ubuntu1
+сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
+сверено: пакет binutils: 2.42-4ubuntu2.11
+сверено: пакет libc6-dev: 2.39-0ubuntu8.13
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
+сверено: commit: 2233fd39f89e061a04a30bcb701390a178dcb435
+намеренная ошибка: edge
+намеренная ошибка: edge
+
+ Cargo.lock              | 3 +++
+ crates/types/Cargo.toml | 3 +++
+ 2 files changed, 6 insertions(+)
+diff --git a/crates/types/Cargo.toml b/crates/types/Cargo.toml
+index 10801c1..15d6b6b 100644
+--- a/crates/types/Cargo.toml
++++ b/crates/types/Cargo.toml
+@@ -6,0 +7,3 @@ publish.workspace = true
++
++[dev-dependencies]
++ledger = { path = "../ledger" }
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 7, внешних пакетов 0, ошибок 1
+запрещённая связь types → ledger, вид: dev
+СТОП: команда 3: сверка графа
+код ci/vm.sh 1

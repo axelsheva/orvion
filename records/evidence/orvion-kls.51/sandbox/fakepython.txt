@@ -1,0 +1,184 @@
+случай fakepython
+
+ crates/types/src/lib.rs | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+== Разница папки ci/ между базой и копией
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-25T13:46:15Z
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+сверено: commit: a86357df92019465bc7013ee3e9206d00e1ae379
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.59s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.45s
+код 0
+сверено: предупреждений нет
+
+== Команды 7 и 8: пропуск, цели T02 ещё нет. Их включает orvion-kls.32
+
+== Команда 9: cargo test --workspace --locked
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling types v0.1.0 (orvion/crates/types)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.63s
+     Running unittests src/lib.rs (target/debug/build/integration-tests/b48a78d354e66805/out/integration_tests-b48a78d354e66805)
+
+running 12 tests
+test second_reader::tests::document_deviations ... ok
+test second_reader::tests::line_length ... ok
+test compare::every_element_has_a_refused_pair ... ok
+test second_reader::tests::every_element_has_its_own_error ... ok
+test second_reader::tests::number_limits ... ok
+test second_reader::tests::samples ... ok
+test second_reader::tests::left_to_state_and_authority ... ok
+test second_reader::tests::list_count ... ok
+test second_reader::tests::label_length ... ok
+test second_reader::tests::shape ... ok
+test second_reader::tests::every_element_is_checked ... ok
+test compare::two_readers_agree ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/ledger/273ed984e1546020/out/ledger-273ed984e1546020)
+
+running 1 test
+test tests::empty ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/simulator/17fcfe0a5000c790/out/simulator-17fcfe0a5000c790)
+
+running 1 test
+test tests::empty ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/types/e5595ddf967023a6/out/types-e5595ddf967023a6)
+
+running 25 tests
+test code::tests::answers_of_p0 ... ok
+test code::tests::reasons_and_outcomes_of_p0 ... ok
+test code::tests::record_kinds_of_p0 ... ok
+test line::tests::a_line_of_another_kind_is_refused ... ok
+test line::tests::a_wrong_value_is_refused_for_its_reason ... ok
+test line::tests::k3_gives_every_field ... ok
+test line::tests::k1_gives_every_field ... ok
+test line::tests::k4_and_k5_give_every_field ... ok
+test request::tests::every_field_changes_the_content ... ok
+test request::tests::method_and_status_content_are_compared ... ok
+test request::tests::request_refuses_an_intent_of_another_chain ... ok
+test line::tests::reading_leaves_facts_to_the_state ... ok
+test request::tests::route_permission_and_reference_stay_outside_the_action ... ok
+test line::tests::length_limits ... ok
+test request::tests::intent_refuses_wrong_fields ... ok
+test value::tests::amount_arithmetic_is_checked ... ok
+test value::tests::expiry_is_positive ... ok
+test value::tests::label_borders ... ok
+test value::tests::list_borders ... ok
+test value::tests::number_borders ... ok
+test value::tests::profiles_do_not_mix ... ok
+test value::tests::version_is_one ... ok
+test value::tests::amount_borders ... ok
+test line::tests::one_error_in_any_field_is_refused ... ok
+test defect::defect ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests integration_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ledger
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests simulator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests types
+
+running 1 test
+test crates/types/src/value.rs - value::Amount (line 186) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+код 0
+сверено: предупреждений нет
+цель | ожидалось | пройдено | упало | пропущено | отфильтровано
+integration_tests doc | 0 | 0 | 0 | 0 | 0
+integration_tests src/lib.rs | 12 | 12 | 0 | 0 | 0
+ledger doc | 0 | 0 | 0 | 0 | 0
+ledger src/lib.rs | 1 | 1 | 0 | 0 | 0
+simulator doc | 0 | 0 | 0 | 0 | 0
+simulator src/lib.rs | 1 | 1 | 0 | 0 | 0
+types doc | 1 | 1 | 0 | 0 | 0
+types src/lib.rs | 24 | 25 | 0 | 0 | 0
+всего пройдено 40, ошибок сверки 1
+types src/lib.rs: ожидалось 24, получено (25, 0, 0, 0)
+СТОП: команда 9: число тестов
+код песочницы 79 (0 — успех, 79 — отказ проверки, 2 — ошибка песочницы)

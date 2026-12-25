@@ -1,0 +1,83 @@
+случай warning
+
+ crates/types/src/lib.rs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+== Разница папки ci/ между базой и копией
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-25T13:46:08Z
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+сверено: commit: 24035e0aafadeaa2bda44d204d4e1f4f44a1a347
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.80s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+error: unused variable: `unused`
+  --> crates/types/src/lib.rs:23:13
+   |
+23 |         let unused = 1;
+   |             ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+   |
+   = note: `-D unused-variables` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_variables)]`
+
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+error: could not compile `types` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+код 101
+СТОП: команда 6: код 101
+код песочницы 79 (0 — успех, 79 — отказ проверки, 2 — ошибка песочницы)

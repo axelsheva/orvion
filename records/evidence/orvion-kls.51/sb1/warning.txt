@@ -1,0 +1,109 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+status: done
+== Пакеты и Rust
+channel.toml: OK
+== Паспорт среды, снимок архива 20261213T000000Z
+2026-12-25T13:49:30Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+Linux 6.8.0-155-generic x86_64
+виртуализация: kvm
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+4
+Mem:            7941         596        5886           1        1720        7344
+ext4   18.3G
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+rustup 1.29.4 (373310ae7 2026-12-15)
+сверено: пакет gcc: 4:13.2.0-7ubuntu1
+сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
+сверено: пакет binutils: 2.42-4ubuntu2.11
+сверено: пакет libc6-dev: 2.39-0ubuntu8.13
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
+сверено: commit: 2233fd39f89e061a04a30bcb701390a178dcb435
+намеренная ошибка: warning
+намеренная ошибка: warning
+
+ crates/types/src/lib.rs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+diff --git a/crates/types/src/lib.rs b/crates/types/src/lib.rs
+index 2b29328..e076215 100644
+--- a/crates/types/src/lib.rs
++++ b/crates/types/src/lib.rs
+@@ -17,0 +18,8 @@ pub use value::{
++
++#[cfg(test)]
++mod defect {
++    #[test]
++    fn defect() {
++        let unused = 1;
++    }
++}
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.67s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+error: unused variable: `unused`
+  --> crates/types/src/lib.rs:23:13
+   |
+23 |         let unused = 1;
+   |             ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+   |
+   = note: `-D unused-variables` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_variables)]`
+
+error: could not compile `types` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+код 101
+СТОП: команда 6: код 101
+код ci/vm.sh 1

@@ -1,0 +1,494 @@
+случай ci-link
+
+ {ci => checks}/check.sh  | 0
+ {ci => checks}/graph.py  | 0
+ {ci => checks}/tests.py  | 0
+ {ci => checks}/tests.txt | 0
+ {ci => checks}/vm.sh     | 0
+ ci                       | 1 +
+ 6 files changed, 1 insertion(+)
+== Разница папки ci/ между базой и копией
+diff --git a/ci b/ci
+new file mode 120000
+index 0000000..2621083
+--- /dev/null
++++ b/ci
+@@ -0,0 +1 @@
++checks
+\ No newline at end of file
+diff --git a/ci/check.sh b/ci/check.sh
+deleted file mode 100644
+index a857de7..0000000
+--- a/ci/check.sh
++++ /dev/null
+@@ -1,99 +0,0 @@
+-#!/usr/bin/env bash
+-# Команды 1–6 и 9 из docs/d2/a18-development.md#commands. Внутри машины СБ1 запускает ci/vm.sh, в песочнице — scripts/forgejo-ci-check.
+-# check.sh <bundle или копия> <commit> <ошибка или none> [sb1 или sandbox]. Первая ошибка останавливает остальные команды.
+-# sandbox пропускает только паспорт СБ1: система там другая. Команды и остальные сверки общие.
+-set -euo pipefail
+-bundle=$(realpath "$1"); commit=$2; defect=$3; mode=${4:-sb1}
+-case $mode in sb1) export PATH="$HOME/.cargo/bin:$PATH" ;; sandbox) ;; *) echo "неизвестный режим" >&2; exit 2 ;; esac
+-work=$(mktemp -d)
+-trap 'rm -rf "$work"' EXIT
+-
+-stop() { echo "СТОП: $*"; exit 1; }
+-same() { [ "$2" = "$3" ] || stop "$1: ожидалось «$3», получено «$2»"; echo "сверено: $1: $2"; }
+-# В песочнице у каждой команды свой CARGO_HOME: тест копии не подложит туда настройки или программы для следующей.
+-# Файлы .cargo в папках выше рабочей это не закрывает, как и другие записи намеренно вредной копии.
+-fresh() { [ "$mode" = sb1 ] || { CARGO_HOME=$(mktemp -d "$work/cargo.XXXXXX"); export CARGO_HOME; }; }
+-run() {
+-  local number=$1 code=0; shift
+-  echo; echo "== Команда $number: $*"
+-  fresh
+-  "$@" > "$work/out" 2>&1 < /dev/null || code=$?
+-  cat "$work/out"; echo "код $code"
+-  [ "$code" = 0 ] || stop "команда $number: код $code"
+-}
+-clean() {
+-  local changes; changes=$(git status --porcelain) || stop "git status"
+-  [ -z "$changes" ] || stop "дерево изменилось: $changes"
+-  echo "сверено: дерево и Cargo.lock не изменились"
+-}
+-# Предупреждения самого Cargo не меняют код завершения, «-D warnings» их не ловит.
+-quiet() { ! grep '^warning' "$work/out" || stop "команда $1: есть предупреждения"; echo "сверено: предупреждений нет"; }
+-
+-# Намеренная ошибка — отдельный коммит в копии, чтобы сверка дерева не сработала раньше.
+-spoil() {
+-  local lib=crates/types/src/lib.rs
+-  case $defect in
+-    none) return ;;
+-    format) printf '\n#[cfg(test)]\nmod defect {\n  #[test]\n    fn defect() {}\n}\n' >> $lib ;;
+-    warning) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        let unused = 1;\n    }\n}\n' >> $lib ;;
+-    test) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        panic!();\n    }\n}\n' >> $lib ;;
+-    edge) printf '\n[dev-dependencies]\nledger = { path = "../ledger" }\n' >> crates/types/Cargo.toml; cargo generate-lockfile ;;
+-    notest) sed -i 's/#\[test\]/#[cfg(any())]/' $lib ;;
+-    lock) rm Cargo.lock ;;
+-    channel) sed -i 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
+-    version) rustup toolchain install 1.99.0 --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
+-    *) stop "неизвестная ошибка" ;;
+-  esac
+-  git -c user.name=ci -c user.email=ci@invalid commit -qam "намеренная ошибка: $defect"
+-  git show --stat --format='%s' HEAD; git show --format= -U0 HEAD -- crates rust-toolchain.toml
+-}
+-
+-passport() {
+-  echo "== Паспорт среды, снимок архива 20261213T000000Z"
+-  date -u +%FT%TZ; grep PRETTY_NAME /etc/os-release; uname -srm
+-  echo "виртуализация: $(systemd-detect-virt)"; lscpu | grep 'Model name'; nproc; free -m | sed -n 2p; findmnt -no FSTYPE,SIZE /
+-  cc --version | sed -n 1p; ld --version | sed -n 1p; rustup --version 2> /dev/null
+-  for p in gcc=4:13.2.0-7ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 binutils=2.42-4ubuntu2.11 libc6-dev=2.39-0ubuntu8.13; do
+-    same "пакет ${p%%=*}" "$(dpkg-query -W -f '${Version}' "${p%%=*}")" "${p#*=}"
+-  done
+-  dpkg-query -W > "$work/packages"; echo "пакетов $(wc -l < "$work/packages"), SHA-256 списка $(sha256sum < "$work/packages" | cut -d' ' -f1)"
+-}
+-
+-check() {
+-  if [ "$mode" = sb1 ]; then passport; else
+-    echo "== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh"
+-    date -u +%FT%TZ; grep PRETTY_NAME /etc/os-release; uname -srm
+-    cc --version | sed -n 1p; ld --version | sed -n 1p
+-  fi
+-
+-  git init -q "$work/orvion"; cd "$work/orvion"
+-  git fetch -q "$bundle" HEAD; git checkout -q --detach FETCH_HEAD
+-  same commit "$(git rev-parse HEAD)" "$commit"
+-  echo "намеренная ошибка: $defect"; spoil; clean
+-  # Эти файлы меняют смысл команд 4–6 и 9: другие флаги, отключённое форматирование, мягкие пороги Clippy.
+-  local settings; settings=$(git ls-files -- ':(glob)**/.cargo' ':(glob)**/.cargo/**' ':(glob)**/rustfmt.toml' \
+-    ':(glob)**/.rustfmt.toml' ':(glob)**/clippy.toml' ':(glob)**/.clippy.toml') || stop "git ls-files"
+-  [ -z "$settings" ] || stop "настройки инструментов в копии запрещены: $settings"
+-
+-  same "канал в rust-toolchain.toml" "$(grep '^channel' rust-toolchain.toml)" 'channel = "1.100.1"'
+-  run 1 rustc -Vv;              same rustc "$(sed -n 1p "$work/out")" "rustc 1.100.1 (20ddd0171 2026-11-25)"
+-  run 1 cargo --version;        same cargo "$(cat "$work/out")" "cargo 1.100.1 (3acc79c0c 2026-11-05)"
+-  run 1 rustfmt --version;      same rustfmt "$(cat "$work/out")" "rustfmt 1.11.0-stable (20ddd01716 2026-11-25)"
+-  run 1 cargo clippy --version; same clippy "$(cat "$work/out")" "clippy 0.1.100 (20ddd01716 2026-11-25)"
+-  run 2 cargo fetch --locked; clean
+-  echo; echo "== Команда 3: cargo metadata --locked --format-version 1"; fresh
+-  cargo metadata --locked --format-version 1 > "$work/metadata" < /dev/null || stop "команда 3: код $?"
+-  echo "код 0"; python3 ci/graph.py < "$work/metadata" || stop "команда 3: сверка графа"
+-  run 4 cargo fmt --all -- --check; [ ! -s "$work/out" ] || stop "команда 4: есть вывод"
+-  run 5 cargo build --workspace --locked; quiet 5; clean
+-  run 6 cargo clippy --workspace --all-targets --locked -- -D warnings; quiet 6
+-  echo; echo "== Команды 7 и 8: пропуск, цели T02 ещё нет. Их включает orvion-kls.32"
+-  run 9 cargo test --workspace --locked; quiet 9
+-  python3 ci/tests.py < "$work/out" || stop "команда 9: число тестов"
+-  run 9 cargo test --locked -p integration-tests compare -- --show-output; quiet 9
+-  grep -q '^ДП-07: пар [1-9]' "$work/out" || stop "ДП-07: число пар"
+-  clean
+-  echo; echo "ВСЁ СОВПАЛО"
+-}
+-
+-check 2>&1 | sed -u "s#$work/##g; s#$HOME#~#g"
+diff --git a/ci/graph.py b/ci/graph.py
+deleted file mode 100644
+index 0f1ea7c..0000000
+--- a/ci/graph.py
++++ /dev/null
+@@ -1,34 +0,0 @@
+-"""Сверка `cargo metadata --locked --format-version 1` с A06.2: пакеты, прямые связи, внешние пакеты и цели. Вход — stdin."""
+-import json, sys
+-
+-ALLOWED = {
+-    "types": set(),
+-    "ledger": {"types"},
+-    "simulator": {"types", "ledger"},
+-    "integration-tests": {"types", "ledger", "simulator"},
+-}
+-# Новую цель, например tests/t02.rs, добавляют сюда тем же коммитом.
+-TARGETS = {name: ["lib"] for name in ALLOWED}
+-
+-meta = json.load(sys.stdin)
+-members = set(meta["workspace_members"])
+-errors = [f"внешний пакет {p['name']}" for p in meta["packages"] if p["id"] not in members]
+-found = {p["name"]: p for p in meta["packages"] if p["id"] in members}
+-if set(found) != set(ALLOWED):
+-    errors.append(f"пакеты {sorted(found)}")
+-edges = 0
+-for name, package in sorted(found.items()):
+-    allowed = ALLOWED.get(name, set())
+-    for d in package["dependencies"]:
+-        edges += 1
+-        if d["kind"] or d["name"] not in allowed:
+-            errors.append(f"запрещённая связь {name} → {d['name']}, вид: {d['kind'] or 'обычная'}")
+-    for missing in sorted(allowed - {d["name"] for d in package["dependencies"]}):
+-        errors.append(f"нет связи {name} → {missing}")
+-    targets = sorted(k for t in package["targets"] for k in t["kind"])
+-    if targets != TARGETS.get(name):
+-        errors.append(f"цели {name}: {targets}")
+-    errors += [f"у цели {name} {t['name']} выключены тесты" for t in package["targets"] if not t["test"]]
+-print(f"пакетов {len(found)}, прямых связей {edges}, внешних пакетов {len(meta['packages']) - len(found)}, ошибок {len(errors)}")
+-print(*errors, sep="\n", end="\n" if errors else "")
+-sys.exit(bool(errors))
+diff --git a/ci/tests.py b/ci/tests.py
+deleted file mode 100644
+index b31678b..0000000
+--- a/ci/tests.py
++++ /dev/null
+@@ -1,34 +0,0 @@
+-"""Сверка вывода `cargo test --workspace` с ci/tests.txt: выполненные, упавшие, пропущенные тесты каждой цели. Вход — stdin."""
+-import pathlib, re, sys
+-
+-expected = {}
+-for line in pathlib.Path(__file__).with_name("tests.txt").read_text().splitlines():
+-    if line and not line.startswith("#"):
+-        name, where, count = line.split()
+-        expected[name, where] = int(count)
+-errors = [f"у пакета {n} нет ни одного ожидаемого теста" for n in {n for n, _ in expected}
+-          if not sum(c for (m, w), c in expected.items() if m == n and w != "doc")]
+-
+-found, target = {}, None
+-for line in sys.stdin:
+-    if m := re.match(r"\s+Running (?:unittests )?(\S+) \(\S*/(\w+)-\w+\)", line):
+-        target = (m[2], m[1])
+-    elif m := re.match(r"\s+Doc-tests (\S+)", line):
+-        target = (m[1], "doc")
+-    elif line.startswith("test result: "):
+-        m = re.match(r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; \d+ measured; (\d+) filtered out;", line)
+-        if not m or target is None or target in found:
+-            errors.append(f"непонятная строка: {line.strip()}")
+-        else:
+-            found[target] = tuple(map(int, m.groups()))
+-        target = None
+-
+-print("цель | ожидалось | пройдено | упало | пропущено | отфильтровано")
+-for key in sorted(expected.keys() | found.keys()):
+-    got = found.get(key)
+-    print(" ".join(key), "|", expected.get(key, "нет"), "|", " | ".join(map(str, got)) if got else "цель не запускалась")
+-    if key not in expected or got != (expected[key], 0, 0, 0):
+-        errors.append(f"{' '.join(key)}: ожидалось {expected.get(key, 'нет цели')}, получено {got}")
+-print(f"всего пройдено {sum(g[0] for g in found.values())}, ошибок сверки {len(errors)}")
+-print(*errors, sep="\n", end="\n" if errors else "")
+-sys.exit(bool(errors))
+diff --git a/ci/tests.txt b/ci/tests.txt
+deleted file mode 100644
+index bc3f8e0..0000000
+--- a/ci/tests.txt
++++ /dev/null
+@@ -1,10 +0,0 @@
+-# Ожидаемое число тестов в каждой цели, для ci/tests.py. Меняют тем же коммитом, что и тесты.
+-# цель, файл цели или doc, число
+-integration_tests src/lib.rs 12
+-integration_tests doc 0
+-ledger src/lib.rs 1
+-ledger doc 0
+-simulator src/lib.rs 1
+-simulator doc 0
+-types src/lib.rs 24
+-types doc 1
+diff --git a/ci/vm.sh b/ci/vm.sh
+deleted file mode 100644
+index 1ddeb9c..0000000
+--- a/ci/vm.sh
++++ /dev/null
+@@ -1,64 +0,0 @@
+-#!/usr/bin/env bash
+-# Машина СБ1 (docs/d2/a18-development.md#toolchain) для одной проверки: ci/vm.sh [ошибка]. Проверяет HEAD этой копии.
+-# Нужны Linux x86-64 с KVM, qemu-system-x86, qemu-utils, cloud-image-utils. Прав администратора не нужно.
+-# ORVION_IMAGE — путь к сохранённому образу, если не хотите скачивать его. ORVION_PORT — свой порт для второй машины рядом.
+-set -euo pipefail
+-defect=${1:-none}
+-case $defect in none|format|warning|test|edge|notest|lock|channel|version) ;; *) echo "неизвестная ошибка" >&2; exit 2 ;; esac
+-image_url=https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img
+-image_sha=ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+-port=${ORVION_PORT:-2223}
+-cd "$(dirname "$0")/.."
+-# Без KVM проверка не настоящая: на программный эмулятор не переходят (A18, toolchain-real).
+-[ -r /dev/kvm ] && [ -w /dev/kvm ] || { echo "СТОП: нет доступа к KVM" >&2; exit 1; }
+-
+-vm=$(mktemp -d)
+-trap '[ ! -s "$vm/pid" ] || kill "$(cat "$vm/pid")" 2> /dev/null; rm -rf "$vm"' EXIT
+-image=${ORVION_IMAGE:-$vm/base.img}
+-[ -n "${ORVION_IMAGE:-}" ] || curl -fsS --retry 5 --retry-all-errors -o "$image" "$image_url"
+-echo "$image_sha  $image" | sha256sum -c --quiet
+-echo "сверено: SHA-256 образа: $image_sha"
+-
+-ssh-keygen -q -t ed25519 -N '' -f "$vm/key"
+-echo 'instance-id: orvion-ci' > "$vm/meta-data"
+-cat > "$vm/user-data" <<END
+-#cloud-config
+-package_update: false
+-package_upgrade: false
+-bootcmd:
+-- [systemctl, mask, --now, apt-daily.timer, apt-daily-upgrade.timer, apt-daily.service, apt-daily-upgrade.service, unattended-upgrades.service, snapd.service, snapd.socket]
+-ssh_authorized_keys:
+-- $(cat "$vm/key.pub")
+-END
+-cloud-localds "$vm/seed.iso" "$vm/user-data" "$vm/meta-data"
+-qemu-img create -q -f qcow2 -b "$(realpath "$image")" -F qcow2 "$vm/disk.qcow2" 20G
+-qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 8G -display none -daemonize -pidfile "$vm/pid" \
+-  -drive "file=$vm/disk.qcow2,if=virtio,format=qcow2" -drive "file=$vm/seed.iso,if=virtio,format=raw,readonly=on" \
+-  -nic "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:$port-:22"
+-
+-options=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 -i "$vm/key")
+-guest() { ssh -p $port "${options[@]}" ubuntu@127.0.0.1 "$@"; }
+-for _ in $(seq 60); do guest true < /dev/null 2> /dev/null && break; sleep 2; done
+-guest cloud-init status --wait < /dev/null
+-
+-echo "== Пакеты и Rust"
+-guest 'cat > setup.sh' <<'END'
+-set -euo pipefail
+-snapshot=20261213T000000Z
+-export DEBIAN_FRONTEND=noninteractive
+-sudo apt-get update -q -o Acquire::Retries=5 --snapshot $snapshot
+-sudo -E apt-get install -yq -o Acquire::Retries=5 --no-install-recommends --snapshot $snapshot \
+-  gcc=4:13.2.0-7ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 binutils=2.42-4ubuntu2.11 libc6-dev=2.39-0ubuntu8.13
+-curl -fsS --retry 5 https://static.rust-lang.org/dist/channel-rust-1.100.1.toml -o channel.toml
+-echo '5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273  channel.toml' | sha256sum -c
+-curl -fsS --retry 5 https://static.rust-lang.org/rustup/rustup-init.sh -o rustup-init.sh
+-sh rustup-init.sh -y --profile minimal --default-toolchain 1.100.1 -c clippy -c rustfmt
+-END
+-guest 'bash setup.sh > setup.log 2>&1 || { tail -40 setup.log; exit 1; }; grep channel.toml setup.log' < /dev/null
+-
+-git bundle create -q "$vm/orvion.bundle" HEAD
+-git show HEAD:ci/check.sh > "$vm/check.sh"
+-scp -q -P $port "${options[@]}" "$vm/orvion.bundle" "$vm/check.sh" ubuntu@127.0.0.1:
+-# Нужны и код 0, и последняя строка: обрыв связи не должен стать успехом.
+-guest "bash check.sh orvion.bundle $(git rev-parse HEAD) $defect" < /dev/null | tee "$vm/log"
+-[ "$(tail -1 "$vm/log")" = "ВСЁ СОВПАЛО" ]
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-25T13:46:20Z
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+сверено: commit: c473fa2cab5a43f796acd2b482bf5976a7942eee
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.37s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.40s
+код 0
+сверено: предупреждений нет
+
+== Команды 7 и 8: пропуск, цели T02 ещё нет. Их включает orvion-kls.32
+
+== Команда 9: cargo test --workspace --locked
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+   Compiling types v0.1.0 (orvion/crates/types)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.64s
+     Running unittests src/lib.rs (target/debug/build/integration-tests/b48a78d354e66805/out/integration_tests-b48a78d354e66805)
+
+running 12 tests
+test second_reader::tests::document_deviations ... ok
+test compare::every_element_has_a_refused_pair ... ok
+test second_reader::tests::line_length ... ok
+test second_reader::tests::left_to_state_and_authority ... ok
+test second_reader::tests::number_limits ... ok
+test second_reader::tests::every_element_is_checked ... ok
+test second_reader::tests::samples ... ok
+test second_reader::tests::list_count ... ok
+test second_reader::tests::label_length ... ok
+test second_reader::tests::every_element_has_its_own_error ... ok
+test compare::two_readers_agree ... ok
+test second_reader::tests::shape ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/ledger/273ed984e1546020/out/ledger-273ed984e1546020)
+
+running 1 test
+test tests::empty ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/simulator/17fcfe0a5000c790/out/simulator-17fcfe0a5000c790)
+
+running 1 test
+test tests::empty ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/types/e5595ddf967023a6/out/types-e5595ddf967023a6)
+
+running 24 tests
+test code::tests::reasons_and_outcomes_of_p0 ... ok
+test code::tests::answers_of_p0 ... ok
+test code::tests::record_kinds_of_p0 ... ok
+test line::tests::a_line_of_another_kind_is_refused ... ok
+test line::tests::k3_gives_every_field ... ok
+test line::tests::reading_leaves_facts_to_the_state ... ok
+test line::tests::k1_gives_every_field ... ok
+test line::tests::a_wrong_value_is_refused_for_its_reason ... ok
+test value::tests::amount_arithmetic_is_checked ... ok
+test request::tests::intent_refuses_wrong_fields ... ok
+test line::tests::k4_and_k5_give_every_field ... ok
+test value::tests::number_borders ... ok
+test value::tests::version_is_one ... ok
+test request::tests::every_field_changes_the_content ... ok
+test request::tests::route_permission_and_reference_stay_outside_the_action ... ok
+test request::tests::method_and_status_content_are_compared ... ok
+test value::tests::expiry_is_positive ... ok
+test value::tests::label_borders ... ok
+test value::tests::amount_borders ... ok
+test line::tests::length_limits ... ok
+test value::tests::list_borders ... ok
+test value::tests::profiles_do_not_mix ... ok
+test request::tests::request_refuses_an_intent_of_another_chain ... ok
+test line::tests::one_error_in_any_field_is_refused ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests integration_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ledger
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests simulator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests types
+
+running 1 test
+test crates/types/src/value.rs - value::Amount (line 186) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+код 0
+сверено: предупреждений нет
+цель | ожидалось | пройдено | упало | пропущено | отфильтровано
+integration_tests doc | 0 | 0 | 0 | 0 | 0
+integration_tests src/lib.rs | 12 | 12 | 0 | 0 | 0
+ledger doc | 0 | 0 | 0 | 0 | 0
+ledger src/lib.rs | 1 | 1 | 0 | 0 | 0
+simulator doc | 0 | 0 | 0 | 0 | 0
+simulator src/lib.rs | 1 | 1 | 0 | 0 | 0
+types doc | 1 | 1 | 0 | 0 | 0
+types src/lib.rs | 24 | 24 | 0 | 0 | 0
+всего пройдено 39, ошибок сверки 0
+
+== Команда 9: cargo test --locked -p integration-tests compare -- --show-output
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.01s
+     Running unittests src/lib.rs (target/debug/build/integration-tests/b48a78d354e66805/out/integration_tests-b48a78d354e66805)
+
+running 2 tests
+test compare::every_element_has_a_refused_pair ... ok
+test compare::two_readers_agree ... ok
+
+successes:
+
+---- compare::every_element_has_a_refused_pair stdout ----
+ДП-07: элементов с испорченной парой 51
+
+---- compare::two_readers_agree stdout ----
+ДП-07: пар 289, принять 88, отказать 201, расхождений 0
+
+
+successes:
+    compare::every_element_has_a_refused_pair
+    compare::two_readers_agree
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.00s
+
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+ВСЁ СОВПАЛО
+код песочницы 0 (0 — успех, 79 — отказ проверки, 2 — ошибка песочницы)

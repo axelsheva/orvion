@@ -1,0 +1,17 @@
+случай cargo-config
+
+ .cargo/config | 1 +
+ 1 file changed, 1 insertion(+)
+== Разница папки ci/ между базой и копией
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-25T13:46:17Z
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+сверено: commit: abd767d93f19d5ad011373dc4fda93ef52ba848c
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+СТОП: настройки инструментов в копии запрещены: .cargo/config
+код песочницы 79 (0 — успех, 79 — отказ проверки, 2 — ошибка песочницы)

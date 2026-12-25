@@ -1,0 +1,17 @@
+случай dot-rustfmt
+
+ .rustfmt.toml | 1 +
+ 1 file changed, 1 insertion(+)
+== Разница папки ci/ между базой и копией
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-25T13:46:19Z
+PRETTY_NAME="Ubuntu 26.04.1 LTS"
+Linux 7.0.0-48-generic x86_64
+cc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+GNU ld (GNU Binutils for Ubuntu) 2.46
+сверено: commit: 5cbe2cfc41dfe2f3dedb6bd4cadc2066d3e17997
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+СТОП: настройки инструментов в копии запрещены: .rustfmt.toml
+код песочницы 79 (0 — успех, 79 — отказ проверки, 2 — ошибка песочницы)
