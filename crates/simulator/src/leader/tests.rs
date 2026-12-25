@@ -418,48 +418,64 @@ fn without_a_record_nothing_is_sent() {
     assert!(leader.decider().bindings.is_empty());
 }
 
-#[test]
-fn a_halted_participant_neither_writes_nor_answers() {
-    let mut leader = case(&[X1, SILENT]).leader();
-    let commit = ToParticipantDecision(x("X1"), Outcome::Commit);
-    put(&mut leader, commit.event());
-    advance(&mut leader);
-    let step = advance(&mut leader);
-    assert_eq!(step.halt, Some(Halt::Ledger(Stop::Contradiction)));
-    let ask = Message::Ask(x("X1"));
-    put(&mut leader, message(Party::K, Party::A, ask));
-    let mut steps = Vec::new();
-    while steps.len() < 40 {
-        steps.push(advance(&mut leader));
-    }
-    let to_a = steps.iter().filter(|s| s.event.target() == Party::A);
-    let names: BTreeSet<_> = to_a.clone().map(|s| s.event.name()).collect();
-    assert!(names.contains("PREPARE") && names.contains("ASK"));
-    assert!(!names.contains("TIMER"));
-    assert!(
-        to_a.clone()
-            .all(|s| s.record.is_none() && s.sent.is_empty())
-    );
-    assert!(to_a.clone().all(|s| s.halt.is_none()));
-    assert_eq!(positions(&leader)[0], 0);
+/// COMMIT стороне, которой D ничего не отправлял.
+fn stray_commit(to: Party) -> Event {
+    let decision = ledger::message::ToParticipant::Decision {
+        op_id: x("X1"),
+        outcome: Outcome::Commit,
+    };
+    message(Party::D, to, Message::ToParticipant(decision))
 }
 
-/// COMMIT для A: в тесте его никто не отправлял.
-struct ToParticipantDecision(OpId, Outcome);
-
-impl ToParticipantDecision {
-    fn event(self) -> Event {
-        let decision = ledger::message::ToParticipant::Decision {
-            op_id: self.0,
-            outcome: self.1,
-        };
-        message(Party::D, Party::A, Message::ToParticipant(decision))
+#[test]
+fn a_halted_participant_neither_writes_nor_answers() {
+    for (party, place) in [(Party::A, 0), (Party::B, 1)] {
+        let mut leader = case(&[X1, SILENT]).leader();
+        put(&mut leader, stray_commit(party));
+        advance(&mut leader);
+        let step = advance(&mut leader);
+        assert_eq!(step.halt, Some(Halt::Ledger(Stop::Contradiction)));
+        put(&mut leader, message(Party::K, party, Message::Ask(x("X1"))));
+        let steps: Vec<_> = (0..40).map(|_| advance(&mut leader)).collect();
+        let own = steps.iter().filter(|s| s.event.target() == party);
+        let names: BTreeSet<_> = own.clone().map(|s| s.event.name()).collect();
+        assert!(names.contains("PREPARE") && names.contains("ASK"));
+        assert!(!names.contains("TIMER"));
+        assert!(own.clone().all(|s| s.record.is_none() && s.sent.is_empty()));
+        assert!(own.clone().all(|s| s.halt.is_none()));
+        assert_eq!(positions(&leader)[place], 0);
     }
+}
+
+#[test]
+fn a_halted_decider_takes_no_request() {
+    let mut leader = case(&[X1, SILENT]).leader();
+    let applied = ToDecider::Applied {
+        op_id: x("X1"),
+        participant: Label::new("A").unwrap(),
+        outcome: Outcome::Commit,
+    };
+    put(
+        &mut leader,
+        message(Party::A, Party::D, Message::ToDecider(applied)),
+    );
+    advance(&mut leader);
+    let halt = advance(&mut leader).halt;
+    assert_eq!(halt, Some(Halt::Ledger(Stop::Contradiction)));
+    let step = advance(&mut leader);
+    assert_eq!((step.event.name(), step.record), ("REQUEST", None));
+    assert!(step.sent.is_empty() && step.halt.is_none());
+    assert_eq!(positions(&leader), [0, 0, 0]);
 }
 
 #[test]
 fn a_halted_sender_names_its_state_and_goes_silent() {
-    let mut leader = case(&[X1]).leader();
+    let mut leader = case(&[
+        X1,
+        "op X=X2 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=9\n",
+        "request tick=9 method=STATUS key=S1 X=X1 m=- map=5 auth=1 fee=- fee_base=-\n",
+    ])
+    .leader();
     advance(&mut leader);
     let reply = Message::Reply {
         op_id: x("X1"),
@@ -479,7 +495,7 @@ fn a_halted_sender_names_its_state_and_goes_silent() {
     }
     let of_k = steps.iter().filter(|s| s.event.target() == Party::K);
     let names: Vec<_> = of_k.clone().map(|s| s.event.name()).collect();
-    assert_eq!(names, ["ACCEPTED", "TIMER"]);
+    assert_eq!(names, ["ACCEPTED", "SUBMIT", "SUBMIT", "TIMER"]);
     assert!(of_k.clone().all(|s| s.sent.is_empty() && s.halt.is_none()));
     assert_eq!(leader.open().unwrap(), [(Party::K, x("X1"))]);
 }
@@ -516,6 +532,52 @@ fn k_asks_until_both_sides_applied() {
     assert!(steps.iter().filter(asks).all(|s| s.record.is_none()));
     assert_eq!(state(&leader, "X1"), State::Done(Outcome::Commit));
     assert_eq!((end, leader.open().unwrap()), (End::Rest, vec![]));
+}
+
+#[test]
+fn a_refused_side_has_not_applied_yet() {
+    let lost = |n| format!("decision key=ABORT:D:A:X1:{n} lost=1 delay=1 copy=-\n");
+    let mut case = case(&[X1, &lost(1), &lost(2), &lost(3)]);
+    case.start = "A=10 B=7 h=40 nocredit=-";
+    let (leader, steps, _) = case.run();
+    let states: Vec<_> = steps
+        .iter()
+        .filter_map(|step| match &step.event {
+            Event::Message(_, Message::State { side, applied, .. }) => Some((*side, *applied)),
+            _ => None,
+        })
+        .collect();
+    let abort = Some(Outcome::Abort);
+    assert_eq!(states, [(Role::A, None), (Role::A, None), (Role::A, abort)]);
+    assert_eq!(state(&leader, "X1"), State::Done(Outcome::Abort));
+}
+
+#[test]
+fn a_request_row_binds_its_own_fee_base() {
+    let mut case = case(&[
+        "op X=X1 from=A to=B m=25 fee=14 fee_base=11 fee_limit=20 T=50 replay_key=K1 tick=9\n",
+        "request tick=0 method=REQUEST key=Q1 X=X1 m=25 map=5 auth=1 fee=14 fee_base=4\n",
+    ]);
+    case.head = "profile=M3 queue=Y1 seed=-";
+    let balances = case.run().0.participant(Role::A).balances;
+    assert_eq!(
+        [balances.accrued_fee, balances.burned].map(Amount::units),
+        [12, 2]
+    );
+}
+
+#[test]
+fn numbers_stop_at_the_maximum() {
+    let far = "decision key=REQUEST:K:D:X1:1 lost=0 delay=999999999999 copy=-\n";
+    let later = X1.replace("tick=0", "tick=1");
+    let run = case(&[&later, far]).run();
+    assert_eq!(run.2, End::Limit);
+    let mut high = case(&[X1]);
+    high.start = "A=100 B=7 h=999999999998 nocredit=-";
+    high.height = "Y1";
+    let (leader, _, end) = high.run();
+    assert_eq!(end, End::Rest);
+    assert_eq!(leader.decider().height, Height(number(MAX)));
 }
 
 #[test]
@@ -646,6 +708,10 @@ fn parts_of_later_tasks_are_refused() {
         let refused = Leader::new(&case(&[X1, line]).input(), Mode::Replay);
         assert_eq!(refused.err(), Some(Refusal::Unsupported(part)));
     }
+    let mut long = case(&[X1]);
+    long.limit = "steps=10000 ticks=1";
+    let refused = Leader::new(&long.input(), Mode::Replay).err();
+    assert_eq!(refused, Some(Refusal::Unsupported("limit")));
     let no_seed = Leader::new(&case(&[X1]).input(), Mode::Draw);
     assert_eq!(no_seed.err(), Some(Refusal::NoSeed));
 }
@@ -695,6 +761,8 @@ fn every_message_name_is_in_the_document() {
         "request tick=5 method=REQUEST key=RX1 X=X1 m=30 map=5 auth=1 fee=0 fee_base=0\n",
         "request tick=5 method=STATUS key=S1 X=X4 m=- map=5 auth=1 fee=- fee_base=-\n",
         "request tick=1 method=STATUS key=S2 X=X1 m=- map=5 auth=1 fee=- fee_base=-\n",
+        "request tick=5 method=STATUS key=S3 X=X4 m=- map=5 auth=0 fee=- fee_base=-\n",
+        "request tick=5 method=STATUS key=S4 X=X4 m=- map=4 auth=1 fee=- fee_base=-\n",
         "decision key=COMMIT:D:A:X1:1 lost=1 delay=1 copy=-\n",
         "decision key=PREPARED:A:D:X1:1 lost=0 delay=30 copy=-\n",
     ]);
@@ -706,14 +774,16 @@ fn every_message_name_is_in_the_document() {
         });
         found.unwrap().event.name()
     };
-    let replies = (1..=6).map(reply);
+    let replies = (1..=8).map(reply);
     assert!(replies.eq([
         "FORM",
         "AUTH",
         "STALE_MAP",
         "IDEMPOTENCY_CONFLICT",
         "UNBOUND",
-        "PENDING"
+        "PENDING",
+        "AUTH",
+        "STALE_MAP"
     ]));
 
     let mut fee = case(&[
@@ -790,4 +860,294 @@ fn the_labels_match_the_document() {
         .find(|line| line.starts_with("**Метки K.**"))
         .unwrap();
     assert!(text.iter().all(|label| line.contains(label)));
+}
+
+/// Очередь, которую наблюдатель строит только из шагов и журналов: такт и номер → остальное.
+struct Mirror {
+    issued: u64,
+    events: BTreeMap<(u64, u64), Expected>,
+    applied: BTreeSet<(OpId, Party)>,
+}
+
+/// Причина, имя, роль, X и высота события.
+type Expected = (Option<u64>, &'static str, Party, Option<OpId>, Option<u64>);
+
+impl Mirror {
+    /// Начальные события: операции, строки `request`, высоты.
+    fn new(input: &Input) -> Self {
+        let mut mirror = Self {
+            issued: 0,
+            events: BTreeMap::new(),
+            applied: BTreeSet::new(),
+        };
+        let submit = |x: &OpId| (None, "SUBMIT", Party::K, Some(x.clone()), None);
+        for op in &input.ops {
+            mirror.put(Some(op.tick.0.get()), submit(&op.x));
+        }
+        for row in &input.requests {
+            mirror.put(Some(row.tick.0.get()), submit(&row.x));
+        }
+        let height = |h: u64| (None, "HEIGHT", Party::D, None, Some(h));
+        match &input.heights {
+            Heights::Y1 => mirror.put(Some(10), height(input.height.0.get() + 1)),
+            Heights::None => {}
+            Heights::Pairs(pairs) => {
+                for (tick, h) in pairs {
+                    mirror.put(Some(tick.0.get()), height(h.0.get()));
+                }
+            }
+        }
+        mirror
+    }
+
+    /// Номер уходит и на потерянное сообщение.
+    fn put(&mut self, tick: Option<u64>, event: Expected) {
+        self.issued += 1;
+        if let Some(tick) = tick {
+            self.events.insert((tick, self.issued), event);
+        }
+    }
+
+    fn follow(&mut self, step: &Step, leader: &Leader) {
+        let (now, name, party) = (tick(step), step.event.name(), step.event.target());
+        let height = match step.event {
+            Event::Height(height) => Some(height.0.get()),
+            _ => None,
+        };
+        let seen = (step.cause, name, party, step.event.x().cloned(), height);
+        let expected = self.events.pop_first();
+        assert_eq!(expected, Some(((now, step.order), seen)), "{step:?}");
+        assert_eq!(step.halt, None, "{step:?}");
+
+        let cause = Some(step.number);
+        for sent in &step.sent {
+            let event = (
+                cause,
+                name_of(&sent.key),
+                sent.key.to,
+                Some(sent.key.x.clone()),
+                None,
+            );
+            self.put(sent.first.map(|tick| tick.0.get()), event.clone());
+            if let Some(second) = sent.second {
+                self.put(Some(second.0.get()), event);
+            }
+        }
+        let journals = leader.journals();
+        let d = journal(journals.d);
+        let recorded = d.iter().rev().find_map(|record| match record.content {
+            Content::Height { new, .. } => Some(new.0.get()),
+            _ => None,
+        });
+        let recorded = recorded.unwrap_or(40);
+        let mut checks = Vec::new();
+        if step.record == Some(RecordKind::Evidence) {
+            checks.extend(step.event.x().cloned());
+        }
+        if step.record == Some(RecordKind::Height) {
+            let decided = d.iter().filter_map(|record| match &record.content {
+                Content::Result { op_id, .. } => Some(op_id),
+                _ => None,
+            });
+            let decided: BTreeSet<_> = decided.collect();
+            for record in d {
+                if let Content::Bind { binding, .. } = &record.content
+                    && binding.intent.fields().expiry.height().0.get() < recorded
+                    && !decided.contains(&binding.op_id)
+                {
+                    checks.push(binding.op_id.clone());
+                }
+            }
+        }
+        for x in checks {
+            self.put(Some(now), (cause, "CHECK", Party::D, Some(x), None));
+        }
+        if let Some(height) = height {
+            let event = |h| (cause, "HEIGHT", Party::D, None, Some(h));
+            if leader.y1 {
+                self.put(Some(now + 10), event(recorded + 1));
+            } else if recorded < height {
+                self.put(Some(now + 1), event(height));
+            }
+        }
+        if let Event::Message(key, Message::ToDecider(ToDecider::Applied { op_id, .. })) =
+            &step.event
+        {
+            self.applied.insert((op_id.clone(), key.from));
+        }
+        let Some(x) = step.event.x() else { return };
+        let of_x = |journal: &[Record], kinds: &[RecordKind]| {
+            journal.iter().any(|record| {
+                let op_id = match &record.content {
+                    Content::Bind { binding, .. }
+                    | Content::Prepare { binding, .. }
+                    | Content::Refuse { binding, .. } => &binding.op_id,
+                    Content::Apply { op_id, .. } => op_id,
+                    _ => return false,
+                };
+                op_id == x && kinds.contains(&record.content.kind())
+            })
+        };
+        let side = |journal| {
+            of_x(journal, &[RecordKind::Prepare, RecordKind::Refuse])
+                && !of_x(journal, &[RecordKind::Apply])
+        };
+        let open = match party {
+            Party::A => side(journal(journals.a)),
+            Party::B => side(journal(journals.b)),
+            Party::D => {
+                let answered = [Party::A, Party::B]
+                    .iter()
+                    .filter(|side| self.applied.contains(&(x.clone(), **side)));
+                of_x(d, &[RecordKind::Bind]) && answered.count() < 2
+            }
+            Party::K => {
+                let boundary = leader.medium.leader.read().unwrap();
+                let sender = boundary.senders.get(x);
+                sender.is_some_and(|k| !matches!(k.state(), State::Done(_) | State::Closed))
+            }
+        };
+        let timer = |e: &Expected| e.1 == "TIMER" && e.2 == party && e.3.as_ref() == Some(x);
+        if open && !self.events.values().any(timer) {
+            self.put(
+                Some(now + RETRY),
+                (cause, "TIMER", party, Some(x.clone()), None),
+            );
+        }
+    }
+}
+
+/// Имя сообщения с постоянным сроком жизни, как у [`Event::name`].
+fn name_of(key: &crate::model::MessageKey) -> &'static str {
+    let names = [
+        "REQUEST",
+        "STATUS",
+        "ASK",
+        "ACCEPTED",
+        "FORM",
+        "AUTH",
+        "STALE_MAP",
+        "EXPIRED",
+        "FEE_LIMIT",
+        "IDEMPOTENCY_CONFLICT",
+        "UNBOUND",
+        "PENDING",
+        "PREPARE",
+        "COMMIT",
+        "ABORT",
+        "PREPARED",
+        "REFUSED",
+        "QUERY",
+        "APPLIED",
+        "STATE",
+    ];
+    names
+        .into_iter()
+        .find(|name| *name == key.kind.as_str())
+        .unwrap()
+}
+
+/// Случайный вход: 1–4 операции, до 3 строк `request`, оба профиля, все виды высот.
+/// Ключ самой K строки не берут: до неё его занимать нельзя, docs/d4/a19-verification.md#request-rule.
+fn random_input(seed: u64) -> Input {
+    let mut random = SplitMix64::new(seed ^ 0x5EED);
+    let mut pick = |n: u64| random.answer() % n;
+    let m3 = pick(2) == 1;
+    let ops = pick(4) + 1;
+    let mut text = format!(
+        "trace_v=1 scenario=T profile={} queue=Y1 seed={seed}\nstart A={} B={} h=40 nocredit={}\n",
+        if m3 { "M3" } else { "M1" },
+        pick(100) + 40,
+        pick(100),
+        ["-", "-", "A", "B"][pick(4) as usize],
+    );
+    text += ["height Y1\n", "height none\n", "height 9:45,30:60,31:50\n"][pick(3) as usize];
+    let fees = |random: &mut dyn FnMut(u64) -> u64| {
+        let fee = if m3 { random(15) } else { 0 };
+        (fee, random(fee + 1))
+    };
+    for n in 1..=ops {
+        let (from, to) = [("A", "B"), ("B", "A")][pick(2) as usize];
+        let (fee, base) = fees(&mut pick);
+        text += &format!(
+            "op X=X{n} from={from} to={to} m={} fee={fee} fee_base={base} fee_limit={} T={} replay_key=K{} tick={}\n",
+            pick(60) + 1,
+            if m3 { 12 } else { 0 },
+            pick(14) + 38,
+            pick(ops) + 1,
+            pick(30),
+        );
+    }
+    for n in 1..=pick(4) {
+        let x = pick(ops) + 1;
+        let (tick, map, auth) = (pick(60), 4 + pick(4).min(1), pick(4).min(1));
+        if pick(2) == 0 {
+            text += &format!(
+                "request tick={tick} method=STATUS key=S{n} X=X{x} m=- map={map} auth={auth} fee=- fee_base=-\n"
+            );
+        } else {
+            let (fee, base) = fees(&mut pick);
+            let key = ["Q1", "Q2"][pick(2) as usize];
+            text += &format!(
+                "request tick={tick} method=REQUEST key={key} X=X{x} m={} map={map} auth={auth} fee={fee} fee_base={base}\n",
+                pick(60) + 1,
+            );
+        }
+    }
+    if pick(3) == 0 {
+        text += SILENT;
+    }
+    Input::read(&(text + "expect closed=ALL\nlimit steps=5000 ticks=5000\n")).unwrap()
+}
+
+/// Потери, вторые копии и задержки берёт розыгрыш: ожидания строят без кода ведущего.
+#[test]
+fn random_runs_agree_with_a_queue_rebuilt_from_steps() {
+    let mut outcomes = BTreeMap::new();
+    for seed in 0..300 {
+        let input = random_input(seed);
+        let mut leader = Leader::new(&input, Mode::Draw).unwrap();
+        let mut mirror = Mirror::new(&input);
+        while leader.end().unwrap().is_none() {
+            let step = advance(&mut leader);
+            mirror.follow(&step, &leader);
+        }
+        assert_eq!(leader.end().unwrap(), Some(End::Rest), "seed {seed}");
+        assert_eq!(leader.open().unwrap(), [], "seed {seed}");
+        let journals = leader.journals();
+        let results = journal(journals.d)
+            .iter()
+            .filter_map(|record| match &record.content {
+                Content::Result { op_id, basis, .. } => Some((op_id.clone(), basis.outcome())),
+                _ => None,
+            });
+        let results: Vec<_> = results.collect();
+        let decided: BTreeMap<_, _> = results.iter().cloned().collect();
+        assert_eq!(results.len(), decided.len());
+        for side in [journals.a, journals.b] {
+            let applied = journal(side)
+                .iter()
+                .filter_map(|record| match &record.content {
+                    Content::Apply { op_id, posting } => Some((op_id.clone(), posting.outcome())),
+                    _ => None,
+                });
+            let applied: Vec<_> = applied.collect();
+            assert_eq!(applied.len(), decided.len());
+            assert_eq!(applied.into_iter().collect::<BTreeMap<_, _>>(), decided);
+        }
+        for outcome in decided.values() {
+            *outcomes.entry(outcome.code()).or_insert(0) += 1;
+        }
+        let money: u64 = [Role::A, Role::B]
+            .map(|role| leader.participant(role).balances)
+            .iter()
+            .flat_map(|b| [b.free, b.accrued_fee, b.burned].map(Amount::units))
+            .sum();
+        assert_eq!(money, input.a.units() + input.b.units(), "seed {seed}");
+    }
+    // Обе ветви встретились не один раз.
+    assert!(
+        outcomes["COMMIT"] > 50 && outcomes["ABORT"] > 50,
+        "{outcomes:?}"
+    );
 }

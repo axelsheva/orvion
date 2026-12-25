@@ -564,6 +564,15 @@ impl Draft {
         Amount::new(self.profile, natural(text, name)?).map_err(|_| Refusal::Value(name))
     }
 
+    /// База — часть комиссии: docs/d2/records.md, «Комиссия в привязке».
+    fn fees(&self, fee: &str, base: &str) -> Result<(Amount, Amount), Refusal> {
+        let (fee, base) = (self.fee(fee, "fee")?, self.fee(base, "fee_base")?);
+        if base.units() > fee.units() {
+            return Err(Refusal::Value("fee_base"));
+        }
+        Ok((fee, base))
+    }
+
     /// `fee` или `fee_base`: в M1 комиссии нет.
     fn fee(&self, text: &str, name: &'static str) -> Result<Amount, Refusal> {
         let fee = self.amount(text, name)?;
@@ -614,13 +623,14 @@ impl Draft {
         if amount.units() == 0 {
             return Err(Refusal::Value("m"));
         }
+        let (fee, fee_base) = self.fees(fee, fee_base)?;
         Ok(Operation {
             x: OpId(label(x, "X")?),
             from: side(from, "from")?,
             to: side(to, "to")?,
             amount,
-            fee: self.fee(fee, "fee")?,
-            fee_base: self.fee(fee_base, "fee_base")?,
+            fee,
+            fee_base,
             fee_limit: self.amount(fee_limit, "fee_limit")?,
             expiry: Expiry::new(Height(bounded(t, "T")?)).map_err(|_| Refusal::Value("T"))?,
             replay_key: label(replay_key, "replay_key")?,
@@ -641,10 +651,11 @@ impl Draft {
                 if amount.units() == 0 {
                     return Err(Refusal::Value("m"));
                 }
+                let (fee, fee_base) = self.fees(fee, fee_base)?;
                 Ask::Request {
                     amount,
-                    fee: self.fee(fee, "fee")?,
-                    fee_base: self.fee(fee_base, "fee_base")?,
+                    fee,
+                    fee_base,
                 }
             }
             "STATUS" => {
@@ -1240,6 +1251,27 @@ limit steps=5000 ticks=4000
                     "fee=0 fee_base=11\n",
                     Value("fee_base"),
                 ),
+            ],
+        );
+    }
+
+    /// База больше комиссии: docs/d2/records.md, «Комиссия в привязке».
+    #[test]
+    fn a_fee_base_above_the_fee_is_refused() {
+        let row = "request tick=1 method=REQUEST key=S X=X1 m=25 map=5 auth=1 fee=3 fee_base=3\n";
+        let text = with(T02, "decision", &format!("{row}decision"));
+        let text = with(&text, "profile=M1", "profile=M3");
+        assert!(Input::read(&text).is_ok());
+        let above = Refusal::Value("fee_base");
+        check(
+            &text,
+            &[
+                (
+                    "fee_base=0 fee_limit",
+                    "fee_base=1 fee_limit",
+                    above.clone(),
+                ),
+                ("fee=3 fee_base=3\n", "fee=3 fee_base=4\n", above),
             ],
         );
     }

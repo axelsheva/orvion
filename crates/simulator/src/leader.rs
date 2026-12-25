@@ -14,7 +14,7 @@ use ledger::participant;
 use ledger::record::Content;
 use ledger::state::{self, Decider, Ledger, Participant, Phase, Reply, Stop};
 use types::{
-    Amount, Answer, Code, FormError, Height, Intent, IntentFields, Kind, Label, Number, OpId,
+    Amount, Answer, Code, FormError, Height, Intent, IntentFields, Kind, Label, MAX, Number, OpId,
     Priority, RecordKind, Request, Tick, Version,
 };
 
@@ -64,8 +64,6 @@ pub enum Broken {
     /// Граница ведущего.
     Leader(medium::Error),
     Past,
-    /// Такт или высота вышли за предел числа.
-    Number(FormError),
 }
 
 impl From<medium::Error> for Broken {
@@ -77,12 +75,6 @@ impl From<medium::Error> for Broken {
 impl From<Past> for Broken {
     fn from(_: Past) -> Self {
         Self::Past
-    }
-}
-
-impl From<FormError> for Broken {
-    fn from(error: FormError) -> Self {
-        Self::Number(error)
     }
 }
 
@@ -228,12 +220,17 @@ fn row(settings: &Settings, op: &Operation, line: &ExtraRequest) -> Result<Row, 
     })
 }
 
-fn after(tick: Tick, delay: u64) -> Result<Tick, FormError> {
-    Ok(Tick(Number::new(tick.0.get().saturating_add(delay))?))
+/// Число не выше MAX: дальше него нет ни тактов, ни высот.
+fn plus(value: Number, more: u64) -> Number {
+    Number::new(value.get().saturating_add(more).min(MAX)).expect("не больше MAX")
 }
 
-fn next_height(height: Height) -> Result<Height, FormError> {
-    Ok(Height(Number::new(height.0.get() + 1)?))
+fn after(tick: Tick, delay: u64) -> Tick {
+    Tick(plus(tick.0, delay))
+}
+
+fn next_height(height: Height) -> Height {
+    Height(plus(height.0, 1))
 }
 
 /// Сторона по метке участника. Других меток в привязке нет: их даёт [`intent`].
@@ -272,6 +269,9 @@ impl Leader {
         if control.is_some_and(|control| control.point5.is_some()) {
             return Err(Refusal::Unsupported("point5"));
         }
+        if input.max_steps > sender::LAST {
+            return Err(Refusal::Unsupported("limit"));
+        }
         let silent = control.is_some_and(|control| control.silent_k);
         let settings = settings()?;
         let mut start = Vec::new();
@@ -305,7 +305,7 @@ impl Leader {
             Heights::Y1 => put(
                 Start::Height,
                 Tick(Number::new(HEIGHT_PERIOD)?),
-                Event::Height(next_height(input.height)?),
+                Event::Height(next_height(input.height)),
             ),
             Heights::None => {}
             Heights::Pairs(pairs) => {
@@ -432,13 +432,13 @@ impl Leader {
         if let Event::Height(height) = event {
             let recorded = self.decider().height;
             let again = if self.y1 {
-                Some((HEIGHT_PERIOD, next_height(recorded)?))
+                Some((HEIGHT_PERIOD, next_height(recorded)))
             } else {
                 (recorded < height).then_some((1, height))
             };
             if let Some((delay, height)) = again {
                 let event = Event::Height(height);
-                plan.push((Slot::Height, Planned::Put(after(tick, delay)?, event)));
+                plan.push((Slot::Height, Planned::Put(after(tick, delay), event)));
             }
         }
         if let Some(x) = event.x()
@@ -451,7 +451,7 @@ impl Leader {
             let place = self.ops.iter().position(|op| op.x == *x);
             let place = place.expect("X взята из op");
             let timer = Event::Timer(party, x.clone());
-            plan.push((Slot::Retry(place), Planned::Put(after(tick, RETRY)?, timer)));
+            plan.push((Slot::Retry(place), Planned::Put(after(tick, RETRY), timer)));
         }
 
         let cause_here = Some(next.step);
@@ -459,23 +459,31 @@ impl Leader {
         for planned in in_step_order(plan) {
             match planned {
                 Planned::Put(at, event) => {
-                    let cause = cause_here;
-                    next.queue.push(at, Queued { cause, event })?;
+                    next.queue.push(
+                        at,
+                        Queued {
+                            cause: cause_here,
+                            event,
+                        },
+                    )?;
                 }
                 Planned::Send { to, message } => {
                     let kind = Label::new(message.kind()).expect("вид сообщения — метка");
                     let x = message.x().clone();
                     let (key, fate) = next.fates.send(kind, party, to, x, tick);
                     let arrival = |delay| after(tick, delay);
-                    let first = (!fate.lost)
-                        .then_some(fate.delay)
-                        .map(arrival)
-                        .transpose()?;
-                    let second = fate.copy.map(arrival).transpose()?;
+                    let first = (!fate.lost).then(|| arrival(fate.delay));
+                    let second = fate.copy.map(arrival);
                     let event = Event::Message(key.clone(), message.clone());
-                    let cause = cause_here;
-                    next.queue
-                        .send(Queued { cause, event }, first, second, false)?;
+                    next.queue.send(
+                        Queued {
+                            cause: cause_here,
+                            event,
+                        },
+                        first,
+                        second,
+                        false,
+                    )?;
                     sent.push(Sent {
                         key,
                         message,
