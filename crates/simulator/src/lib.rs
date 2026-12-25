@@ -2,6 +2,8 @@
 use ledger as _;
 use types as _;
 
+pub mod sender;
+
 #[cfg(test)]
 mod tests {
     #[test]
