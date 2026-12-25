@@ -191,6 +191,30 @@ mod tests {
         assert_eq!(fates.recorded()[&second_key], explicit);
     }
 
+    /// R-3: 31 ответ уходит до первой отправки и тогда, когда решений во входе нет.
+    #[test]
+    fn draw_without_decisions_starts_at_answer_32() {
+        let [first] = drawn();
+        let mut fates = draw(&[]);
+        assert_eq!(fates.answers(), 31);
+        assert_eq!(prepared(&mut fates, "X1").1, first);
+    }
+
+    /// R-3: такт отправки идёт в розыгрыш, с такта 400 потерь нет (#y1).
+    /// Первая отправка seed 3 посчитана по #random: потеря, задержка 18, копии нет.
+    #[test]
+    fn draw_loses_nothing_from_tick_400() {
+        let first_at = |at| {
+            let mut fates = Fates::new(Mode::Draw, Some(3), &[]).unwrap();
+            let x = OpId(label("X1"));
+            fates
+                .send(label("PREPARED"), Party::B, Party::D, x, tick(at))
+                .1
+        };
+        assert_eq!(first_at(30), decided(true, 18, None));
+        assert_eq!(first_at(400), decided(false, 18, None));
+    }
+
     /// AC-2, повтор: записанные судьбы розыгрыша без генератора, при числовом seed.
     #[test]
     fn replay_of_the_record_gives_the_same_fates_without_the_generator() {
