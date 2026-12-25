@@ -296,12 +296,21 @@ fn ac1_row4_an_old_map_gives_stale_map_with_the_current_number() {
     assert_eq!(ask(&bound(c1()), &new_key, 0), stale());
     let status = status_with("N", "S", None, 4);
     assert_eq!(ask(&d(40), &status, 0), stale());
-    // Более новый номер не устарел.
+    // Строка 1 раньше строки 4.
+    let same_right = IntentFields {
+        recipient: label("A"),
+        ..c1()
+    };
+    let old_and_wrong = submit_with("R", same_right, Some("U1"), 4);
+    assert_eq!(ask(&d(40), &old_and_wrong, 0), silent(Answer::FormRefusal));
+    // Более новый номер не устарел, а привязка берёт карту из настройки D.
     let newer = submit_with("R", c1(), Some("U1"), 6);
-    assert!(matches!(
-        ask(&d(40), &newer, 0).record,
-        Some(Content::Bind { .. })
-    ));
+    let step = ask(&d(40), &newer, 0);
+    let record = Content::Bind {
+        key: newer.key().clone(),
+        binding: binding(c1(), m1(0), m1(0)),
+    };
+    assert_eq!(step.record, Some(record));
 }
 
 /// AC-1, строка 5. E09 · 8. Строка 5 раньше строк 6, 8 и 9.
@@ -435,6 +444,30 @@ fn ac5_a_repeated_status_keeps_the_saved_pending() {
     assert_eq!(step, read(second.key(), 6, 41, commit));
     let answer = apply(ledger, &step).1.unwrap();
     assert_eq!(answer.answer, Answer::Final(Outcome::Commit));
+}
+
+/// AC-1, строка 3 для статуса: тот же S с другой X или другим сроком.
+#[test]
+fn ac1_row3_a_status_key_with_other_content_is_a_conflict() {
+    let ledger = bound(c1());
+    let first = status("S");
+    let step = ask(&ledger, &first, 0);
+    let ledger = apply(ledger, &step).0;
+    let about = |op_id: &str, h| {
+        Request::status(
+            label("N"),
+            label("W"),
+            label("S"),
+            OpId(label(op_id)),
+            Expiry::new(height(h)).unwrap(),
+            Some(label("U1")),
+            number(5),
+        )
+    };
+    for other in [about("Y", 50), about("X", 51)] {
+        let step = ask(&ledger, &other, 0);
+        assert_eq!(step, silent(Answer::IdempotencyConflict), "{other:?}");
+    }
 }
 
 /// AC-7: ABORT и «X не привязана». До записи в журнале пусто: позиция 0.
