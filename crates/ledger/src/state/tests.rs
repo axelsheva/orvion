@@ -623,11 +623,11 @@ fn ac4_an_unknown_kind_stops_the_role() {
     );
     assert_eq!(
         prefix("1/D/2/1/WINDOW/P2/I2"),
-        Err(Stop::Line(types::FormError::Code))
+        Err(Stop::Form(types::FormError::Code))
     );
     assert_eq!(
         prefix("1/D/2/0/HEIGHT/P2/I2"),
-        Err(Stop::Line(types::FormError::Prev))
+        Err(Stop::Form(types::FormError::Prev))
     );
     assert_eq!(prefix("1/D/2/1/RESULT/P2/I2"), Err(Stop::Contradiction));
 }

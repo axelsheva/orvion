@@ -27,8 +27,9 @@ pub enum Stop {
     Prev,
     /// Вид записи не этой роли.
     Role,
-    /// Строка журнала не читается, в том числе из-за неизвестного вида.
-    Line(FormError),
+    /// Не значение модели: строка журнала не читается (в том числе из-за неизвестного вида)
+    /// или номер вышел за предел.
+    Form(FormError),
     /// Содержание противоречит префиксу.
     Contradiction,
     Amount(AmountError),
@@ -42,7 +43,7 @@ impl From<AmountError> for Stop {
 
 impl From<FormError> for Stop {
     fn from(error: FormError) -> Self {
-        Self::Line(error)
+        Self::Form(error)
     }
 }
 
@@ -132,7 +133,7 @@ pub struct Ledger {
 impl Ledger {
     /// Начальное состояние участника: все остатки, кроме свободного, равны нулю.
     pub fn participant(owner: Label, free: Amount, accepts_credit: bool) -> Result<Self, Stop> {
-        let zero = free.checked_sub(free)?;
+        let zero = Amount::new(free.profile(), 0)?;
         let balances = Balances {
             free,
             reserved: zero,

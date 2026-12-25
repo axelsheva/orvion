@@ -20,7 +20,7 @@ impl Record {
     /// Заголовок из строки журнала и содержание по её ссылке.
     /// Неизвестный вид читать нечем, поэтому ошибка чтения становится остановкой роли.
     pub fn read(line: &str, content: Content) -> Result<Self, Stop> {
-        let header = JournalLine::read(line).map_err(Stop::Line)?;
+        let header = JournalLine::read(line).map_err(Stop::Form)?;
         if header.record_kind != content.kind() {
             return Err(Stop::Contradiction);
         }
