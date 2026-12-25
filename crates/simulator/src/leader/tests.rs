@@ -1447,6 +1447,14 @@ fn points_without_a_record_or_a_message_are_equal() {
     let evidence = |point| run(&format!("fault stop=D record=3 point={point} for=3\n"));
     assert_eq!(stops(&evidence(5)), [(3, Party::D, Point::Sent)]);
     assert_eq!(without_stop(&evidence(5)), without_stop(&evidence(4)));
+
+    // Ответ без записи уходит в точке 5 и при пустом журнале.
+    let late = X1.replace("tick=0", "tick=9");
+    let stale = "request tick=0 method=REQUEST key=Q1 X=X1 m=25 map=4 auth=1 fee=0 fee_base=0\n";
+    let line = "fault stop=D event=1 point=5 for=3\n";
+    let steps = case(&[&late, stale, line, SILENT]).run().1;
+    let step = steps.iter().find(|step| step.stop.is_some()).unwrap();
+    assert_eq!((step.record, sent(step).len()), (None, 1));
 }
 
 /// AC-1, R-2: принятую в точке 4 высоту среда больше не подаёт.
@@ -1795,6 +1803,11 @@ fn point_five_sends_the_named_message_or_the_first() {
         ),
         (
             "COMMIT:D:B:X1:2",
+            "COMMIT:D:A:X1:1@4",
+            ["COMMIT:D:A:X1:2@9", "COMMIT:D:B:X1:1@9"],
+        ),
+        (
+            "COMMIT:D:B:X2:1",
             "COMMIT:D:A:X1:1@4",
             ["COMMIT:D:A:X1:2@9", "COMMIT:D:B:X1:1@9"],
         ),

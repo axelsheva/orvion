@@ -1109,6 +1109,16 @@ fn each_of_the_nine_impossible_sets_is_set() {
             ],
         ),
         (
+            "5: deadline with a refusal of A",
+            vec![refuse(&x1, Reason::Limit)],
+            vec![],
+            vec![
+                bind(&x1),
+                evidence("X1", "A", refused, 40),
+                result("X1", Basis::Deadline, 51),
+            ],
+        ),
+        (
             "5: deadline not passed",
             vec![],
             vec![],
