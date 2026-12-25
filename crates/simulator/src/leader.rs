@@ -487,6 +487,7 @@ impl Leader {
                     sent.push(Sent {
                         key,
                         message,
+                        fate,
                         first,
                         second,
                     });
@@ -500,6 +501,7 @@ impl Leader {
             cause,
             event,
             record,
+            stop: None,
             halt,
             sent,
         };
@@ -533,6 +535,8 @@ impl Leader {
                 send(plan, Party::D, message);
                 Ok(None)
             }
+            // Эти события ставят отказы, которым `new` пока отказывает.
+            Event::Restart(_) | Event::QuorumDown | Event::QuorumUp => Ok(None),
             Event::Check(x) => self.decide(tick, decision::Event::Check(x.clone()), plan),
             Event::Height(height) => self.decide(tick, decision::Event::Height(*height), plan),
             Event::Timer(party, x) => {
