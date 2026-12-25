@@ -317,7 +317,9 @@ fn ac1_deny_keeps_the_answer_and_binds_nothing() {
         };
         let (d, reply) = step(d(), deny);
         assert_eq!(reply, Some(saved(answer, None)));
-        assert_eq!(decider(&d).saved(&r()).unwrap().reply, saved(answer, None));
+        let stored = decider(&d).saved(&r()).unwrap();
+        assert_eq!(stored.action, Action::Submit(binding().intent));
+        assert_eq!(stored.reply, saved(answer, None));
         assert!(decider(&d).bindings.is_empty());
     }
 }
@@ -414,6 +416,7 @@ fn ac1_apply_posts_and_closes_the_operation() {
         participant(&a).operations[&x()].phase,
         Phase::Applied(Outcome::Commit)
     );
+    assert_eq!(participant(&a).operations[&x()].binding, Some(binding()));
     // ABORT без подготовки записывают без проводки: он запрещает позднюю подготовку.
     let (b, reply) = step(b(), apply(Posting::Nothing));
     assert_eq!(reply, Some(saved(Answer::Applied(Outcome::Abort), None)));
@@ -757,8 +760,36 @@ fn a_record_that_contradicts_the_prefix_stops() {
         vec![reserve(), debit(), debit()],
         // Остатки в отказе не равны остаткам A.
         vec![refuse()],
+        // Проводка COMMIT не той суммы, что связана.
+        vec![
+            reserve(),
+            apply(Posting::Debit {
+                released: m1(24),
+                accrued: m1(0),
+                burned: m1(0),
+            }),
+        ],
+        // Резерв не равен m + f привязки.
+        vec![prepare(Hold::Reserve(m1(24)))],
+        // Начислено и сожжено вместе не равны f привязки.
+        vec![
+            reserve(),
+            apply(Posting::Debit {
+                released: m1(25),
+                accrued: m1(1),
+                burned: m1(0),
+            }),
+        ],
     ] {
         assert_eq!(last(a(), contents.clone()), contradiction, "{contents:?}");
+    }
+    for contents in [
+        vec![credit(), apply(Posting::Credit(m1(24)))],
+        vec![credit(), apply(Posting::Cancel(m1(24)))],
+        // Ожидаемое зачисление не равно m привязки.
+        vec![prepare(Hold::Credit(m1(24)))],
+    ] {
+        assert_eq!(last(b(), contents.clone()), contradiction, "{contents:?}");
     }
     for contents in [
         vec![bind(), bind()],
@@ -773,9 +804,25 @@ fn a_record_that_contradicts_the_prefix_stops() {
     ] {
         assert_eq!(last(d(), contents.clone()), contradiction, "{contents:?}");
     }
-    let too_much = prepare(Hold::Reserve(m1(101)));
+    let too_much = C::Prepare {
+        binding: binding_of(intent("A", "B", m1(101), m1(0)), m1(0), m1(0)),
+        hold: Hold::Reserve(m1(101)),
+    };
     assert_eq!(
         last(a(), vec![too_much]),
         Err(Stop::Amount(AmountError::Negative))
     );
+}
+
+/// docs/d2/records.md#kinds: LINK называет уже привязанную X.
+#[test]
+fn a_link_to_an_unbound_x_stops() {
+    let link = C::Link {
+        key: r(),
+        op_id: x(),
+        intent: binding().intent,
+    };
+    let start = d();
+    let record = start.propose(link).unwrap();
+    assert_eq!(start.accept(record), Err(Stop::Contradiction));
 }
