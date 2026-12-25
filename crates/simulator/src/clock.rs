@@ -244,6 +244,16 @@ mod tests {
         assert_eq!(drain(&mut queue), [(2, "m")]);
     }
 
+    /// AC-4: без второй копии отправка берёт один номер, дошла она или потеряна.
+    #[test]
+    fn send_without_second_copy_takes_one_number() {
+        for first in [Some(tick(4)), None] {
+            let mut queue = Queue::start(Vec::new());
+            queue.send("m", first, None, false).unwrap();
+            assert_eq!(queue.issued, 1);
+        }
+    }
+
     /// AC-4: один и тот же розыгрыш со второй копией при открытом и закрытом канале.
     #[test]
     fn closed_channel_takes_exactly_one_number() {
