@@ -241,6 +241,14 @@ impl Participant {
     fn apply(&mut self, content: Content) -> Result<Option<Reply>, Stop> {
         match content {
             Content::Prepare { binding, hold } => {
+                let amount = binding.intent.fields().amount;
+                let due = match hold {
+                    Hold::Reserve(_) => Hold::Reserve(amount.checked_add(binding.fee)?),
+                    Hold::Credit(_) => Hold::Credit(amount),
+                };
+                if hold != due {
+                    return Err(Stop::Contradiction);
+                }
                 let balances = &mut self.balances;
                 match hold {
                     Hold::Reserve(amount) => {
@@ -305,10 +313,15 @@ impl Participant {
                 },
                 Some(&Phase::Prepared(Hold::Reserve(held))),
             ) if released == held => {
+                let binding = binding.as_ref().ok_or(Stop::Contradiction)?;
+                // Доли комиссии выбирает переход, здесь проверяют только их сумму.
+                if accrued.checked_add(burned)? != binding.fee {
+                    return Err(Stop::Contradiction);
+                }
                 balances.reserved = balances.reserved.checked_sub(released)?;
                 balances.accrued_fee = balances.accrued_fee.checked_add(accrued)?;
                 balances.burned = balances.burned.checked_add(burned)?;
-                let key = replay_key(binding.as_ref().ok_or(Stop::Contradiction)?);
+                let key = replay_key(binding);
                 self.keys.insert(key, Key::Spent(op_id.clone()));
             }
             (Posting::Return(amount), Some(&Phase::Prepared(Hold::Reserve(held))))
@@ -353,7 +366,10 @@ impl Decider {
                 once(&mut self.bindings, binding.op_id.clone(), binding)?;
                 self.save(key, action, answer(Answer::Accepted))
             }
-            Content::Link { key, intent, .. } => {
+            Content::Link { key, op_id, intent } => {
+                if !self.bindings.contains_key(&op_id) {
+                    return Err(Stop::Contradiction);
+                }
                 self.save(key, Action::Submit(intent), answer(Answer::Accepted))
             }
             Content::Deny {
