@@ -66,6 +66,16 @@ impl Fates {
         x: OpId,
         tick: Tick,
     ) -> (MessageKey, Fate) {
+        let key = self.next_key(kind, from, to, x);
+        // Четыре ответа уходят и тогда, когда действует решение: docs/d4/a19-verification.md#random.
+        let drawn = self.random.as_mut().map(|random| draw_fate(random, tick));
+        let fate = self.given.get(&key).copied().or(drawn).unwrap_or(DEFAULT);
+        self.recorded.insert(key.clone(), fate);
+        (key, fate)
+    }
+
+    /// Ключ, который получит следующая такая отправка. Сам вызов ничего не берёт.
+    pub fn next_key(&self, kind: Label, from: Party, to: Party, x: OpId) -> MessageKey {
         let mut key = MessageKey {
             kind,
             from,
@@ -79,11 +89,7 @@ impl Fates {
         };
         let last = self.recorded.range(&key..=&top).next_back();
         key.number = last.map_or(1, |(last, _)| last.number + 1);
-        // Четыре ответа уходят и тогда, когда действует решение: docs/d4/a19-verification.md#random.
-        let drawn = self.random.as_mut().map(|random| draw_fate(random, tick));
-        let fate = self.given.get(&key).copied().or(drawn).unwrap_or(DEFAULT);
-        self.recorded.insert(key.clone(), fate);
-        (key, fate)
+        key
     }
 
     /// Судьба каждой отправки прогона.
