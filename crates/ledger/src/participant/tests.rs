@@ -407,7 +407,7 @@ fn table(
             ],
         ),
         (
-            Event::Restart,
+            Event::Restart(op("X")),
             [
                 quiet.clone(),
                 say(&question),
@@ -553,26 +553,22 @@ fn ac11_a_request_for_another_side_stops() {
 }
 
 #[test]
-fn restart_repeats_every_operation_in_op_order() {
+fn restart_answers_for_the_named_operation_only() {
     let y = binding("Y", "A", "B", "K2", m1(10), 0, 0);
     let ledger = after(
         account("A", m1(100)),
         [prepare(y), abort("W"), prepare(x())],
     );
-    let done = step(&ledger, Event::Restart).unwrap();
-    assert_eq!(done.record, None);
+    let restart = |name| cell(&ledger, Event::Restart(op(name)));
+    assert_eq!(restart("Y"), Ok((None, Some(ask("Y", "A")))));
     assert_eq!(
-        done.send,
-        [
-            applied("W", "A", Outcome::Abort),
-            ask("X", "A"),
-            ask("Y", "A"),
-        ]
+        restart("W"),
+        Ok((None, Some(applied("W", "A", Outcome::Abort))))
     );
 }
 
 #[test]
 fn the_decider_has_no_participant_rules() {
     let d = Ledger::decider(label("D"), Height(number(40))).unwrap();
-    assert_eq!(step(&d, Event::Restart), Err(Stop::Role));
+    assert_eq!(step(&d, Event::Restart(op("X"))), Err(Stop::Role));
 }

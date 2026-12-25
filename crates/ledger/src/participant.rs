@@ -17,7 +17,8 @@ pub enum Event {
     Message(ToParticipant),
     /// Истекло местное время повтора по X.
     Timeout(OpId),
-    Restart,
+    /// Строка «Перезапуск» для X. Порядок X задаёт ведущий по журналу: в состоянии его нет.
+    Restart(OpId),
 }
 
 /// Переход по одному событию. `Err` — остановка из таблицы, `Stop::Role` — это не участник.
@@ -32,17 +33,8 @@ pub fn step(ledger: &Ledger, event: Event) -> Result<Step<ToDecider>, Stop> {
             decide(me, state, op_id, outcome)
         }
         Event::Message(ToParticipant::Pending { .. }) => Ok(send([])),
-        Event::Timeout(op_id) => {
-            let operation = state.operations.get(&op_id);
-            Ok(send(
-                operation.and_then(|o| repeat(me, &op_id, &o.phase, false)),
-            ))
-        }
-        Event::Restart => {
-            Ok(send(state.operations.iter().filter_map(|(op_id, o)| {
-                repeat(me, op_id, &o.phase, true)
-            })))
-        }
+        Event::Timeout(op_id) => Ok(send(repeat(me, state, &op_id, false))),
+        Event::Restart(op_id) => Ok(send(repeat(me, state, &op_id, true))),
     }
 }
 
@@ -76,7 +68,8 @@ fn answer(me: &Label, op_id: &OpId, phase: &Phase) -> ToDecider {
 }
 
 /// Строки «Истекло местное время» и «Перезапуск»: применённую X повторяют только после перезапуска.
-fn repeat(me: &Label, op_id: &OpId, phase: &Phase, restart: bool) -> Option<ToDecider> {
+fn repeat(me: &Label, state: &Participant, op_id: &OpId, restart: bool) -> Option<ToDecider> {
+    let phase = &state.operations.get(op_id)?.phase;
     match phase {
         Phase::Prepared(_) => Some(ToDecider::AskOutcome {
             op_id: op_id.clone(),
