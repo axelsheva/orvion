@@ -462,7 +462,8 @@ impl Draft {
                 if no_credit != "-" {
                     for right in no_credit.split(',') {
                         let right = side(right, "nocredit")?;
-                        if rights.contains(&right) {
+                        // Порядок формы один: повтор и `B,A` не проходят.
+                        if rights.last().is_some_and(|last| *last >= right) {
                             return Err(Refusal::Value("nocredit"));
                         }
                         rights.push(right);
@@ -563,6 +564,15 @@ impl Draft {
         Amount::new(self.profile, natural(text, name)?).map_err(|_| Refusal::Value(name))
     }
 
+    /// `fee` или `fee_base`: в M1 комиссии нет.
+    fn fee(&self, text: &str, name: &'static str) -> Result<Amount, Refusal> {
+        let fee = self.amount(text, name)?;
+        if self.profile == Profile::M1 && fee.units() != 0 {
+            return Err(Refusal::Value(name));
+        }
+        Ok(fee)
+    }
+
     /// Ссылка на X из строк `op`.
     fn known(&self, text: &str, name: &'static str) -> Result<OpId, Refusal> {
         let x = OpId(label(text, name)?);
@@ -609,8 +619,8 @@ impl Draft {
             from: side(from, "from")?,
             to: side(to, "to")?,
             amount,
-            fee: self.amount(fee, "fee")?,
-            fee_base: self.amount(fee_base, "fee_base")?,
+            fee: self.fee(fee, "fee")?,
+            fee_base: self.fee(fee_base, "fee_base")?,
             fee_limit: self.amount(fee_limit, "fee_limit")?,
             expiry: Expiry::new(Height(bounded(t, "T")?)).map_err(|_| Refusal::Value("T"))?,
             replay_key: label(replay_key, "replay_key")?,
@@ -633,8 +643,8 @@ impl Draft {
                 }
                 Ask::Request {
                     amount,
-                    fee: self.amount(fee, "fee")?,
-                    fee_base: self.amount(fee_base, "fee_base")?,
+                    fee: self.fee(fee, "fee")?,
+                    fee_base: self.fee(fee_base, "fee_base")?,
                 }
             }
             "STATUS" => {
@@ -930,7 +940,7 @@ limit steps=5000 ticks=5000
 trace_v=1 scenario=ALL_KINDS profile=M3 queue=Y1 seed=417
 start A=10000 B=700 h=40 nocredit=A,B
 height 40:51,60:52
-op X=X1 from=A to=B m=2500 fee=14 fee_base=11 fee_limit=14 T=50 replay_key=K1 tick=0
+op X=X1 from=A to=B m=2500 fee=14 fee_base=11 fee_limit=15 T=50 replay_key=K1 tick=0
 op X=X2 from=B to=A m=1 fee=14 fee_base=11 fee_limit=0 T=1 replay_key=K1 tick=7
 request tick=3 method=REQUEST key=RX1 X=X1 m=2600 map=5 auth=1 fee=14 fee_base=11
 request tick=4 method=STATUS key=S1 X=X2 m=- map=4 auth=0 fee=- fee_base=-
@@ -943,14 +953,14 @@ fault quorum=D from=54 to=91
 fault process=17
 inject tick=5 to=K body=COMMIT:D:K:X1
 control silent=K point5=COMMIT:D:B:X1:1
-expect X=X1 result=ABORT A=10000 B=700 records=2/2/4
+expect X=X1 result=ABORT A=10000 B=700 records=1/2/4
 expect request=1 reply=IDEMPOTENCY_CONFLICT
 expect request=2 reply=-
 expect op=X2 reply=-
 expect stop=K cell=COMMIT:сохранена
 expect code=SET
 expect closed=ALL
-limit steps=5000 ticks=5000
+limit steps=5000 ticks=4000
 ";
 
     fn label(text: &str) -> Label {
@@ -1075,6 +1085,7 @@ limit steps=5000 ticks=5000
                 ("height none", "height none x", Unknown("x".into())),
                 ("control silent=K", "wait silent=K", Unknown("wait".into())),
                 ("control silent=K", "control loud=K", Unknown("loud".into())),
+                ("control silent=K", "control", Missing("silent")),
                 ("trace_v=1", "trace_v=2", Version),
             ],
         );
@@ -1139,6 +1150,8 @@ limit steps=5000 ticks=5000
             ("h=40", "h=x", "h"),
             ("nocredit=A,B", "nocredit=D", "nocredit"),
             ("nocredit=A,B", "nocredit=A,A", "nocredit"),
+            // Права идут в порядке формы: `-`, `A`, `B`, `A,B`.
+            ("nocredit=A,B", "nocredit=B,A", "nocredit"),
             ("height 40:51,60:52", "height -", "height"),
             ("height 40:51,60:52", "height 40:51,", "height"),
             ("op X=X1", "op X=x1", "X"),
@@ -1173,12 +1186,23 @@ limit steps=5000 ticks=5000
             ("body=COMMIT:D:K:X1", "body=", "body"),
             ("silent=K point5", "silent=D point5", "silent"),
             ("result=ABORT", "result=PENDING", "result"),
-            ("records=2/2/4", "records=2/2", "records"),
-            ("records=2/2/4", "records=2/2/4/1", "records"),
+            ("records=1/2/4", "records=1/2", "records"),
+            ("records=1/2/4", "records=1/2/4/1", "records"),
             ("request=1", "request=0", "request"),
             ("request=1", "request=3", "request"),
             ("reply=IDEMPOTENCY_CONFLICT", "reply=ok", "reply"),
             ("cell=COMMIT:сохранена", "cell=COMMIT", "cell"),
+            ("cell=COMMIT:сохранена", "cell=:", "cell"),
+            // Положительное поле не больше MAX.
+            ("delay=3", "delay=1000000000000", "delay"),
+            ("copy=12", "copy=1000000000000", "copy"),
+            ("event=6", "event=1000000000000", "event"),
+            ("record=2", "record=1000000000000", "record"),
+            ("for=33", "for=1000000000000", "for"),
+            ("process=17", "process=1000000000000", "process"),
+            ("point=5", "point=1000000000000", "point"),
+            ("request=1", "request=1000000000000", "request"),
+            ("X1:2", "X1:1000000000000", "key"),
             ("code=SET", "code=set", "code"),
             ("closed=ALL", "closed=X1", "closed"),
             ("steps=5000", "steps=-1", "steps"),
@@ -1188,6 +1212,36 @@ limit steps=5000 ticks=5000
             .map(|&(from, to, field)| (from, to, Value(field)))
             .collect();
         check(ALL_KINDS, &cases);
+    }
+
+    /// AC-2, R-8: в M1 комиссия 0 (docs/d3/a10-ledger.md#numbers), и в `op`, и в `request`.
+    #[test]
+    fn a_fee_in_m1_is_refused() {
+        use Refusal::Value;
+        let status =
+            "request tick=1 method=REQUEST key=S X=X1 m=25 map=5 auth=1 fee=0 fee_base=0\n";
+        let text = with(T02, "decision", &format!("{status}decision"));
+        check(
+            &text,
+            &[
+                (
+                    "fee=0 fee_base=0 fee_limit",
+                    "fee=14 fee_base=0 fee_limit",
+                    Value("fee"),
+                ),
+                (
+                    "fee_base=0 fee_limit",
+                    "fee_base=11 fee_limit",
+                    Value("fee_base"),
+                ),
+                ("auth=1 fee=0", "auth=1 fee=14", Value("fee")),
+                (
+                    "fee=0 fee_base=0\n",
+                    "fee=0 fee_base=11\n",
+                    Value("fee_base"),
+                ),
+            ],
+        );
     }
 
     /// AC-2, R-8: порядок, пробелы, нули, концы строк, `op`, неизвестная X и M2.
@@ -1214,6 +1268,7 @@ limit steps=5000 ticks=5000
                 ("height none", " height none", Space),
                 ("height none\n", "height none\n\n", Space),
                 ("height none", "height\tnone", Space),
+                ("height none", "height\u{a0}none", Space),
                 ("m=25", "m=025", LeadingZero),
                 ("A=100", "A=00", LeadingZero),
                 ("X1:1 ", "X1:01 ", LeadingZero),
@@ -1260,7 +1315,7 @@ limit steps=5000 ticks=5000
     #[test]
     fn an_input_without_optional_lines_is_accepted() {
         let text = "\
-trace_v=1 scenario=S profile=M1 queue=Y1 seed=1
+trace_v=1 scenario=S profile=M3 queue=Y1 seed=1
 start A=100 B=7 h=40 nocredit=-
 height Y1
 op X=X1 from=A to=A m=999999999999 fee=14 fee_base=11 fee_limit=0 T=1 replay_key=K1 tick=0
@@ -1302,7 +1357,7 @@ limit steps=5000 ticks=5000
                 "control silent=K point5=COMMIT:D:B:X1:1",
                 "control point5=COMMIT:D:B:X1:1",
             ),
-            ("nocredit=A,B", "nocredit=B,A"),
+            ("nocredit=A,B", "nocredit=B"),
             ("height 40:51,60:52", "height Y1"),
         ] {
             let text = with(ALL_KINDS, from, to);
@@ -1319,6 +1374,19 @@ limit steps=5000 ticks=5000
     fn the_forms_of_other_lines_give_their_values() {
         let input = read(ALL_KINDS);
         assert_eq!(input.no_credit, [Role::A, Role::B]);
+        assert_eq!((input.max_steps, input.max_ticks), (5000, 4000));
+        let op = &input.ops[0];
+        assert_eq!(
+            [op.fee, op.fee_base, op.fee_limit].map(Amount::units),
+            [14, 11, 15]
+        );
+        assert!(matches!(
+            input.expects[0],
+            Expect::Result {
+                records: [1, 2, 4],
+                ..
+            }
+        ));
         assert_eq!(input.requests[1].ask, Ask::Status);
         assert!(!input.requests[1].authorized);
         assert_eq!(
