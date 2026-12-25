@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Команды 1–6 и 9 из docs/d2/a18-development.md#commands внутри машины СБ1. Запускает ci/vm.sh.
-# check.sh <bundle> <commit> <ошибка или none>. Первая ошибка останавливает остальные команды.
+# Команды 1–6 и 9 из docs/d2/a18-development.md#commands. Внутри машины СБ1 запускает ci/vm.sh, в песочнице — scripts/forgejo-ci-check.
+# check.sh <bundle или копия> <commit> <ошибка или none> [sb1 или sandbox]. Первая ошибка останавливает остальные команды.
+# sandbox пропускает только паспорт СБ1: система там другая. Команды и остальные сверки общие.
 set -euo pipefail
-export PATH="$HOME/.cargo/bin:$PATH"
-bundle=$(realpath "$1"); commit=$2; defect=$3
+bundle=$(realpath "$1"); commit=$2; defect=$3; mode=${4:-sb1}
+case $mode in sb1) export PATH="$HOME/.cargo/bin:$PATH" ;; sandbox) ;; *) echo "неизвестный режим" >&2; exit 2 ;; esac
 work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
 stop() { echo "СТОП: $*"; exit 1; }
 same() { [ "$2" = "$3" ] || stop "$1: ожидалось «$3», получено «$2»"; echo "сверено: $1: $2"; }
+# В песочнице у каждой команды свой CARGO_HOME: тест копии не подложит туда настройки или программы для следующей.
+# Файлы .cargo в папках выше рабочей это не закрывает, как и другие записи намеренно вредной копии.
+fresh() { [ "$mode" = sb1 ] || { CARGO_HOME=$(mktemp -d "$work/cargo.XXXXXX"); export CARGO_HOME; }; }
 run() {
   local number=$1 code=0; shift
   echo; echo "== Команда $number: $*"
+  fresh
   "$@" > "$work/out" 2>&1 < /dev/null || code=$?
   cat "$work/out"; echo "код $code"
   [ "$code" = 0 ] || stop "команда $number: код $code"
@@ -42,7 +48,7 @@ spoil() {
   git show --stat --format='%s' HEAD; git show --format= -U0 HEAD -- crates rust-toolchain.toml
 }
 
-check() {
+passport() {
   echo "== Паспорт среды, снимок архива 20261213T000000Z"
   date -u +%FT%TZ; grep PRETTY_NAME /etc/os-release; uname -srm
   echo "виртуализация: $(systemd-detect-virt)"; lscpu | grep 'Model name'; nproc; free -m | sed -n 2p; findmnt -no FSTYPE,SIZE /
@@ -51,11 +57,23 @@ check() {
     same "пакет ${p%%=*}" "$(dpkg-query -W -f '${Version}' "${p%%=*}")" "${p#*=}"
   done
   dpkg-query -W > "$work/packages"; echo "пакетов $(wc -l < "$work/packages"), SHA-256 списка $(sha256sum < "$work/packages" | cut -d' ' -f1)"
+}
+
+check() {
+  if [ "$mode" = sb1 ]; then passport; else
+    echo "== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh"
+    date -u +%FT%TZ; grep PRETTY_NAME /etc/os-release; uname -srm
+    cc --version | sed -n 1p; ld --version | sed -n 1p
+  fi
 
   git init -q "$work/orvion"; cd "$work/orvion"
   git fetch -q "$bundle" HEAD; git checkout -q --detach FETCH_HEAD
   same commit "$(git rev-parse HEAD)" "$commit"
   echo "намеренная ошибка: $defect"; spoil; clean
+  # Эти файлы меняют смысл команд 4–6 и 9: другие флаги, отключённое форматирование, мягкие пороги Clippy.
+  local settings; settings=$(git ls-files -- ':(glob)**/.cargo' ':(glob)**/.cargo/**' ':(glob)**/rustfmt.toml' \
+    ':(glob)**/.rustfmt.toml' ':(glob)**/clippy.toml' ':(glob)**/.clippy.toml') || stop "git ls-files"
+  [ -z "$settings" ] || stop "настройки инструментов в копии запрещены: $settings"
 
   same "канал в rust-toolchain.toml" "$(grep '^channel' rust-toolchain.toml)" 'channel = "1.100.1"'
   run 1 rustc -Vv;              same rustc "$(sed -n 1p "$work/out")" "rustc 1.100.1 (20ddd0171 2026-11-25)"
@@ -63,7 +81,7 @@ check() {
   run 1 rustfmt --version;      same rustfmt "$(cat "$work/out")" "rustfmt 1.11.0-stable (20ddd01716 2026-11-25)"
   run 1 cargo clippy --version; same clippy "$(cat "$work/out")" "clippy 0.1.100 (20ddd01716 2026-11-25)"
   run 2 cargo fetch --locked; clean
-  echo; echo "== Команда 3: cargo metadata --locked --format-version 1"
+  echo; echo "== Команда 3: cargo metadata --locked --format-version 1"; fresh
   cargo metadata --locked --format-version 1 > "$work/metadata" < /dev/null || stop "команда 3: код $?"
   echo "код 0"; python3 ci/graph.py < "$work/metadata" || stop "команда 3: сверка графа"
   run 4 cargo fmt --all -- --check; [ ! -s "$work/out" ] || stop "команда 4: есть вывод"

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Проверка изменения в песочнице исполнителя Forgejo: scripts/forgejo-ci-check <копия>. Проверяет HEAD копии.
+# Исполнитель берёт этот файл и ci/check.sh из защищённой базы, остальное — из копии. Сеть не нужна.
+# Команды и сверки описаны только в ci/check.sh. Здесь среда. Образ СБ1 проверяет ci/vm.sh.
+set -euo pipefail
+[ $# = 1 ] || { echo "нужен путь к проверяемой копии" >&2; exit 2; }
+candidate=$(cd "$1" && pwd -P)
+base=$(cd "$(dirname "$0")/.." && pwd -P)
+
+# У базы в песочнице нет истории Git, поэтому её дерево собирают в отдельном индексе копии.
+gitdir=$(git -C "$candidate" rev-parse --absolute-git-dir)
+export_base() { GIT_INDEX_FILE=$gitdir/ci-base.index git --git-dir="$gitdir" --work-tree="$base" -C "$base" "$@"; }
+if [ "$candidate" != "$base" ]; then
+  export_base add --force --all
+  tree=$(export_base write-tree)
+  # Копия, равная базе, тоже проходит все команды.
+  if ! git -C "$candidate" diff --quiet "$tree" HEAD &&
+    git -C "$candidate" diff --quiet "$tree" HEAD -- ':(top)' ':(top,exclude).beads/'; then
+    echo "изменилась только папка .beads/, команды не нужны"; exit 0
+  fi
+  echo "== Разница папки ci/ между базой и копией"
+  git -C "$candidate" --no-pager diff --text --no-ext-diff --no-textconv --no-color "$tree" HEAD -- ci
+  echo "== Конец разницы"
+fi
+
+# Комплект вызывают напрямую, скачать другой копия не может. Версию называет копия, а ci/check.sh базы сверяет её
+# со своей. Поэтому новую версию Rust проверяют ею же: сначала ci/check.sh принимает обе, потом меняют канал.
+channel=$(sed -n 's/^channel = "\([0-9.]*\)"$/\1/p' "$candidate/rust-toolchain.toml")
+if [ "${MISE_OFFLINE:-}" = true ]; then
+  tools=("${MISE_DATA_DIR:?}/rustup/toolchains/$channel"-*/bin)
+else
+  tools=("$(dirname "$(rustup which --toolchain "$channel" rustc)")")
+fi
+[ ${#tools[@]} = 1 ] && [ -x "${tools[0]}/rustc" ] || { echo "СТОП: нет одного комплекта Rust $channel" >&2; exit 2; }
+export PATH="${tools[0]}:$PATH"
+
+# В песочнице /tmp лежит в памяти, а HOME — в папке задания на диске.
+[ "${CI:-}" != true ] || export TMPDIR=$HOME
+bash "$base/ci/check.sh" "$candidate" "$(git -C "$candidate" rev-parse HEAD)" none sandbox

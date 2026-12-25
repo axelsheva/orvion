@@ -1,0 +1,14 @@
+min_version = "2026.11.5"
+
+[tools]
+# Та же версия, что в rust-toolchain.toml и ci/check.sh.
+rust = { version = "1.100.1", profile = "minimal", components = "rustfmt,clippy" }
+
+[settings]
+auto_install = false
+exec_auto_install = false
+task.run_auto_install = false
+
+[tasks.check]
+description = "Команды 1–6 и 9 на HEAD этой копии, без паспорта СБ1"
+run = "./scripts/forgejo-ci-check ."
