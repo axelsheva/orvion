@@ -277,6 +277,30 @@ mod tests {
         }
     }
 
+    /// AC-2 с отказами orvion-kls.19: остановки, закрытый канал и потеря кворума.
+    #[test]
+    fn a_run_with_faults_is_replayed_byte_for_byte() {
+        let faults = "fault stop=A record=1 point=5 for=9\n\
+            fault stop=D event=4 point=2 for=7\n\
+            fault channel=B:D from=0 to=30\n\
+            fault quorum=D from=50 to=60\n\
+            expect ";
+        let given = Input::read(&THREE.replace("expect ", faults)).unwrap();
+        let (trace, end) = run(&given, Mode::Draw, never);
+        assert_eq!(end, End::Rest);
+        for part in [
+            " stop=5 ",
+            " stop=2 ",
+            " target=A event=RESTART X=- ",
+            " target=D event=RESTART X=- ",
+            " target=D event=QUORUM_UP X=- ",
+        ] {
+            assert!(trace.contains(part), "{part}");
+        }
+        let (again, _) = run(&input(&trace).unwrap(), Mode::Replay, never);
+        assert_eq!(again, trace);
+    }
+
     /// AC-4: у второго процесса свои случайные таблицы.
     #[test]
     fn two_processes_give_one_sha256() {

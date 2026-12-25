@@ -23,12 +23,14 @@ use crate::event::{Event, Halt, Message, Sent, Source, Step};
 use crate::fates::{Fates, Mode, NoSeed};
 use crate::input::{Ask, ExtraRequest, Fault, Heights, Input};
 use crate::medium::{self, Journal, Medium, Point};
-use crate::model::{Operation, Party, Role};
+use crate::model::{MessageKey, Operation, Party, Role, RoleStop, StopAt};
 use crate::sender::{self, Sender, State};
 
 /// Числа Y1: docs/d4/a19-verification.md#y1.
 const RETRY: u64 = 25;
 const HEIGHT_PERIOD: u64 = 10;
+/// Такт F: с него роли не останавливаются.
+const FAULTS_END: u64 = 400;
 
 /// Прогон не начат.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,11 +115,21 @@ struct Boundary {
     /// Только поданные X.
     senders: BTreeMap<OpId, Sender>,
     sender_halted: bool,
+    /// Сколько событий приняла каждая роль, пока работала.
+    taken: BTreeMap<Role, u64>,
+    /// Строки `fault stop`, которые уже сработали: место среди отказов входа.
+    fired: BTreeSet<usize>,
+    /// Роли, которые стоят до события «Перезапуск».
+    standing: BTreeSet<Role>,
+    /// Сколько потерь кворума D идёт сейчас.
+    losses: usize,
 }
 
 /// Память роли с журналом.
 #[derive(Clone, Debug)]
 struct Memory {
+    /// Состояние до первой записи: от него сворачивают журнал.
+    start: Ledger,
     ledger: Ledger,
     halted: bool,
 }
@@ -138,9 +150,18 @@ enum Planned {
 
 type Plan = Vec<(Slot, Planned)>;
 
+/// Такт шага и точка, до которой дойдёт его запись. Без остановки это [`Point::Committed`].
+#[derive(Clone, Copy)]
+struct Turn {
+    tick: Tick,
+    until: Point,
+}
+
 #[derive(Clone, Debug)]
 pub struct Leader {
     ops: Vec<Operation>,
+    faults: Vec<Fault>,
+    point5: Option<MessageKey>,
     /// K по каждой X до подачи.
     ready: BTreeMap<OpId, Sender>,
     rows: Vec<Row>,
@@ -238,6 +259,27 @@ fn side(label: &Label) -> Party {
     Party::from_code(label.as_str()).expect("метка участника — код роли")
 }
 
+/// Роль с журналом. У K его нет.
+fn role(party: Party) -> Option<Role> {
+    match party {
+        Party::A => Some(Role::A),
+        Party::B => Some(Role::B),
+        Party::D => Some(Role::D),
+        Party::K => None,
+    }
+}
+
+/// Точка остановки по номеру из входа. Числа вне 1–5 вход не принимает.
+fn point(number: u8) -> Point {
+    match number {
+        1 => Point::Nothing,
+        2 => Point::TornBody,
+        3 => Point::WholeBody,
+        4 => Point::Committed,
+        _ => Point::Sent,
+    }
+}
+
 /// Место сообщения в шаге: к A, к B или ответ отправителю.
 fn slot(to: Party) -> Slot {
     match to {
@@ -254,21 +296,13 @@ fn send(plan: &mut Plan, to: Party, message: Message) {
 
 impl Leader {
     pub fn new(input: &Input, mode: Mode) -> Result<Self, Refusal> {
-        if let Some(fault) = input.faults.first() {
-            return Err(Refusal::Unsupported(match fault {
-                Fault::Stop(_) => "stop",
-                Fault::Channel { .. } => "channel",
-                Fault::Quorum(_) => "quorum",
-                Fault::Process(_) => "process",
-            }));
+        if input.faults.iter().any(|f| matches!(f, Fault::Process(_))) {
+            return Err(Refusal::Unsupported("process"));
         }
         if !input.injects.is_empty() {
             return Err(Refusal::Unsupported("inject"));
         }
         let control = input.control.as_ref();
-        if control.is_some_and(|control| control.point5.is_some()) {
-            return Err(Refusal::Unsupported("point5"));
-        }
         if input.max_steps > sender::LAST {
             return Err(Refusal::Unsupported("limit"));
         }
@@ -314,21 +348,26 @@ impl Leader {
                 }
             }
         }
+        for fault in &input.faults {
+            if let Fault::Quorum(loss) = fault {
+                put(Start::Quorum, loss.from, Event::QuorumDown);
+                put(Start::Quorum, loss.until, Event::QuorumUp);
+            }
+        }
+        let memory = |ledger: Ledger| Memory {
+            start: ledger.clone(),
+            ledger,
+            halted: false,
+        };
         let participant = |role: Role, free| -> Result<Memory, Refusal> {
             let accepts = !input.no_credit.contains(&role);
             let ledger = Ledger::participant(Label::new(role.code())?, free, accepts)?;
-            Ok(Memory {
-                ledger,
-                halted: false,
-            })
+            Ok(memory(ledger))
         };
         Ok(Self {
             a: participant(Role::A, input.a)?,
             b: participant(Role::B, input.b)?,
-            d: Memory {
-                ledger: Ledger::decider(Label::new(Role::D.code())?, input.height)?,
-                halted: false,
-            },
+            d: memory(Ledger::decider(Label::new(Role::D.code())?, input.height)?),
             applied: BTreeMap::new(),
             medium: Medium::new(Boundary {
                 step: 0,
@@ -336,8 +375,14 @@ impl Leader {
                 fates: Fates::new(mode, input.seed, &input.decisions)?,
                 senders: BTreeMap::new(),
                 sender_halted: false,
+                taken: BTreeMap::new(),
+                fired: BTreeSet::new(),
+                standing: BTreeSet::new(),
+                losses: 0,
             }),
             ops: input.ops.clone(),
+            faults: input.faults.clone(),
+            point5: control.and_then(|control| control.point5.clone()),
             ready,
             rows,
             settings,
@@ -412,13 +457,8 @@ impl Leader {
 
         let party = event.target();
         let mut plan = Plan::new();
-        let result = if self.is_halted(&next, party) {
-            Ok(None)
-        } else {
-            self.handle(&mut next, tick, &event, &mut plan)
-        };
-        let (record, halt) = match result {
-            Ok(record) => (record, None),
+        let (record, stop, halt) = match self.take(&mut next, tick, &event, &mut plan) {
+            Ok((record, stop)) => (record, stop, None),
             Err(halt) => {
                 match party {
                     Party::A => self.a.halted = true,
@@ -426,9 +466,12 @@ impl Leader {
                     Party::D => self.d.halted = true,
                     Party::K => next.sender_halted = true,
                 }
-                (None, Some(halt))
+                (None, None, Some(halt))
             }
         };
+        if let Some(stop) = stop {
+            self.stop(&mut next, tick, stop, &mut plan);
+        }
         if let Event::Height(height) = event {
             let recorded = self.decider().height;
             let again = if self.y1 {
@@ -441,17 +484,19 @@ impl Leader {
                 plan.push((Slot::Height, Planned::Put(after(tick, delay), event)));
             }
         }
-        if let Some(x) = event.x()
-            && !self.is_halted(&next, party)
-            && self.is_open(&next, party, x)
-            && !next.queue.events().any(
-                |(_, queued)| matches!(&queued.event, Event::Timer(p, y) if *p == party && y == x),
-            )
-        {
-            let place = self.ops.iter().position(|op| op.x == *x);
-            let place = place.expect("X взята из op");
-            let timer = Event::Timer(party, x.clone());
-            plan.push((Slot::Retry(place), Planned::Put(after(tick, RETRY), timer)));
+        // «Перезапуск» касается всех X роли, другое событие — своей.
+        let all = matches!(event, Event::Restart(_) | Event::QuorumUp);
+        for (place, x) in self.ops.iter().map(|op| &op.x).enumerate() {
+            if (all || event.x() == Some(x))
+                && self.works(&next, party)
+                && self.is_open(&next, party, x)
+                && !next.queue.events().any(
+                    |(_, queued)| matches!(&queued.event, Event::Timer(p, y) if *p == party && y == x),
+                )
+            {
+                let timer = Event::Timer(party, x.clone());
+                plan.push((Slot::Retry(place), Planned::Put(after(tick, RETRY), timer)));
+            }
         }
 
         let cause_here = Some(next.step);
@@ -471,9 +516,10 @@ impl Leader {
                     let kind = Label::new(message.kind()).expect("вид сообщения — метка");
                     let x = message.x().clone();
                     let (key, fate) = next.fates.send(kind, party, to, x, tick);
+                    let closed = self.is_closed(party, to, tick);
                     let arrival = |delay| after(tick, delay);
-                    let first = (!fate.lost).then(|| arrival(fate.delay));
-                    let second = fate.copy.map(arrival);
+                    let first = (!fate.lost && !closed).then(|| arrival(fate.delay));
+                    let second = fate.copy.filter(|_| !closed).map(arrival);
                     let event = Event::Message(key.clone(), message.clone());
                     next.queue.send(
                         Queued {
@@ -482,7 +528,7 @@ impl Leader {
                         },
                         first,
                         second,
-                        false,
+                        closed,
                     )?;
                     sent.push(Sent {
                         key,
@@ -501,18 +547,159 @@ impl Leader {
             cause,
             event,
             record,
-            stop: None,
+            stop: stop.map(|stop| point(stop.point)),
             halt,
             sent,
         };
         Ok((step, next))
     }
 
+    /// Отдаёт событие роли и называет её запись и плановую остановку.
+    /// Событие, которое пропало у роли, — пустой шаг.
+    fn take(
+        &mut self,
+        next: &mut Boundary,
+        tick: Tick,
+        event: &Event,
+        plan: &mut Plan,
+    ) -> Result<(Option<RecordKind>, Option<RoleStop>), Halt> {
+        let party = event.target();
+        match event {
+            Event::Restart(role) => {
+                next.standing.remove(role);
+                let (journal, memory) = self.own(*role);
+                memory.ledger = journal.recover(memory.start.clone())?;
+            }
+            Event::QuorumDown => next.losses += 1,
+            Event::QuorumUp => next.losses -= 1,
+            _ => {}
+        }
+        if !self.works(next, party) {
+            return Ok((None, None));
+        }
+        let mut turn = Turn {
+            tick,
+            until: Point::Committed,
+        };
+        let Some(role) = role(party) else {
+            return Ok((self.handle(next, turn, event, plan)?, None));
+        };
+        let records = self.own(role).0.accepted()?.len() as u64;
+        if matches!(event, Event::Restart(_) | Event::QuorumUp) {
+            self.restart(role, turn, plan)?;
+            return Ok((None, None));
+        }
+        let taken = next.taken.entry(role).or_default();
+        *taken += 1;
+        let taken = *taken;
+        // Из двух строк на одном событии действует первая.
+        let due = |now: &[StopAt]| {
+            let mut rows = self.faults.iter().enumerate();
+            rows.find_map(|(row, fault)| match fault {
+                Fault::Stop(stop)
+                    if stop.role == role
+                        && now.contains(&stop.at)
+                        && !next.fired.contains(&row)
+                        && tick.0.get() < FAULTS_END =>
+                {
+                    Some((row, *stop))
+                }
+                _ => None,
+            })
+        };
+        let on_event = due(&[StopAt::Event(taken)]);
+        let on_record = due(&[StopAt::Event(taken), StopAt::Record(records + 1)]);
+        if let Some((_, stop)) = on_record {
+            turn.until = point(stop.point);
+        }
+        let record = self.handle(next, turn, event, plan)?;
+        let stop = if record.is_some() {
+            on_record
+        } else {
+            on_event
+        };
+        let Some((row, stop)) = stop else {
+            return Ok((record, None));
+        };
+        next.fired.insert(row);
+        let record = record.filter(|_| turn.until >= Point::Committed);
+        Ok((record, Some(stop)))
+    }
+
+    /// Плановая остановка в конце шага: память и своё в очереди пропали, возврат поставлен.
+    /// В точке 5 из сообщений остаётся одно, раньше неё — ни одного.
+    fn stop(&mut self, next: &mut Boundary, tick: Tick, stop: RoleStop, plan: &mut Plan) {
+        let role = stop.role;
+        let sends = plan
+            .iter()
+            .enumerate()
+            .filter_map(|(place, (slot, planned))| match planned {
+                Planned::Send { to, message } => Some((*slot, (place, *to, message))),
+                Planned::Put(..) => None,
+            });
+        let sends = in_step_order(sends.collect());
+        let from = Event::Restart(role).target();
+        let named = sends.iter().find(|(_, to, message)| {
+            let kind = Label::new(message.kind()).expect("вид сообщения — метка");
+            let key = next.fates.next_key(kind, from, *to, message.x().clone());
+            self.point5.as_ref() == Some(&key)
+        });
+        let sent = named.or(sends.first()).map(|&(place, ..)| place);
+        let sent = sent.filter(|_| point(stop.point) == Point::Sent);
+        let mut place = 0..;
+        plan.retain(|_| place.next() == sent);
+
+        if role == Role::D {
+            self.applied.clear();
+        }
+        next.standing.insert(role);
+        next.queue.retain(|queued| match &queued.event {
+            Event::Timer(party, _) => *party != from,
+            Event::Check(_) => role != Role::D,
+            _ => true,
+        });
+        let back = Planned::Put(after(tick, stop.duration), Event::Restart(role));
+        plan.push((Slot::Return, back));
+    }
+
+    /// Строка «Перезапуск» для каждой X роли по первой записи, у D — по привязке.
+    fn restart(&mut self, role: Role, turn: Turn, plan: &mut Plan) -> Result<(), Halt> {
+        let mut known: Vec<OpId> = Vec::new();
+        for record in self.own(role).0.accepted()? {
+            let x = match &record.content {
+                Content::Bind { binding, .. }
+                | Content::Prepare { binding, .. }
+                | Content::Refuse { binding, .. } => &binding.op_id,
+                Content::Apply { op_id, .. } => op_id,
+                _ => continue,
+            };
+            if !known.contains(x) {
+                known.push(x.clone());
+            }
+        }
+        for (place, x) in known.into_iter().enumerate() {
+            let mut own = Plan::new();
+            if role == Role::D {
+                self.decide(turn, decision::Event::Restart(x.clone()), &mut own)?;
+                if !self.decider().results.contains_key(&x) {
+                    own.push((Slot::Check(0), Planned::Put(turn.tick, Event::Check(x))));
+                }
+            } else {
+                self.participate(role, turn, participant::Event::Restart(x), &mut own)?;
+            }
+            plan.extend(
+                own.into_iter()
+                    .map(|(slot, planned)| (slot.of(place), planned)),
+            );
+        }
+        Ok(())
+    }
+
     /// Переход работающей роли. При остановке записи и отправок нет.
     fn handle(
         &mut self,
         next: &mut Boundary,
-        tick: Tick,
+        turn: Turn,
         event: &Event,
         plan: &mut Plan,
     ) -> Result<Option<RecordKind>, Halt> {
@@ -535,19 +722,24 @@ impl Leader {
                 send(plan, Party::D, message);
                 Ok(None)
             }
-            // Эти события ставят отказы, которым `new` пока отказывает.
-            Event::Restart(_) | Event::QuorumDown | Event::QuorumUp => Ok(None),
-            Event::Check(x) => self.decide(tick, decision::Event::Check(x.clone()), plan),
-            Event::Height(height) => self.decide(tick, decision::Event::Height(*height), plan),
+            Event::Restart(_) | Event::QuorumDown | Event::QuorumUp => {
+                unreachable!("события отказов разбирает take")
+            }
+            Event::Check(x) => self.decide(turn, decision::Event::Check(x.clone()), plan),
+            Event::Height(height) => self.decide(turn, decision::Event::Height(*height), plan),
             Event::Timer(party, x) => {
                 // По закрытой X переходы сами ничего не дают.
                 let op_id = x.clone();
                 match party {
-                    Party::A => self.participate(Role::A, participant::Event::Timeout(op_id), plan),
-                    Party::B => self.participate(Role::B, participant::Event::Timeout(op_id), plan),
+                    Party::A => {
+                        self.participate(Role::A, turn, participant::Event::Timeout(op_id), plan)
+                    }
+                    Party::B => {
+                        self.participate(Role::B, turn, participant::Event::Timeout(op_id), plan)
+                    }
                     Party::D => {
                         let applied = self.applied.get(x).cloned().unwrap_or_default();
-                        self.decide(tick, decision::Event::Timeout { op_id, applied }, plan)
+                        self.decide(turn, decision::Event::Timeout { op_id, applied }, plan)
                     }
                     Party::K => self.step_sender(next, x, sender::Input::Timeout, plan),
                 }
@@ -561,11 +753,11 @@ impl Leader {
                 } => {
                     let step =
                         intake::receive(&self.d.ledger, &self.settings, request, *fee, *fee_base)?;
-                    self.finish_decider(tick, step, Some((request.op_id(), *source)), plan)
+                    self.finish_decider(turn, step, Some((request.op_id(), *source)), plan)
                 }
                 Message::ToDecider(message) => {
                     let event = decision::Event::Message(message.clone());
-                    let record = self.decide(tick, event, plan)?;
+                    let record = self.decide(turn, event, plan)?;
                     if let ToDecider::Applied {
                         op_id, participant, ..
                     } = message
@@ -577,7 +769,12 @@ impl Leader {
                 }
                 Message::ToParticipant(message) => {
                     let role = if key.to == Party::A { Role::A } else { Role::B };
-                    self.participate(role, participant::Event::Message(message.clone()), plan)
+                    self.participate(
+                        role,
+                        turn,
+                        participant::Event::Message(message.clone()),
+                        plan,
+                    )
                 }
                 Message::Ask(op_id) => {
                     let side = if key.to == Party::A { Role::A } else { Role::B };
@@ -665,13 +862,14 @@ impl Leader {
     fn participate(
         &mut self,
         role: Role,
+        turn: Turn,
         event: participant::Event,
         plan: &mut Plan,
     ) -> Result<Option<RecordKind>, Halt> {
         let step = participant::step(&self.memory(role).ledger, event)?;
         let record = step.record.as_ref().map(Content::kind);
         // Ответ из записи участника переход уже положил в `send`.
-        self.accept(role, step.record)?;
+        self.accept(role, step.record, turn.until)?;
         for message in step.send {
             send(plan, Party::D, Message::ToDecider(message));
         }
@@ -681,18 +879,18 @@ impl Leader {
     /// Событие D, кроме запроса клиента.
     fn decide(
         &mut self,
-        tick: Tick,
+        turn: Turn,
         event: decision::Event,
         plan: &mut Plan,
     ) -> Result<Option<RecordKind>, Halt> {
         let step = decision::step(&self.d.ledger, &self.settings, event)?;
-        self.finish_decider(tick, step, None, plan)
+        self.finish_decider(turn, step, None, plan)
     }
 
     /// Запись D, её ответы и проверки итога. `asked` — X и источник запроса, на который отвечают.
     fn finish_decider(
         &mut self,
-        tick: Tick,
+        turn: Turn,
         step: Transition<FromDecider>,
         asked: Option<(&OpId, Source)>,
         plan: &mut Plan,
@@ -714,7 +912,7 @@ impl Leader {
             };
             send(plan, Party::K, message);
         };
-        if let Some(reply) = self.accept(Role::D, step.record)? {
+        if let Some(reply) = self.accept(Role::D, step.record, turn.until)? {
             answer(plan, reply, map);
         }
         for message in step.send {
@@ -737,7 +935,7 @@ impl Leader {
             _ => counted.into_iter().collect(),
         };
         for (place, x) in checks.into_iter().enumerate() {
-            plan.push((Slot::Check(place), Planned::Put(tick, Event::Check(x))));
+            plan.push((Slot::Check(place), Planned::Put(turn.tick, Event::Check(x))));
         }
         Ok(record)
     }
@@ -760,20 +958,34 @@ impl Leader {
             .collect())
     }
 
-    /// Запись по порядку docs/d2/a11-data.md#a11-2. Память меняют последней.
-    fn accept(&mut self, role: Role, content: Option<Content>) -> Result<Option<Reply>, Halt> {
-        let Some(content) = content else {
-            return Ok(None);
-        };
-        let (journal, memory) = match role {
+    /// Журнал и память роли.
+    fn own(&mut self, role: Role) -> (&mut Journal, &mut Memory) {
+        match role {
             Role::A => (&mut self.medium.a, &mut self.a),
             Role::B => (&mut self.medium.b, &mut self.b),
             Role::D => (&mut self.medium.d, &mut self.d),
+        }
+    }
+
+    /// Запись по порядку docs/d2/a11-data.md#a11-2 до точки `until`. Память меняют последней:
+    /// она всегда равна свёртке принятых записей, и у стоящей роли тоже.
+    fn accept(
+        &mut self,
+        role: Role,
+        content: Option<Content>,
+        until: Point,
+    ) -> Result<Option<Reply>, Halt> {
+        let Some(content) = content else {
+            return Ok(None);
         };
+        let (journal, memory) = self.own(role);
         let record = memory.ledger.propose(content)?;
         // Свёртка раньше записи: негодную запись роль не примет.
         let (ledger, reply) = memory.ledger.clone().accept(record.clone())?;
-        journal.write_until(record, Point::Committed)?;
+        journal.write_until(record, until)?;
+        if until < Point::Committed {
+            return Ok(None);
+        }
         memory.ledger = ledger;
         Ok(reply)
     }
@@ -800,13 +1012,24 @@ impl Leader {
         }
     }
 
-    fn is_halted(&self, now: &Boundary, party: Party) -> bool {
-        match party {
+    /// Принимает ли участник события: не остановлен, не стоит, а у D есть кворум.
+    fn works(&self, now: &Boundary, party: Party) -> bool {
+        let halted = match party {
             Party::A => self.a.halted,
             Party::B => self.b.halted,
             Party::D => self.d.halted,
             Party::K => now.sender_halted,
-        }
+        };
+        let stands = role(party).is_some_and(|role| now.standing.contains(&role));
+        !halted && !stands && !(party == Party::D && now.losses > 0)
+    }
+
+    /// Закрыт ли канал для отправки на этом такте.
+    fn is_closed(&self, sender: Party, receiver: Party, tick: Tick) -> bool {
+        self.faults.iter().any(|fault| {
+            matches!(*fault, Fault::Channel { from, to, since, until }
+                if (from, to) == (sender, receiver) && since <= tick && tick < until)
+        })
     }
 
     /// Открыта ли X у роли: таблица docs/d4/a19-verification.md#roles.

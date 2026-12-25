@@ -32,6 +32,20 @@ pub enum Slot {
     Retry(usize),
 }
 
+impl Slot {
+    /// То же место у X с номером `x`.
+    pub fn of(self, x: usize) -> Self {
+        match self {
+            Self::Reply(_) => Self::Reply(x),
+            Self::A(_) => Self::A(x),
+            Self::B(_) => Self::B(x),
+            Self::Check(_) => Self::Check(x),
+            Self::Retry(_) => Self::Retry(x),
+            Self::Return | Self::Height => self,
+        }
+    }
+}
+
 /// События шага в порядке постановки. Сообщения идут по X, остальное — по видам.
 pub fn in_step_order<T>(mut events: Vec<(Slot, T)>) -> Vec<T> {
     events.sort_by_key(|&(slot, _)| match slot {
@@ -122,6 +136,11 @@ impl<E> Queue<E> {
             self.push(at, event)?;
         }
         Ok(())
+    }
+
+    /// Удаляет события, для которых `keep` ложно. Номера остальных прежние.
+    pub fn retain(&mut self, keep: impl Fn(&E) -> bool) {
+        self.events.retain(|_, event| keep(event));
     }
 
     /// События в порядке выхода, часы стоят.
