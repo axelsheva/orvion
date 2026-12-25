@@ -1,6 +1,6 @@
 # Ожидаемое число тестов в каждой цели, для ci/tests.py. Меняют тем же коммитом, что и тесты.
 # цель, файл цели или doc, число
-integration_tests src/lib.rs 55
+integration_tests src/lib.rs 56
 integration_tests doc 0
 ledger src/lib.rs 76
 ledger doc 0

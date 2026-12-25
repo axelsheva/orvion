@@ -7,7 +7,7 @@ use ledger::record::{Balances, Basis, Binding, Content, Hold, Posting, Record, S
 use ledger::state::{Reply, Stop};
 use simulator::event::{Event, Halt, Message, Sent, Source, Step};
 use simulator::fates::Mode;
-use simulator::input::{Heights, Input};
+use simulator::input::{Fault, Heights, Input};
 use simulator::leader::{End, Journals, Leader};
 use simulator::medium::{self, Journal, Point};
 use simulator::model::{Fate, MessageKey, Party, Role};
@@ -1182,12 +1182,27 @@ fn a_fee_pair_of_a_row_with_another_amount_is_ref() {
 /// Операции ORV-02 без остановок и потери кворума: docs/d4/a19-verification.md#orv02.
 #[test]
 fn three_hundred_runs_without_faults_are_clean_after_every_step() {
+    three_hundred_runs(false);
+}
+
+/// Те же прогоны с остановками и потерей кворума своего seed.
+#[test]
+fn three_hundred_runs_with_faults_are_clean_after_every_step() {
+    three_hundred_runs(true);
+}
+
+fn three_hundred_runs(faults: bool) {
     let (mut commits, mut refusals) = (0, 0);
     for seed in 1..=300 {
         let mut input = c1();
         input.seed = Some(seed);
         input.heights = Heights::Y1;
-        input.ops = draw_run(&mut SplitMix64::new(seed)).ops.to_vec();
+        let run = draw_run(&mut SplitMix64::new(seed));
+        input.ops = run.ops.to_vec();
+        if faults {
+            let stops = run.stops.into_iter().map(Fault::Stop);
+            input.faults = stops.chain(run.quorum.map(Fault::Quorum)).collect();
+        }
         let (leader, _) = watched(&input, Mode::Draw, Role::A);
         let journals = leader.journals();
         commits += bases(journals)
