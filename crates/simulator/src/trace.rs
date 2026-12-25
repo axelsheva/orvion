@@ -558,4 +558,58 @@ mod tests {
         let (trace, _) = run(&three(), Mode::Draw, never);
         assert!(trace.ends_with(&format!(" code=OK\n{LAST}\n")));
     }
+
+    /// R-2: вид и X — по байтам, участники — A, B, D, K, номер — как число.
+    #[test]
+    fn decisions_go_by_the_documented_order() {
+        let sorted = [
+            "ASK:K:A:X1:1",
+            "ASK:K:A:X1:2",
+            "ASK:K:A:X1:10",
+            "ASK:K:A:X10:1",
+            "ASK:K:A:X2:1",
+            "Z:A:B:X1:1",
+            "Z:A:D:X1:1",
+            "Z:A:K:X1:1",
+            "Z:B:A:X1:1",
+            "Z:D:A:X1:1",
+            "Z:K:A:X1:1",
+        ];
+        let line = |key: &&str| format!("decision key={key} lost=0 delay=1 copy=-\n");
+        let mixed: String = sorted.iter().rev().map(line).collect();
+        let given = Input::read(&THREE.replace("expect ", &(mixed + "expect "))).unwrap();
+        let trace = Trace::default().finish(&given, LAST);
+        assert_eq!(decision_keys(&trace), sorted);
+    }
+
+    /// AC-7: K без отправок, запись в шаге остановки и отправка в закрытый канал.
+    #[test]
+    fn a_silent_k_a_stopped_record_and_a_closed_channel() {
+        let empty = Default::default();
+        let mut step = made(Event::Timer(Party::K, x1()));
+        assert!(written(&step, &empty, "OK").contains(" target=ENV event=TIMER "));
+
+        step.stop = Some(Point::Committed);
+        step.record = Some(types::RecordKind::Prepare);
+        assert!(written(&step, &empty, "OK").contains(" stop=4 record=PREPARE "));
+
+        step.sent.push(Sent {
+            key: MessageKey {
+                kind: Label::new("ASK").unwrap(),
+                from: Party::K,
+                to: Party::B,
+                x: x1(),
+                number: 1,
+            },
+            message: Message::Ask(x1()),
+            fate: Fate {
+                lost: false,
+                delay: 1,
+                copy: Some(3),
+            },
+            first: None,
+            second: None,
+        });
+        assert!(written(&step, &empty, "OK").contains(" sent=ASK:K:B:X1:1@lost code="));
+    }
 }

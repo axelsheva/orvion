@@ -75,6 +75,8 @@ struct Marks<'a> {
     /// Итог первого применения.
     applied: Option<Outcome>,
     repeated: bool,
+    /// Второе применение с другим итогом.
+    contrary: bool,
     /// Проводка без своей подготовки.
     unprepared: bool,
 }
@@ -130,8 +132,9 @@ impl<'a> Side<'a> {
     fn apply(&mut self, op_id: &'a OpId, posting: Posting) {
         let marks = self.ops.entry(op_id).or_default();
         marks.unprepared |= marks.prepared.is_none() && posting != Posting::Nothing;
-        if marks.applied.is_some() {
+        if let Some(first) = marks.applied {
             marks.repeated = true;
+            marks.contrary |= first != posting.outcome();
             return;
         }
         marks.applied = Some(posting.outcome());
@@ -187,6 +190,8 @@ impl<'a> Side<'a> {
 /// Принятые записи и то, что из них свёрнуто.
 struct View<'a> {
     d: &'a [Record],
+    /// Высота D до первой записи.
+    height: Height,
     /// A и B.
     sides: [Side<'a>; 2],
     /// Первая привязка каждой X у D.
@@ -214,27 +219,26 @@ impl<'a> View<'a> {
 
     /// Недостижимый набор: docs/d3/a10-ledger.md#impossible.
     fn impossible(&self) -> bool {
-        let mut counted = BTreeMap::<(&OpId, &Label), (Verdict, Height)>::new();
+        // Высоту берут из записей HEIGHT: числу в самой записи не верят.
+        let mut now = self.height;
+        let mut counted = Vec::<(&OpId, &str, Verdict, Height)>::new();
         let mut outcomes = BTreeMap::<&OpId, Outcome>::new();
         for record in self.d {
             match &record.content {
+                Content::Height { new, .. } => now = *new,
                 Content::Evidence {
                     op_id,
                     participant,
                     verdict,
-                    height,
+                    ..
                 } => {
                     let side = self.side(participant);
                     if !side.is_some_and(|side| said(side.journal, op_id, *verdict)) {
                         return true;
                     }
-                    counted.insert((op_id, participant), (*verdict, *height));
+                    counted.push((op_id, participant.as_str(), *verdict, now));
                 }
-                Content::Result {
-                    op_id,
-                    basis,
-                    height,
-                } => {
+                Content::Result { op_id, basis, .. } => {
                     let Some(binding) = self.bindings.get(op_id) else {
                         return true;
                     };
@@ -246,18 +250,20 @@ impl<'a> View<'a> {
                         return true;
                     }
                     let deadline = binding.intent.fields().expiry.height();
-                    let members = binding.members.as_slice();
-                    let of = |who| counted.get(&(op_id, who));
-                    let full = members.iter().all(
-                        |who| matches!(of(who), Some(&(Verdict::Prepared, at)) if at <= deadline),
-                    );
-                    let refused = |who| matches!(of(who), Some((Verdict::Refused(_), _)));
+                    let full = ["A", "B"].iter().all(|side| {
+                        counted.iter().any(|&(x, who, verdict, at)| {
+                            (x, who, verdict) == (op_id, side, Verdict::Prepared) && at <= deadline
+                        })
+                    });
+                    let refused = |side: &str| {
+                        counted.iter().any(|&(x, who, verdict, _)| {
+                            (x, who) == (op_id, side) && matches!(verdict, Verdict::Refused(_))
+                        })
+                    };
                     let wrong = match basis {
                         Basis::Complete => !full,
-                        Basis::Deadline => {
-                            full || members.iter().any(refused) || *height <= deadline
-                        }
-                        Basis::Refusal(who) => !refused(who),
+                        Basis::Deadline => full || refused("A") || refused("B") || now <= deadline,
+                        Basis::Refusal(who) => !refused(who.as_str()),
                     };
                     if wrong {
                         return true;
@@ -278,6 +284,7 @@ impl<'a> View<'a> {
             foreign
                 || side.ops.iter().any(|(x, marks)| {
                     marks.unprepared
+                        || marks.contrary
                         || marks.prepared.is_some() && marks.refused
                         || marks.applied.is_some_and(|o| outcomes.get(x) != Some(&o))
                 })
@@ -453,22 +460,83 @@ fn ill_formed(request: &Request) -> bool {
     key.chain_id.as_str() != CHAIN || key.authority.as_str() != AUTHORITY || bad_intent
 }
 
+/// Та ли запись приёма или чтения следует из префикса D перед ней:
+/// docs/d3/a10-ledger.md#intake, строки 5 и 8–10 и чтение статуса.
+fn lawful(content: &Content, prefix: &[Record], start: Height) -> bool {
+    let height = prefix.iter().rev().find_map(|record| match record.content {
+        Content::Height { new, .. } => Some(new),
+        _ => None,
+    });
+    let height = height.unwrap_or(start);
+    let bound = |x: &OpId| {
+        prefix.iter().any(|record| {
+            matches!(&record.content, Content::Bind { binding, .. } if binding.op_id == *x)
+        })
+    };
+    let denial = |intent: &Intent, fee: Amount| {
+        let fields = intent.fields();
+        if height > fields.expiry.height() {
+            Some(Denial::Expired)
+        } else {
+            (units(fee) > units(fields.fee_limit)).then_some(Denial::FeeLimit)
+        }
+    };
+    match content {
+        Content::Bind { binding, .. } => {
+            !bound(&binding.op_id) && denial(&binding.intent, binding.fee).is_none()
+        }
+        Content::Link { op_id, .. } => bound(op_id),
+        Content::Deny {
+            op_id,
+            intent,
+            fee,
+            denial: written,
+            ..
+        } => !bound(op_id) && denial(intent, *fee) == Some(*written),
+        Content::Read {
+            op_id,
+            position,
+            height: read,
+            status,
+            ..
+        } => {
+            let result = prefix.iter().find_map(|record| match &record.content {
+                Content::Result {
+                    op_id: x, basis, ..
+                } if x == op_id => Some(basis.outcome()),
+                _ => None,
+            });
+            let expected = match result {
+                Some(outcome) => Status::Final(outcome),
+                None if bound(op_id) => Status::Pending,
+                None => Status::NotBound,
+            };
+            (*status, *read, position.get()) == (expected, height, prefix.len() as u64)
+        }
+        _ => false,
+    }
+}
+
 /// Ответ D на запрос этого шага: из записи или из списка ответов без записи.
-fn answers(step: &Step, op_id: &OpId, reply: Reply, journal: &[Record]) -> bool {
+fn answers(step: &Step, op_id: &OpId, reply: Reply, view: &View) -> bool {
+    let journal = view.d;
     let Event::Message(_, Message::Request { request, .. }) = &step.event else {
         return false;
     };
     if request.op_id() != op_id {
         return false;
     }
-    let saved = journal
-        .iter()
-        .find_map(|record| saved(&record.content, request.key()));
+    let saved = journal.iter().enumerate().find_map(|(place, record)| {
+        saved(&record.content, request.key()).map(|(action, own)| (place, action, own))
+    });
     let same = saved
         .as_ref()
-        .is_some_and(|(action, _)| action == request.action());
-    if same && saved.as_ref().is_some_and(|(_, own)| *own == reply) {
-        return true;
+        .is_some_and(|(_, action, _)| action == request.action());
+    if let Some((place, _, own)) = &saved
+        && same
+        && *own == reply
+    {
+        return lawful(&journal[*place].content, &journal[..*place], view.height);
     }
     // Ответ без записи: шаг с новой записью и чтение его не дают.
     if step.record.is_some() || reply.read.is_some() {
@@ -511,7 +579,13 @@ fn founded(step: &Step, sent: &Sent, view: &View) -> bool {
         | Message::Ask(_)
         | Message::ToParticipant(ToParticipant::Prepare(_))
         | Message::ToDecider(ToDecider::AskOutcome { .. }) => true,
-        Message::Reply { op_id, reply, .. } => answers(step, op_id, *reply, journal),
+        Message::Reply {
+            op_id, reply, map, ..
+        } => {
+            // STALE_MAP доказывает действующую карту.
+            let proves = reply.answer != Answer::StaleMap || map.get() == MAP;
+            proves && answers(step, op_id, *reply, view)
+        }
         Message::ToParticipant(ToParticipant::Decision { op_id, outcome }) => {
             journal.iter().any(|record| {
                 matches!(&record.content, Content::Result { op_id: x, basis, .. }
@@ -550,6 +624,7 @@ fn founded(step: &Step, sent: &Sent, view: &View) -> bool {
 
 pub struct Observer {
     start: Start,
+    height: Height,
     profile: Profile,
 }
 
@@ -599,6 +674,7 @@ impl Observer {
         };
         Self {
             start,
+            height: input.height,
             profile: input.profile,
         }
     }
@@ -666,6 +742,7 @@ impl Observer {
         });
         Ok(View {
             d,
+            height: self.height,
             sides: [Side::new(free_a, a), Side::new(free_b, b)],
             bindings,
         })

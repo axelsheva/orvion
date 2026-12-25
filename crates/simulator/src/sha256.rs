@@ -119,4 +119,13 @@ mod tests {
             assert_eq!(hex(&vec![b'a'; length]), expected, "{length}");
         }
     }
+
+    /// Миллион букв `a`: третий пример NIST к FIPS 180-4. Длина в битах не влезает в два байта.
+    #[test]
+    fn a_million_letters_match_the_published_example() {
+        assert_eq!(
+            hex(&vec![b'a'; 1_000_000]),
+            "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        );
+    }
 }

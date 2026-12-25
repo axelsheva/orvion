@@ -3,7 +3,9 @@
 
 use std::ops::ControlFlow;
 
-use ledger::record::{Balances, Basis, Binding, Content, Hold, Posting, Record, Status, Verdict};
+use ledger::record::{
+    Balances, Basis, Binding, Content, Denial, Hold, Posting, Record, Status, Verdict,
+};
 use ledger::state::{Reply, Stop};
 use simulator::event::{Event, Halt, Message, Sent, Source, Step};
 use simulator::fates::Mode;
@@ -228,8 +230,28 @@ fn journal(owner: &str, contents: &[Content]) -> Journal {
 /// Принятые записи A, B и D.
 struct World([Journal; 3]);
 
+/// Перед записью D с новой высотой встаёт запись этой высоты.
 fn world(a: &[Content], b: &[Content], d: &[Content]) -> World {
-    World([journal("A", a), journal("B", b), journal("D", d)])
+    let mut now = height(40);
+    let mut log = Vec::new();
+    for content in d {
+        if let Content::Evidence { height: at, .. } | Content::Result { height: at, .. } = content
+            && *at > now
+        {
+            log.push(raised(now, *at));
+            now = *at;
+        }
+        log.push(content.clone());
+    }
+    World([journal("A", a), journal("B", b), journal("D", &log)])
+}
+
+fn raised(previous: Height, new: Height) -> Content {
+    Content::Height {
+        previous,
+        new,
+        epoch: number(2),
+    }
 }
 
 impl World {
@@ -941,7 +963,18 @@ fn a_participant_with_another_fee_pair_of_the_input_is_set() {
     let d = [bind(&x1)];
     let same = world(&[prepare(&x1, "A")], &[prepare(&x1, "B")], &d);
     assert_eq!(same.code(&input), None);
+    let epoch = Binding {
+        epoch: number(3),
+        ..x1.clone()
+    };
+    let amount = units(&input, 2_600);
+    let more = Binding {
+        intent: intent("A", "B", amount, units(&input, 14), "K1"),
+        ..x1.clone()
+    };
     let cases = [
+        world(&[prepare(&epoch, "A")], &[prepare(&x1, "B")], &d),
+        world(&[prepare(&x1, "A")], &[prepare(&more, "B")], &d),
         world(&[prepare(&other, "A")], &[prepare(&x1, "B")], &d),
         world(&[prepare(&x1, "A")], &[prepare(&other, "B")], &d),
         world(&[], &[refuse(&other, Reason::Limit)], &d),
@@ -992,16 +1025,16 @@ fn each_of_the_nine_impossible_sets_is_set() {
             expired(&x1),
         ),
         (
+            "1: second apply with another outcome",
+            vec![a.clone(), paid.clone(), apply("X1", back(25))],
+            vec![b.clone()],
+            committed(&x1),
+        ),
+        (
             "2: two different results",
             both.to_vec(),
             vec![b.clone()],
-            vec![
-                bind(&x1),
-                result("X1", Basis::Deadline, 51),
-                prepared("A", 40),
-                prepared("B", 40),
-                result("X1", Basis::Complete, 40),
-            ],
+            [committed(&x1), vec![result("X1", Basis::Deadline, 51)]].concat(),
         ),
         (
             "3: record without a binding",
@@ -1034,6 +1067,24 @@ fn each_of_the_nine_impossible_sets_is_set() {
                 prepared("A", 40),
                 prepared("B", 51),
                 result("X1", Basis::Complete, 51),
+            ],
+        ),
+        (
+            "4: heights inside the records are not trusted",
+            both.to_vec(),
+            vec![b.clone()],
+            [vec![raised(height(40), height(51))], committed(&x1)].concat(),
+        ),
+        (
+            "5: a late PREPARED does not hide the full set",
+            both.to_vec(),
+            vec![b.clone()],
+            vec![
+                bind(&x1),
+                prepared("A", 40),
+                prepared("B", 40),
+                prepared("A", 51),
+                result("X1", Basis::Deadline, 51),
             ],
         ),
         (
@@ -1103,6 +1154,22 @@ fn each_of_the_nine_impossible_sets_is_set() {
     for (name, a, b, d) in cases {
         assert_eq!(world(&a, &b, &d).code(&input), Some(Check::Set), "{name}");
     }
+    // 5: итог называет высоту 51, а D её не записал.
+    let d = journal("D", &expired(&x1));
+    let journals = World([journal("A", &[]), journal("B", &[]), d]);
+    assert_eq!(journals.code(&input), Some(Check::Set));
+    // 4: PREPARED нужны от обеих сторон, что бы ни стояло в `members`.
+    let alone = Binding {
+        members: List::new(vec![label("A")]).unwrap(),
+        ..x1.clone()
+    };
+    let d = [
+        bind(&alone),
+        prepared("A", 40),
+        result("X1", Basis::Complete, 40),
+    ];
+    let journals = world(&[prepare(&alone, "A")], &[], &d);
+    assert_eq!(journals.code(&input), Some(Check::Set));
 }
 
 #[test]
@@ -1218,4 +1285,367 @@ fn three_hundred_runs(faults: bool) {
     }
     // Прогоны не пустые: есть и переводы, и отказы участников.
     assert!(commits > 0 && refusals > 0, "{commits} {refusals}");
+}
+
+/// Каждая запись D ниже найдена по ключу запроса, но верна не каждая: #intake.
+#[test]
+fn an_answer_needs_a_record_that_follows_from_the_prefix() {
+    let x1 = binding(&c1(), "X1");
+    let asked = submit("Q1", x1.intent.clone(), Some("U1"), 5);
+    let own = || asked.key().clone();
+    let status = Request::status(
+        label("N"),
+        label("W"),
+        label("Q1"),
+        x("X1"),
+        Expiry::new(height(50)).unwrap(),
+        Some(label("U1")),
+        number(5),
+    );
+    let read = |position, at, status_now| Content::Read {
+        key: status.key().clone(),
+        op_id: x("X1"),
+        expiry: Expiry::new(height(50)).unwrap(),
+        position: number(position),
+        height: height(at),
+        status: status_now,
+    };
+    let told = |position, at, answer| Reply {
+        answer,
+        read: Some((number(position), height(at))),
+    };
+    let link = Content::Link {
+        key: own(),
+        op_id: x("X1"),
+        intent: x1.intent.clone(),
+    };
+    let deny = |denial| Content::Deny {
+        key: own(),
+        op_id: x("X1"),
+        intent: x1.intent.clone(),
+        height: height(51),
+        fee: m1(0),
+        denial,
+    };
+    let late = || raised(height(40), height(51));
+    let bound = Content::Bind {
+        key: own(),
+        binding: x1.clone(),
+    };
+    let accepted = plain(Answer::Accepted);
+    let expired = plain(Answer::Expired);
+    let commit = Answer::Final(Outcome::Commit);
+    let done = |last| [committed(&x1), vec![last]].concat();
+    let final_commit = Status::Final(Outcome::Commit);
+    let cases = [
+        (
+            "link",
+            &asked,
+            vec![bind(&x1), link.clone()],
+            accepted,
+            true,
+        ),
+        (
+            "link without a binding",
+            &asked,
+            vec![link],
+            accepted,
+            false,
+        ),
+        ("bind", &asked, vec![bound.clone()], accepted, true),
+        (
+            "second binding",
+            &asked,
+            vec![bind(&x1), bound.clone()],
+            accepted,
+            false,
+        ),
+        ("late binding", &asked, vec![late(), bound], accepted, false),
+        (
+            "expired",
+            &asked,
+            vec![late(), deny(Denial::Expired)],
+            expired,
+            true,
+        ),
+        (
+            "expired too early",
+            &asked,
+            vec![deny(Denial::Expired)],
+            expired,
+            false,
+        ),
+        (
+            "expired but bound",
+            &asked,
+            vec![bind(&x1), late(), deny(Denial::Expired)],
+            expired,
+            false,
+        ),
+        (
+            "fee within the limit",
+            &asked,
+            vec![deny(Denial::FeeLimit)],
+            plain(Answer::FeeLimit),
+            false,
+        ),
+        (
+            "commit is read",
+            &status,
+            done(read(4, 40, final_commit)),
+            told(4, 40, commit),
+            true,
+        ),
+        (
+            "commit without a result",
+            &status,
+            vec![bind(&x1), read(1, 40, final_commit)],
+            told(1, 40, commit),
+            false,
+        ),
+        (
+            "unbound after a result",
+            &status,
+            done(read(4, 40, Status::NotBound)),
+            told(4, 40, Answer::NotBound),
+            false,
+        ),
+        (
+            "another position",
+            &status,
+            vec![bind(&x1), read(0, 40, Status::Pending)],
+            told(0, 40, Answer::Pending),
+            false,
+        ),
+        (
+            "another height",
+            &status,
+            vec![bind(&x1), read(1, 41, Status::Pending)],
+            told(1, 41, Answer::Pending),
+            false,
+        ),
+    ];
+    let sides = ["A", "B"].map(|who| prepare(&x1, who));
+    for (name, request, d, reply, right) in cases {
+        // Подготовка нужна только там, где D учёл её.
+        let counted = d.iter().any(|c| matches!(c, Content::Evidence { .. }));
+        let [a, b] = if counted {
+            [&sides[..1], &sides[1..]]
+        } else {
+            [&[][..], &[][..]]
+        };
+        let code = answered(&world(a, b, &d), request, reply, true);
+        assert_eq!(code, (!right).then_some(Check::Reply), "{name}");
+    }
+}
+
+/// Строка 1 смотрит сеть и право обращения, STALE_MAP называет действующую карту.
+#[test]
+fn a_foreign_request_is_refused_and_a_stale_map_is_proved() {
+    let x1 = binding(&c1(), "X1");
+    let empty = world(&[], &[], &[]);
+    for (chain, authority) in [("M", "W"), ("N", "V")] {
+        let fields = IntentFields {
+            chain_id: label(chain),
+            ..x1.intent.fields().clone()
+        };
+        let request = Request::submit(
+            label(chain),
+            label(authority),
+            label("Q1"),
+            x("X1"),
+            Intent::new(fields).unwrap(),
+            Some(label("U1")),
+            number(5),
+        )
+        .unwrap();
+        let code = answered(&empty, &request, plain(Answer::FormRefusal), false);
+        assert_eq!(code, None, "{chain} {authority}");
+    }
+    let old = submit("Q1", x1.intent, Some("U1"), 4);
+    for (map, code) in [(5, None), (4, Some(Check::Reply))] {
+        let message = Message::Reply {
+            op_id: x("X1"),
+            reply: plain(Answer::StaleMap),
+            map: number(map),
+            source: Source::Sender,
+        };
+        let shot = step(requested(&old), vec![sent(Party::D, Party::K, message)]);
+        assert_eq!(empty.check(&c1(), &shot, Given::default()), code, "{map}");
+    }
+}
+
+/// Записи по X2 и X3 не дают ответов по X1.
+#[test]
+fn an_answer_needs_a_record_of_its_own_operation() {
+    let op = |n| {
+        format!(
+            "op X=X{n} from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K{n} tick=0\n"
+        )
+    };
+    let start = "start A=100 B=7 h=40 nocredit=B\n";
+    let input = input("M1", start, "none", &[&op(1), &op(2), &op(3)]);
+    let [x1, x2, x3] = ["X1", "X2", "X3"].map(|name| binding(&input, name));
+    let reason = Reason::Recipient;
+    let journals = world(
+        &[prepare(&x2, "A"), apply("X2", debit(5)), prepare(&x1, "A")],
+        &[prepare(&x2, "B"), refuse(&x3, reason)],
+        &[vec![bind(&x1), bind(&x3)], committed(&x2)].concat(),
+    );
+    let evidence = |name, who, verdict| {
+        ToD(ToDecider::Evidence {
+            op_id: x(name),
+            participant: label(who),
+            verdict,
+        })
+    };
+    let applied = |name| {
+        ToD(ToDecider::Applied {
+            op_id: x(name),
+            participant: label("A"),
+            outcome: Outcome::Commit,
+        })
+    };
+    let commit = |name| {
+        ToP(ToParticipant::Decision {
+            op_id: x(name),
+            outcome: Outcome::Commit,
+        })
+    };
+    let refused = Verdict::Refused;
+    let (a, b, d) = (Party::A, Party::B, Party::D);
+    let cases = [
+        (b, d, evidence("X2", "B", Verdict::Prepared), true),
+        (b, d, evidence("X1", "B", Verdict::Prepared), false),
+        // Запись есть у обеих сторон, но B говорит от имени A.
+        (b, d, evidence("X2", "A", Verdict::Prepared), false),
+        (b, d, evidence("X3", "B", refused(reason)), true),
+        (b, d, evidence("X1", "B", refused(reason)), false),
+        (b, d, evidence("X3", "B", refused(Reason::Limit)), false),
+        (a, d, applied("X2"), true),
+        (a, d, applied("X1"), false),
+        (d, a, commit("X2"), true),
+        (d, a, commit("X1"), false),
+    ];
+    for (from, to, message, right) in cases {
+        let name = format!("{message:?}");
+        let shot = step(Event::Check(x("X1")), vec![sent(from, to, message)]);
+        let code = journals.check(&input, &shot, Given::default());
+        assert_eq!(code, (!right).then_some(Check::Reply), "{name}");
+    }
+    // Ответ по X2 на запрос по X1.
+    let request = submit("RX2", x2.intent.clone(), Some("U1"), 5);
+    let message = Message::Reply {
+        op_id: x("X2"),
+        reply: plain(Answer::Accepted),
+        map: number(5),
+        source: Source::Sender,
+    };
+    let shot = step(requested(&request), vec![sent(d, Party::K, message)]);
+    let code = journals.check(&input, &shot, Given::default());
+    assert_eq!(code, Some(Check::Reply));
+}
+
+#[test]
+fn a_false_refusal_of_the_recipient_is_refusal() {
+    let input = c1();
+    let x1 = binding(&input, "X1");
+    let journals = world(&[], &[refuse(&x1, Reason::Limit)], &[bind(&x1)]);
+    assert_eq!(journals.code(&input), Some(Check::Refusal));
+}
+
+/// Связанное меньше нуля, а в предел MAX входят связанное и начисленное.
+#[test]
+fn range_counts_the_reserve_and_the_accrued_fee() {
+    let of = c1();
+    let x1 = binding(&of, "X1");
+    let over = [prepare(&x1, "A"), apply("X1", debit(26))];
+    let journals = world(&over, &[prepare(&x1, "B")], &committed(&x1));
+    assert_eq!(journals.code(&of), Some(Check::Range));
+
+    let back_op = |m| {
+        format!(
+            "op X=X2 from=B to=A m={m} fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=0\n"
+        )
+    };
+    // MAX − 10 у A: 25 связано, 20 ожидается.
+    let start = format!("start A={} B=70 h=40 nocredit=-\n", MAX - 10);
+    let of = input("M1", &start, "none", &[X1, &back_op(20)]);
+    let (x1, x2) = (binding(&of, "X1"), binding(&of, "X2"));
+    let a = [prepare(&x1, "A"), prepare(&x2, "A")];
+    let journals = world(&a, &[], &[bind(&x1), bind(&x2)]);
+    assert_eq!(journals.code(&of), Some(Check::Range));
+
+    // MAX у A: списано 2 514, начислено 9, ожидается 2 510.
+    let start = format!("start A={MAX} B=7000 h=40 nocredit=-\n");
+    let of = input("M3", &start, "none", &[PAID, &back_op(2_510)]);
+    let (x1, x2) = (binding(&of, "X1"), binding(&of, "X2"));
+    let paid = Posting::Debit {
+        released: units(&of, 2_514),
+        accrued: units(&of, 9),
+        burned: units(&of, 5),
+    };
+    let a = [prepare(&x1, "A"), apply("X1", paid), prepare(&x2, "A")];
+    let d = [committed(&x1), vec![bind(&x2)]].concat();
+    let journals = world(&a, &[prepare(&x1, "B")], &d);
+    assert_eq!(journals.code(&of), Some(Check::Range));
+}
+
+/// Верный прогон со всеми ответами приёма: один `replay_key` у двух прав, связь запроса,
+/// повтор ключа, EXPIRED, FEE_LIMIT и статус без разрешения.
+#[test]
+fn a_clean_run_with_request_rows_has_no_violation() {
+    let op = |n, from, to, rest| {
+        format!("op X=X{n} from={from} to={to} m=250 fee=14 fee_base=11 {rest} tick={n}\n")
+    };
+    let row = |tick, key, rest| {
+        format!("request tick={tick} method=REQUEST key={key} X=X1 m={rest} fee=14 fee_base=11\n")
+    };
+    let status = |tick, key, auth| {
+        format!(
+            "request tick={tick} method=STATUS key={key} X=X1 m=- map=5 auth={auth} fee=- fee_base=-\n"
+        )
+    };
+    let body = [
+        op(1, "A", "B", "fee_limit=20 T=50 replay_key=K1"),
+        op(2, "B", "A", "fee_limit=20 T=50 replay_key=K1"),
+        op(3, "A", "B", "fee_limit=20 T=39 replay_key=K3"),
+        op(4, "A", "B", "fee_limit=13 T=50 replay_key=K4"),
+        row(30, "Q1", "250 map=5 auth=1"),
+        row(35, "Q1", "250 map=5 auth=1"),
+        row(36, "Q1", "251 map=5 auth=1"),
+        row(37, "Q2", "251 map=5 auth=1"),
+        row(38, "Q2", "250 map=4 auth=1"),
+        status(0, "S1", 1),
+        status(3, "S2", 1),
+        status(40, "S3", 0),
+        status(41, "S3", 1),
+    ];
+    let input = input("M3", M3, "Y1", &[&body.concat()]);
+    let (leader, _) = watched(&input, Mode::Replay, Role::A);
+    let mut answers = Vec::new();
+    let mut again = Leader::new(&input, Mode::Replay).unwrap();
+    again
+        .run(|step, _| {
+            let replies = step.sent.iter().filter(|s| s.key.from == Party::D);
+            let replies = replies.filter(|s| s.key.to == Party::K);
+            answers.extend(replies.map(|s| s.key.kind.as_str().to_owned()));
+            ControlFlow::Continue(())
+        })
+        .unwrap();
+    for name in [
+        "ACCEPTED",
+        "EXPIRED",
+        "FEE_LIMIT",
+        "IDEMPOTENCY_CONFLICT",
+        "FORM",
+        "STALE_MAP",
+        "UNBOUND",
+        "PENDING",
+        "AUTH",
+        "COMMIT",
+    ] {
+        assert!(answers.iter().any(|a| a == name), "{name}: {answers:?}");
+    }
+    assert_eq!(bases(leader.journals()), [Basis::Complete, Basis::Complete]);
 }

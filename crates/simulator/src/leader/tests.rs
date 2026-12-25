@@ -978,6 +978,13 @@ impl Mirror {
         } else if !self.works(party) {
             assert!(step.sent.is_empty(), "{step:?}");
         }
+        if restart {
+            let sends = step.sent.iter();
+            let sends: Vec<_> = sends
+                .map(|s| (name_of(&s.key), s.key.to, s.key.x.clone()))
+                .collect();
+            assert_eq!(sends, restart_sends(party, leader), "{step:?}");
+        }
         for sent in &step.sent {
             let open = !self.closed(&sent.key, now);
             let first = (open && !sent.fate.lost).then_some(now + sent.fate.delay);
@@ -1099,6 +1106,56 @@ impl Mirror {
             );
         }
     }
+}
+
+/// Строка «Перезапуск» по принятым записям: docs/d3/a10-ledger.md#participant и #decider.
+fn restart_sends(party: Party, leader: &Leader) -> Vec<(&'static str, Party, OpId)> {
+    let journals = leader.journals();
+    let mut sends = Vec::new();
+    if party == Party::D {
+        let d = journal(journals.d);
+        for record in d {
+            let Content::Bind { binding, .. } = &record.content else {
+                continue;
+            };
+            let x = &binding.op_id;
+            let result = d.iter().find_map(|record| match &record.content {
+                Content::Result { op_id, basis, .. } if op_id == x => Some(basis.outcome()),
+                _ => None,
+            });
+            for side in [Party::A, Party::B] {
+                let counted = d.iter().any(|record| {
+                    matches!(&record.content, Content::Evidence { op_id, participant, .. }
+                        if op_id == x && participant.as_str() == side.code())
+                });
+                match result {
+                    Some(outcome) => sends.push((outcome.code(), side, x.clone())),
+                    None if !counted => sends.push(("PREPARE", side, x.clone())),
+                    None => {}
+                }
+            }
+        }
+        return sends;
+    }
+    let own = journal(if party == Party::A {
+        journals.a
+    } else {
+        journals.b
+    });
+    // Место X — по первой записи, сообщение — по последней.
+    for record in own {
+        let (x, name) = match &record.content {
+            Content::Prepare { binding, .. } => (&binding.op_id, "QUERY"),
+            Content::Refuse { binding, .. } => (&binding.op_id, "REFUSED"),
+            Content::Apply { op_id, .. } => (op_id, "APPLIED"),
+            _ => unreachable!("запись участника"),
+        };
+        match sends.iter_mut().find(|(.., seen)| seen == x) {
+            Some(send) => send.0 = name,
+            None => sends.push((name, Party::D, x.clone())),
+        }
+    }
+    sends
 }
 
 /// Имя сообщения с постоянным сроком жизни, как у [`Event::name`].
@@ -1899,6 +1956,8 @@ fn the_boundary_carries_the_faults() {
     let lines = [
         "fault stop=D event=2 point=1 for=9\n",
         "fault stop=A record=2 point=5 for=4\n",
+        // Вторая попытка той же записи: сработавшую строку помнит только граница.
+        "fault stop=B record=1 point=3 for=2\n",
         "fault stop=D event=2 point=1 for=9\n",
         "fault quorum=D from=14 to=30\n",
         "fault quorum=D from=20 to=40\n",
@@ -1909,7 +1968,7 @@ fn the_boundary_carries_the_faults() {
     let answered = whole.iter().position(|s| s.event.name() == "APPLIED");
     let cuts = answered.unwrap();
     assert!(whole[..cuts].iter().any(|s| s.event.name() == "QUORUM_UP"));
-    assert_eq!(stops(&whole).len(), 2);
+    assert_eq!(stops(&whole).len(), 3);
     for cut in 0..=cuts {
         let mut old = case.leader();
         for _ in 0..cut {
@@ -1992,4 +2051,66 @@ fn a_side_with_only_an_abort_repeats_its_answer() {
     let answer = vec!["APPLIED:A:D:X1:1@8".to_owned()];
     assert_eq!(named(&steps, "RESTART"), [(7, answer)]);
     assert_eq!(outcome(&leader), (Outcome::Abort, [100, 7], [1, 2, 3]));
+}
+
+/// AC-9: без имени в `control` первой идёт сторона A, хотя деньги идут от B к A.
+#[test]
+fn the_first_message_of_point_five_goes_by_step_order() {
+    let back = "op X=X1 from=B to=A m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0\n";
+    let line = "fault stop=D record=4 point=5 for=5\n";
+    let (_, steps, _) = case(&[back, line, SILENT]).run();
+    let stop = steps.iter().find(|step| step.stop.is_some()).unwrap();
+    assert_eq!(sent(stop), ["COMMIT:D:A:X1:1@4"]);
+}
+
+/// AC-1: в точке 1 хвоста нет, в точке 2 он оборван, в точке 3 цел.
+#[test]
+fn points_one_to_three_leave_their_own_tail() {
+    let whole = case(&[X1, SILENT]).run().0;
+    let record = journal(&whole.medium.b)[0].clone();
+    let whole = medium::Body::Whole(Box::new(record));
+    let bodies = [None, Some(medium::Body::Torn), Some(whole)];
+    for (point, body) in (1..).zip(bodies) {
+        let line = format!("fault stop=B record=1 point={point} for=3\n");
+        let mut leader = case(&[X1, &line, SILENT]).leader();
+        while advance(&mut leader).stop.is_none() {}
+        let mut expected = Journal::default();
+        if let Some(body) = body {
+            expected.write(body).unwrap();
+        }
+        assert_eq!(format!("{:?}", leader.medium.b), format!("{expected:?}"));
+    }
+}
+
+/// R-3: после клетки «Остановка» проверка и повтор D выходят пустыми шагами.
+/// Ответ о применении без итога приходит между учётом A и его проверкой.
+#[test]
+fn a_cell_leaves_the_queue_as_it_is() {
+    let late = "decision key=PREPARED:B:D:X1:1 lost=0 delay=9 copy=-\n";
+    let mut leader = case(&[X1, late, SILENT]).leader();
+    while advance(&mut leader).event.target() != Party::A {}
+    let applied = ToDecider::Applied {
+        op_id: x("X1"),
+        participant: Label::new("A").unwrap(),
+        outcome: Outcome::Commit,
+    };
+    let event = message(Party::A, Party::D, Message::ToDecider(applied));
+    let mut boundary = leader.medium.leader.read().unwrap().clone();
+    let queued = Queued { cause: None, event };
+    boundary.queue.push(at_tick(3), queued).unwrap();
+    leader.medium.leader.replace(boundary).unwrap();
+    let steps: Vec<_> = (0..12).map(|_| advance(&mut leader)).collect();
+    let own = steps.iter().filter(|s| s.event.target() == Party::D);
+    let own: Vec<_> = own
+        .map(|s| (tick(s), s.event.name(), s.halt.is_some()))
+        .collect();
+    let expected = [
+        (3, "PREPARED", false),
+        (3, "APPLIED", true),
+        (3, "CHECK", false),
+        (11, "PREPARED", false),
+        (26, "TIMER", false),
+    ];
+    assert_eq!(own[..5], expected);
+    assert_eq!(positions(&leader)[2], 2);
 }
