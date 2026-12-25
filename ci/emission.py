@@ -26,6 +26,12 @@ def compare(model, tables):
         result[f"csv {name}"] = (done.returncode == 0 and done.stdout == (tables / name).read_bytes()
                                  and [r[0] for r in rows] == [b"%d" % year for year in range(1, 21)])
         result[f"итог {name}"] = done.returncode == 0 and [r[-1] for r in rows[-1:]] == [b"%d" % total]
+    # MODEL-03: при запасе 10 выпуск меньше единицы (не выше 5 %) и округляется до 0; ставки по годам — из baseline.csv.
+    rates = [line.split(b",")[2] for line in (tables / "baseline.csv").read_bytes().splitlines()[1:]]
+    done = run("--initial=10")
+    result["старт --initial=10"] = (done.returncode == 0 and len(rates) == 20
+                                    and [line.split(b",") for line in done.stdout.splitlines()[1:]]
+                                    == [[b"%d" % year, b"10", rate, b"0", b"0", b"10"] for year, rate in enumerate(rates, 1)])
     for arg, text in REFUSALS.items():
         done = run(arg)
         last = done.stderr.decode(errors="replace").splitlines()[-1:]
@@ -49,7 +55,10 @@ SPOILS = [
      {"отказ --annual-burn=106000000000000", "отказ --annual-burn=7000000000000"}),
     ("выпуск округляется вверх", "emission.py",
      b"supply * rate.numerator // rate.denominator", b"-(-supply * rate.numerator // rate.denominator)",
-     {f"{kind} {name}" for kind in ("csv", "итог") for name in RUNS}),
+     {f"{kind} {name}" for kind in ("csv", "итог") for name in RUNS} | {"старт --initial=10"}),
+    ("--initial не действует", "emission.py",
+     b"simulate(args.initial, args.annual_burn)", b"simulate(100_000_000 * 10**6, args.annual_burn)",
+     {"старт --initial=10", "отказ --initial=-1"}),
 ]
 
 errors = count = 0
