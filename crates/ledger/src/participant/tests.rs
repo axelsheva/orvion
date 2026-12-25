@@ -295,6 +295,31 @@ fn ac8_conflict_ends_where_free_plus_reserved_ends() {
     assert_eq!(answer_to(a(), want(101)), Some(Reason::Insufficient));
 }
 
+/// AC-8: ожидаемое зачисление не связано по X: свободно 100, ожидают 40, нужно 101.
+#[test]
+fn ac8_expected_credit_is_not_bound_money() {
+    let incoming = binding("Y", "B", "A", "K2", m1(40), 0, 0);
+    let a = after(account("A", m1(100)), [prepare(incoming)]);
+    let want = binding("X", "A", "B", "K1", m1(101), 0, 0);
+    assert_eq!(answer_to(a, want), Some(Reason::Insufficient));
+}
+
+/// AC-8: начисленная комиссия не связана по X. После COMMIT Y свободно 3986, начислено 9.
+#[test]
+fn ac8_accrued_fee_is_not_bound_money() {
+    let y = binding("Y", "A", "B", "K2", m3(1000), 14, 11);
+    let a = after(account("A", m3(5000)), [prepare(y), commit("Y")]);
+    let want = binding("X", "A", "B", "K1", m3(3987), 0, 0);
+    assert_eq!(answer_to(a, want), Some(Reason::Insufficient));
+}
+
+/// AC-1: отметка «не принимает зачисления» не мешает списывать: docs/d3/a10-ledger.md#no-credit.
+#[test]
+fn ac1_a_right_without_credits_can_still_pay() {
+    let a = Ledger::participant(label("A"), m1(100), false).unwrap();
+    assert_eq!(answer_to(a, x()), None);
+}
+
 /// Клетка: запись и сообщение или остановка.
 type Cell = Result<(Option<Content>, Option<ToDecider>), Stop>;
 
