@@ -13,7 +13,8 @@ pub struct Start {
     pub free: BTreeMap<Label, Amount>,
     /// Намерения по X такие, какими их подали: из них деньги, стороны и `replay_key`.
     pub intents: BTreeMap<OpId, Intent>,
-    /// Пары «комиссия, база», которые вход предлагает для X: строка `op` и строки `request`.
+    /// Пары «комиссия, база», которые вход предлагает для X: строка `op` и строки `request`
+    /// с той же суммой. Другая сумма — другое намерение: docs/d4/a19-verification.md#request-rule.
     pub fees: BTreeMap<OpId, Vec<(Amount, Amount)>>,
     /// Права, которые не принимают зачисления.
     pub no_credit: BTreeSet<Label>,
