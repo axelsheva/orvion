@@ -1,5 +1,7 @@
-// Связь из A06.2 без кода: иначе Cargo предупреждает о лишней зависимости.
-use types as _;
+//! Правила учёта одной роли: docs/d2/a06-architecture.md#p0.
+
+pub mod record;
+pub mod state;
 
 #[cfg(test)]
 mod tests {
