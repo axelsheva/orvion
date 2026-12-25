@@ -671,12 +671,19 @@ fn ac6_transfer_from_b_to_a_with_a_fee() {
         Some(&Key::Busy(x()))
     );
 
-    let posting = Posting::Debit {
-        released: m3(2514),
-        accrued: m3(9),
-        burned: m3(5),
+    let debit = |accrued, burned| {
+        apply(Posting::Debit {
+            released: m3(2514),
+            accrued: m3(accrued),
+            burned: m3(burned),
+        })
     };
-    let (sender, _) = step(sender, apply(posting));
+    // Доли меньше или больше f: единицы пропали бы или появились.
+    for (accrued, burned) in [(9, 4), (9, 6)] {
+        let record = sender.propose(debit(accrued, burned)).unwrap();
+        assert_eq!(sender.clone().accept(record), Err(Stop::Contradiction));
+    }
+    let (sender, _) = step(sender, debit(9, 5));
     let (recipient, _) = step(recipient, apply(Posting::Credit(m3(2500))));
     assert_eq!(participant(&sender).balances, expect(7486, 0, 0, 9, 5));
     assert_eq!(participant(&recipient).balances, expect(3200, 0, 0, 0, 0));
@@ -769,8 +776,9 @@ fn a_record_that_contradicts_the_prefix_stops() {
                 burned: m1(0),
             }),
         ],
-        // Резерв не равен m + f привязки.
+        // Резерв не равен m + f привязки, меньше или больше.
         vec![prepare(Hold::Reserve(m1(24)))],
+        vec![prepare(Hold::Reserve(m1(26)))],
         // Начислено и сожжено вместе не равны f привязки.
         vec![
             reserve(),
@@ -786,8 +794,9 @@ fn a_record_that_contradicts_the_prefix_stops() {
     for contents in [
         vec![credit(), apply(Posting::Credit(m1(24)))],
         vec![credit(), apply(Posting::Cancel(m1(24)))],
-        // Ожидаемое зачисление не равно m привязки.
+        // Ожидаемое зачисление не равно m привязки, меньше или больше.
         vec![prepare(Hold::Credit(m1(24)))],
+        vec![prepare(Hold::Credit(m1(26)))],
     ] {
         assert_eq!(last(b(), contents.clone()), contradiction, "{contents:?}");
     }
