@@ -258,6 +258,12 @@ mod tests {
         }
         let names: Vec<_> = draw.ops.iter().map(|op| op.x.0.as_str()).collect();
         assert_eq!(names, ["X1", "X2", "X3"]);
+        // X2 и X3 посчитаны по алгоритму и таблице документа: ответы 6–10 и 11–15.
+        let [_, x2, x3] = &draw.ops;
+        assert_eq!(facts(x2), (Role::A, Role::B, 46, 53, 0));
+        assert_eq!(x2.replay_key.as_str(), "K2");
+        assert_eq!(facts(x3), (Role::B, Role::A, 11, 52, 22));
+        assert_eq!(x3.replay_key.as_str(), "K3");
     }
 
     /// AC-4, R-4 и R-6: `replay_key` по пятому числу. Последний случай — Z15 · з.
@@ -319,6 +325,18 @@ mod tests {
 
         let e = fate([5, 7, 3, 11], tick(30));
         assert_eq!((e.lost, e.copy.map(|delay| 30 + delay)), (true, Some(42)));
+    }
+
+    /// AC-5: потеря и вторая копия при остатке меньше 10, задержка — остаток от 20 плюс 1.
+    #[test]
+    fn y1_borders_of_loss_copy_and_copy_delay() {
+        let y1 = |answers| fate(answers, tick(0));
+        assert!(y1([9, 0, 99, 0]).lost);
+        assert!(!y1([10, 0, 99, 0]).lost);
+        assert_eq!(y1([99, 0, 9, 0]).copy, Some(1));
+        assert_eq!(y1([99, 0, 10, 0]).copy, None);
+        assert_eq!(y1([99, 0, 0, 19]).copy, Some(20));
+        assert_eq!(y1([99, 0, 0, 20]).copy, Some(1));
     }
 
     /// AC-6.
