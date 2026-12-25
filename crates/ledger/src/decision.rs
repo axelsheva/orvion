@@ -60,13 +60,7 @@ fn on_message(ledger: &Ledger, message: &ToDecider) -> Result<Step<FromDecider>,
         return Err(Stop::Contradiction);
     }
     let outcome = decider.results.get(op_id).map(|(basis, _)| basis.outcome());
-    let decision = |outcome| {
-        let op_id = op_id.clone();
-        send(vec![to(
-            participant,
-            ToParticipant::Decision { op_id, outcome },
-        )])
-    };
+    let resend = |outcome| send(vec![decision(participant, op_id, outcome)]);
     match message {
         ToDecider::Evidence { verdict, .. } => {
             let key = (op_id.clone(), participant.clone());
@@ -77,7 +71,7 @@ fn on_message(ledger: &Ledger, message: &ToDecider) -> Result<Step<FromDecider>,
             match outcome {
                 // COMMIT без свидетельства участника невозможен.
                 Some(Outcome::Commit) if counted.is_none() => Err(Stop::Contradiction),
-                Some(outcome) => Ok(decision(outcome)),
+                Some(outcome) => Ok(resend(outcome)),
                 None if counted.is_none() && decider.height <= deadline(binding) => {
                     Ok(write(Content::Evidence {
                         op_id: op_id.clone(),
@@ -96,7 +90,7 @@ fn on_message(ledger: &Ledger, message: &ToDecider) -> Result<Step<FromDecider>,
         } if outcome == Some(*applied) => Ok(send(Vec::new())),
         ToDecider::Applied { .. } => Err(Stop::Contradiction),
         ToDecider::AskOutcome { .. } => Ok(match outcome {
-            Some(outcome) => decision(outcome),
+            Some(outcome) => resend(outcome),
             None => {
                 let op_id = op_id.clone();
                 send(vec![to(participant, ToParticipant::Pending { op_id })])
@@ -144,11 +138,18 @@ fn check_result(ledger: &Ledger, op_id: &OpId) -> Result<Step<FromDecider>, Stop
     } else {
         return Ok(send(Vec::new()));
     };
-    Ok(write(Content::Result {
+    // Итог уходит всем участникам после принятия записи.
+    let outcome = basis.outcome();
+    let send = members
+        .iter()
+        .map(|member| decision(member, op_id, outcome))
+        .collect();
+    let record = Some(Content::Result {
         op_id: op_id.clone(),
         basis,
         height: decider.height,
-    }))
+    });
+    Ok(Step { record, send })
 }
 
 /// Повтор по X: запрос подготовки без свидетельства или итог без ответа о применении.
@@ -170,11 +171,7 @@ fn repeat(
             .collect(),
         Some((basis, _)) => members
             .filter(|&member| !applied.contains(member))
-            .map(|member| {
-                let op_id = op_id.clone();
-                let outcome = basis.outcome();
-                to(member, ToParticipant::Decision { op_id, outcome })
-            })
+            .map(|member| decision(member, op_id, basis.outcome()))
             .collect(),
     };
     Ok(send(messages))
@@ -193,6 +190,11 @@ fn deadline(binding: &Binding) -> Height {
 fn to(participant: &Label, message: ToParticipant) -> FromDecider {
     let to = participant.clone();
     FromDecider::Participant { to, message }
+}
+
+fn decision(participant: &Label, op_id: &OpId, outcome: Outcome) -> FromDecider {
+    let op_id = op_id.clone();
+    to(participant, ToParticipant::Decision { op_id, outcome })
 }
 
 /// Шаг без записи, пустой список — ожидание.

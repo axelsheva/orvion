@@ -139,12 +139,22 @@ fn counted(participant: &str, verdict: Verdict, h: u64) -> Step<FromDecider> {
     })
 }
 
+/// Запись итога и итог обоим участникам в порядке members.
 fn result(basis: Basis, h: u64) -> Step<FromDecider> {
-    record(Content::Result {
+    result_to(basis, h, &["A", "B"])
+}
+
+fn result_to(basis: Basis, h: u64, members: &[&str]) -> Step<FromDecider> {
+    let send = decisions(basis.outcome(), members).send;
+    let content = Content::Result {
         op_id: x(),
         basis,
         height: height(h),
-    })
+    };
+    Step {
+        send,
+        ..record(content)
+    }
 }
 
 fn to(participant: &str, message: ToParticipant) -> FromDecider {
@@ -323,7 +333,8 @@ fn ac7_the_first_member_is_named_of_two_refusals() {
     let ledger = take(bound(fields), &evidence("A", REFUSED));
     let ledger = take(ledger, &evidence("B", REFUSED));
     let step = check(&ledger);
-    assert_eq!(step, result(Basis::Refusal(label("B")), 40));
+    let refusal = Basis::Refusal(label("B"));
+    assert_eq!(step, result_to(refusal, 40, &["B", "A"]));
     assert!(apply(ledger, &step).1.is_none());
 }
 
