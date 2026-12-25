@@ -43,8 +43,9 @@ pub struct Journal {
 }
 
 impl Journal {
-    pub fn accepted(&self) -> &[Record] {
-        &self.accepted
+    pub fn accepted(&self) -> Result<&[Record], Error> {
+        self.known()?;
+        Ok(&self.accepted)
     }
 
     /// Кладёт тело выше границы. Запись этим не принята.
@@ -99,10 +100,17 @@ impl Journal {
     pub fn recover(&mut self, initial: Ledger) -> Result<Ledger, Error> {
         self.known()?;
         let prefix = self.accepted.iter().cloned();
-        let ledger = initial.recover(prefix).map_err(Error::Stop)?;
-        // Только после удачной свёртки: при остановке исходные данные сохраняют.
-        self.tail = None;
-        Ok(ledger)
+        match initial.recover(prefix) {
+            Ok(ledger) => {
+                self.tail = None;
+                Ok(ledger)
+            }
+            // Дефект принятого префикса: писать и подтверждать больше нельзя, данные сохраняют.
+            Err(stop) => {
+                self.unknown = true;
+                Err(Error::Stop(stop))
+            }
+        }
     }
 }
 

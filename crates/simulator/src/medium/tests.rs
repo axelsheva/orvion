@@ -184,17 +184,18 @@ fn money(ledger: &Ledger) -> (u64, u64, u64) {
 fn boundary_moves(start: Ledger, prefix: Vec<C>, content: C, kind: RecordKind) {
     let mut journal = Journal::default();
     let ledger = run(&mut journal, start.clone(), prefix);
-    let before = journal.accepted().to_vec();
+    let before = journal.accepted().unwrap().to_vec();
     let record = ledger.propose(content).unwrap();
     assert_eq!(record.content.kind(), kind);
 
     journal
         .write(Body::Whole(Box::new(record.clone())))
         .unwrap();
-    assert_eq!(journal.accepted(), before);
+    assert_eq!(journal.accepted().unwrap(), before);
     journal.commit().unwrap();
 
-    assert_eq!(journal.accepted(), [before, vec![record.clone()]].concat());
+    let after = [before, vec![record.clone()]].concat();
+    assert_eq!(journal.accepted().unwrap(), after);
     let expected = ledger.accept(record).unwrap().0;
     assert_eq!(journal.recover(start), Ok(expected));
 }
@@ -289,7 +290,7 @@ fn stop_at(point: Point) -> (Option<Body>, usize, (u64, u64, u64), u64) {
     // Отброшенный хвост уже нельзя принять.
     assert_eq!(journal.commit(), Err(Error::NoBody));
     let next = ledger.propose(apply(Posting::Nothing)).unwrap();
-    let length = journal.accepted().len();
+    let length = journal.accepted().unwrap().len();
     (tail, length, money(&ledger), next.seq.number().get())
 }
 
@@ -331,7 +332,7 @@ fn ac2_point_5_is_point_4_for_the_medium() {
 fn ac3_unknown_boundary_gives_no_state_and_changes_nothing() {
     let mut journal = Journal::default();
     run(&mut journal, a(), vec![reserve()]);
-    let accepted = journal.accepted().to_vec();
+    let accepted = journal.accepted.clone();
     // Хвост целый: без неизвестной границы сдвиг и возврат прошли бы.
     journal.write(whole_debit()).unwrap();
     journal.lose_boundary();
@@ -340,7 +341,8 @@ fn ac3_unknown_boundary_gives_no_state_and_changes_nothing() {
     assert_eq!(journal.write(Body::Torn), Err(Error::Unknown));
     assert_eq!(journal.commit(), Err(Error::Unknown));
 
-    assert_eq!(journal.accepted(), accepted);
+    assert_eq!(journal.accepted(), Err(Error::Unknown));
+    assert_eq!(journal.accepted, accepted);
     assert_eq!(journal.tail, Some(whole_debit()));
 }
 
@@ -409,8 +411,8 @@ fn ac5_boundary_of_one_journal_does_not_move_the_others() {
 
     medium.a.commit().unwrap();
 
-    assert_eq!(medium.a.accepted().len(), 1);
-    assert!(medium.b.accepted().is_empty() && medium.d.accepted().is_empty());
+    assert_eq!(medium.a.accepted().unwrap().len(), 1);
+    assert!(medium.b.accepted().unwrap().is_empty() && medium.d.accepted().unwrap().is_empty());
     assert_eq!((medium.b.tail, medium.d.tail), (b_tail, d_tail));
 }
 
@@ -423,15 +425,33 @@ fn ac5_boundary_does_not_move_without_a_new_whole_body() {
     assert_eq!(journal.commit(), Err(Error::NoBody));
     journal.write(Body::Torn).unwrap();
     assert_eq!(journal.commit(), Err(Error::NoBody));
-    assert_eq!(journal.accepted().len(), 1);
+    assert_eq!(journal.accepted().unwrap().len(), 1);
 }
 
 #[test]
-fn a_stop_of_the_fold_is_returned_and_the_data_is_kept() {
+fn a_stop_of_the_fold_makes_the_boundary_unknown_and_keeps_the_data() {
     let mut journal = Journal::default();
     run(&mut journal, a(), vec![reserve()]);
-    journal.write(Body::Torn).unwrap();
+    let accepted = journal.accepted.clone();
+    // Хвост целый: без остановки сдвиг прошёл бы.
+    journal.write(whole_debit()).unwrap();
     // Журнал A поверх начального состояния B — чужой.
     assert_eq!(journal.recover(b()), Err(Error::Stop(Stop::Owner)));
+
+    assert_eq!(journal.write(Body::Torn), Err(Error::Unknown));
+    assert_eq!(journal.commit(), Err(Error::Unknown));
+    assert_eq!(journal.recover(a()), Err(Error::Unknown));
+    assert_eq!(journal.accepted(), Err(Error::Unknown));
+
+    assert_eq!(journal.accepted, accepted);
+    assert_eq!(journal.tail, Some(whole_debit()));
+}
+
+#[test]
+fn a_new_body_replaces_the_old_tail() {
+    let mut journal = Journal::default();
+    journal.write(whole_debit()).unwrap();
+    journal.write(Body::Torn).unwrap();
     assert_eq!(journal.tail, Some(Body::Torn));
+    assert_eq!(journal.commit(), Err(Error::NoBody));
 }
