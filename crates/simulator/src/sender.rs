@@ -157,7 +157,8 @@ impl Sender {
                 if matches!(self.state, State::Done(_)) {
                     return Output::Wait;
                 }
-                self.map = map;
+                // Запоздалый ответ несёт старую карту: номер карты не убывает.
+                self.map = self.map.max(map);
                 // Повторяют последний запрос: R, пока статуса не спрашивали.
                 match self.asked {
                     0 => self.submit(),
@@ -268,7 +269,10 @@ impl Sender {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use types::{Action, Amount, Expiry, IntentFields, Kind, Mode, Priority, Profile, Version};
+    use types::{
+        Action, Amount, Expiry, IntentFields, Kind, Method, Mode, Priority, Profile, RequestKey,
+        Version,
+    };
 
     fn label(text: &str) -> Label {
         Label::new(text).unwrap()
@@ -565,6 +569,16 @@ mod tests {
         }
     }
 
+    /// Ключ запроса K целиком: сеть из намерения, полномочие из `new`.
+    fn key(method: Method, request_id: &str) -> RequestKey {
+        RequestKey {
+            chain_id: label("N"),
+            authority: label("W"),
+            method,
+            request_id: label(request_id),
+        }
+    }
+
     /// AC-1 (R-1): повтор несёт то же R, свежий статус — новый ключ, STALE_MAP — прежний.
     #[test]
     fn retry_keeps_r_and_every_status_takes_a_new_key() {
@@ -573,6 +587,7 @@ mod tests {
         let Output::Request(again) = k.step(Input::Timeout) else {
             panic!("ждали повтор R");
         };
+        assert_eq!(first.key(), &key(Method::Submit, "RX1"));
         assert_eq!(again.key(), first.key());
         assert_eq!(again.action(), first.action());
         assert_eq!(again.action(), &Action::Submit(intent("A", "B")));
@@ -596,7 +611,8 @@ mod tests {
         let Output::Request(status) = k.step(Input::Timeout) else {
             panic!("ждали запрос статуса");
         };
-        assert_eq!(status.key().request_id, label("S_X1_3"));
+        assert_eq!(status.key(), &key(Method::Status, "S_X1_3"));
+        assert_eq!(status.authorization(), Some(&label("U1")));
         assert_eq!(status.route_map(), number(6), "новая карта остаётся");
         let content = Action::Status {
             op_id: OpId(label("X1")),
@@ -617,6 +633,20 @@ mod tests {
             k.submit_request().action(),
             &Action::Submit(intent("A", "B"))
         );
+    }
+
+    /// Запоздалый STALE_MAP номер карты не уменьшает.
+    #[test]
+    fn a_late_stale_map_does_not_lower_the_map() {
+        let mut k = sender("A", "B", false);
+        expect(&mut k, stale(), "submit RX1 map 6", Saved);
+        expect(
+            &mut k,
+            answer(Answer::StaleMap, 40, 5),
+            "submit RX1 map 6",
+            Saved,
+        );
+        expect(&mut k, Input::Timeout, "submit RX1 map 6", Saved);
     }
 
     /// AC-3 (R-3, R-8): после отказа приёма поздние ответы ничего не меняют.
