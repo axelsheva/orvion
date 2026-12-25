@@ -461,6 +461,38 @@ PENDING, COMMIT, ABORT и «X не привязана» на запрос ста
 | Внутренние события | SUBMIT, CHECK, TIMER, HEIGHT, RESTART, QUORUM_DOWN, QUORUM_UP |
 | Записи | [Коды A11](../d2/records.md#kinds): BIND, LINK, DENY, READ, EVIDENCE, HEIGHT, RESULT у D. PREPARE, REFUSE, APPLY у A и B |
 
+<a id="input-lines"></a>
+
+**Строки входа.** Они идут в этом порядке, поля внутри строки — тоже. Строки `trace_v`, `start`, `height`, `control` и `limit` единственные.
+
+| Строка | Форма |
+|---|---|
+| Первая | `trace_v=1 scenario=<метка> profile=M1\|M3 queue=Y1 seed=<число>\|-` |
+| Начало | `start A=<сумма> B=<сумма> h=<высота> nocredit=-\|A\|B\|A,B` |
+| Высоты | `height Y1`, `height none` или пары «такт и высота»: `height 40:51,60:52` |
+| Операция | `op X= from=A\|B to=A\|B m= fee= fee_base= fee_limit= T= replay_key= tick=` |
+| Запрос K | `request tick= method=REQUEST\|STATUS key= X= m= map= auth=1\|0 fee= fee_base=`. У STATUS `m`, `fee` и `fee_base` — `-` |
+| Решение | `decision key=<ключ сообщения> lost=1\|0 delay= copy=<задержка>\|-`. `copy=-` — второй копии нет |
+| Отказы | `fault stop=A\|B\|D event=<n> point= for=` или `record=<n>` вместо `event`. `fault channel=<от>:<кому> from= to=`. `fault quorum=D from= to=`. `fault process=<номер шага>` |
+| Подача | `inject tick= to=A\|B\|D\|K body=<текст без пробелов>`. Тело разбирает тот, кто исполняет подачу |
+| Молчание K и точка 5 | `control silent=K`, `control point5=<ключ сообщения>` или оба поля в этом порядке |
+| Ожидание | Одна из форм ниже |
+| Предел | `limit steps= ticks=` |
+
+| Форма `expect` | Что ждут |
+|---|---|
+| `X= result=COMMIT\|ABORT A= B= records=<A>/<B>/<D>` | Итог X, остатки и число записей |
+| `request=<номер строки> reply=<имя>` | Ответ на строку `request`. Номер считают среди строк `request`, с 1. `reply=-` — ответа не должно быть |
+| `op=<X> reply=<имя>` | Ответ на `op` |
+| `stop=A\|B\|D\|K cell=<событие>:<состояние>` | Намеренная остановка в клетке. Имена клеток задаёт проверка клеток |
+| `code=<код>` | [Код проверки](#after-event) |
+| `closed=ALL` | Каждая X закрыта у всех ролей, остатки сверяет REF. Так ждут прогоны ORV-02 |
+
+[Ключ сообщения](#message-key) пишут как `<вид>:<от>:<кому>:<X>:<номер>`, участник — A, B, D или K, номер от 1.
+Сумма, такт, высота и число — целые без знака и ведущего нуля, не больше MAX. `seed` — от 0 до 2⁶⁴ − 1. `m` и `T` не меньше 1. `delay`, `copy`, `event`, `record`, `for` и номер шага не меньше 1, `point` — от 1 до 5, `to` у отказа больше `from`.
+Имя X в `request` и `expect` обязано стоять в `op`. Две строки `op` с одной X и два решения с одним ключом — повтор поля.
+Строки кончаются LF, и последняя тоже. Другой пробел, порядок или запись числа делают вход «недействительным».
+
 Одна реализация с одним входом даёт одну трассу. Проверяют это двумя запусками в разных процессах по SHA-256 всего файла.
 Две разные реализации по трассе не сравнивают: у них сравнивают итоги, остатки, корень и вердикт.
 Поэтому коду нельзя обходить таблицы со случайным порядком. Стандартная [HashMap в Rust](https://doc.rust-lang.org/std/collections/struct.HashMap.html) засеяна случайно, и порядок обхода у неё меняется от запуска к запуску.
