@@ -2,6 +2,7 @@
 use ledger as _;
 
 pub mod clock;
+pub mod fates;
 pub mod input;
 pub mod model;
 pub mod random;
