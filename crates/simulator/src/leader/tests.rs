@@ -2053,14 +2053,16 @@ fn a_side_with_only_an_abort_repeats_its_answer() {
     assert_eq!(outcome(&leader), (Outcome::Abort, [100, 7], [1, 2, 3]));
 }
 
-/// AC-9: без имени в `control` первой идёт сторона A, хотя деньги идут от B к A.
+/// AC-9: без имени в `control` первой идёт сторона A, куда бы ни шли деньги.
 #[test]
 fn the_first_message_of_point_five_goes_by_step_order() {
     let back = "op X=X1 from=B to=A m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0\n";
     let line = "fault stop=D record=4 point=5 for=5\n";
-    let (_, steps, _) = case(&[back, line, SILENT]).run();
-    let stop = steps.iter().find(|step| step.stop.is_some()).unwrap();
-    assert_eq!(sent(stop), ["COMMIT:D:A:X1:1@4"]);
+    for op in [back, X1] {
+        let (_, steps, _) = case(&[op, line, SILENT]).run();
+        let stop = steps.iter().find(|step| step.stop.is_some()).unwrap();
+        assert_eq!(sent(stop), ["COMMIT:D:A:X1:1@4"]);
+    }
 }
 
 /// AC-1: в точке 1 хвоста нет, в точке 2 он оборван, в точке 3 цел.
