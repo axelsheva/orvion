@@ -19,7 +19,7 @@ pub enum Start {
 /// для сообщений и проверок — по первой записи у роли, для повторов — по операциям входа.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Slot {
-    /// Ответ отправителю сообщения.
+    /// Ответ отправителю и любое другое сообщение к D или K.
     Reply(usize),
     A(usize),
     B(usize),
@@ -122,6 +122,11 @@ impl<E> Queue<E> {
             self.push(at, event)?;
         }
         Ok(())
+    }
+
+    /// События в порядке выхода, часы стоят.
+    pub fn events(&self) -> impl Iterator<Item = (Tick, &E)> {
+        self.events.iter().map(|(&(at, _), event)| (at, event))
     }
 
     /// Следующее событие: такт, номер, содержание. Часы встают на его такт.
