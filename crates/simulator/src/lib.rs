@@ -4,6 +4,7 @@ use types as _;
 
 pub mod input;
 pub mod model;
+pub mod random;
 
 #[cfg(test)]
 mod tests {
