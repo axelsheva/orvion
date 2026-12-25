@@ -148,10 +148,35 @@ fn refuse(owner: &str, binding: Binding, reason: Reason) -> Record {
     record(owner, content)
 }
 
+/// Вход с намерениями всех X, которые названы в записях.
+fn known<'a>(mut start: Start, records: impl IntoIterator<Item = &'a Record>) -> Start {
+    for record in records {
+        if let Content::Bind { binding, .. }
+        | Content::Prepare { binding, .. }
+        | Content::Refuse { binding, .. } = &record.content
+        {
+            start
+                .intents
+                .insert(binding.op_id.clone(), binding.intent.clone());
+        }
+    }
+    start
+}
+
+fn run(start: &Start, d: &[Record]) -> Result<Expected, Error> {
+    expected(&known(start.clone(), d), d)
+}
+
+fn verify(start: &Start, before: &[Record], refusal: &Record) -> Result<(), Error> {
+    let input = known(start.clone(), before.iter().chain([refusal]));
+    check_refusal(&input, before, refusal)
+}
+
 fn start(profile: Profile, a: u64, b: u64) -> Start {
     let free = [("A", a), ("B", b)].map(|(who, units)| (label(who), amount(profile, units)));
     Start {
         free: BTreeMap::from(free),
+        intents: BTreeMap::new(),
         no_credit: BTreeSet::new(),
     }
 }
@@ -212,7 +237,7 @@ fn ac1_a_broken_apply_sum_changes_nothing() {
     let start = start(Profile::M1, 100, 7);
     let mut all = commit(c1()).to_vec();
     all.extend([apply("A", "X", debit()), apply("B", "X", credit())]);
-    let state = expected(&start, &all).unwrap();
+    let state = run(&start, &all).unwrap();
     assert_eq!(units(&state, "A"), [75, 0, 0, 0, 0]);
     assert_eq!(units(&state, "B"), [32, 0, 0, 0, 0]);
 
@@ -220,15 +245,46 @@ fn ac1_a_broken_apply_sum_changes_nothing() {
     let before = [prepare("A", c1()), apply("A", "X", debit())];
     let next = |m| bound(Profile::M1, "Y", "A", "B", m, "K2");
     let true_refusal = refuse("A", next(76), Reason::Insufficient);
-    assert_eq!(check_refusal(&start, &before, &true_refusal), Ok(()));
+    assert_eq!(verify(&start, &before, &true_refusal), Ok(()));
     let false_refusal = refuse("A", next(75), Reason::Insufficient);
     assert_eq!(
-        check_refusal(&start, &before, &false_refusal),
+        verify(&start, &before, &false_refusal),
         Err(Error::Refusal {
             op_id: op("Y"),
             due: None
         })
     );
+}
+
+/// Независимость: деньги берут из намерения входа, а не из привязки, которую записала роль.
+#[test]
+fn a_wrong_intent_in_the_records_changes_nothing() {
+    let input = known(start(Profile::M1, 100, 7), &[bind(c1())]);
+    let wrong = |x, key| bound(Profile::M1, x, "A", "B", 26, key);
+    let state = expected(&input, &commit(wrong("X", "K1"))).unwrap();
+    assert_eq!(units(&state, "A"), [75, 0, 0, 0, 0]);
+    assert_eq!(units(&state, "B"), [32, 0, 0, 0, 0]);
+
+    let before = [prepare("A", wrong("X", "K1"))];
+    let next = known(input, &[bind(bound(Profile::M1, "Y", "A", "B", 75, "K2"))]);
+    let refusal = refuse("A", wrong("Y", "K2"), Reason::Conflict);
+    assert_eq!(
+        check_refusal(&next, &before, &refusal),
+        Err(Error::Refusal {
+            op_id: op("Y"),
+            due: None
+        })
+    );
+}
+
+/// X без намерения во входе посчитать не из чего.
+#[test]
+fn a_binding_without_an_intent_is_an_error() {
+    let start = start(Profile::M1, 100, 7);
+    let missing = Error::NoIntent(op("X"));
+    assert_eq!(expected(&start, &commit(c1())), Err(missing.clone()));
+    let refusal = refuse("A", c1(), Reason::Replay);
+    assert_eq!(check_refusal(&start, &[], &refusal), Err(missing));
 }
 
 /// AC-2: C1 даёт 75 и 32 при COMMIT, 100 и 7 при ABORT.
@@ -241,11 +297,11 @@ fn ac2_c1_commit_and_abort() {
         (Basis::Refusal(label("B")), 100, 7),
     ];
     for (basis, a, b) in cases {
-        let state = expected(&start, &[bind(c1()), result("X", basis.clone())]).unwrap();
+        let state = run(&start, &[bind(c1()), result("X", basis.clone())]).unwrap();
         assert_eq!(units(&state, "A"), [a, 0, 0, 0, 0], "{basis:?}");
         assert_eq!(units(&state, "B"), [b, 0, 0, 0, 0], "{basis:?}");
     }
-    let open = expected(&start, &[bind(c1())]).unwrap();
+    let open = run(&start, &[bind(c1())]).unwrap();
     assert_eq!(units(&open, "A"), [100, 0, 0, 0, 0]);
 }
 
@@ -256,11 +312,11 @@ fn results_are_applied_in_the_order_of_d() {
     let back = bound(Profile::M1, "Y", "B", "A", 32, "K2");
     let mut d = vec![bind(back.clone()), bind(c1())];
     d.extend([result("X", Basis::Complete), result("Y", Basis::Complete)]);
-    let state = expected(&start, &d).unwrap();
+    let state = run(&start, &d).unwrap();
     assert_eq!(units(&state, "A"), [107, 0, 0, 0, 0]);
     assert_eq!(units(&state, "B"), [0, 0, 0, 0, 0]);
     d.swap(2, 3);
-    assert_eq!(expected(&start, &d), Err(Error::Funds(op("Y"))));
+    assert_eq!(run(&start, &d), Err(Error::Funds(op("Y"))));
 }
 
 /// Итог без привязки и второй итог той же X деньги не двигают.
@@ -268,10 +324,10 @@ fn results_are_applied_in_the_order_of_d() {
 fn a_result_without_an_open_binding_is_an_error() {
     let start = start(Profile::M1, 100, 7);
     let unbound = Err(Error::Unbound(op("X")));
-    assert_eq!(expected(&start, &[result("X", Basis::Complete)]), unbound);
+    assert_eq!(run(&start, &[result("X", Basis::Complete)]), unbound);
     let mut twice = commit(c1()).to_vec();
     twice.push(result("X", Basis::Complete));
-    assert_eq!(expected(&start, &twice), unbound);
+    assert_eq!(run(&start, &twice), unbound);
 }
 
 /// AC-3: у каждой из пяти причин есть верный отказ и найденный ложный.
@@ -428,12 +484,9 @@ fn ac3_every_reason_true_and_false() {
                 due,
             })
         };
-        assert_eq!(check_refusal(from, &before, &refusal), want, "случай {i}");
+        assert_eq!(verify(from, &before, &refusal), want, "случай {i}");
     }
-    assert_eq!(
-        check_refusal(&plain, &[], &bind(c1())),
-        Err(Error::NotRefusal)
-    );
+    assert_eq!(verify(&plain, &[], &bind(c1())), Err(Error::NotRefusal));
 }
 
 /// docs/d3/a10-ledger.md#limits, B: в предел входят связанное и начисленная комиссия, сожжённое — нет.
@@ -442,8 +495,7 @@ fn the_limit_counts_reserved_and_accrued() {
     let start = start(Profile::M3, 100, MAX - 25);
     let sent = || bound(Profile::M3, "Z", "B", "A", 1, "K9");
     let next = |m| bound(Profile::M3, "X", "A", "B", m, "K1");
-    let limit =
-        |before: &[Record], m| check_refusal(&start, before, &refuse("B", next(m), Reason::Limit));
+    let limit = |before: &[Record], m| verify(&start, before, &refuse("B", next(m), Reason::Limit));
     // Связано 15: занятое у B не изменилось, MAX − 25.
     let held = [prepare("B", sent())];
     assert!(limit(&held, 25).is_err());
@@ -496,7 +548,7 @@ fn root_of(state: &Expected, who: &str) -> BTreeMap<Key, Value> {
 /// AC-4: корни A и B после COMMIT — пример docs/d2/records.md#root.
 #[test]
 fn ac4_c1_roots_after_commit() {
-    let state = expected(&start(Profile::M1, 100, 7), &commit(c1())).unwrap();
+    let state = run(&start(Profile::M1, 100, 7), &commit(c1())).unwrap();
     assert_eq!(root_of(&state, "A"), pairs("A", 75, Some(("K1", "X"))));
     assert_eq!(root_of(&state, "B"), pairs("B", 32, None));
 }
@@ -505,7 +557,7 @@ fn ac4_c1_roots_after_commit() {
 #[test]
 fn ac5_a_total_above_max() {
     let one = bound(Profile::M1, "X", "A", "B", 1, "K1");
-    let state = expected(&start(Profile::M1, MAX, MAX - 1), &commit(one)).unwrap();
+    let state = run(&start(Profile::M1, MAX, MAX - 1), &commit(one)).unwrap();
     assert_eq!(state.total(), 1_999_999_999_997);
 }
 
@@ -513,27 +565,27 @@ fn ac5_a_total_above_max() {
 #[test]
 fn ac6_m3_fee() {
     let paid = bound(Profile::M3, "X", "A", "B", 2_500, "K1");
-    let state = expected(&start(Profile::M3, 10_000, 700), &commit(paid.clone())).unwrap();
+    let state = run(&start(Profile::M3, 10_000, 700), &commit(paid.clone())).unwrap();
     assert_eq!(units(&state, "A"), [7_486, 0, 0, 9, 5]);
     assert_eq!(units(&state, "B"), [3_200, 0, 0, 0, 0]);
     assert_eq!(state.total(), 10_695);
     let aborted = [bind(paid), result("X", Basis::Deadline)];
-    let state = expected(&start(Profile::M3, 10_000, 700), &aborted).unwrap();
+    let state = run(&start(Profile::M3, 10_000, 700), &aborted).unwrap();
     assert_eq!(units(&state, "A"), [10_000, 0, 0, 0, 0]);
 }
 
 /// AC-7: COMMIT без денег у A и выше предела у B найдены и названы по X.
 #[test]
 fn ac7_commit_without_funds_or_above_the_limit() {
-    let run = |a, b| expected(&start(Profile::M1, a, b), &commit(c1()));
-    assert!(run(25, MAX - 25).is_ok());
-    assert_eq!(run(24, 7), Err(Error::Funds(op("X"))));
-    assert_eq!(run(100, MAX - 24), Err(Error::Limit(op("X"))));
+    let c1_with = |a, b| run(&start(Profile::M1, a, b), &commit(c1()));
+    assert!(c1_with(25, MAX - 25).is_ok());
+    assert_eq!(c1_with(24, 7), Err(Error::Funds(op("X"))));
+    assert_eq!(c1_with(100, MAX - 24), Err(Error::Limit(op("X"))));
     // Комиссия входит в нужные деньги.
     let paid = commit(bound(Profile::M3, "X", "A", "B", 2_500, "K1"));
-    assert!(expected(&start(Profile::M3, 2_514, 0), &paid).is_ok());
+    assert!(run(&start(Profile::M3, 2_514, 0), &paid).is_ok());
     assert_eq!(
-        expected(&start(Profile::M3, 2_513, 0), &paid),
+        run(&start(Profile::M3, 2_513, 0), &paid),
         Err(Error::Funds(op("X")))
     );
 }
@@ -546,12 +598,12 @@ fn ac8_an_abort_and_open_holds_leave_no_trace_in_the_root() {
         vec![bind(c1()), result("X", Basis::Deadline)],
         vec![bind(c1())],
     ] {
-        let state = expected(&start, &d).unwrap();
+        let state = run(&start, &d).unwrap();
         assert_eq!(state.spent, Spent::new());
         assert_eq!(root_of(&state, "A"), pairs("A", 100, None));
         assert_eq!(root_of(&state, "B"), pairs("B", 7, None));
     }
-    let state = expected(&start, &[]).unwrap();
+    let state = run(&start, &[]).unwrap();
     let waiting = Balances {
         pending_credit: amount(Profile::M1, 25),
         ..state.balances[&label("B")]

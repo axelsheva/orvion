@@ -1,15 +1,17 @@
 //! Независимый последовательный эталон: docs/d3/a10-ledger.md#reference. Состав корня: docs/d2/records.md#root.
-//! Суммы он считает сам из намерения и комиссии привязки, числа подготовки и проводок не читает.
+//! Суммы он считает сам: намерение берёт из входа, комиссию и базу из привязки, числа подготовки и проводок не читает.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use ledger::record::{Balances, Basis, Binding, Content, Posting, Record};
-use types::{Amount, Label, MAX, OpId, Reason};
+use types::{Amount, Intent, Label, MAX, OpId, Reason};
 
-/// Начальное состояние. Остальные остатки в начале нулевые.
+/// Вход эталона. Остальные остатки в начале нулевые.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Start {
     pub free: BTreeMap<Label, Amount>,
+    /// Намерения по X такие, какими их подали: из них деньги, стороны и `replay_key`.
+    pub intents: BTreeMap<OpId, Intent>,
     /// Права, которые не принимают зачисления.
     pub no_credit: BTreeSet<Label>,
 }
@@ -27,6 +29,8 @@ pub struct Expected {
 pub enum Error {
     /// Итог без открытой привязки: привязки нет или итог X уже проведён.
     Unbound(OpId),
+    /// Запись называет X, намерения которой нет во входе.
+    NoIntent(OpId),
     /// У отправителя не хватает денег.
     Funds(OpId),
     /// Зачисление превышает предел получателя.
@@ -145,6 +149,18 @@ impl Expected {
     }
 }
 
+/// Привязка с намерением из входа: ошибка в намерении записи не должна попасть в ожидаемое.
+fn own(start: &Start, binding: &Binding) -> Result<Binding, Error> {
+    let intent = start
+        .intents
+        .get(&binding.op_id)
+        .ok_or_else(|| Error::NoIntent(binding.op_id.clone()))?;
+    Ok(Binding {
+        intent: intent.clone(),
+        ..binding.clone()
+    })
+}
+
 fn zero(like: Amount) -> Balances {
     let none = Amount::new(like.profile(), 0).expect("ноль не больше MAX");
     Balances {
@@ -172,7 +188,7 @@ pub fn expected(start: &Start, d: &[Record]) -> Result<Expected, Error> {
     for record in d {
         match &record.content {
             Content::Bind { binding, .. } => {
-                open.insert(&binding.op_id, binding);
+                open.insert(&binding.op_id, own(start, binding)?);
             }
             Content::Result { op_id, basis, .. } => {
                 let binding = open
@@ -183,10 +199,10 @@ pub fn expected(start: &Start, d: &[Record]) -> Result<Expected, Error> {
                     let sides = [&intent.source, &intent.recipient];
                     // Сначала обе проверки, потом обе проводки: перевод проходит целиком.
                     for who in sides {
-                        state.hold(who, binding)?;
+                        state.hold(who, &binding)?;
                     }
                     for who in sides {
-                        state.close(who, binding, true)?;
+                        state.close(who, &binding, true)?;
                     }
                 }
             }
@@ -205,6 +221,7 @@ pub fn check_refusal(start: &Start, before: &[Record], refusal: &Record) -> Resu
     else {
         return Err(Error::NotRefusal);
     };
+    let binding = own(start, binding)?;
     let who = &refusal.owner;
     let mut state = Expected::new(start);
     // Подготовленные и ещё не применённые X.
@@ -212,14 +229,15 @@ pub fn check_refusal(start: &Start, before: &[Record], refusal: &Record) -> Resu
     for record in before {
         match &record.content {
             Content::Prepare { binding, .. } => {
-                state.hold(who, binding)?;
-                held.insert(&binding.op_id, binding);
+                let own = own(start, binding)?;
+                state.hold(who, &own)?;
+                held.insert(&binding.op_id, own);
             }
             Content::Apply { op_id, posting } => {
                 // Без подготовки проводки нет: docs/d3/a10-ledger.md#participant.
                 if let Some(binding) = held.remove(op_id) {
                     let commit = matches!(posting, Posting::Debit { .. } | Posting::Credit(_));
-                    state.close(who, binding, commit)?;
+                    state.close(who, &binding, commit)?;
                 }
             }
             _ => {}
