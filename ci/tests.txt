@@ -4,7 +4,7 @@ integration_tests src/lib.rs 30
 integration_tests doc 0
 ledger src/lib.rs 76
 ledger doc 0
-simulator src/lib.rs 187
+simulator src/lib.rs 190
 simulator doc 0
 types src/lib.rs 24
 types doc 1
