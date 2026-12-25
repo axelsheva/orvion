@@ -169,7 +169,7 @@ fn answer(answer: Answer) -> Step<FromDecider> {
 }
 
 /// Ответ клиенту на записанное даёт `Ledger::accept`.
-fn write(content: Content) -> Step<FromDecider> {
+pub(crate) fn write(content: Content) -> Step<FromDecider> {
     Step {
         record: Some(content),
         send: Vec::new(),
