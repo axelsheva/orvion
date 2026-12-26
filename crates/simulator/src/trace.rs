@@ -40,8 +40,13 @@ impl Trace {
     }
 }
 
-/// Читает «Вход» трассы: строки по `limit`. «Ход» не читают.
+/// Читает «Вход» трассы. «Ход» не читают.
 pub fn input(trace: &str) -> Result<Input, InputError> {
+    Input::read(parts(trace).0)
+}
+
+/// «Вход» — строки по `limit` — и «Ход» вместе с последней строкой.
+pub fn parts(trace: &str) -> (&str, &str) {
     let mut end = 0;
     for line in trace.split_inclusive('\n') {
         end += line.len();
@@ -49,7 +54,7 @@ pub fn input(trace: &str) -> Result<Input, InputError> {
             break;
         }
     }
-    Input::read(&trace[..end])
+    trace.split_at(end)
 }
 
 fn line(step: &Step, journals: Journals<'_>, code: &str) -> String {

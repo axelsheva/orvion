@@ -6,6 +6,7 @@
 mod tests;
 
 use std::collections::BTreeSet;
+use std::fmt;
 use std::ops::ControlFlow;
 
 use ledger::record::{Balances, Basis, Binding, Content, Record};
@@ -13,7 +14,7 @@ use ledger::state::{Ledger, Role as State};
 use simulator::event::{self, Event, Halt, Message, Source, Step};
 use simulator::fates::Mode;
 use simulator::inject::Spoil;
-use simulator::input::{Expect, Fault, Input, InputError};
+use simulator::input::{Expect, Fault, Input, InputError, write_key};
 use simulator::leader::{self, Broken, End, Journals, Leader};
 use simulator::medium::{self, Journal, Point};
 use simulator::model::{MessageKey, Party, Role};
@@ -21,6 +22,7 @@ use simulator::sender;
 use simulator::trace::Trace;
 use types::{Code, Label, Number, OpId, Outcome, Seq};
 
+use crate::classes::Seen;
 use crate::observer::{Check, Given, Observer, Slice};
 
 /// Чем кончился прогон.
@@ -77,8 +79,31 @@ pub enum Reason {
     Trace,
 }
 
+impl fmt::Display for Reason {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Input(InputError { line, refusal }) => {
+                write!(f, "вход не прочитан, строка {line}: {refusal:?}")
+            }
+            Self::Refused(refusal) => write!(f, "вход отверг ведущий: {refusal:?}"),
+            Self::Name(field) => write!(f, "неизвестное имя в {field}="),
+            Self::Expect => write!(f, "expect stop= или code= стоит не одна"),
+            Self::Leader(broken) => write!(f, "ошибка ведущего: {broken:?}"),
+            Self::Journal(error) => write!(f, "ошибка журнала: {error:?}"),
+            Self::Decision(key) => write!(f, "неиспользованное решение {}", write_key(key)),
+            Self::Process(step) => write!(f, "прогон не дошёл до остановки процесса {step}"),
+            Self::Spoil => write!(f, "неверная правка журнала"),
+            Self::Trace => write!(f, "другая трасса"),
+        }
+    }
+}
+
 pub struct Run {
     pub verdict: Verdict,
+    /// Число шагов в трассе.
+    pub steps: u64,
+    /// Имена из [`crate::classes::CLASSES`].
+    pub classes: BTreeSet<&'static str>,
     /// Нет, только если вход не прочитан.
     pub trace: Option<String>,
 }
@@ -99,6 +124,8 @@ pub fn run(text: &str, mode: Mode) -> Run {
         Ok(input) => conduct(&input, mode),
         Err(error) => Run {
             verdict: Verdict::Invalid(Reason::Input(error)),
+            steps: 0,
+            classes: BTreeSet::new(),
             trace: None,
         },
     }
@@ -178,6 +205,7 @@ struct Watch<'a> {
     edits: [Edits; 3],
     /// Ответы D, которые дошли до K, по порядку. Намеренных здесь нет.
     replies: Vec<(Source, OpId, &'static str)>,
+    seen: Seen,
     last: Last,
 }
 
@@ -190,6 +218,7 @@ impl<'a> Watch<'a> {
             steps: 0,
             edits: Default::default(),
             replies: Vec::new(),
+            seen: Seen::default(),
             last: Last::default(),
         }
     }
@@ -202,6 +231,7 @@ impl<'a> Watch<'a> {
             Err(_) => "-",
         };
         self.trace.step(step, journals, code);
+        self.seen.step(&self.input.ops, step, journals);
         self.steps += 1;
         if let Event::Message(key, Message::Reply { source, op_id, .. }) = &step.event
             && key.number != MessageKey::INJECTED
@@ -430,6 +460,8 @@ impl<'a> Watch<'a> {
         );
         Run {
             verdict,
+            steps: self.steps,
+            classes: self.seen.classes,
             trace: Some(self.trace.finish(self.input, &last)),
         }
     }

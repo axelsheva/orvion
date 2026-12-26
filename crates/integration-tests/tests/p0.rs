@@ -1,0 +1,452 @@
+//! Программа `p0` и её команды: docs/d4/a19-verification.md#commands и #set-verdict.
+//! У каждого теста своя папка внутри папки сборки: дерево исходников остаётся чистым.
+
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output};
+use std::{fs, io};
+
+use integration_tests::classes::CLASSES;
+use integration_tests::runs::{self, Second};
+use simulator::input::Input;
+use simulator::{sha256, trace};
+
+/// Пустая папка этого теста.
+fn folder(test: &str) -> PathBuf {
+    let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(test);
+    if folder.exists() {
+        fs::remove_dir_all(&folder).unwrap();
+    }
+    fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+fn p0<S: AsRef<OsStr>>(folder: &Path, args: &[S]) -> Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_p0"));
+    command.current_dir(folder).args(args).output().unwrap()
+}
+
+fn utf8(bytes: &[u8]) -> &str {
+    std::str::from_utf8(bytes).unwrap()
+}
+
+/// Файлы папки `cases` по порядку имён.
+fn cases(folder: &Path) -> Vec<PathBuf> {
+    let Ok(files) = fs::read_dir(folder.join("cases")) else {
+        return Vec::new();
+    };
+    let mut files: Vec<_> = files.map(|file| file.unwrap().path()).collect();
+    files.sort();
+    files
+}
+
+/// Верная модель за восемь шагов не кончает: вердикт «не завершён».
+fn short(seed: u64) -> Input {
+    Input {
+        max_steps: 8,
+        ..runs::input(seed)
+    }
+}
+
+/// Что напечатала бы команда `seed` с этим входом.
+fn echo(input: &Input) -> Second {
+    let mut stdout = Vec::new();
+    let nowhere = Path::new(env!("CARGO_TARGET_TMPDIR")).join("echo");
+    let code = runs::seed(input, &nowhere, &mut stdout, &mut io::sink()).unwrap();
+    Second {
+        stdout,
+        code: Some(code.into()),
+    }
+}
+
+struct Done {
+    code: u8,
+    out: String,
+    err: String,
+}
+
+/// Набор с этим входом и этим вторым запуском.
+fn set(
+    folder: &Path,
+    last: u64,
+    input: impl Fn(u64) -> Input,
+    second: impl FnMut(u64) -> io::Result<Second>,
+) -> Done {
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let cases = folder.join("cases");
+    let code = runs::set(1..=last, input, second, &cases, &mut out, &mut err).unwrap();
+    Done {
+        code,
+        out: utf8(&out).to_owned(),
+        err: utf8(&err).to_owned(),
+    }
+}
+
+fn starting<'a>(text: &'a str, start: &str) -> Vec<&'a str> {
+    let lines = text.lines();
+    lines.filter(|line| line.starts_with(start)).collect()
+}
+
+/// AC-1.
+#[test]
+fn a_wrong_command_line_runs_nothing() {
+    let folder = folder("wrong");
+    let lines = [
+        "",
+        "seed",
+        "seed Y1",
+        "seed Y1 1 2",
+        "seed Y2 1",
+        "seed Y1 +5",
+        "seed Y1 007",
+        "seed Y1 -1",
+        "seed Y1 18446744073709551616",
+        "set Y1 1",
+        "set Y1 1 2 3",
+        "set Y2 1 2",
+        "set Y1 01 2",
+        "set Y1 1 x",
+        "set Y1 5 4",
+        "replay",
+        "replay a b",
+        "replay cases/none.trace",
+        "shrink cases/none.trace",
+        "help",
+    ];
+    for line in lines {
+        let args: Vec<_> = line.split_whitespace().collect();
+        let done = p0(&folder, &args);
+        assert_eq!(done.status.code(), Some(3), "{line}");
+        assert!(done.stdout.is_empty() && !done.stderr.is_empty(), "{line}");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let args = ["seed", "Y1"].map(OsStr::new);
+        let done = p0(&folder, &[args[0], args[1], OsStr::from_bytes(b"\xff")]);
+        assert_eq!(done.status.code(), Some(3));
+        assert!(done.stdout.is_empty() && !done.stderr.is_empty());
+    }
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+/// AC-2.
+#[test]
+fn a_seed_gives_one_output_in_two_processes() {
+    let folders = [folder("seed_one"), folder("seed_two")];
+    let [one, two] = folders.each_ref().map(|f| p0(f, &["seed", "Y1", "417"]));
+    assert_eq!(one, two);
+    let (trace, sum) = utf8(&one.stdout).rsplit_once("sha256=").unwrap();
+    assert_eq!(sum, format!("{}\n", sha256::hex(trace.as_bytes())));
+    let last = trace.lines().last().unwrap();
+    let exit = format!(" exit={} ", one.status.code().unwrap());
+    assert!(
+        last.starts_with("verdict=") && last.contains(&exit),
+        "{last}"
+    );
+}
+
+/// AC-2: числа из Z01 и тестов `simulator::random`.
+#[test]
+fn the_input_of_seed_one_is_the_input_of_the_document() {
+    let done = p0(&folder("seed_input"), &["seed", "Y1", "1"]);
+    let input = trace::parts(utf8(&done.stdout)).0;
+    let given: Vec<_> = input
+        .lines()
+        .filter(|line| !line.starts_with("decision "))
+        .collect();
+    assert_eq!(
+        given,
+        [
+            "trace_v=1 scenario=Y1_1 profile=M1 queue=Y1 seed=1",
+            "start A=100 B=7 h=40 nocredit=-",
+            "height Y1",
+            "op X=X1 from=B to=A m=20 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=5",
+            "op X=X2 from=A to=B m=46 fee=0 fee_base=0 fee_limit=0 T=53 replay_key=K2 tick=0",
+            "op X=X3 from=B to=A m=11 fee=0 fee_base=0 fee_limit=0 T=52 replay_key=K3 tick=22",
+            "fault stop=A event=6 point=5 for=33",
+            "fault stop=B event=1 point=1 for=37",
+            "fault stop=A event=8 point=5 for=12",
+            "fault quorum=D from=54 to=91",
+            "expect closed=ALL",
+            "limit steps=5000 ticks=5000",
+        ]
+    );
+    let last = runs::input(u64::MAX).to_text();
+    assert!(last.starts_with("trace_v=1 scenario=Y1_18446744073709551615 "));
+    assert_eq!(Input::read(&last), Ok(runs::input(u64::MAX)));
+}
+
+/// AC-3: настоящий второй процесс.
+#[test]
+fn a_set_prints_every_seed_and_every_counter() {
+    let folder = folder("set");
+    let done = p0(&folder, &["set", "Y1", "3", "6"]);
+    let out = utf8(&done.stdout);
+    let mut steps = 0;
+    let seeds = starting(out, "seed=");
+    assert_eq!(seeds.len(), 4);
+    for (line, seed) in seeds.into_iter().zip(3..) {
+        let alone = p0(&folder, &["seed", "Y1", &seed.to_string()]);
+        let mut tail = utf8(&alone.stdout).lines().rev();
+        let (sum, last) = (tail.next().unwrap(), tail.next().unwrap());
+        assert_eq!(line, format!("seed={seed} {last} {sum} same=yes"));
+        steps += starting(utf8(&alone.stdout), "step=").len();
+    }
+    let total = "runs=4 passed=4 violation=0 incomplete=0 invalid=0 same=4";
+    assert_eq!(starting(out, "runs="), [format!("{total} steps={steps}")]);
+    let names: Vec<_> = starting(out, "class=")
+        .into_iter()
+        .map(|line| line["class=".len()..].split(' ').next().unwrap())
+        .collect();
+    assert_eq!(names, CLASSES);
+    assert_eq!(done.status.code(), Some(2));
+    assert!(out.contains("\nexit=2 ") && out.contains("не набор ORV-02"));
+    assert!(done.stderr.is_empty() && cases(&folder).is_empty());
+}
+
+/// AC-3: каждый способ не подтвердить первый запуск.
+#[test]
+fn a_second_run_that_differs_makes_the_run_invalid() {
+    let good = |seed| echo(&runs::input(seed));
+    let plain = set(&folder("set_good"), 3, runs::input, |seed| Ok(good(seed)));
+    assert_eq!(plain.code, 2);
+    assert!(plain.err.is_empty());
+
+    type Spoil = fn(Second) -> io::Result<Second>;
+    let cases_of: [(&str, usize, Spoil); 6] = [
+        ("не запущен", 1, |_| {
+            Err(io::Error::other("нет программы"))
+        }),
+        ("не напечатал сумму", 1, |_| {
+            Ok(Second {
+                stdout: b"verdict=passed\n".to_vec(),
+                code: Some(0),
+            })
+        }),
+        ("не напечатал сумму", 1, |mut s| {
+            // Оборванный вывод: последнего LF нет.
+            s.stdout.pop();
+            Ok(s)
+        }),
+        ("другая сумма", 1, |mut s| {
+            s.stdout[0] = b'T';
+            Ok(s)
+        }),
+        ("другая трасса", 2, |_| {
+            Ok(echo(&runs::input(9)))
+        }),
+        ("другой код", 1, |s| Ok(Second { code: None, ..s })),
+    ];
+    for (place, (reason, saved, spoil)) in cases_of.into_iter().enumerate() {
+        let folder = folder(&format!("set_bad_{place}"));
+        let done = set(&folder, 3, runs::input, |seed| match seed {
+            2 => spoil(good(seed)),
+            _ => Ok(good(seed)),
+        });
+        assert_eq!(done.code, 1, "{reason}");
+        let named = starting(&done.err, "seed=");
+        assert_eq!(named.len(), 1);
+        assert!(
+            named[0].starts_with("seed=2: ") && named[0].contains(reason),
+            "{}",
+            done.err
+        );
+        let total = "runs=3 passed=2 violation=0 incomplete=0 invalid=1 same=2 ";
+        let line = starting(&done.out, "runs=")[0];
+        assert!(line.starts_with(total), "{line}");
+        // Шаги и классы — от первого запуска, последняя строка трассы прежняя.
+        let rest = |out: &str| {
+            let steps = starting(out, "runs=")[0]
+                .rsplit(' ')
+                .next()
+                .unwrap()
+                .to_owned();
+            (steps, starting(out, "class=").join("\n"))
+        };
+        assert_eq!(rest(&done.out), rest(&plain.out), "{reason}");
+        assert!(starting(&done.out, "seed=2 verdict=passed ")[0].ends_with(" same=no"));
+        assert_eq!(cases(&folder).len(), saved, "{reason}");
+        for file in cases(&folder) {
+            let text = fs::read_to_string(&file).unwrap();
+            assert!(done.err.contains(file.to_str().unwrap()));
+            assert!(text.ends_with(" facts=1/1\n"));
+        }
+    }
+}
+
+/// AC-4: класс получает единицу за прогон, сколько бы X в него ни попало.
+#[test]
+fn a_run_gives_a_class_one_at_most() {
+    let text = "trace_v=1 scenario=TWO profile=M1 queue=Y1 seed=1\n\
+        start A=100 B=7 h=40 nocredit=-\n\
+        height none\n\
+        op X=X1 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0\n\
+        op X=X2 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=0\n\
+        expect closed=ALL\n\
+        limit steps=5000 ticks=5000\n";
+    let input = |_| Input::read(text).unwrap();
+    let done = set(&folder("set_two"), 2, input, |seed| Ok(echo(&input(seed))));
+    let commits = echo(&input(1));
+    assert_eq!(utf8(&commits.stdout).matches(" record=RESULT ").count(), 2);
+    assert_eq!(
+        starting(&done.out, "class=COMMIT "),
+        ["class=COMMIT runs=2"]
+    );
+}
+
+/// AC-5 и AC-6: один провал среди пройденных, его трасса и повтор.
+#[test]
+fn a_failed_run_fails_the_set_and_its_trace_is_replayed() {
+    let folder = folder("set_failed");
+    let input = |seed| {
+        if seed == 2 {
+            short(2)
+        } else {
+            runs::input(seed)
+        }
+    };
+    let done = set(&folder, 3, input, |seed| Ok(echo(&input(seed))));
+    assert_eq!(done.code, 1);
+    let total = "runs=3 passed=2 violation=0 incomplete=1 invalid=0 same=3 ";
+    assert!(starting(&done.out, "runs=")[0].starts_with(total));
+    let files = cases(&folder);
+    assert_eq!(files.len(), 1);
+    let saved = fs::read_to_string(&files[0]).unwrap();
+    let sum = sha256::hex(saved.as_bytes());
+    let name = format!("cases/Y1_2_{}.trace", &sum[..8]);
+    assert_eq!(files[0], folder.join(&name));
+    assert!(
+        done.err
+            .contains(&format!("-- replay {}", files[0].display()))
+    );
+
+    let again = p0(&folder, &["replay", &name]);
+    let last = saved.lines().last().unwrap();
+    let expected = format!("{last}\nsha256={sum}\ncourse=equal\n");
+    assert_eq!(utf8(&again.stdout), expected);
+    assert_eq!(again.status.code(), Some(2));
+    assert!(again.stderr.is_empty());
+    assert_eq!(cases(&folder), files);
+}
+
+/// AC-6, AC-7 и AC-9: файл только со «Входом».
+#[test]
+fn a_replay_without_the_course_saves_a_failed_trace() {
+    let folder = folder("replay_input");
+    fs::write(folder.join("short"), short(5).to_text()).unwrap();
+    let done = p0(&folder, &["replay", "short"]);
+    assert_eq!(done.status.code(), Some(2));
+    assert!(utf8(&done.stdout).ends_with("\ncourse=absent\n"));
+    let files = cases(&folder);
+    assert_eq!(files.len(), 1);
+    let saved = fs::read_to_string(&files[0]).unwrap();
+    let name = files[0].strip_prefix(&folder).unwrap().to_str().unwrap();
+    let command = "cargo run --locked -p integration-tests --bin p0 -- replay";
+    let said = format!("трасса: {name}\nповтор: {command} {name}\n");
+    assert_eq!(utf8(&done.stderr), said);
+    let sum = format!("\nsha256={}\n", sha256::hex(saved.as_bytes()));
+    assert!(utf8(&done.stdout).contains(&sum));
+
+    // Пройденный прогон не сохраняют.
+    fs::write(folder.join("full"), runs::input(5).to_text()).unwrap();
+    let passed = p0(&folder, &["replay", "full"]);
+    assert_eq!(passed.status.code(), Some(0));
+    assert!(utf8(&passed.stdout).ends_with("\ncourse=absent\n"));
+    assert!(passed.stderr.is_empty());
+    assert_eq!(cases(&folder), files);
+}
+
+/// AC-7.
+#[test]
+fn a_changed_course_is_invalid_but_the_new_verdict_is_shown() {
+    let folder = folder("replay_changed");
+    let trace = p0(&folder, &["seed", "Y1", "7"]).stdout;
+    let (trace, _) = utf8(&trace).rsplit_once("sha256=").unwrap();
+    fs::write(folder.join("same"), trace).unwrap();
+    let same = p0(&folder, &["replay", "same"]);
+    assert_eq!(same.status.code(), Some(0));
+    assert!(utf8(&same.stdout).ends_with("\ncourse=equal\n"));
+
+    let last = trace.lines().last().unwrap();
+    let cut = trace.strip_suffix(&format!("{last}\n")).unwrap();
+    for changed in [
+        trace.replacen("step=1 tick=", "step=1 tick=9", 1),
+        cut.into(),
+    ] {
+        fs::write(folder.join("changed"), &changed).unwrap();
+        let done = p0(&folder, &["replay", "changed"]);
+        assert_eq!(done.status.code(), Some(3));
+        let out = utf8(&done.stdout);
+        assert!(
+            out.starts_with(last) && out.ends_with("\ncourse=different\n"),
+            "{out}"
+        );
+        assert!(utf8(&done.stderr).starts_with("недействителен: другая трасса\n"));
+        // Новая трасса сохранена, прочитанный файл прежний.
+        let files = cases(&folder);
+        assert_eq!(files.len(), 1);
+        assert_eq!(fs::read_to_string(&files[0]).unwrap(), trace);
+        assert_eq!(fs::read_to_string(folder.join("changed")).unwrap(), changed);
+    }
+}
+
+/// AC-7: что нельзя прочитать и чему нельзя верить.
+#[test]
+fn an_unreadable_file_gives_a_reason() {
+    let folder = folder("replay_bad");
+    let input = runs::input(5).to_text();
+    let unused = "decision key=ASK:K:B:X1:99 lost=0 delay=1 copy=-\nfault ";
+    let unused = input.replacen("fault ", unused, 1);
+    let texts: [(&[u8], &str, bool); 4] = [
+        (b"\xff\xfe", "UTF-8", false),
+        (b"", "вход не прочитан", false),
+        (input.trim_end().as_bytes(), "вход не прочитан", false),
+        (
+            unused.as_bytes(),
+            "неиспользованное решение ASK:K:B:X1:99",
+            true,
+        ),
+    ];
+    for (text, reason, is_run) in texts {
+        fs::write(folder.join("file"), text).unwrap();
+        let done = p0(&folder, &["replay", "file"]);
+        assert_eq!(done.status.code(), Some(3), "{reason}");
+        assert!(
+            utf8(&done.stderr).contains(reason),
+            "{}",
+            utf8(&done.stderr)
+        );
+        assert_eq!(!done.stdout.is_empty(), is_run, "{reason}");
+        assert_eq!(cases(&folder).len(), usize::from(is_run), "{reason}");
+    }
+}
+
+/// AC-6: сохранение не портит готовый файл и не меняет код.
+#[test]
+fn a_trace_that_cannot_be_saved_keeps_the_code() {
+    let folder = folder("save");
+    fs::write(folder.join("short"), short(5).to_text()).unwrap();
+    let first = p0(&folder, &["replay", "short"]);
+    let file = cases(&folder).pop().unwrap();
+    // Те же байты — не ошибка.
+    assert_eq!(p0(&folder, &["replay", "short"]), first);
+    fs::write(&file, "другое").unwrap();
+    let taken = p0(&folder, &["replay", "short"]);
+    assert_eq!(
+        (taken.status.code(), &taken.stdout),
+        (Some(2), &first.stdout)
+    );
+    assert!(utf8(&taken.stderr).starts_with("трасса не сохранена: "));
+    assert_eq!(fs::read_to_string(&file).unwrap(), "другое");
+    assert_eq!(cases(&folder), [file]);
+
+    fs::remove_dir_all(folder.join("cases")).unwrap();
+    fs::write(folder.join("cases"), "файл").unwrap();
+    let blocked = p0(&folder, &["replay", "short"]);
+    assert_eq!(
+        (blocked.status.code(), &blocked.stdout),
+        (Some(2), &first.stdout)
+    );
+    assert!(utf8(&blocked.stderr).starts_with("трасса не сохранена: "));
+}

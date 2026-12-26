@@ -354,7 +354,7 @@ impl Input {
     }
 }
 
-pub(crate) fn write_key(key: &MessageKey) -> String {
+pub fn write_key(key: &MessageKey) -> String {
     format!(
         "{}:{}:{}:{}:{}",
         key.kind.as_str(),
