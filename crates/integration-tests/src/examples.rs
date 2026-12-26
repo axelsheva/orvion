@@ -3,15 +3,16 @@
 
 use std::ops::ControlFlow;
 
+use ledger::message::ToDecider;
 use ledger::record::{Balances, Basis, Content, Record, Verdict as Answer};
 use ledger::state::{Ledger, Role as State};
-use simulator::event::{Event, Step};
+use simulator::event::{Event, Message, Step};
 use simulator::fates::Mode;
 use simulator::input::Input;
 use simulator::leader::{Journals, Leader};
 use simulator::medium::Journal;
 use simulator::model::{Party, Role};
-use types::{Code, Label, OpId};
+use types::{Code, Label, OpId, Outcome};
 
 use crate::observer::{Observer, Slice};
 use crate::verdict::{Failure, Run, Verdict, conduct};
@@ -202,7 +203,7 @@ impl Played {
     }
 }
 
-/// Строки первой таблицы раздела. Заголовок сверяют целиком.
+/// Строки единственной таблицы раздела. Заголовок сверяют целиком.
 fn table(section: &str, head: &[&str]) -> Vec<Vec<String>> {
     let start = format!("\n### {section}\n");
     let (_, rest) = DOC.split_once(&start).expect("раздел есть в документе");
@@ -335,6 +336,10 @@ fn e06_a_late_request_after_abort_writes_nothing() {
     );
     let answer = &played.turns[played.first(is_late)].step.sent;
     assert_eq!(kinds(answer), ["APPLIED"]);
+    let Message::ToDecider(ToDecider::Applied { outcome, .. }) = &answer[0].message else {
+        panic!("ответ о применении");
+    };
+    assert_eq!(*outcome, Outcome::Abort);
 }
 
 /// Виды отправленных сообщений.
@@ -397,7 +402,8 @@ fn e07_b_the_decider_stops_before_both_answers() {
     ];
     assert_eq!(played.events(), expected);
     let restarted = played.first(|turn| turn.step.event.name() == "RESTART");
-    assert!(played.at("B записал подготовку") < restarted);
+    let stopped = played.first(|turn| turn.step.stop.is_some());
+    assert!(played.at("B записал подготовку") < stopped && stopped < restarted);
     assert!(restarted < played.at("D учёл PREPARED от A"));
     for side in ["A", "B"] {
         assert_eq!(played.counted(&format!("D учёл PREPARED от {side}")), 1);
@@ -430,6 +436,11 @@ fn e08_the_outcome_survives_the_deadline_and_a_stop() {
     let restarted = played.first(|turn| turn.step.event.name() == "RESTART");
     assert!(played.at("A применил COMMIT") < restarted);
     assert!(restarted < played.at("D записал высоту 60"));
+    let stopped = &played.turns[played.at("D записал COMMIT")].step;
+    assert!(stopped.stop.is_some());
+    let sent = &stopped.sent[..];
+    assert_eq!(kinds(sent), ["COMMIT"]);
+    assert_eq!(sent[0].key.to, Party::A);
     is_paid_once(&played);
 }
 
@@ -466,9 +477,12 @@ fn e13_a_without_a_quorum_nothing_is_decided() {
     assert_eq!(played.run.failure, Some(Failure::Limit));
     assert_eq!(played.events(), BEFORE_LOSS);
     assert_eq!(quorum(&played), [5, 5]);
-    let last = played.turns.len() - 1;
+    // A до конца спрашивает об итоге и сама ничего не решает.
+    let asks =
+        |turn: &Turn| turn.step.event.target() == Party::A && kinds(&turn.step.sent) == ["QUERY"];
+    let last = played.turns.iter().rposition(asks).unwrap();
     assert!(played.turns[last].step.tick.0.get() > 4900);
-    assert_eq!(played.money(last), [75, 25, 7]);
+    assert_eq!(played.money(played.turns.len() - 1), [75, 25, 7]);
 }
 
 #[test]
