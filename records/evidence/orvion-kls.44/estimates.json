@@ -1,0 +1,2004 @@
+{
+ "series": {
+  "ids": 1000,
+  "resent": 50,
+  "rejected": 20,
+  "unknown": 10,
+  "success": 970,
+  "sent": 1060
+ },
+ "rows": [
+  {
+   "candidate": "K1",
+   "step": "create-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Четыре из шести доказательств клиента, без доказательств скриптов, заняли 13 500 и 13 700 мс на i9-12900K, 24 потока, 123 ГБ, Triton VM 7.0.0. Это перевод с 1 входом и 2 выходами, один запуск, другой класс машины и не та версия.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "create-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Четыре из шести доказательств клиента, без доказательств скриптов, заняли 13 500 и 13 700 мс на i9-12900K, 24 потока, 123 ГБ, Triton VM 7.0.0. Это перевод с 1 входом и 2 выходами, один запуск, другой класс машины и не та версия.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "create-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Пик не опубликован. Узел сам разрешает это доказательство только при памяти больше 16 ГиБ, у H ровно 16.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "create-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Пик не опубликован. Узел сам разрешает это доказательство только при памяти больше 16 ГиБ, у H ровно 16.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-h-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Проверку авторы не мерили.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-h-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Проверку авторы не мерили.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-h-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-h-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-v-time",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Проверку авторы не мерили.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-v-time",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Проверку авторы не мерили.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-v-mem",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-v-mem",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "send-proof",
+   "env": "H и C",
+   "low": {
+    "value": 2920960,
+    "kind": "формула",
+    "source": "[состав ProofCollection](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-consensus/src/transaction/validity/proof_collection.rs#L44), [параметры](privacy-candidates.md#k1)",
+    "formula": "7 × 80 × (379 × 8 + 91 × 24)"
+   },
+   "high": {
+    "value": 283115520,
+    "kind": "предел в коде",
+    "source": "[сообщение Transaction](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-p2p/src/peer.rs#L669)"
+   },
+   "series": "sent",
+   "note": "Клиент шлёт ProofCollection: 7 доказательств на 2 входа. Даже одно из семи не меньше 417 280 байт. Считаны только открытые строки, без путей Меркла и FRI.",
+   "tests": []
+  },
+  {
+   "candidate": "K1",
+   "step": "send-message",
+   "env": "H и C",
+   "low": {
+    "value": 2920960,
+    "kind": "формула",
+    "source": "[состав ProofCollection](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-consensus/src/transaction/validity/proof_collection.rs#L44)",
+    "formula": "7 × 417280"
+   },
+   "high": {
+    "value": 283115520,
+    "kind": "предел в коде",
+    "source": "[сообщение Transaction](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-p2p/src/peer.rs#L669)"
+   },
+   "series": "sent",
+   "note": "Считаны только семь доказательств. Поля входов и выходов не считаны: уведомление о выходе можно передать и вне цепи.",
+   "tests": []
+  },
+  {
+   "candidate": "K1",
+   "step": "send-total",
+   "env": "H и C",
+   "low": {
+    "value": 2920960,
+    "kind": "формула",
+    "source": "[состав ProofCollection](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-consensus/src/transaction/validity/proof_collection.rs#L44)",
+    "formula": "7 × 417280"
+   },
+   "high": {
+    "value": 283115520,
+    "kind": "предел в коде",
+    "source": "[сообщение Transaction](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-p2p/src/peer.rs#L669)"
+   },
+   "series": "sent",
+   "note": "Подача состоит из одного сообщения, служебные поля Orvion не считаны.",
+   "tests": []
+  },
+  {
+   "candidate": "K1",
+   "step": "net",
+   "env": "Т4",
+   "low": {
+    "value": 11683840,
+    "kind": "формула",
+    "source": "[топология Т4](#assumptions)",
+    "formula": "4 × 2920960"
+   },
+   "high": null,
+   "series": "sent",
+   "note": "Четыре пересылки операции. Байты голосов и сертификатов неизвестны, пока A11 не выбрал формат, поэтому верхней границы нет.",
+   "tests": [
+    "О6"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "path",
+   "env": "C Linux",
+   "low": {
+    "value": 2336,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "2920960 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "path",
+   "env": "C macOS",
+   "low": {
+    "value": 2336,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "2920960 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-time",
+   "env": "C Linux, 1 000",
+   "low": {
+    "value": 40,
+    "kind": "формула",
+    "source": "[уведомление](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-wallet/src/address/viewing_address.rs#L304)",
+    "formula": "1000 × (27 × 8 + 40) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Считаны уведомление в цепи и обязательство каждого выхода. Взято самое короткое уведомление, на адрес просмотра: 27 слов по 8 байт (наш вывод из кода). Кошелёк читает все блоки целиком, это больше. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-time",
+   "env": "C Linux, 100 000",
+   "low": {
+    "value": 4096,
+    "kind": "формула",
+    "source": "[уведомление](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-wallet/src/address/viewing_address.rs#L304)",
+    "formula": "100000 × (27 × 8 + 40) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Считаны уведомление в цепи и обязательство каждого выхода. Взято самое короткое уведомление, на адрес просмотра: 27 слов по 8 байт (наш вывод из кода). Кошелёк читает все блоки целиком, это больше. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-time",
+   "env": "C macOS, 1 000",
+   "low": {
+    "value": 40,
+    "kind": "формула",
+    "source": "[уведомление](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-wallet/src/address/viewing_address.rs#L304)",
+    "formula": "1000 × (27 × 8 + 40) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Считаны уведомление в цепи и обязательство каждого выхода. Взято самое короткое уведомление, на адрес просмотра: 27 слов по 8 байт (наш вывод из кода). Кошелёк читает все блоки целиком, это больше. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-time",
+   "env": "C macOS, 100 000",
+   "low": {
+    "value": 4096,
+    "kind": "формула",
+    "source": "[уведомление](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-wallet/src/address/viewing_address.rs#L304)",
+    "formula": "100000 × (27 × 8 + 40) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Считаны уведомление в цепи и обязательство каждого выхода. Взято самое короткое уведомление, на адрес просмотра: 27 слов по 8 байт (наш вывод из кода). Кошелёк читает все блоки целиком, это больше. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-mem",
+   "env": "C Linux, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-mem",
+   "env": "C Linux, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-mem",
+   "env": "C macOS, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-mem",
+   "env": "C macOS, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "create-c-time",
+   "env": "C Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "То же, что на H. У C 8 ГиБ, и узел такую машину не допускает без ручного флага.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "create-c-time",
+   "env": "C macOS",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "То же, что на H. У C 8 ГиБ, и узел такую машину не допускает без ручного флага.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "create-cpu",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-cpu",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "verify-bad",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Проверка идёт по очереди и кончается на первом неверном доказательстве, время не записано.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "encode",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Замера шифрования нет.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "scan-output",
+   "env": "C",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Чужой выход отсеивает открытый receiver_id, расшифровка не нужна. Время не измерено.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-bytes",
+   "env": "1 000",
+   "low": {
+    "value": 256000,
+    "kind": "формула",
+    "source": "[уведомление](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-wallet/src/address/viewing_address.rs#L304)",
+    "formula": "1000 × (27 × 8 + 40)"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Считаны уведомление в цепи и обязательство каждого выхода. Взято самое короткое уведомление, на адрес просмотра: 27 слов по 8 байт (наш вывод из кода). Кошелёк читает все блоки целиком, это больше.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-bytes",
+   "env": "100 000",
+   "low": {
+    "value": 25600000,
+    "kind": "формула",
+    "source": "[уведомление](https://github.com/Neptune-Crypto/neptune-core/blob/ebfeacf388eb/neptune-wallet/src/address/viewing_address.rs#L304)",
+    "formula": "100000 × (27 × 8 + 40)"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Считаны уведомление в цепи и обязательство каждого выхода. Взято самое короткое уведомление, на адрес просмотра: 27 слов по 8 байт (наш вывод из кода). Кошелёк читает все блоки целиком, это больше.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K1",
+   "step": "restore-index",
+   "env": "1 000 и 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Приватного индекса у схемы нет.",
+   "tests": [
+    "О8"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Медиана трёх запусков — 1 302 мс на Apple M5, 10 ядер, 24 ГиБ. Это не H, пересчёта нет.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Медиана трёх запусков — 1 302 мс на Apple M5, 10 ядер, 24 ГиБ. Это не H, пересчёта нет.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Пик 329 666 560 байт на том же M5 — общий для 8 форм с проверкой.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Пик 329 666 560 байт на том же M5 — общий для 8 форм с проверкой.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-h-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Медиана — 65,3 мс на Apple M5, пересчёта нет.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-h-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Медиана — 65,3 мс на Apple M5, пересчёта нет.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-h-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено. Процесс, который создаёт 8 доказательств 2/2 и проверяет блок из 56, занял [161 МиБ](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L568) на Apple M5.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-h-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено. Процесс, который создаёт 8 доказательств 2/2 и проверяет блок из 56, занял [161 МиБ](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L568) на Apple M5.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-v-time",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Медиана — 65,3 мс на Apple M5, пересчёта нет.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-v-time",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Медиана — 65,3 мс на Apple M5, пересчёта нет.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-v-mem",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено. Процесс, который создаёт 8 доказательств 2/2 и проверяет блок из 56, занял [161 МиБ](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L568) на Apple M5.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-v-mem",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено. Процесс, который создаёт 8 доказательств 2/2 и проверяет блок из 56, занял [161 МиБ](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L568) на Apple M5.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "send-proof",
+   "env": "H и C",
+   "low": {
+    "value": 430869,
+    "kind": "замер",
+    "source": "[наименьший из трёх запусков 2/2](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/whitepaper/results/armored-poseidon-v2/zk-bench-2.txt#L6)"
+   },
+   "high": {
+    "value": 1048576,
+    "kind": "предел в коде",
+    "source": "[MAX_PROOF_BYTES](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/crates/mozaga-primitives/src/constants.rs#L22)"
+   },
+   "series": "sent",
+   "note": "Одно доказательство на всю операцию. Три запуска 2/2 дали 430 869, 431 493 и 432 933. Длина меняется, поэтому нижняя — наименьшая наблюдённая. До порога запас в 2,2 раза.",
+   "tests": [
+    "О3"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "send-message",
+   "env": "H и C",
+   "low": {
+    "value": 432916,
+    "kind": "формула",
+    "source": "[поля операции, §6.1](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/PROTOCOL_V2.md#L310)",
+    "formula": "430869 + 2047"
+   },
+   "high": {
+    "value": 1050623,
+    "kind": "формула",
+    "source": "[MAX_PROOF_BYTES](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/crates/mozaga-primitives/src/constants.rs#L22)",
+    "formula": "1048576 + 2047"
+   },
+   "series": "sent",
+   "note": "Поля операции 2/2 без доказательства — 2 047 байт.",
+   "tests": []
+  },
+  {
+   "candidate": "K2",
+   "step": "send-total",
+   "env": "H и C",
+   "low": {
+    "value": 432916,
+    "kind": "формула",
+    "source": "[поля операции, §6.1](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/PROTOCOL_V2.md#L310)",
+    "formula": "430869 + 2047"
+   },
+   "high": {
+    "value": 1050623,
+    "kind": "формула",
+    "source": "[MAX_PROOF_BYTES](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/crates/mozaga-primitives/src/constants.rs#L22)",
+    "formula": "1048576 + 2047"
+   },
+   "series": "sent",
+   "note": "Подача состоит из одного сообщения, служебные поля Orvion не считаны.",
+   "tests": [
+    "О3"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "net",
+   "env": "Т4",
+   "low": {
+    "value": 1731664,
+    "kind": "формула",
+    "source": "[топология Т4](#assumptions)",
+    "formula": "4 × 432916"
+   },
+   "high": null,
+   "series": "sent",
+   "note": "Четыре пересылки операции. Байты голосов и сертификатов неизвестны, пока A11 не выбрал формат, поэтому верхней границы нет.",
+   "tests": [
+    "О6"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "path",
+   "env": "C Linux",
+   "low": {
+    "value": 346,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "432916 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "path",
+   "env": "C macOS",
+   "low": {
+    "value": 346,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "432916 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-time",
+   "env": "C Linux, 1 000",
+   "low": {
+    "value": 167,
+    "kind": "формула",
+    "source": "[краткая операция](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L129)",
+    "formula": "500 × 2095 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки и пустые блоки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-time",
+   "env": "C Linux, 100 000",
+   "low": {
+    "value": 16760,
+    "kind": "формула",
+    "source": "[краткая операция](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L129)",
+    "formula": "50000 × 2095 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки и пустые блоки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-time",
+   "env": "C macOS, 1 000",
+   "low": {
+    "value": 167,
+    "kind": "формула",
+    "source": "[краткая операция](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L129)",
+    "formula": "500 × 2095 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки и пустые блоки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-time",
+   "env": "C macOS, 100 000",
+   "low": {
+    "value": 16760,
+    "kind": "формула",
+    "source": "[краткая операция](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L129)",
+    "formula": "50000 × 2095 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки и пустые блоки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-mem",
+   "env": "C Linux, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-mem",
+   "env": "C Linux, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-mem",
+   "env": "C macOS, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-mem",
+   "env": "C macOS, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-c-time",
+   "env": "C Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "1 302 мс на Apple M5 с 10 ядрами и 24 ГиБ. У C 4 ядра и 8 ГиБ, пересчёта нет.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-c-time",
+   "env": "C macOS",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "1 302 мс на Apple M5 с 10 ядрами и 24 ГиБ. У C 4 ядра и 8 ГиБ, пересчёта нет.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "create-cpu",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-cpu",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "verify-bad",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Отказ проверяют тесты авторов, время не записано.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "encode",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Инкапсуляция — 187 мкс на операцию на Apple M5, остальное не измерено.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "scan-output",
+   "env": "C",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "45,8 мкс на операцию на Apple M5: ML-KEM и метка просмотра в 1 байт.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-bytes",
+   "env": "1 000",
+   "low": {
+    "value": 1047500,
+    "kind": "формула",
+    "source": "[краткая операция](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L129)",
+    "formula": "500 × 2095"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки и пустые блоки не считаны.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-bytes",
+   "env": "100 000",
+   "low": {
+    "value": 104750000,
+    "kind": "формула",
+    "source": "[краткая операция](https://github.com/MozagaFoundation/Mozaga/blob/60440e46d7fe/docs/BENCHMARKS_V2.md#L129)",
+    "formula": "50000 × 2095"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки и пустые блоки не считаны.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K2",
+   "step": "restore-index",
+   "env": "1 000 и 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Приватного индекса у схемы нет.",
+   "tests": [
+    "О8"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "79,9 мс на Core Ultra 9 285K, оба входа фиктивные, версия 1.0.53. [475,56–499,47 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L72) на неназванном процессоре, один настоящий вход, профиль test.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "79,9 мс на Core Ultra 9 285K, оба входа фиктивные, версия 1.0.53. [475,56–499,47 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L72) на неназванном процессоре, один настоящий вход, профиль test.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Пик всего пробного процесса — [46 880 768 байт](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L81) на неназванной машине Windows x64.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Пик всего пробного процесса — [46 880 768 байт](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L81) на неназванной машине Windows x64.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-h-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "1,18 мс на Core Ultra 9 285K и [1,405–1,458 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L73) на неназванном процессоре.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-h-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "1,18 мс на Core Ultra 9 285K и [1,405–1,458 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L73) на неназванном процессоре.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-h-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-h-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-v-time",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "1,18 мс на Core Ultra 9 285K и [1,405–1,458 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L73) на неназванном процессоре.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-v-time",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "1,18 мс на Core Ultra 9 285K и [1,405–1,458 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L73) на неназванном процессоре.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-v-mem",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-v-mem",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Отдельно не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "send-proof",
+   "env": "H и C",
+   "low": {
+    "value": 88432,
+    "kind": "формула",
+    "source": "[наименьшая из 716 операций сети](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/research/privacy-sietch.md#L36)",
+    "formula": "92199 - 3767"
+   },
+   "high": {
+    "value": 153600,
+    "kind": "предел в коде",
+    "source": "[MAX_PROOF_BYTES](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-core/src/params.rs#L240)"
+   },
+   "series": "sent",
+   "note": "Одно доказательство на оба входа. Поля операции 2/2 — 3 767 байт. Нижняя — наименьшая наблюдённая длина: она меняется, и меньшая возможна.",
+   "tests": []
+  },
+  {
+   "candidate": "K3",
+   "step": "send-message",
+   "env": "H и C",
+   "low": {
+    "value": 92199,
+    "kind": "замер",
+    "source": "[наименьшая из 716 операций сети](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/research/privacy-sietch.md#L36)"
+   },
+   "high": {
+    "value": 163840,
+    "kind": "предел в коде",
+    "source": "[MAX_TX_BYTES_V1](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-core/src/params.rs#L239)"
+   },
+   "series": "sent",
+   "note": "Операция всегда 2/2, пустой вход заменяет фиктивный. Наибольшая из 716 — 98 788 байт. Нижняя — наименьшая наблюдённая. Верхняя — предел версий 1 и 2, у версии 3 с активами он [327 680](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-core/src/params.rs#L237).",
+   "tests": []
+  },
+  {
+   "candidate": "K3",
+   "step": "send-total",
+   "env": "H и C",
+   "low": {
+    "value": 92199,
+    "kind": "замер",
+    "source": "[наименьшая из 716 операций сети](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/research/privacy-sietch.md#L36)"
+   },
+   "high": {
+    "value": 163840,
+    "kind": "предел в коде",
+    "source": "[MAX_TX_BYTES_V1](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-core/src/params.rs#L239)"
+   },
+   "series": "sent",
+   "note": "Подача состоит из одного сообщения, служебные поля Orvion не считаны.",
+   "tests": []
+  },
+  {
+   "candidate": "K3",
+   "step": "net",
+   "env": "Т4",
+   "low": {
+    "value": 368796,
+    "kind": "формула",
+    "source": "[топология Т4](#assumptions)",
+    "formula": "4 × 92199"
+   },
+   "high": null,
+   "series": "sent",
+   "note": "Четыре пересылки операции. Байты голосов и сертификатов неизвестны, пока A11 не выбрал формат, поэтому верхней границы нет.",
+   "tests": [
+    "О6"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "path",
+   "env": "C Linux",
+   "low": {
+    "value": 73,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "92199 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "path",
+   "env": "C macOS",
+   "low": {
+    "value": 73,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "92199 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-time",
+   "env": "C Linux, 1 000",
+   "low": {
+    "value": 296,
+    "kind": "формула",
+    "source": "[краткий блок](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-light/src/lib.rs#L142)",
+    "formula": "500 × (2 × 1820 + 2 × 32) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-time",
+   "env": "C Linux, 100 000",
+   "low": {
+    "value": 29632,
+    "kind": "формула",
+    "source": "[краткий блок](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-light/src/lib.rs#L142)",
+    "formula": "50000 × (2 × 1820 + 2 × 32) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-time",
+   "env": "C macOS, 1 000",
+   "low": {
+    "value": 296,
+    "kind": "формула",
+    "source": "[краткий блок](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-light/src/lib.rs#L142)",
+    "formula": "500 × (2 × 1820 + 2 × 32) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-time",
+   "env": "C macOS, 100 000",
+   "low": {
+    "value": 29632,
+    "kind": "формула",
+    "source": "[краткий блок](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-light/src/lib.rs#L142)",
+    "formula": "50000 × (2 × 1820 + 2 × 32) × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки не считаны. Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-mem",
+   "env": "C Linux, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-mem",
+   "env": "C Linux, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-mem",
+   "env": "C macOS, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-mem",
+   "env": "C macOS, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-c-time",
+   "env": "C Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Авторы пишут «~0.5 s» без модели машины.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-c-time",
+   "env": "C macOS",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Авторы пишут «~0.5 s» без модели машины.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "create-cpu",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Есть только весь пробный процесс: [2 242 мс](https://github.com/genoryn/genoryn/blob/b0bfd44db341/docs/audit/2026-12-17-cryptographic-agility.md#L80) процессора.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-cpu",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "verify-bad",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Отказ проверяют тесты авторов, время не записано.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "encode",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Замера нет.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "scan-output",
+   "env": "C",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Метки просмотра нет, каждый выход расшифровывают пробно. Время не измерено.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-bytes",
+   "env": "1 000",
+   "low": {
+    "value": 1852000,
+    "kind": "формула",
+    "source": "[краткий блок](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-light/src/lib.rs#L142)",
+    "formula": "500 × (2 × 1820 + 2 × 32)"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки не считаны.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-bytes",
+   "env": "100 000",
+   "low": {
+    "value": 185200000,
+    "kind": "формула",
+    "source": "[краткий блок](https://github.com/genoryn/genoryn/blob/b0bfd44db341/crates/krypton-light/src/lib.rs#L142)",
+    "formula": "50000 × (2 × 1820 + 2 × 32)"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк берёт краткие блоки без доказательств. Заголовки не считаны.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K3",
+   "step": "restore-index",
+   "env": "1 000 и 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Приватного индекса у схемы нет.",
+   "tests": [
+    "О8"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "27 993–29 906 мс, пять веток по одному запуску, машина не названа. Чтобы уложиться в порог, H должна быть быстрее её в 5,6 раза.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "27 993–29 906 мс, пять веток по одному запуску, машина не названа. Чтобы уложиться в порог, H должна быть быстрее её в 5,6 раза.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "У прежнего отношения `b9d22c2f` пик всей команды кошелька — до [2 159 776 КиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/release-evidence/combined-upgrade-20261108/runtime-v10/receipt.json#L1130), процессор не назван.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "У прежнего отношения `b9d22c2f` пик всей команды кошелька — до [2 159 776 КиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/release-evidence/combined-upgrade-20261108/runtime-v10/receipt.json#L1130), процессор не назван.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-h-time",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "181–189 мс, пять веток по одному запуску, машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-h-time",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "181–189 мс, пять веток по одному запуску, машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-h-mem",
+   "env": "H Linux",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "У выпуска 0.11.3, до закреплённого отношения, — [39,3–40,3 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/.agent/V0113_PUBLIC_SUBMIT_EXECPLAN.md#L99), машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-h-mem",
+   "env": "H Windows",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "У выпуска 0.11.3, до закреплённого отношения, — [39,3–40,3 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/.agent/V0113_PUBLIC_SUBMIT_EXECPLAN.md#L99), машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-v-time",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "181–189 мс, пять веток по одному запуску, машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-v-time",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "181–189 мс, пять веток по одному запуску, машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-v-mem",
+   "env": "V x86-64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "У выпуска 0.11.3, до закреплённого отношения, — [39,3–40,3 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/.agent/V0113_PUBLIC_SUBMIT_EXECPLAN.md#L99), машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-v-mem",
+   "env": "V ARM64",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "У выпуска 0.11.3, до закреплённого отношения, — [39,3–40,3 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/.agent/V0113_PUBLIC_SUBMIT_EXECPLAN.md#L99), машина не названа.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "send-proof",
+   "env": "H и C",
+   "low": {
+    "value": 171281,
+    "kind": "замер",
+    "source": "[пять веток, длина постоянна](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/release-evidence/v0.12-smzl-8773b738/generation-receipt.json#L30)"
+   },
+   "high": {
+    "value": 171848,
+    "kind": "предел в коде",
+    "source": "[MAX_PROOF_BYTES](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/protocol/shielded-pool/src/private_spend_transport.rs#L11)"
+   },
+   "series": "sent",
+   "note": "Одно доказательство на операцию, форма всегда 2/2.",
+   "tests": []
+  },
+  {
+   "candidate": "K4",
+   "step": "send-message",
+   "env": "H и C",
+   "low": {
+    "value": 177065,
+    "kind": "замер",
+    "source": "[носитель](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/release-evidence/v0.12-smzl-8773b738/generation-receipt.json#L30)"
+   },
+   "high": {
+    "value": 177632,
+    "kind": "предел в коде",
+    "source": "[MAX_CARRIER_BYTES](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/protocol/shielded-pool/src/private_spend_transport.rs#L13)"
+   },
+   "series": "sent",
+   "note": "Носитель: 568 + 2 × 2 608 + доказательство. Оболочка действия в блоке не считана: у прежнего отношения всё действие заняло [177 290 байт](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/release-evidence/combined-upgrade-20261108/runtime-v10/receipt.json#L17901), на 225 больше носителя.",
+   "tests": []
+  },
+  {
+   "candidate": "K4",
+   "step": "send-total",
+   "env": "H и C",
+   "low": {
+    "value": 177065,
+    "kind": "замер",
+    "source": "[носитель](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/release-evidence/v0.12-smzl-8773b738/generation-receipt.json#L30)"
+   },
+   "high": {
+    "value": 177632,
+    "kind": "предел в коде",
+    "source": "[MAX_CARRIER_BYTES](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/protocol/shielded-pool/src/private_spend_transport.rs#L13)"
+   },
+   "series": "sent",
+   "note": "Подача состоит из одного сообщения, служебные поля Orvion не считаны.",
+   "tests": []
+  },
+  {
+   "candidate": "K4",
+   "step": "net",
+   "env": "Т4",
+   "low": {
+    "value": 708260,
+    "kind": "формула",
+    "source": "[топология Т4](#assumptions)",
+    "formula": "4 × 177065"
+   },
+   "high": null,
+   "series": "sent",
+   "note": "Четыре пересылки операции. Байты голосов и сертификатов неизвестны, пока A11 не выбрал формат, поэтому верхней границы нет.",
+   "tests": [
+    "О6"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "path",
+   "env": "C Linux",
+   "low": {
+    "value": 141,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "177065 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "path",
+   "env": "C macOS",
+   "low": {
+    "value": 141,
+    "kind": "формула",
+    "source": "[линия C, A04.1](../d1/a04-measurements.md#a04-1)",
+    "formula": "177065 × 8 / 10000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Известна только отправка по линии C, 10 Мбит/с. [Слагаемые](#path).",
+   "tests": [
+    "О7"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-time",
+   "env": "C Linux, 1 000",
+   "low": {
+    "value": 14165,
+    "kind": "формула",
+    "source": "[чтение цепи](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/METHODS.md#L848)",
+    "formula": "500 × 177065 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк [проверяет доказательство](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/src/poseidon2_v8_launch_sync.rs#L1756) каждой операции, поэтому качает действия блоков целиком. [Условия](#restore-k4). Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-time",
+   "env": "C Linux, 100 000",
+   "low": {
+    "value": 1416520,
+    "kind": "формула",
+    "source": "[чтение цепи](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/METHODS.md#L848)",
+    "formula": "50000 × 177065 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк [проверяет доказательство](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/src/poseidon2_v8_launch_sync.rs#L1756) каждой операции, поэтому качает действия блоков целиком. [Условия](#restore-k4). Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-time",
+   "env": "C macOS, 1 000",
+   "low": {
+    "value": 14165,
+    "kind": "формула",
+    "source": "[чтение цепи](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/METHODS.md#L848)",
+    "formula": "500 × 177065 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк [проверяет доказательство](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/src/poseidon2_v8_launch_sync.rs#L1756) каждой операции, поэтому качает действия блоков целиком. [Условия](#restore-k4). Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-time",
+   "env": "C macOS, 100 000",
+   "low": {
+    "value": 1416520,
+    "kind": "формула",
+    "source": "[чтение цепи](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/METHODS.md#L848)",
+    "formula": "50000 × 177065 × 8 / 50000"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк [проверяет доказательство](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/src/poseidon2_v8_launch_sync.rs#L1756) каждой операции, поэтому качает действия блоков целиком. [Условия](#restore-k4). Время — только загрузка по линии C, 50 Мбит/с.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-mem",
+   "env": "C Linux, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен. Скан 5 200 блоков занял [399,17 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/benchmarks/v0.12.4-sync.md#L19) на ноутбуке Apple, 8 ядер, 24 ГиБ.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-mem",
+   "env": "C Linux, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен. Скан 5 200 блоков занял [399,17 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/benchmarks/v0.12.4-sync.md#L19) на ноутбуке Apple, 8 ядер, 24 ГиБ.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-mem",
+   "env": "C macOS, 1 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен. Скан 5 200 блоков занял [399,17 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/benchmarks/v0.12.4-sync.md#L19) на ноутбуке Apple, 8 ядер, 24 ГиБ.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-mem",
+   "env": "C macOS, 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Для такой истории пик не измерен. Скан 5 200 блоков занял [399,17 МиБ](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/benchmarks/v0.12.4-sync.md#L19) на ноутбуке Apple, 8 ядер, 24 ГиБ.",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-c-time",
+   "env": "C Linux",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Те же 27 993–29 906 мс, машина не названа.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-c-time",
+   "env": "C macOS",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Те же 27 993–29 906 мс, машина не названа.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "create-cpu",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О1"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-cpu",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Время процессора не измерено.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "verify-bad",
+   "env": "H и V",
+   "low": null,
+   "high": null,
+   "series": "sent",
+   "note": "Отказ проверяют тесты авторов, время не записано.",
+   "tests": [
+    "О2"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "encode",
+   "env": "H и C",
+   "low": null,
+   "high": null,
+   "series": "created",
+   "note": "Тест есть, результаты не опубликованы.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "scan-output",
+   "env": "C",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Метки просмотра нет, выход пробуют ключом каждого адреса. Время не измерено.",
+   "tests": [
+    "О4"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-bytes",
+   "env": "1 000",
+   "low": {
+    "value": 88532500,
+    "kind": "формула",
+    "source": "[чтение цепи](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/METHODS.md#L848)",
+    "formula": "500 × 177065"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк [проверяет доказательство](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/src/poseidon2_v8_launch_sync.rs#L1756) каждой операции, поэтому качает действия блоков целиком. [Условия](#restore-k4).",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-bytes",
+   "env": "100 000",
+   "low": {
+    "value": 8853250000,
+    "kind": "формула",
+    "source": "[чтение цепи](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/METHODS.md#L848)",
+    "formula": "50000 × 177065"
+   },
+   "high": null,
+   "series": "created",
+   "note": "Кошелёк [проверяет доказательство](https://github.com/HegemonProtocol/Hegemon/blob/bc5864c5c1b2/wallet/src/poseidon2_v8_launch_sync.rs#L1756) каждой операции, поэтому качает действия блоков целиком. [Условия](#restore-k4).",
+   "tests": [
+    "О5"
+   ]
+  },
+  {
+   "candidate": "K4",
+   "step": "restore-index",
+   "env": "1 000 и 100 000",
+   "low": null,
+   "high": null,
+   "series": "one",
+   "note": "Приватного индекса у схемы нет.",
+   "tests": [
+    "О8"
+   ]
+  }
+ ]
+}
