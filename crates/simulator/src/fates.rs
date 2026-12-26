@@ -17,6 +17,9 @@ pub const DEFAULT: Fate = Fate {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Draw,
+    /// Розыгрыш профилей И1 и И2: из четырёх ответов действует только задержка.
+    /// К набору Y1 не относится: docs/d4/a19-verification.md#measure.
+    Calm,
     Replay,
 }
 
@@ -29,6 +32,7 @@ pub struct NoSeed;
 pub struct Fates {
     /// Только в розыгрыше.
     random: Option<SplitMix64>,
+    calm: bool,
     given: BTreeMap<MessageKey, Fate>,
     /// Отсюда же берут следующий номер: отдельного счётчика нет.
     recorded: BTreeMap<MessageKey, Fate>,
@@ -41,7 +45,7 @@ impl Fates {
         decisions: &[(MessageKey, Fate)],
     ) -> Result<Self, NoSeed> {
         let random = match mode {
-            Mode::Draw => {
+            Mode::Draw | Mode::Calm => {
                 let mut random = SplitMix64::new(seed.ok_or(NoSeed)?);
                 // Операции, остановки и кворум берут 31 ответ до первой отправки (#random).
                 draw_run(&mut random);
@@ -51,6 +55,7 @@ impl Fates {
         };
         Ok(Self {
             random,
+            calm: mode == Mode::Calm,
             given: decisions.iter().cloned().collect(),
             recorded: BTreeMap::new(),
         })
@@ -68,7 +73,13 @@ impl Fates {
     ) -> (MessageKey, Fate) {
         let key = self.next_key(kind, from, to, x);
         // Четыре ответа уходят и тогда, когда действует решение: docs/d4/a19-verification.md#random.
-        let drawn = self.random.as_mut().map(|random| draw_fate(random, tick));
+        let mut drawn = self.random.as_mut().map(|random| draw_fate(random, tick));
+        if self.calm {
+            drawn = drawn.map(|fate| Fate {
+                delay: fate.delay,
+                ..DEFAULT
+            });
+        }
         let fate = self.given.get(&key).copied().or(drawn).unwrap_or(DEFAULT);
         self.recorded.insert(key.clone(), fate);
         (key, fate)
@@ -219,6 +230,25 @@ mod tests {
         };
         assert_eq!(first_at(30), decided(true, 18, None));
         assert_eq!(first_at(400), decided(false, 18, None));
+    }
+
+    /// Тот же seed 3: потери нет, задержка та же, ответов взято столько же.
+    #[test]
+    fn a_calm_draw_keeps_only_the_delay() {
+        let sent = |mode| {
+            let mut fates = Fates::new(mode, Some(3), &[]).unwrap();
+            let sent: Vec<_> = (0..200).map(|_| prepared(&mut fates, "X1").1).collect();
+            (sent, fates.answers())
+        };
+        let ((drawn, answers), (calm, same)) = (sent(Mode::Draw), sent(Mode::Calm));
+        assert_eq!(answers, same);
+        assert!(drawn.iter().any(|fate| fate.lost));
+        assert!(drawn.iter().any(|fate| fate.copy.is_some()));
+        let kept: Vec<_> = drawn
+            .iter()
+            .map(|fate| decided(false, fate.delay, None))
+            .collect();
+        assert_eq!(calm, kept);
     }
 
     /// AC-2, повтор: записанные судьбы розыгрыша без генератора, при числовом seed.

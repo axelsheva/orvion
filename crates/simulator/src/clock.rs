@@ -148,6 +148,11 @@ impl<E> Queue<E> {
         self.events.iter().map(|(&(at, _), event)| (at, event))
     }
 
+    /// Сколько событий ждут.
+    pub fn waiting(&self) -> usize {
+        self.events.len()
+    }
+
     /// Следующее событие: такт, номер, содержание. Часы встают на его такт.
     pub fn pop(&mut self) -> Option<(Tick, u64, E)> {
         let ((at, number), event) = self.events.pop_first()?;

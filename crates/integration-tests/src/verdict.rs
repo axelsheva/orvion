@@ -27,6 +27,7 @@ use simulator::trace::Trace;
 use types::{Code, Label, Number, OpId, Outcome, RecordKind, Seq};
 
 use crate::classes::Seen;
+use crate::measure::journal_length;
 use crate::observer::{Check, Given, Observer, Slice};
 
 /// Чем кончился прогон.
@@ -138,6 +139,18 @@ pub struct Run {
     pub classes: BTreeSet<&'static str>,
     /// Нет, только если вход не прочитан.
     pub trace: Option<String>,
+    pub load: Load,
+}
+
+/// Чего стоил прогон: docs/d4/a19-verification.md#measure. На вердикт и трассу не влияет.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Load {
+    /// Такт последнего шага.
+    pub ticks: u64,
+    /// Наибольшая очередь.
+    pub queue: u64,
+    /// Длина записей всех ролей в учебном тексте.
+    pub journal: u64,
 }
 
 impl Run {
@@ -161,6 +174,7 @@ pub fn run(text: &str, mode: Mode) -> Run {
             steps: 0,
             classes: BTreeSet::new(),
             trace: None,
+            load: Load::default(),
         },
     }
 }
@@ -180,7 +194,15 @@ pub fn conduct(input: &Input, mode: Mode) -> Run {
             unused: leader.unused()?,
         })
     });
-    watch.finish(end, leader.journals())
+    let load = Load {
+        ticks: watch.ticks,
+        queue: leader.longest_queue() as u64,
+        journal: journal_length(leader.journals()),
+    };
+    Run {
+        load,
+        ..watch.finish(end, leader.journals())
+    }
 }
 
 /// Конец прогона, у которого граница ведущего ясна.
@@ -237,6 +259,8 @@ struct Watch<'a> {
     observer: Observer,
     trace: Trace,
     steps: u64,
+    /// Такт последнего шага.
+    ticks: u64,
     /// Правки журналов A, B и D.
     edits: [Edits; 3],
     /// Ответы D, которые дошли до K, по порядку. Намеренных здесь нет.
@@ -252,6 +276,7 @@ impl<'a> Watch<'a> {
             observer: Observer::new(input),
             trace: Trace::default(),
             steps: 0,
+            ticks: 0,
             edits: Default::default(),
             replies: Vec::new(),
             seen: Seen::default(),
@@ -269,6 +294,7 @@ impl<'a> Watch<'a> {
         self.trace.step(step, journals, code);
         self.seen.step(&self.input.ops, step, journals);
         self.steps += 1;
+        self.ticks = step.tick.0.get();
         if let Event::Message(key, Message::Reply { source, op_id, .. }) = &step.event
             && key.number != MessageKey::INJECTED
         {
@@ -554,6 +580,7 @@ impl<'a> Watch<'a> {
             steps: self.steps,
             classes: self.seen.classes,
             trace: Some(self.trace.finish(self.input, &last)),
+            load: Load::default(),
         }
     }
 }

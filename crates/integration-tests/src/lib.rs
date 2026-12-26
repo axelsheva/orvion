@@ -1,5 +1,7 @@
 /// Классы набора ORV-02: docs/d4/a19-verification.md#set-verdict.
 pub mod classes;
+/// Замеры P0: docs/d4/a19-verification.md#measure.
+pub mod measure;
 /// Наблюдатель: docs/d4/a19-verification.md#after-event.
 pub mod observer;
 /// Последовательный эталон: docs/d3/a10-ledger.md#reference.

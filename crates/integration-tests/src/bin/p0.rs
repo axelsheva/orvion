@@ -1,14 +1,17 @@
 //! Программа `p0`: docs/d4/a19-verification.md#commands.
 
-use std::io::{self, Write};
+use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, ExitCode, Stdio};
+use std::time::{Duration, Instant};
 use std::{env, fs};
 
+use integration_tests::measure::{self, FIRST, Kind, MARK, Machine, Usage, Window};
 use integration_tests::runs::{self, INVALID, Second};
+use integration_tests::verdict::conduct;
 
 const FOLDER: &str = "cases";
-const USAGE: &str = "команды: seed Y1 <seed>, set Y1 <от> <до>, replay <файл>, shrink <файл>. Числа — от 0 до 2^64 - 1 без знака и ведущего нуля";
+const USAGE: &str = "команды: seed Y1 <seed>, set Y1 <от> <до>, replay <файл>, shrink <файл>, window <I1|I2|I3> <прогрев, с> <окно, с>, measure <I1|I2|I3> <прогрев, с> <окно, с> <окно, с>…. Числа — от 0 до 2^64 - 1 без знака и ведущего нуля";
 
 fn main() -> ExitCode {
     let mut err = io::stderr();
@@ -35,6 +38,42 @@ fn command(out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
         }
         Some(["replay", file]) => runs::replay(&fs::read_to_string(file)?, folder, out, err),
         Some(["shrink", file]) => runs::shrink(&fs::read_to_string(file)?, folder, out, err),
+        Some(["window", kind, warmup, length])
+            if let (Some(kind), Some(warmup), Some(length @ 1..)) =
+                (Kind::from_code(kind), number(warmup), number(length)) =>
+        {
+            let start = Instant::now();
+            let machine = Machine {
+                now: &|| start.elapsed(),
+                usage: &Usage::read,
+            };
+            let plan = Window {
+                kind,
+                first: FIRST,
+                warmup: Duration::from_secs(warmup),
+                length: Duration::from_secs(length),
+                mark: MARK,
+            };
+            measure::window(&plan, &machine, &conduct, folder, out, err)
+        }
+        // Одно окно сверять не с чем.
+        Some(["measure", kind, warmup, windows @ ..])
+            if let (Some(kind), Some(warmup), Some(windows @ [_, _, ..])) = (
+                Kind::from_code(kind),
+                number(warmup),
+                windows
+                    .iter()
+                    .map(|length| number(length).filter(|length| *length > 0))
+                    .collect::<Option<Vec<_>>>()
+                    .as_deref(),
+            ) =>
+        {
+            measure::series(
+                windows,
+                &mut |length, line| child(kind, warmup, length, line),
+                out,
+            )
+        }
         _ => {
             writeln!(err, "{USAGE}")?;
             Ok(INVALID)
@@ -58,4 +97,28 @@ fn second(seed: u64) -> io::Result<Second> {
         stdout: output.stdout,
         code: output.status.code(),
     })
+}
+
+/// Одно окно в другом процессе. Его строки идут дальше сразу: обрыв серии их не теряет.
+fn child(
+    kind: Kind,
+    warmup: u64,
+    length: u64,
+    line: &mut dyn FnMut(&str) -> io::Result<()>,
+) -> io::Result<Option<i32>> {
+    let mut child = Command::new(env::current_exe()?)
+        .args([
+            "window",
+            kind.code(),
+            &warmup.to_string(),
+            &length.to_string(),
+        ])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let stdout = child.stdout.take().expect("вывод забирают в канал");
+    for text in BufReader::new(stdout).lines() {
+        line(&text?)?;
+    }
+    Ok(child.wait()?.code())
 }

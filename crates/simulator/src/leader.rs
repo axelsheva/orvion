@@ -175,6 +175,8 @@ pub struct Leader {
     max_steps: u64,
     max_ticks: u64,
     medium: Medium<Boundary>,
+    /// Наибольшая очередь прогона. На прогон не влияет, её берут замеры.
+    longest: usize,
     a: Memory,
     b: Memory,
     d: Memory,
@@ -384,14 +386,16 @@ impl Leader {
             let ledger = Ledger::participant(Label::new(role.code())?, free, accepts)?;
             Ok(memory(ledger))
         };
+        let queue = Queue::start(start);
         Ok(Self {
+            longest: queue.waiting(),
             a: participant(Role::A, input.a)?,
             b: participant(Role::B, input.b)?,
             d: memory(Ledger::decider(Label::new(Role::D.code())?, input.height)?),
             applied: BTreeMap::new(),
             medium: Medium::new(Boundary {
                 step: 0,
-                queue: Queue::start(start),
+                queue,
                 fates: Fates::new(mode, input.seed, &input.decisions)?,
                 senders: BTreeMap::new(),
                 taken: BTreeMap::new(),
@@ -426,8 +430,14 @@ impl Leader {
             if observe(&step, self.journals()).is_break() {
                 return Ok(End::Observer);
             }
+            self.longest = self.longest.max(next.queue.waiting());
             self.medium.leader.replace(next)?;
         }
+    }
+
+    /// Сколько событий ждали одновременно, самое большее: до первого шага и после каждого.
+    pub fn longest_queue(&self) -> usize {
+        self.longest
     }
 
     pub fn journals(&self) -> Journals<'_> {
