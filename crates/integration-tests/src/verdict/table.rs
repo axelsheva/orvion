@@ -132,7 +132,7 @@ fn sender_cell(k: &mut Sender, heard: Heard, source: &str, t: Height) -> (Option
             };
             Some((row, what.into()))
         }
-        // Когда итог известен, строку исполняет последний ожидаемый ответ. До этого — любой ответ
+        // Когда итог известен, строку исполняет последний ожидаемый ответ. В остальных состояниях — любой ответ
         // «применён» от стороны, которую K спросила бы.
         Heard::Side { side, applied } => applied.and_then(|outcome| {
             let whole = match k.state() {
