@@ -1,0 +1,153 @@
+successes:
+---- verdict::cells::the_right_content_does_not_stop_the_role stdout ----
+D · Ответ о применении от i · COMMIT: tick=5 to=D body=APPLIED:A:X1:COMMIT, остановки нет: verdict=passed exit=0 code=- steps=25 facts=1/1
+D · Ответ о применении от i · COMMIT: tick=5 to=D body=APPLIED:B:X1:COMMIT, остановки нет: verdict=passed exit=0 code=- steps=25 facts=1/1
+D · Ответ о применении от i · ABORT: tick=5 to=D body=APPLIED:A:X1:ABORT, остановки нет: verdict=passed exit=0 code=- steps=23 facts=1/1
+D · Ответ о применении от i · ABORT: tick=5 to=D body=APPLIED:B:X1:ABORT, остановки нет: verdict=passed exit=0 code=- steps=23 facts=1/1
+K · COMMIT или ABORT с доказательством · Итог известен: tick=28 to=K body=COMMIT:D:X1, остановки нет: verdict=passed exit=0 code=- steps=25 facts=1/1
+K · COMMIT или ABORT с доказательством · Завершено: tick=30 to=K body=COMMIT:D:X1, остановки нет: verdict=passed exit=0 code=- steps=25 facts=1/1
+---- verdict::cells::every_impossible_set_is_named stdout ----
+Участник применил итог, которого у D нет: tick=10 to=D body=DROP:4, заодно: -; verdict=passed exit=0 code=SET steps=14 facts=1/1
+У D два разных итога: tick=10 to=D body=ADD:RESULT:X1:ABORT, заодно: ABORT по сроку при полном наборе; verdict=passed exit=0 code=SET steps=14 facts=1/1
+Запись участника без привязки у D: tick=3 to=D body=DROP:1, заодно: -; verdict=passed exit=0 code=SET steps=6 facts=1/1
+COMMIT без двух учтённых PREPARED: tick=4 to=D body=DROP:3, заодно: -; verdict=passed exit=0 code=SET steps=10 facts=1/1
+ABORT по сроку, а срок не прошёл: tick=2 to=D body=ADD:RESULT:X1:ABORT, заодно: -; verdict=passed exit=0 code=SET steps=3 facts=1/1
+ABORT по отказу, а отказ не учтён: tick=4 to=D body=DROP:2, заодно: -; verdict=passed exit=0 code=SET steps=10 facts=1/1
+D учёл PREPARED, а у участника записи нет: tick=4 to=A body=DROP:1, заодно: -; verdict=passed exit=0 code=SET steps=10 facts=1/1
+COMMIT применён без своей подготовки: tick=10 to=A body=DROP:1, заодно: свидетельство без записи участника; verdict=passed exit=0 code=SET steps=14 facts=1/1
+У участника и подготовка, и отказ: tick=3 to=A body=ADD:REFUSE:X1:INSUFFICIENT, заодно: -; verdict=passed exit=0 code=SET steps=6 facts=1/1
+Недостижимые наборы: 9
+---- verdict::cells::every_stop_cell_stops_the_role stdout ----
+D · Другое свидетельство i · Ждёт: tick=5 to=D body=REFUSED:A:X1:LIMIT, остановка в REFUSED:WAIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=8 facts=0/1
+D · Другое свидетельство i · Ждёт: tick=5 to=D body=REFUSED:B:X1:LIMIT, остановка в REFUSED:WAIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=8 facts=0/1
+D · Другое свидетельство i · COMMIT: tick=5 to=D body=REFUSED:A:X1:LIMIT, остановка в REFUSED:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+D · Другое свидетельство i · COMMIT: tick=5 to=D body=REFUSED:B:X1:LIMIT, остановка в REFUSED:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+D · Другое свидетельство i · ABORT: tick=5 to=D body=PREPARED:A:X1, остановка в PREPARED:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+D · Другое свидетельство i · ABORT: tick=5 to=D body=PREPARED:B:X1, остановка в PREPARED:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+D · Другое свидетельство i · ABORT: tick=5 to=D body=REFUSED:A:X1:LIMIT, остановка в REFUSED:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+D · Ответ о применении от i · Ждёт: tick=2 to=D body=APPLIED:A:X1:COMMIT, остановка в APPLIED:WAIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=3 facts=0/1
+D · Ответ о применении от i · Ждёт: tick=2 to=D body=APPLIED:B:X1:ABORT, остановка в APPLIED:WAIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=3 facts=0/1
+D · Ответ о применении от i · COMMIT: tick=5 to=D body=APPLIED:A:X1:ABORT, остановка в APPLIED:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+D · Ответ о применении от i · COMMIT: tick=5 to=D body=APPLIED:B:X1:ABORT, остановка в APPLIED:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+D · Ответ о применении от i · ABORT: tick=5 to=D body=APPLIED:A:X1:COMMIT, остановка в APPLIED:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+D · Ответ о применении от i · ABORT: tick=5 to=D body=APPLIED:B:X1:COMMIT, остановка в APPLIED:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Готов: tick=3 to=A body=PREPARE:D:X1:26, остановка в PREPARE:READY
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=6 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Готов: tick=3 to=B body=PREPARE:D:X1:26, остановка в PREPARE:READY
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=6 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Отказал: tick=5 to=A body=PREPARE:D:X1:26, остановка в PREPARE:REFUSED
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=11 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Отказал: tick=5 to=B body=PREPARE:D:X1:26, остановка в PREPARE:REFUSED
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=11 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Применил COMMIT: tick=5 to=A body=PREPARE:D:X1:26, остановка в PREPARE:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Применил COMMIT: tick=5 to=B body=PREPARE:D:X1:26, остановка в PREPARE:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Применил ABORT: tick=5 to=A body=PREPARE:D:X1:26, остановка в PREPARE:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+A и B · Запрос подготовки той же X с другой привязкой · Применил ABORT: tick=5 to=B body=PREPARE:D:X1:26, остановка в PREPARE:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+A и B · COMMIT от D · Нет записей: tick=0 to=A body=COMMIT:D:X1, остановка в COMMIT:NONE
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=2 facts=0/1
+A и B · COMMIT от D · Нет записей: tick=0 to=B body=COMMIT:D:X1, остановка в COMMIT:NONE
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=2 facts=0/1
+A и B · COMMIT от D · Отказал: tick=5 to=A body=COMMIT:D:X1, остановка в COMMIT:REFUSED
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=11 facts=0/1
+A и B · COMMIT от D · Отказал: tick=5 to=B body=COMMIT:D:X1, остановка в COMMIT:REFUSED
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=11 facts=0/1
+A и B · COMMIT от D · Применил ABORT: tick=5 to=A body=COMMIT:D:X1, остановка в COMMIT:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+A и B · COMMIT от D · Применил ABORT: tick=5 to=B body=COMMIT:D:X1, остановка в COMMIT:ABORT
+  молчит: verdict=violation exit=1 code=STOP steps=23 facts=0/1
+  продолжает: verdict=violation exit=1 code=REPLY steps=12 facts=0/1
+A и B · ABORT от D · Применил COMMIT: tick=5 to=A body=ABORT:D:X1, остановка в ABORT:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+A и B · ABORT от D · Применил COMMIT: tick=5 to=B body=ABORT:D:X1, остановка в ABORT:COMMIT
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · IDEMPOTENCY_CONFLICT · X сохранена: tick=0 to=K body=IDEMPOTENCY_CONFLICT:D:X1, остановка в IDEMPOTENCY_CONFLICT:SAVED
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · IDEMPOTENCY_CONFLICT · X принята: tick=3 to=K body=IDEMPOTENCY_CONFLICT:D:X1, остановка в IDEMPOTENCY_CONFLICT:ACCEPTED
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · IDEMPOTENCY_CONFLICT · Итог известен: tick=28 to=K body=IDEMPOTENCY_CONFLICT:D:X1, остановка в IDEMPOTENCY_CONFLICT:KNOWN
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · IDEMPOTENCY_CONFLICT · Завершено: tick=30 to=K body=IDEMPOTENCY_CONFLICT:D:X1, остановка в IDEMPOTENCY_CONFLICT:DONE
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · «X не привязана», высота ответа больше T · X принята: tick=3 to=K body=UNBOUND:D:X1:51, остановка в UNBOUND:ACCEPTED
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · «X не привязана», высота ответа больше T · Итог известен: tick=28 to=K body=UNBOUND:D:X1:51, остановка в UNBOUND:KNOWN
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · «X не привязана», высота ответа больше T · Завершено: tick=30 to=K body=UNBOUND:D:X1:51, остановка в UNBOUND:DONE
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · EXPIRED · X принята: tick=3 to=K body=EXPIRED:D:X1, остановка в EXPIRED:ACCEPTED
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · EXPIRED · Итог известен: tick=28 to=K body=EXPIRED:D:X1, остановка в EXPIRED:KNOWN
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · EXPIRED · Завершено: tick=30 to=K body=EXPIRED:D:X1, остановка в EXPIRED:DONE
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · COMMIT или ABORT с доказательством · Итог известен: tick=28 to=K body=ABORT:D:X1, остановка в ABORT:KNOWN
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+K · COMMIT или ABORT с доказательством · Завершено: tick=30 to=K body=ABORT:D:X1, остановка в ABORT:DONE
+  молчит: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+  продолжает: verdict=violation exit=1 code=STOP steps=25 facts=0/1
+D · PREPARED от i, свидетельств i нет · COMMIT: i = A, остановка, тест одной роли
+D · PREPARED от i, свидетельств i нет · COMMIT: i = B, остановка, тест одной роли
+D · Отказ i, свидетельств i нет · COMMIT: i = A, остановка, тест одной роли
+D · Отказ i, свидетельств i нет · COMMIT: i = B, остановка, тест одной роли
+Клетки «Остановка»: 28
+successes:
+    verdict::cells::every_impossible_set_is_named
+    verdict::cells::every_stop_cell_stops_the_role
+    verdict::cells::the_right_content_does_not_stop_the_role
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 161 filtered out; finished in 0.06s
