@@ -24,6 +24,7 @@ use ledger::message::{ToDecider, ToParticipant};
 use simulator::event::{Message::ToDecider as ToD, Message::ToParticipant as ToP};
 
 use super::{Check, Given, Observer, Slice};
+use crate::reference;
 
 const X1: &str =
     "op X=X1 from=A to=B m=25 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0\n";
@@ -1312,16 +1313,22 @@ fn a_fee_pair_of_a_row_with_another_amount_is_ref() {
 /// Операции ORV-02 без остановок и потери кворума: docs/d4/a19-verification.md#orv02.
 #[test]
 fn three_hundred_runs_without_faults_are_clean_after_every_step() {
-    three_hundred_runs(false);
+    three_hundred_runs(false, false);
 }
 
 /// Те же прогоны с остановками и потерей кворума своего seed.
 #[test]
 fn three_hundred_runs_with_faults_are_clean_after_every_step() {
-    three_hundred_runs(true);
+    three_hundred_runs(true, false);
 }
 
-fn three_hundred_runs(faults: bool) {
+/// orvion-kls.21, AC-9.
+#[test]
+fn three_hundred_runs_with_process_stops_are_clean_after_every_step() {
+    three_hundred_runs(true, true);
+}
+
+fn three_hundred_runs(faults: bool, process: bool) {
     let (mut commits, mut refusals) = (0, 0);
     for seed in 1..=300 {
         let mut input = c1();
@@ -1333,7 +1340,23 @@ fn three_hundred_runs(faults: bool) {
             let stops = run.stops.into_iter().map(Fault::Stop);
             input.faults = stops.chain(run.quorum.map(Fault::Quorum)).collect();
         }
-        let (leader, _) = watched(&input, Mode::Draw, Role::A);
+        if process {
+            let closed = |from: Party, to: Party| Fault::Channel {
+                from,
+                to,
+                since: Tick(number(seed % 60)),
+                until: Tick(number(seed % 60 + 25)),
+            };
+            input.faults.extend([
+                closed(Party::B, Party::D),
+                closed(Party::D, Party::A),
+                Fault::Process(seed % 12 + 1),
+                Fault::Process(seed % 50 + 13),
+            ]);
+        }
+        let (leader, seen) = watched(&input, Mode::Draw, Role::A);
+        assert!(seen.len() as u64 > seed % 12 + 1);
+        assert_eq!(leader.open().unwrap(), []);
         let journals = leader.journals();
         commits += bases(journals)
             .iter()
@@ -1826,4 +1849,53 @@ fn a_clean_run_with_request_rows_has_no_violation() {
         assert!(answers.iter().any(|a| a == name), "{name}: {answers:?}");
     }
     assert_eq!(bases(leader.journals()), [Basis::Complete, Basis::Complete]);
+}
+
+/// Итоги, корни A и B и число записей применения.
+fn compared(input: &Input, leader: &Leader) -> (Vec<Basis>, [reference::Root; 2], [usize; 2]) {
+    let observer = Observer::new(input);
+    let journals = leader.journals();
+    let view = observer.view(journals).unwrap();
+    let spent: reference::Spent = view.sides.iter().flat_map(|s| s.spent.clone()).collect();
+    let root = |n: usize, who| {
+        let balances = view.sides[n].balances(input.profile).unwrap();
+        reference::root(&label(who), &balances, &spent)
+    };
+    let applied = [journals.a, journals.b].map(|journal| {
+        let records = journal.accepted().unwrap().iter();
+        records
+            .filter(|r| matches!(r.content, Content::Apply { .. }))
+            .count()
+    });
+    (bases(journals), [root(0, "A"), root(1, "B")], applied)
+}
+
+/// orvion-kls.21, AC-6: остановка процесса на каждом шаге трёх ветвей T02 в обеих очередностях.
+#[test]
+fn a_process_stop_on_any_step_of_t02_keeps_the_result() {
+    let closed = "fault channel=B:D from=0 to=60\n";
+    let refusing = "start A=100 B=7 h=40 nocredit=B\n";
+    let orders = ["A", "B"].into_iter().flat_map(|later| {
+        [
+            (C1, "none", "COMMIT", "", later),
+            (refusing, "none", "ABORT", "", later),
+            (C1, "40:51", "ABORT", closed, later),
+        ]
+    });
+    for (start, heights, kind, fault, later) in orders {
+        let second = format!("decision key={kind}:D:{later}:X1:1 lost=0 delay=2 copy=-\n");
+        let body = [X1, &second, fault, "control silent=K\n"];
+        let mut whole = input("M1", start, heights, &body);
+        let (leader, seen) = watched(&whole, Mode::Replay, Role::A);
+        let expected = compared(&whole, &leader);
+        assert_eq!(expected.2, [1, 1]);
+        for number in 1..=seen.len() as u64 {
+            whole.faults.push(Fault::Process(number));
+            let (leader, longer) = watched(&whole, Mode::Replay, Role::A);
+            // Не меньше трёх «Перезапусков» сверх целого прогона.
+            assert!(longer.len() >= seen.len() + 3, "{number}");
+            assert_eq!(compared(&whole, &leader), expected, "{number}");
+            whole.faults.pop();
+        }
+    }
 }

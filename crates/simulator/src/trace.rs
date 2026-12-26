@@ -301,6 +301,22 @@ mod tests {
         assert_eq!(again, trace);
     }
 
+    /// Прерванного шага в трассе нет, остановку процесса повторяет строка входа (orvion-kls.21).
+    #[test]
+    fn a_run_with_a_process_stop_is_replayed_byte_for_byte() {
+        let given = Input::read(&THREE.replace("expect ", "fault process=4\nexpect ")).unwrap();
+        let (trace, end) = run(&given, Mode::Draw, never);
+        assert_eq!(end, End::Rest);
+        assert_eq!(starting(&trace, "step=4 ").len(), 1);
+        for (step, role) in [(5, "A"), (6, "B"), (7, "D")] {
+            let line = starting(&trace, &format!("step={step} "))[0];
+            let part = format!(" target={role} event=RESTART X=- cause_ref=4 stop=- ");
+            assert!(line.contains(&part), "{line}");
+        }
+        let (again, _) = run(&input(&trace).unwrap(), Mode::Replay, never);
+        assert_eq!(again, trace);
+    }
+
     /// AC-4: у второго процесса свои случайные таблицы.
     #[test]
     fn two_processes_give_one_sha256() {
