@@ -744,6 +744,13 @@ fn every_answer_without_a_record_is_checked_against_the_request_and_the_journal(
         ("same right", &empty, &same_right, Form, true),
         ("too big", &empty, &too_big, Form, true),
         (
+            "same right, another answer",
+            &empty,
+            &same_right,
+            Auth,
+            false,
+        ),
+        (
             "bound to another intent",
             &bound,
             &submit("Q1", thirty.clone(), Some("U1"), 5),
@@ -794,7 +801,16 @@ fn every_answer_without_a_record_is_checked_against_the_request_and_the_journal(
         assert_eq!(code, (!right).then_some(Check::Reply), "{name}");
     }
     // Шаг с новой записью ответа без записи не даёт.
-    let code = answered(&empty, &same_right, plain(Form), true);
+    for (request, answer) in [(&same_right, Form), (&new_key(None, 5), Auth)] {
+        let code = answered(&empty, request, plain(answer), true);
+        assert_eq!(code, Some(Check::Reply), "{answer:?}");
+    }
+    // Отказ формы ничего не читал.
+    let reply = Reply {
+        answer: Form,
+        read: Some((number(0), height(40))),
+    };
+    let code = answered(&empty, &same_right, reply, false);
     assert_eq!(code, Some(Check::Reply));
 }
 
@@ -1149,6 +1165,23 @@ fn each_of_the_nine_impossible_sets_is_set() {
                 evidence("X1", "B", refused, 51),
                 result("X1", refused_b(), 51),
             ],
+        ),
+        (
+            "a late refusal beside a timely one",
+            vec![refuse(&x1, Reason::Limit)],
+            vec![refuse(&x1, Reason::Limit)],
+            vec![
+                bind(&x1),
+                evidence("X1", "A", refused, 40),
+                evidence("X1", "B", refused, 51),
+                result("X1", Basis::Refusal(label("A")), 51),
+            ],
+        ),
+        (
+            "a late PREPARED before any result",
+            both.to_vec(),
+            vec![],
+            vec![bind(&x1), prepared("A", 51)],
         ),
         (
             "7: PREPARED without a record",
@@ -1565,6 +1598,23 @@ fn an_answer_needs_a_record_that_follows_from_the_prefix() {
     for request in [&no_permit, &old_map] {
         assert_eq!(answered(&repeated, request, accepted, false), None);
     }
+    // Строка 1 раньше всех: чужое право обращения записи не даёт.
+    let foreign = Request::submit(
+        label("N"),
+        label("V"),
+        label("Q1"),
+        x("X1"),
+        x1.intent.clone(),
+        Some(label("U1")),
+        number(5),
+    )
+    .unwrap();
+    let bound = Content::Bind {
+        key: foreign.key().clone(),
+        binding: x1,
+    };
+    let code = answered(&world(&[], &[], &[bound]), &foreign, accepted, true);
+    assert_eq!(code, Some(Check::Reply));
 }
 
 /// Строка 1 смотрит сеть и право обращения, STALE_MAP называет действующую карту.

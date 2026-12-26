@@ -221,7 +221,7 @@ impl<'a> View<'a> {
     fn impossible(&self) -> bool {
         // Высоту берут из записей HEIGHT: числу в самой записи не верят.
         let mut now = self.height;
-        let mut counted = Vec::<(&OpId, &str, Verdict, Height)>::new();
+        let mut counted = Vec::<(&OpId, &str, Verdict)>::new();
         let mut outcomes = BTreeMap::<&OpId, Outcome>::new();
         for record in self.d {
             match &record.content {
@@ -236,7 +236,12 @@ impl<'a> View<'a> {
                     if !side.is_some_and(|side| said(side.journal, op_id, *verdict)) {
                         return true;
                     }
-                    counted.push((op_id, participant.as_str(), *verdict, now));
+                    // После срока не учитывают ничего: docs/d3/a10-ledger.md#deadline.
+                    let binding = self.bindings.get(op_id);
+                    if binding.is_some_and(|b| now > b.intent.fields().expiry.height()) {
+                        return true;
+                    }
+                    counted.push((op_id, participant.as_str(), *verdict));
                 }
                 Content::Result { op_id, basis, .. } => {
                     let Some(binding) = self.bindings.get(op_id) else {
@@ -250,25 +255,18 @@ impl<'a> View<'a> {
                         return true;
                     }
                     let deadline = binding.intent.fields().expiry.height();
-                    let full = ["A", "B"].iter().all(|side| {
-                        counted.iter().any(|&(x, who, verdict, at)| {
-                            (x, who, verdict) == (op_id, side, Verdict::Prepared) && at <= deadline
-                        })
-                    });
-                    let refused = |side: &str, until: Height| {
-                        counted.iter().any(|&(x, who, verdict, at)| {
-                            (x, who) == (op_id, side)
-                                && matches!(verdict, Verdict::Refused(_))
-                                && at <= until
+                    let full = ["A", "B"]
+                        .iter()
+                        .all(|side| counted.contains(&(op_id, side, Verdict::Prepared)));
+                    let refused = |side: &str| {
+                        counted.iter().any(|&(x, who, verdict)| {
+                            (x, who) == (op_id, side) && matches!(verdict, Verdict::Refused(_))
                         })
                     };
                     let wrong = match basis {
                         Basis::Complete => !full,
-                        Basis::Deadline => {
-                            full || refused("A", now) || refused("B", now) || now <= deadline
-                        }
-                        // После срока отказ не учитывают: docs/d3/a10-ledger.md#deadline.
-                        Basis::Refusal(who) => !refused(who.as_str(), deadline),
+                        Basis::Deadline => full || refused("A") || refused("B") || now <= deadline,
+                        Basis::Refusal(who) => !refused(who.as_str()),
                     };
                     if wrong {
                         return true;
@@ -538,6 +536,12 @@ fn answers(step: &Step, op_id: &OpId, reply: Reply, view: &View) -> bool {
     if request.op_id() != op_id {
         return false;
     }
+    // Строка 1 раньше всех остальных.
+    if ill_formed(request) {
+        return step.record.is_none()
+            && reply.read.is_none()
+            && reply.answer == Answer::FormRefusal;
+    }
     let saved = journal.iter().enumerate().find_map(|(place, record)| {
         saved(&record.content, request.key()).map(|(action, own)| (place, action, own))
     });
@@ -559,10 +563,6 @@ fn answers(step: &Step, op_id: &OpId, reply: Reply, view: &View) -> bool {
     // Ответ без записи: шаг с новой записью и чтение его не дают.
     if step.record.is_some() || reply.read.is_some() {
         return false;
-    }
-    // Строка 1 раньше всех остальных.
-    if ill_formed(request) {
-        return reply.answer == Answer::FormRefusal;
     }
     let fresh = saved.is_none();
     let bound = journal.iter().find_map(|record| match &record.content {
