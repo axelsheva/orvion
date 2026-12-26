@@ -2,6 +2,8 @@
 # Машина СБ1 (docs/d2/a18-development.md#toolchain) для одной проверки: ci/vm.sh [ошибка]. Проверяет HEAD этой копии.
 # Нужны Linux x86-64 с KVM, qemu-system-x86, qemu-utils, cloud-image-utils. Прав администратора не нужно.
 # ORVION_IMAGE — путь к сохранённому образу, если не хотите скачивать его. ORVION_PORT — свой порт для второй машины рядом.
+# Диск машины лежит в TMPDIR, обычно это /tmp, и растёт до 3 ГБ. Если места нет, команды внутри машины падают
+# с «Input/output error». Тогда задайте TMPDIR на диске, где место есть.
 set -euo pipefail
 defect=${1:-none}
 case $defect in none|format|warning|test|edge|notest|lock|channel|version) ;; *) echo "неизвестная ошибка" >&2; exit 2 ;; esac
