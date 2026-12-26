@@ -1,0 +1,7 @@
+Сумма файла образа после прогона. Команда шла на хосте машины, в её папке. Вывод переписан из ответа команды.
+Сверку до старта делает machine.sh: при другой сумме он остановился бы и машину не запустил. Своего вывода у неё нет.
+
+$ sha256sum base.img && qemu-img info -U disk.qcow2 | grep -i 'backing file' | sed 's#/var/tmp/[^/]*/##g'
+ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2  base.img
+backing file: one/base.img
+backing file format: qcow2
