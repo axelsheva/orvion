@@ -95,6 +95,38 @@ D учёл PREPARED, а у участника записи нет | COMMIT | tic
 COMMIT применён без своей подготовки | COMMIT | tick=10 to=A body=DROP:1 | свидетельство без записи участника
 У участника и подготовка, и отказ | COMMIT | tick=3 to=A body=ADD:REFUSE:X1:INSUFFICIENT | -";
 
+/// События строки таблицы A10 и состояние её столбца, как их называет `cell=`.
+fn named(row: &str, column: &str) -> (&'static [&'static str], &'static str) {
+    let events: &[_] = match row {
+        "Другое свидетельство i" => &["PREPARED", "REFUSED"],
+        "Ответ о применении от i" => &["APPLIED"],
+        "Запрос подготовки той же X с другой привязкой" => {
+            &["PREPARE"]
+        }
+        "COMMIT от D" => &["COMMIT"],
+        "ABORT от D" => &["ABORT"],
+        "IDEMPOTENCY_CONFLICT" => &["IDEMPOTENCY_CONFLICT"],
+        "«X не привязана», высота ответа больше T" => &["UNBOUND"],
+        "EXPIRED" => &["EXPIRED"],
+        "COMMIT или ABORT с доказательством" => &["COMMIT", "ABORT"],
+        _ => panic!("нет строки {row}"),
+    };
+    let state = match column {
+        "Ждёт" => "WAIT",
+        "COMMIT" | "Применил COMMIT" => "COMMIT",
+        "ABORT" | "Применил ABORT" => "ABORT",
+        "Нет записей" => "NONE",
+        "Готов" => "READY",
+        "Отказал" => "REFUSED",
+        "X сохранена" => "SAVED",
+        "X принята" => "ACCEPTED",
+        "Итог известен" => "KNOWN",
+        "Завершено" => "DONE",
+        _ => panic!("нет столбца {column}"),
+    };
+    (events, state)
+}
+
 /// Строки таблицы по частям.
 fn rows<const N: usize>(table: &str) -> impl Iterator<Item = [&str; N]> {
     let parts = |line| str::split(line, " | ").collect::<Vec<_>>().try_into();
@@ -269,6 +301,10 @@ fn every_stop_cell_stops_the_role() {
     let (mut cells, mut runs) = (BTreeSet::new(), 0);
     for [role, row, column, world, inject, cell] in rows(CELLS) {
         let shown = format!("{role} · {row} · {column}: {inject}");
+        let (event, state) = cell.split_once(':').unwrap();
+        let (events, column_state) = named(row, column);
+        assert!(events.contains(&event), "{shown}: {cell}");
+        assert_eq!(state, column_state, "{shown}: {cell}");
         let to = inject.split_once(" to=").unwrap().1.split_once(' ');
         let to = Party::from_code(to.unwrap().0).unwrap();
         let expect = format!("expect stop={} cell={cell}\n", to.code());
