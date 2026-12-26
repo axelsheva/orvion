@@ -401,15 +401,9 @@ fn an_unused_part_of_the_input_is_invalid_only_at_rest() {
     let run_all = t02(&[decision, earlier, process, SILENT, CLOSED]);
     let key = read(&[earlier, CLOSED]).decisions[0].0.clone();
     assert_eq!(run_all.verdict, invalid(Reason::Decision(key)));
-    // Последний шаг ещё бывает местом остановки процесса, следующего нет.
-    let length = steps(&t02(&["fault process=1\n", SILENT, CLOSED])).len();
-    for (number, exit) in [(length, 0), (length + 9, 3)] {
-        let run = t02(&[
-            "fault process=1\n",
-            &format!("fault process={number}\n"),
-            SILENT,
-            CLOSED,
-        ]);
+    // В целом прогоне 17 шагов: на последнем процесс ещё останавливается, следующего нет.
+    for (number, exit) in [(17, 0), (18, 3)] {
+        let run = t02(&[&format!("fault process={number}\n"), SILENT, CLOSED]);
         assert_eq!(run.verdict.exit(), exit, "{number}");
     }
 }
@@ -585,6 +579,16 @@ fn a_stop_counts_only_in_the_expected_cell() {
         "expect stop=A cell=ABORT:COMMIT\n",
     ];
     assert_eq!(code(&t02(&spoiled)), "SET");
+    // То же в одном шаге: и клетка не та, и набор записей невозможен.
+    let input = read(&[stray, "expect stop=B cell=COMMIT:NONE\n"]);
+    let (halted, _) = first(&input, "COMMIT");
+    let (_, [a, b, d]) = first(&read(&[SILENT, CLOSED]), "APPLIED");
+    let edits = Edits {
+        dropped: [3].into(),
+        added: Vec::new(),
+    };
+    let journals = [a, b, edits.apply(&d).unwrap()];
+    assert_eq!(code(&one_step(&input, &halted, &journals)), "SET");
 }
 
 /// AC-9.
