@@ -6,7 +6,7 @@
 # с «Input/output error». Тогда задайте TMPDIR на диске, где место есть.
 set -euo pipefail
 defect=${1:-none}
-case $defect in none|format|warning|test|edge|notest|lock|channel|version) ;; *) echo "неизвестная ошибка" >&2; exit 2 ;; esac
+case $defect in none|format|warning|test|edge|notest|function|case|filter|lock|channel|version) ;; *) echo "неизвестная ошибка" >&2; exit 2 ;; esac
 image_url=https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img
 image_sha=ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
 port=${ORVION_PORT:-2223}
