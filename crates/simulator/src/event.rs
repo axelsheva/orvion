@@ -7,8 +7,8 @@ use types::{
     Amount, Answer, Code, Height, Method, Number, OpId, Outcome, RecordKind, Request, Tick,
 };
 
-use crate::medium;
-use crate::model::{MessageKey, Party, Role};
+use crate::medium::{self, Point};
+use crate::model::{Fate, MessageKey, Party, Role};
 use crate::sender::State;
 
 /// Чей это запрос. Ответ на строку `request` до состояния K не доходит.
@@ -116,6 +116,11 @@ pub enum Event {
     /// Повтор роли по X.
     Timer(Party, OpId),
     Height(Height),
+    /// Возврат роли: строка «Перезапуск» для каждой её X.
+    Restart(Role),
+    /// Начало и конец потери кворума D.
+    QuorumDown,
+    QuorumUp,
 }
 
 impl Event {
@@ -126,6 +131,9 @@ impl Event {
             Self::Check(_) => "CHECK",
             Self::Timer(..) => "TIMER",
             Self::Height(_) => "HEIGHT",
+            Self::Restart(_) => "RESTART",
+            Self::QuorumDown => "QUORUM_DOWN",
+            Self::QuorumUp => "QUORUM_UP",
         }
     }
 
@@ -134,7 +142,12 @@ impl Event {
         match self {
             Self::Submit(_) | Self::Row(..) => Party::K,
             Self::Message(key, _) => key.to,
-            Self::Check(_) | Self::Height(_) => Party::D,
+            Self::Check(_) | Self::Height(_) | Self::QuorumDown | Self::QuorumUp => Party::D,
+            Self::Restart(role) => match role {
+                Role::A => Party::A,
+                Role::B => Party::B,
+                Role::D => Party::D,
+            },
             Self::Timer(party, _) => *party,
         }
     }
@@ -146,7 +159,7 @@ impl Event {
             | Self::Check(op_id)
             | Self::Timer(_, op_id) => Some(op_id),
             Self::Message(_, message) => Some(message.x()),
-            Self::Height(_) => None,
+            Self::Height(_) | Self::Restart(_) | Self::QuorumDown | Self::QuorumUp => None,
         }
     }
 }
@@ -173,11 +186,12 @@ impl From<medium::Error> for Halt {
     }
 }
 
-/// Одна отправка. `None` — эта копия не придёт.
+/// Одна отправка. `fate` — решение по ключу. `None` — эта копия не придёт: потеряна или канал закрыт.
 #[derive(Clone, Debug)]
 pub struct Sent {
     pub key: MessageKey,
     pub message: Message,
+    pub fate: Fate,
     pub first: Option<Tick>,
     pub second: Option<Tick>,
 }
@@ -193,8 +207,11 @@ pub struct Step {
     /// Шаг, который поставил событие. `None` — вход.
     pub cause: Option<u64>,
     pub event: Event,
+    /// Принятая в этом шаге запись, также при остановке в точках 4 и 5.
     pub record: Option<RecordKind>,
-    /// Роль — [`Event::target`].
+    /// Плановая остановка роли из `fault`. Это не нарушение.
+    pub stop: Option<Point>,
+    /// Клетка «Остановка» или ошибка носителя. Роль — [`Event::target`].
     pub halt: Option<Halt>,
     /// В порядке постановки.
     pub sent: Vec<Sent>,

@@ -15,7 +15,7 @@ pub enum Body {
 }
 
 /// Точки остановки роли 1–5: docs/d4/a19-verification.md#faults.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Point {
     Nothing,
     TornBody,

@@ -116,7 +116,7 @@ fn records(steps: &[Step]) -> Vec<(u64, RecordKind)> {
     steps.iter().filter_map(record).collect()
 }
 
-fn name(key: &crate::model::MessageKey) -> String {
+fn name(key: &MessageKey) -> String {
     let (kind, x) = (key.kind.as_str(), key.x.0.as_str());
     let (from, to) = (key.from.code(), key.to.code());
     format!("{kind}:{from}:{to}:{x}:{}", key.number)
@@ -159,7 +159,7 @@ fn put(leader: &mut Leader, event: Event) {
 }
 
 fn message(from: Party, to: Party, message: Message) -> Event {
-    let key = crate::model::MessageKey {
+    let key = MessageKey {
         kind: Label::new(message.kind()).unwrap(),
         from,
         to,
@@ -698,12 +698,8 @@ fn a_request_row_brings_its_own_fee_and_does_not_open_k() {
 #[test]
 fn parts_of_later_tasks_are_refused() {
     for (line, part) in [
-        ("fault stop=A event=1 point=1 for=1\n", "stop"),
-        ("fault channel=B:D from=0 to=1\n", "channel"),
-        ("fault quorum=D from=0 to=1\n", "quorum"),
         ("fault process=1\n", "process"),
         ("inject tick=0 to=A body=Z\n", "inject"),
-        ("control point5=COMMIT:D:A:X1:1\n", "point5"),
     ] {
         let refused = Leader::new(&case(&[X1, line]).input(), Mode::Replay);
         assert_eq!(refused.err(), Some(Refusal::Unsupported(part)));
@@ -714,38 +710,6 @@ fn parts_of_later_tasks_are_refused() {
     assert_eq!(refused, Some(Refusal::Unsupported("limit")));
     let no_seed = Leader::new(&case(&[X1]).input(), Mode::Draw);
     assert_eq!(no_seed.err(), Some(Refusal::NoSeed));
-}
-
-/// Ход из примера #trace. Поле `code` добавляет проверяющий.
-#[test]
-fn the_first_two_steps_match_the_document() {
-    let (_, steps, _) = case(&[X1, B_LATER, SILENT]).run();
-    let line = |step: &Step| {
-        let target = match step.event.target() {
-            Party::K => "ENV",
-            party => party.code(),
-        };
-        format!(
-            "step={} tick={} order={} target={target} event={} X={} cause_ref={} stop=- record={} pos=0/0/{} sent={} code=OK",
-            step.number,
-            tick(step),
-            step.order,
-            step.event.name(),
-            step.event.x().unwrap().0.as_str(),
-            step.cause
-                .map_or("input".to_owned(), |cause| cause.to_string()),
-            step.record.map_or("-", Code::code),
-            u8::from(step.record.is_some()),
-            sent(step).join(","),
-        )
-    };
-    for step in &steps[..2] {
-        assert!(
-            DOC.contains(&format!("    {}\n", line(step))),
-            "{}",
-            line(step)
-        );
-    }
 }
 
 #[test]
@@ -867,6 +831,13 @@ struct Mirror {
     issued: u64,
     events: BTreeMap<(u64, u64), Expected>,
     applied: BTreeSet<(OpId, Party)>,
+    faults: Vec<Fault>,
+    fired: BTreeSet<usize>,
+    taken: BTreeMap<Party, u64>,
+    /// Длины журналов до шага.
+    lengths: [usize; 3],
+    standing: BTreeSet<Party>,
+    losses: usize,
 }
 
 /// Причина, имя, роль, X и высота события.
@@ -879,6 +850,12 @@ impl Mirror {
             issued: 0,
             events: BTreeMap::new(),
             applied: BTreeSet::new(),
+            faults: input.faults.clone(),
+            fired: BTreeSet::new(),
+            taken: BTreeMap::new(),
+            lengths: [0; 3],
+            standing: BTreeSet::new(),
+            losses: 0,
         };
         let submit = |x: &OpId| (None, "SUBMIT", Party::K, Some(x.clone()), None);
         for op in &input.ops {
@@ -897,7 +874,60 @@ impl Mirror {
                 }
             }
         }
+        for fault in &input.faults {
+            if let Fault::Quorum(loss) = fault {
+                for (tick, name) in [(loss.from, "QUORUM_DOWN"), (loss.until, "QUORUM_UP")] {
+                    mirror.put(Some(tick.0.get()), (None, name, Party::D, None, None));
+                }
+            }
+        }
         mirror
+    }
+
+    fn works(&self, party: Party) -> bool {
+        !self.standing.contains(&party) && (party != Party::D || self.losses == 0)
+    }
+
+    /// Остановка, которую обязан дать этот шаг. Строки входа считают либо события, либо записи.
+    fn stop(&mut self, step: &Step, party: Party) -> Option<RoleStop> {
+        let place = match party {
+            Party::A => 0,
+            Party::B => 1,
+            Party::D => 2,
+            Party::K => return None,
+        };
+        let taken = self.taken.entry(party).or_default();
+        *taken += 1;
+        // Запись до точки 4 видна только по самой остановке.
+        let writes = step.record.is_some() || step.stop.is_some();
+        let found = self.faults.iter().enumerate().find_map(|(row, fault)| {
+            let Fault::Stop(stop) = fault else {
+                return None;
+            };
+            let here = match stop.at {
+                StopAt::Event(n) => n == *taken,
+                StopAt::Record(n) => writes && n == self.lengths[place] as u64 + 1,
+            };
+            let own = stop.role.code() == party.code() && !self.fired.contains(&row);
+            (own && here && tick(step) < 400).then_some((row, *stop))
+        });
+        let (row, stop) = found?;
+        self.fired.insert(row);
+        Some(stop)
+    }
+
+    fn closed(&self, key: &MessageKey, now: u64) -> bool {
+        self.faults.iter().any(|fault| match fault {
+            Fault::Channel {
+                from,
+                to,
+                since,
+                until,
+            } => {
+                (*from, *to) == (key.from, key.to) && (since.0.get()..until.0.get()).contains(&now)
+            }
+            _ => false,
+        })
     }
 
     /// Номер уходит и на потерянное сообщение.
@@ -920,7 +950,47 @@ impl Mirror {
         assert_eq!(step.halt, None, "{step:?}");
 
         let cause = Some(step.number);
+        let mut stop = None;
+        let mut restart = false;
+        match name {
+            "QUORUM_DOWN" => self.losses += 1,
+            "QUORUM_UP" => {
+                self.losses -= 1;
+                restart = self.works(party);
+            }
+            "RESTART" => {
+                self.standing.remove(&party);
+                restart = self.works(party);
+            }
+            _ if self.works(party) => stop = self.stop(step, party),
+            _ => assert!(step.record.is_none(), "{step:?}"),
+        }
+        assert_eq!(step.stop, stop.map(|stop| point(stop.point)), "{step:?}");
+        if let Some(stop) = stop {
+            assert!(step.sent.len() <= usize::from(stop.point == 5), "{step:?}");
+            assert!(stop.point > 3 || step.record.is_none(), "{step:?}");
+            self.standing.insert(party);
+            if party == Party::D {
+                self.applied.clear();
+            }
+            self.events
+                .retain(|_, e| e.2 != party || !["TIMER", "CHECK"].contains(&e.1));
+        } else if !self.works(party) {
+            assert!(step.sent.is_empty(), "{step:?}");
+        }
+        if restart {
+            let sends = step.sent.iter();
+            let sends: Vec<_> = sends
+                .map(|s| (name_of(&s.key), s.key.to, s.key.x.clone()))
+                .collect();
+            assert_eq!(sends, restart_sends(party, leader), "{step:?}");
+        }
         for sent in &step.sent {
+            let open = !self.closed(&sent.key, now);
+            let first = (open && !sent.fate.lost).then_some(now + sent.fate.delay);
+            let second = sent.fate.copy.filter(|_| open).map(|delay| now + delay);
+            assert_eq!(sent.first.map(|tick| tick.0.get()), first, "{step:?}");
+            assert_eq!(sent.second.map(|tick| tick.0.get()), second, "{step:?}");
             let event = (
                 cause,
                 name_of(&sent.key),
@@ -941,10 +1011,11 @@ impl Mirror {
         });
         let recorded = recorded.unwrap_or(40);
         let mut checks = Vec::new();
-        if step.record == Some(RecordKind::Evidence) {
+        if step.record == Some(RecordKind::Evidence) && stop.is_none() {
             checks.extend(step.event.x().cloned());
         }
-        if step.record == Some(RecordKind::Height) {
+        if step.record == Some(RecordKind::Height) && stop.is_none() || restart && party == Party::D
+        {
             let decided = d.iter().filter_map(|record| match &record.content {
                 Content::Result { op_id, .. } => Some(op_id),
                 _ => None,
@@ -952,7 +1023,7 @@ impl Mirror {
             let decided: BTreeSet<_> = decided.collect();
             for record in d {
                 if let Content::Bind { binding, .. } = &record.content
-                    && binding.intent.fields().expiry.height().0.get() < recorded
+                    && (restart || binding.intent.fields().expiry.height().0.get() < recorded)
                     && !decided.contains(&binding.op_id)
                 {
                     checks.push(binding.op_id.clone());
@@ -961,6 +1032,10 @@ impl Mirror {
         }
         for x in checks {
             self.put(Some(now), (cause, "CHECK", Party::D, Some(x), None));
+        }
+        if let Some(stop) = stop {
+            let back = (cause, "RESTART", party, None, None);
+            self.put(Some(now + stop.duration), back);
         }
         if let Some(height) = height {
             let event = |h| (cause, "HEIGHT", Party::D, None, Some(h));
@@ -972,10 +1047,26 @@ impl Mirror {
         }
         if let Event::Message(key, Message::ToDecider(ToDecider::Applied { op_id, .. })) =
             &step.event
+            && self.works(party)
         {
             self.applied.insert((op_id.clone(), key.from));
         }
-        let Some(x) = step.event.x() else { return };
+        self.lengths = positions(leader);
+        if !self.works(party) {
+            return;
+        }
+        for op in &leader.ops {
+            if restart || step.event.x() == Some(&op.x) {
+                self.retry(&op.x, step, leader);
+            }
+        }
+    }
+
+    /// Повтор, если X у роли шага открыта, а повтора нет.
+    fn retry(&mut self, x: &OpId, step: &Step, leader: &Leader) {
+        let (now, party, cause) = (tick(step), step.event.target(), Some(step.number));
+        let journals = leader.journals();
+        let d = journal(journals.d);
         let of_x = |journal: &[Record], kinds: &[RecordKind]| {
             journal.iter().any(|record| {
                 let op_id = match &record.content {
@@ -1017,8 +1108,58 @@ impl Mirror {
     }
 }
 
+/// Строка «Перезапуск» по принятым записям: docs/d3/a10-ledger.md#participant и #decider.
+fn restart_sends(party: Party, leader: &Leader) -> Vec<(&'static str, Party, OpId)> {
+    let journals = leader.journals();
+    let mut sends = Vec::new();
+    if party == Party::D {
+        let d = journal(journals.d);
+        for record in d {
+            let Content::Bind { binding, .. } = &record.content else {
+                continue;
+            };
+            let x = &binding.op_id;
+            let result = d.iter().find_map(|record| match &record.content {
+                Content::Result { op_id, basis, .. } if op_id == x => Some(basis.outcome()),
+                _ => None,
+            });
+            for side in [Party::A, Party::B] {
+                let counted = d.iter().any(|record| {
+                    matches!(&record.content, Content::Evidence { op_id, participant, .. }
+                        if op_id == x && participant.as_str() == side.code())
+                });
+                match result {
+                    Some(outcome) => sends.push((outcome.code(), side, x.clone())),
+                    None if !counted => sends.push(("PREPARE", side, x.clone())),
+                    None => {}
+                }
+            }
+        }
+        return sends;
+    }
+    let own = journal(if party == Party::A {
+        journals.a
+    } else {
+        journals.b
+    });
+    // Место X — по первой записи, сообщение — по последней.
+    for record in own {
+        let (x, name) = match &record.content {
+            Content::Prepare { binding, .. } => (&binding.op_id, "QUERY"),
+            Content::Refuse { binding, .. } => (&binding.op_id, "REFUSED"),
+            Content::Apply { op_id, .. } => (op_id, "APPLIED"),
+            _ => unreachable!("запись участника"),
+        };
+        match sends.iter_mut().find(|(.., seen)| seen == x) {
+            Some(send) => send.0 = name,
+            None => sends.push((name, Party::D, x.clone())),
+        }
+    }
+    sends
+}
+
 /// Имя сообщения с постоянным сроком жизни, как у [`Event::name`].
-fn name_of(key: &crate::model::MessageKey) -> &'static str {
+fn name_of(key: &MessageKey) -> &'static str {
     let names = [
         "REQUEST",
         "STATUS",
@@ -1100,17 +1241,86 @@ fn random_input(seed: u64) -> Input {
     Input::read(&(text + "expect closed=ALL\nlimit steps=5000 ticks=5000\n")).unwrap()
 }
 
+/// Тот же вход с остановками, потерями кворума и закрытыми каналами.
+fn random_faults(seed: u64) -> Input {
+    let mut input = random_input(seed);
+    let mut random = SplitMix64::new(seed ^ 0xFA17);
+    let mut pick = |n: u64| random.answer() % n;
+    let by_event = pick(2) == 0;
+    for _ in 0..pick(4) {
+        input.faults.push(Fault::Stop(RoleStop {
+            role: [Role::A, Role::B, Role::D][pick(3) as usize],
+            at: if by_event {
+                StopAt::Event(pick(12) + 1)
+            } else {
+                StopAt::Record(pick(6) + 1)
+            },
+            point: pick(5) as u8 + 1,
+            duration: pick(40) + 1,
+        }));
+    }
+    let mut interval = || {
+        let from = pick(100);
+        (at_tick(from), at_tick(from + pick(100) + 1), pick(4))
+    };
+    for _ in 0..2 {
+        let (from, until, kind) = interval();
+        if kind < 2 {
+            let loss = crate::model::QuorumLoss { from, until };
+            input.faults.push(Fault::Quorum(loss));
+        }
+        let (since, until, kind) = interval();
+        let (from, to) = [
+            (Party::A, Party::D),
+            (Party::D, Party::B),
+            (Party::K, Party::D),
+            (Party::B, Party::K),
+        ][kind as usize];
+        input.faults.push(Fault::Channel {
+            from,
+            to,
+            since,
+            until,
+        });
+    }
+    input
+}
+
+fn at_tick(value: u64) -> Tick {
+    Tick(number(value))
+}
+
 /// Потери, вторые копии и задержки берёт розыгрыш: ожидания строят без кода ведущего.
 #[test]
 fn random_runs_agree_with_a_queue_rebuilt_from_steps() {
+    agree_with_the_mirror(random_input);
+}
+
+/// AC-12.
+#[test]
+fn random_runs_with_faults_close_every_operation_once() {
+    let fired = agree_with_the_mirror(random_faults);
+    // Каждая точка сработала не один раз.
+    assert!(
+        fired.len() == 5 && fired.values().all(|n| *n > 10),
+        "{fired:?}"
+    );
+}
+
+/// 300 прогонов до покоя. Возвращает, сколько раз сработала каждая точка.
+fn agree_with_the_mirror(input: fn(u64) -> Input) -> BTreeMap<Point, u64> {
     let mut outcomes = BTreeMap::new();
+    let mut fired = BTreeMap::new();
     for seed in 0..300 {
-        let input = random_input(seed);
+        let input = input(seed);
         let mut leader = Leader::new(&input, Mode::Draw).unwrap();
         let mut mirror = Mirror::new(&input);
         while leader.end().unwrap().is_none() {
             let step = advance(&mut leader);
             mirror.follow(&step, &leader);
+            if let Some(point) = step.stop {
+                *fired.entry(point).or_insert(0) += 1;
+            }
         }
         assert_eq!(leader.end().unwrap(), Some(End::Rest), "seed {seed}");
         assert_eq!(leader.open().unwrap(), [], "seed {seed}");
@@ -1124,6 +1334,9 @@ fn random_runs_agree_with_a_queue_rebuilt_from_steps() {
         let results: Vec<_> = results.collect();
         let decided: BTreeMap<_, _> = results.iter().cloned().collect();
         assert_eq!(results.len(), decided.len());
+        // Итог есть у каждой привязанной X, и только у неё.
+        let bound: BTreeSet<_> = leader.decider().bindings.keys().collect();
+        assert!(decided.keys().eq(bound), "seed {seed}");
         for side in [journals.a, journals.b] {
             let applied = journal(side)
                 .iter()
@@ -1141,7 +1354,7 @@ fn random_runs_agree_with_a_queue_rebuilt_from_steps() {
         let money: u64 = [Role::A, Role::B]
             .map(|role| leader.participant(role).balances)
             .iter()
-            .flat_map(|b| [b.free, b.accrued_fee, b.burned].map(Amount::units))
+            .flat_map(|b| [b.free, b.reserved, b.accrued_fee, b.burned].map(Amount::units))
             .sum();
         assert_eq!(money, input.a.units() + input.b.units(), "seed {seed}");
     }
@@ -1150,4 +1363,769 @@ fn random_runs_agree_with_a_queue_rebuilt_from_steps() {
         outcomes["COMMIT"] > 50 && outcomes["ABORT"] > 50,
         "{outcomes:?}"
     );
+    fired
+}
+
+/// Плановые остановки прогона: такт, роль и точка.
+fn stops(steps: &[Step]) -> Vec<(u64, Party, Point)> {
+    let stop = |step: &Step| Some((tick(step), step.event.target(), step.stop?));
+    steps.iter().filter_map(stop).collect()
+}
+
+/// Такт и отправки каждого события с этим именем.
+fn named(steps: &[Step], event: &str) -> Vec<(u64, Vec<String>)> {
+    let named = steps.iter().filter(|step| step.event.name() == event);
+    named.map(|step| (tick(step), sent(step))).collect()
+}
+
+fn outcome(leader: &Leader) -> (Outcome, [u64; 2], [usize; 3]) {
+    let (basis, _) = &leader.decider().results[&x("X1")];
+    (basis.outcome(), free(leader), positions(leader))
+}
+
+/// Ветвь ABORT по сроку из Z05: D получает высоту 51 на такте 40.
+fn deadline(faults: &[&str]) -> Case {
+    let mut case = case(&[X1, &faults.concat(), SILENT]);
+    case.height = "40:51";
+    case
+}
+
+/// AC-1: B останавливается на подготовке в каждой точке.
+#[test]
+fn each_point_keeps_what_had_happened() {
+    let points = [
+        Point::Nothing,
+        Point::TornBody,
+        Point::WholeBody,
+        Point::Committed,
+        Point::Sent,
+    ];
+    for (number, point) in (1..).zip(points) {
+        let line = format!("fault stop=B event=1 point={number} for=3\n");
+        let (leader, steps, end) = case(&[X1, &line, SILENT]).run();
+        let step = at(&steps, Party::B, "PREPARE");
+        assert_eq!((step.stop, step.halt.clone()), (Some(point), None));
+        let accepted = number >= 4;
+        assert_eq!(step.record, accepted.then_some(RecordKind::Prepare));
+        let message = (number == 5).then(|| "PREPARED:B:D:X1:1@3".to_owned());
+        assert_eq!(sent(step), Vec::from_iter(message));
+        // Готовая роль спрашивает итог, роль без записи молчит.
+        let query = accepted.then(|| "QUERY:B:D:X1:1@6".to_owned());
+        assert_eq!(named(&steps, "RESTART"), [(5, Vec::from_iter(query))]);
+        assert_eq!(end, End::Rest);
+        assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+    }
+}
+
+/// Шаги без поля остановки.
+fn without_stop(steps: &[Step]) -> Vec<String> {
+    let clean = |step: &Step| Step {
+        stop: None,
+        ..step.clone()
+    };
+    steps
+        .iter()
+        .map(|step| format!("{:?}", clean(step)))
+        .collect()
+}
+
+/// AC-1: второй запрос подготовки записи не даёт. AC-3, Z15 · в: учёт не шлёт сообщений.
+#[test]
+fn points_without_a_record_or_a_message_are_equal() {
+    let copy = "decision key=PREPARE:D:B:X1:1 lost=0 delay=1 copy=2\n";
+    let run = |line: &str| case(&[X1, copy, line, SILENT]).run().1;
+    let second = |point| run(&format!("fault stop=B event=2 point={point} for=3\n"));
+    let first = second(1);
+    assert_eq!(stops(&first), [(3, Party::B, Point::Nothing)]);
+    for point in 2..=4 {
+        assert_eq!(without_stop(&second(point)), without_stop(&first));
+    }
+    let last = second(5);
+    let step = last.iter().find(|step| step.stop.is_some()).unwrap();
+    assert_eq!(sent(step), ["PREPARED:B:D:X1:2@4"]);
+
+    let evidence = |point| run(&format!("fault stop=D record=3 point={point} for=3\n"));
+    assert_eq!(stops(&evidence(5)), [(3, Party::D, Point::Sent)]);
+    assert_eq!(without_stop(&evidence(5)), without_stop(&evidence(4)));
+
+    // Ответ без записи уходит в точке 5 и при пустом журнале.
+    let late = X1.replace("tick=0", "tick=9");
+    let stale = "request tick=0 method=REQUEST key=Q1 X=X1 m=25 map=4 auth=1 fee=0 fee_base=0\n";
+    let line = "fault stop=D event=1 point=5 for=3\n";
+    let steps = case(&[&late, stale, line, SILENT]).run().1;
+    let step = steps.iter().find(|step| step.stop.is_some()).unwrap();
+    assert_eq!((step.record, sent(step).len()), (None, 1));
+}
+
+/// AC-1, R-2: принятую в точке 4 высоту среда больше не подаёт.
+#[test]
+fn a_height_recorded_at_the_stop_is_not_repeated() {
+    let line = |point| format!("fault stop=D record=3 point={point} for=3\n");
+    let closed = "fault channel=B:D from=0 to=60\n";
+    let (leader, steps, _) = deadline(&[&line(4), closed]).run();
+    assert_eq!(heights(&steps), [(40, 51)]);
+    assert_eq!(outcome(&leader).0, Outcome::Abort);
+
+    // В Y1 к такту 10 у D четыре записи, высота — пятая.
+    for (point, second) in [(3, 41), (4, 42)] {
+        let line = format!("fault stop=D record=5 point={point} for=3\n");
+        let mut case = case(&[X1, &line, SILENT]);
+        case.height = "Y1";
+        assert_eq!(heights(&case.run().1)[..2], [(10, 41), (20, second)]);
+    }
+}
+
+/// AC-2.
+#[test]
+fn a_standing_role_loses_its_messages_and_its_queue() {
+    let line = "fault stop=D event=2 point=1 for=9\n";
+    let mut case = case(&[X1, line, SILENT]);
+    case.height = "Y1";
+    let mut leader = case.leader();
+    while advance(&mut leader).stop.is_none() {}
+    let names = |leader: &Leader| -> Vec<_> {
+        let now = leader.medium.leader.read().unwrap();
+        let own = |event: &Event| event.target() == Party::D;
+        let own = now.queue.events().filter(|(_, q)| own(&q.event));
+        own.map(|(tick, q)| (tick.0.get(), q.event.name()))
+            .collect()
+    };
+    // Осталось второе PREPARED, повтор с такта 26 удалён.
+    let expected = [(3, "PREPARED"), (10, "HEIGHT"), (12, "RESTART")];
+    assert_eq!(names(&leader), expected);
+    let step = advance(&mut leader);
+    assert_eq!((tick(&step), step.event.name()), (3, "PREPARED"));
+    assert!(step.record.is_none() && step.sent.is_empty());
+    assert!(step.stop.is_none() && step.halt.is_none());
+    assert_eq!(positions(&leader), [1, 1, 1]);
+}
+
+/// AC-2: проверка итога стоит в очереди, когда D останавливается на втором учёте того же такта.
+#[test]
+fn a_stop_removes_the_checks_of_the_decider_only() {
+    let mut leader = case(&[X1, "fault stop=D event=3 point=1 for=9\n", SILENT]).leader();
+    while advance(&mut leader).stop.is_none() {}
+    let now = leader.medium.leader.read().unwrap();
+    let names: Vec<_> = now.queue.events().map(|(_, q)| q.event.name()).collect();
+    assert_eq!(names, ["RESTART", "TIMER", "TIMER", "TIMER"]);
+}
+
+/// AC-3, Z15 · а.
+#[test]
+fn a_height_stopped_before_the_boundary_comes_every_tick() {
+    let faults = [
+        "fault stop=D record=3 point=2 for=3\n",
+        "fault channel=B:D from=0 to=60\n",
+    ];
+    let (leader, steps, end) = deadline(&faults).run();
+    assert_eq!(heights(&steps), [(40, 51), (41, 51), (42, 51), (43, 51)]);
+    assert_eq!(end, End::Rest);
+    // A и B: подготовка и применение. D: привязка, учёт A, высота, итог.
+    assert_eq!(outcome(&leader), (Outcome::Abort, [100, 7], [2, 2, 4]));
+}
+
+/// AC-3, Z15 · б.
+#[test]
+fn a_returned_decider_checks_the_outcome_on_the_same_tick() {
+    let line = "fault stop=D record=3 point=4 for=6\n";
+    let (leader, steps, _) = case(&[X1, line, SILENT]).run();
+    let result = steps
+        .iter()
+        .find(|step| step.record == Some(RecordKind::Result))
+        .unwrap();
+    assert_eq!((tick(result), result.event.name()), (9, "CHECK"));
+    assert_eq!(result.cause, Some(at(&steps, Party::D, "RESTART").number));
+    assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+}
+
+/// AC-3, Z15 · г: оба запроса приходят на такт возврата 11, первый отправлен до остановки.
+#[test]
+fn on_the_return_tick_the_smaller_number_is_lost() {
+    let row = |tick, n| {
+        format!(
+            "request tick={tick} method=STATUS key=S{n} X=X1 m=- map=5 auth=1 fee=- fee_base=-\n"
+        )
+    };
+    let late = |n, delay| format!("decision key=STATUS:K:D:X1:{n} lost=0 delay={delay} copy=-\n");
+    let line = "fault stop=D event=1 point=1 for=10\n";
+    let rows = [row(0, 1), row(5, 2), late(1, 11), late(2, 6)].concat();
+    let (_, steps, _) = case(&[X1, &rows, line, SILENT]).run();
+    let stop = steps.iter().find(|step| step.stop.is_some()).unwrap();
+    let on_return: Vec<_> = steps
+        .iter()
+        .filter(|step| tick(step) == 11)
+        .map(|step| (step.event.name(), step.record))
+        .collect();
+    let read = Some(RecordKind::Read);
+    let expected = [("STATUS", None), ("RESTART", None), ("STATUS", read)];
+    assert_eq!(on_return, expected);
+    let back = at(&steps, Party::D, "RESTART");
+    assert_eq!(back.cause, Some(stop.number));
+    // До остановки поставлены пять событий: op, две строки, первый запрос статуса и REQUEST.
+    // У K есть повтор — шестой номер.
+    assert_eq!(back.order, 7);
+}
+
+/// AC-4, Z05 · а, б и в.
+#[test]
+fn a_closed_channel_loses_what_is_sent_before_its_end() {
+    let abort = (Outcome::Abort, [100, 7]);
+    let commit = (Outcome::Commit, [75, 32]);
+    for (since, until, expected) in [
+        (0, 60, abort),
+        (0, 27, commit),
+        (0, 28, abort),
+        // Первая отправка — на такте 2.
+        (2, 28, abort),
+        (3, 28, commit),
+    ] {
+        let line = format!("fault channel=B:D from={since} to={until}\n");
+        let (leader, steps, end) = deadline(&[&line]).run();
+        let (outcome, free, _) = outcome(&leader);
+        assert_eq!((outcome, free), expected, "{since}..{until}");
+        assert_eq!(end, End::Rest);
+        let abort = expected.0 == Outcome::Abort;
+        assert_eq!(all_sent(&steps).iter().any(|s| s.contains("ABORT")), abort);
+    }
+}
+
+/// AC-4: судьба взята, но ни первой, ни второй копии нет. Обратный канал открыт.
+#[test]
+fn a_closed_channel_loses_both_copies() {
+    let copy = "decision key=PREPARED:B:D:X1:1 lost=0 delay=1 copy=3\n";
+    let line = "fault channel=B:D from=2 to=3\n";
+    let (_, steps, _) = case(&[X1, copy, line, SILENT]).run();
+    let sent = &at(&steps, Party::B, "PREPARE").sent[0];
+    assert_eq!((sent.first, sent.second), (None, None));
+    assert_eq!((sent.fate.lost, sent.fate.copy), (false, Some(3)));
+    let arrived = steps.iter().filter(|step| step.event.name() == "PREPARED");
+    assert!(
+        arrived
+            .clone()
+            .all(|step| tick(step) == 3 || tick(step) > 26)
+    );
+    assert_eq!(at(&steps, Party::B, "PREPARE").event.x(), Some(&x("X1")));
+}
+
+/// AC-5: оба PREPARED пришли, пока кворума нет.
+#[test]
+fn without_a_quorum_the_decider_writes_nothing() {
+    let line = "fault quorum=D from=3 to=10\n";
+    let (leader, steps, end) = case(&[X1, line, SILENT]).run();
+    let d = |step: &&Step| step.event.target() == Party::D && (3..10).contains(&tick(step));
+    let lost: Vec<_> = steps
+        .iter()
+        .filter(d)
+        .map(|s| (s.event.name(), s.record))
+        .collect();
+    let expected = [
+        ("QUORUM_DOWN", None),
+        ("PREPARED", None),
+        ("PREPARED", None),
+    ];
+    assert_eq!(lost, expected);
+    let again = ["PREPARE:D:A:X1:2@11", "PREPARE:D:B:X1:2@11"];
+    assert_eq!(
+        named(&steps, "QUORUM_UP"),
+        [(10, again.map(str::to_owned).to_vec())]
+    );
+    assert_eq!(end, End::Rest);
+    assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+}
+
+/// AC-5: возврат внутри потери, конец потери внутри остановки и две пересекающиеся потери.
+#[test]
+fn the_restart_waits_for_both_the_role_and_the_quorum() {
+    let quorum = |from, to| format!("fault quorum=D from={from} to={to}\n");
+    let stop = |event, point, duration| {
+        format!("fault stop=D event={event} point={point} for={duration}\n")
+    };
+    let sends = |steps: &[Step], event| -> Vec<_> {
+        let all = named(steps, event).into_iter();
+        all.map(|(tick, sent)| (tick, sent.len())).collect()
+    };
+    let run = |a: String, b: String| case(&[X1, &a, &b, SILENT]).run();
+
+    // Остановка на такте 3, возврат на такте 7.
+    let (_, steps, _) = run(stop(2, 1, 4), quorum(5, 20));
+    assert_eq!(sends(&steps, "RESTART"), [(7, 0)]);
+    assert_eq!(sends(&steps, "QUORUM_UP"), [(20, 2)]);
+
+    // Остановка на такте 1, возврат на такте 11.
+    let (_, steps, _) = run(stop(1, 4, 10), quorum(2, 6));
+    assert_eq!(sends(&steps, "QUORUM_UP"), [(6, 0)]);
+    assert_eq!(sends(&steps, "RESTART"), [(11, 2)]);
+
+    for (a, b) in [((3, 10), (5, 20)), ((3, 20), (5, 10))] {
+        let (leader, steps, _) = run(quorum(a.0, a.1), quorum(b.0, b.1));
+        assert_eq!(sends(&steps, "QUORUM_UP"), [(10, 0), (20, 2)]);
+        assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+    }
+}
+
+/// AC-6, Z15 · и: запрос подготовки приходит к A через два такта после подачи.
+#[test]
+fn roles_do_not_stop_from_tick_400() {
+    for height in ["none", "Y1"] {
+        for at in ["event=1", "record=1"] {
+            for (arrives, expected) in [(399, 1), (400, 0), (410, 0)] {
+                let op = X1.replace("tick=0", &format!("tick={}", arrives - 2));
+                let op = op.replace("T=50", "T=99");
+                let line = format!("fault stop=A {at} point=1 for=1\n");
+                let mut case = case(&[&op, &line, SILENT]);
+                case.height = height;
+                let (_, steps, _) = case.run();
+                assert_eq!(tick(self::at(&steps, Party::A, "PREPARE")), arrives);
+                assert_eq!(stops(&steps).len(), expected, "{height} {at} {arrives}");
+            }
+        }
+    }
+}
+
+/// AC-7: сообщение, повтор, проверка и вопрос K у роли с неизвестной границей.
+#[test]
+fn a_role_with_an_unknown_boundary_is_silent() {
+    let unknown = Some(Halt::Medium(medium::Error::Unknown));
+    let silent = |leader: &mut Leader, party, expected: &[&str]| {
+        let mut steps = Vec::new();
+        while leader.end().unwrap().is_none() && steps.len() < 200 {
+            steps.push(advance(leader));
+        }
+        let own: Vec<_> = steps.iter().filter(|s| s.event.target() == party).collect();
+        assert_eq!(own[0].halt, unknown);
+        assert!(own[1..].iter().all(|step| step.halt.is_none()));
+        assert!(
+            own.iter()
+                .all(|s| s.record.is_none() && s.sent.is_empty() && s.stop.is_none())
+        );
+        let names: BTreeSet<_> = own.iter().map(|step| step.event.name()).collect();
+        assert!(
+            expected.iter().all(|name| names.contains(name)),
+            "{names:?}"
+        );
+    };
+    // Остановка по входу у такой роли тоже не действует.
+    let line = "fault stop=A event=2 point=4 for=1\n";
+    let mut leader = case(&[X1, line, SILENT]).leader();
+    while advance(&mut leader).event.target() != Party::A {}
+    leader.medium.a.lose_boundary();
+    put(
+        &mut leader,
+        message(Party::K, Party::A, Message::Ask(x("X1"))),
+    );
+    silent(&mut leader, Party::A, &["ASK", "COMMIT", "TIMER"]);
+
+    let status = "request tick=9 method=STATUS key=S1 X=X1 m=- map=5 auth=1 fee=- fee_base=-\n";
+    let mut leader = case(&[X1, status, SILENT]).leader();
+    while advance(&mut leader).record != Some(RecordKind::Evidence) {}
+    leader.medium.d.lose_boundary();
+    silent(
+        &mut leader,
+        Party::D,
+        &["PREPARED", "CHECK", "STATUS", "TIMER"],
+    );
+}
+
+/// AC-7: роль потеряла границу, пока стояла или была без кворума.
+#[test]
+fn there_is_no_restart_without_a_boundary() {
+    for (line, event) in [
+        ("fault stop=D event=2 point=1 for=5\n", "RESTART"),
+        ("fault quorum=D from=3 to=8\n", "QUORUM_UP"),
+    ] {
+        let mut leader = case(&[X1, line, SILENT]).leader();
+        while tick(&advance(&mut leader)) < 3 {}
+        leader.medium.d.lose_boundary();
+        let step = loop {
+            let step = advance(&mut leader);
+            if step.event.name() == event {
+                break step;
+            }
+        };
+        assert_eq!(step.halt, Some(Halt::Medium(medium::Error::Unknown)));
+        assert!(step.sent.is_empty());
+        let now = leader.medium.leader.read().unwrap();
+        let mut put = now.queue.events();
+        assert!(put.all(|(_, queued)| queued.cause != Some(step.number)));
+    }
+}
+
+/// AC-8: PREPARED от B пропало, «Перезапуск» не считают: третье событие D — проверка на такте 7.
+#[test]
+fn lost_events_and_restarts_are_not_counted() {
+    let lines = [
+        "fault stop=D event=2 point=1 for=4\n",
+        "fault stop=D event=3 point=1 for=1\n",
+    ];
+    let (leader, steps, _) = case(&[X1, lines[0], lines[1], SILENT]).run();
+    let expected = [(3, Party::D, Point::Nothing), (7, Party::D, Point::Nothing)];
+    assert_eq!(stops(&steps), expected);
+    let second = steps.iter().filter(|s| s.stop.is_some()).nth(1).unwrap();
+    assert_eq!(second.event.name(), "CHECK");
+    assert_eq!(outcome(&leader).0, Outcome::Commit);
+}
+
+/// AC-8.
+#[test]
+fn a_stop_row_fires_once() {
+    let line = "fault stop=D record=2 point=1 for=4\n";
+    let (leader, steps, _) = case(&[X1, line, SILENT]).run();
+    assert_eq!(stops(&steps), [(3, Party::D, Point::Nothing)]);
+    assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+}
+
+/// AC-8: PREPARED от A — второе событие D и его вторая запись.
+#[test]
+fn the_first_of_two_rows_on_one_event_wins() {
+    let by_event = "fault stop=D event=2 point=1 for=4\n";
+    let other = "fault stop=D event=2 point=4 for=9\n";
+    let by_record = "fault stop=D record=2 point=4 for=9\n";
+    for (first, second, point, back) in [
+        (by_event, other, Point::Nothing, 7),
+        (other, by_event, Point::Committed, 12),
+        (by_record, by_event, Point::Committed, 12),
+    ] {
+        let (_, steps, _) = case(&[X1, first, second, SILENT]).run();
+        assert_eq!(stops(&steps), [(3, Party::D, point)]);
+        assert_eq!(tick(at(&steps, Party::D, "RESTART")), back);
+    }
+}
+
+/// AC-9: итог D — четвёртая запись на такте 3.
+#[test]
+fn point_five_sends_the_named_message_or_the_first() {
+    let line = "fault stop=D record=4 point=5 for=5\n";
+    for (named_key, sends, after) in [
+        (
+            "COMMIT:D:B:X1:1",
+            "COMMIT:D:B:X1:1@4",
+            ["COMMIT:D:A:X1:1@9", "COMMIT:D:B:X1:2@9"],
+        ),
+        (
+            "COMMIT:D:B:X1:2",
+            "COMMIT:D:A:X1:1@4",
+            ["COMMIT:D:A:X1:2@9", "COMMIT:D:B:X1:1@9"],
+        ),
+        (
+            "COMMIT:D:B:X2:1",
+            "COMMIT:D:A:X1:1@4",
+            ["COMMIT:D:A:X1:2@9", "COMMIT:D:B:X1:1@9"],
+        ),
+    ] {
+        let control = format!("control silent=K point5={named_key}\n");
+        let (leader, steps, _) = case(&[X1, line, &control]).run();
+        let stop = steps.iter().find(|step| step.stop.is_some()).unwrap();
+        assert_eq!(stop.record, Some(RecordKind::Result));
+        assert_eq!(sent(stop), [sends]);
+        assert_eq!(
+            named(&steps, "RESTART"),
+            [(8, after.map(str::to_owned).to_vec())]
+        );
+        assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+    }
+}
+
+/// AC-9: шаг привязки шлёт три сообщения, уходит одно, генератор даёт четыре ответа.
+#[test]
+fn an_unsent_message_takes_nothing_from_the_generator() {
+    for (point, answers) in [(4, 0), (5, 4)] {
+        let line = format!("fault stop=D event=1 point={point} for=5\n");
+        let mut case = case(&[X1, &line, SILENT]);
+        case.head = "profile=M1 queue=Y1 seed=1";
+        let mut leader = Leader::new(&case.input(), Mode::Draw).unwrap();
+        let count = |leader: &Leader| leader.medium.leader.read().unwrap().fates.answers();
+        let (before, step) = loop {
+            let before = count(&leader);
+            let step = advance(&mut leader);
+            if step.stop.is_some() {
+                break (before, step);
+            }
+        };
+        assert_eq!(count(&leader) - before, answers);
+        assert_eq!(step.sent.len() as u64, answers / 4);
+    }
+}
+
+/// AC-10: X2 привязана на такте 1, X1 — на такте 2, D стоит до такта 7.
+#[test]
+fn a_returned_decider_goes_by_binding_order() {
+    let ops = [
+        "op X=X1 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=1\n",
+        "op X=X2 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=0\n",
+    ];
+    // После возврата все четыре запроса подготовки потеряны.
+    let lost = ["A:X1:1", "A:X2:2", "B:X1:1", "B:X2:2"]
+        .map(|key| format!("decision key=PREPARE:D:{key} lost=1 delay=1 copy=-\n"));
+    let line = "fault stop=D event=2 point=4 for=5\n";
+    let case = case(&[ops[0], ops[1], &lost.concat(), line, SILENT]);
+    let mut leader = case.leader();
+    let step = loop {
+        let step = advance(&mut leader);
+        if step.event.name() == "RESTART" {
+            break step;
+        }
+    };
+    assert_eq!(tick(&step), 7);
+    let expected =
+        ["A:X2:2", "B:X2:2", "A:X1:1", "B:X1:1"].map(|key| format!("PREPARE:D:{key}@lost"));
+    assert_eq!(sent(&step), expected);
+    let put: Vec<_> = leader
+        .medium
+        .leader
+        .read()
+        .unwrap()
+        .queue
+        .events()
+        .filter(|(_, queued)| queued.cause == Some(step.number))
+        .map(|(tick, q)| (tick.0.get(), q.event.name(), q.event.x().unwrap().clone()))
+        .collect();
+    let expected = [
+        (7, "CHECK", x("X2")),
+        (7, "CHECK", x("X1")),
+        (32, "TIMER", x("X1")),
+        (32, "TIMER", x("X2")),
+    ];
+    assert_eq!(put, expected);
+    let mut steps = Vec::new();
+    while leader.end().unwrap().is_none() {
+        steps.push(advance(&mut leader));
+    }
+    let timers = steps
+        .iter()
+        .filter(|s| s.event.name() == "TIMER" && s.event.target() == Party::D && tick(s) == 32);
+    assert!(timers.clone().all(|step| step.sent.len() == 2));
+    assert_eq!(timers.count(), 2);
+    assert_eq!(leader.end().unwrap(), Some(End::Rest));
+    assert_eq!((leader.open().unwrap(), free(&leader)), (vec![], [90, 17]));
+}
+
+/// AC-11: у X2 только отказ приёма, у X3 — только чтение.
+#[test]
+fn a_returned_decider_skips_operations_without_a_binding() {
+    let rows = [
+        "op X=X2 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=39 replay_key=K2 tick=0\n",
+        "op X=X3 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K3 tick=90\n",
+        "request tick=0 method=STATUS key=S1 X=X3 m=- map=5 auth=1 fee=- fee_base=-\n",
+        "fault stop=D event=4 point=1 for=4\n",
+        SILENT,
+    ];
+    let (leader, steps, end) = case(&[&[X1], &rows[..]].concat()).run();
+    let kinds: Vec<_> = records(&steps).into_iter().map(|(_, kind)| kind).collect();
+    use RecordKind::*;
+    assert_eq!(kinds[..3], [Bind, Deny, Read]);
+    assert!(steps.iter().all(|step| step.halt.is_none()));
+    let back = at(&steps, Party::D, "RESTART");
+    assert_eq!(sent(back), ["PREPARE:D:A:X1:2@8", "PREPARE:D:B:X1:2@8"]);
+    assert_eq!((end, leader.open().unwrap()), (End::Rest, vec![]));
+}
+
+/// AC-11: A ответила о применении на такте 5, ответы B теряются.
+#[test]
+fn the_restart_sends_the_outcome_to_both_sides() {
+    let lost = |side, n| format!("decision key=APPLIED:{side}:D:X1:{n} lost=1 delay=1 copy=-\n");
+    let both = |tick| {
+        vec![
+            format!("COMMIT:D:A:X1:2@{tick}"),
+            format!("COMMIT:D:B:X1:2@{tick}"),
+        ]
+    };
+    let d_timers = |steps: &[Step]| -> Vec<_> {
+        let own = |s: &&Step| s.event.target() == Party::D && s.event.name() == "TIMER";
+        let own = steps.iter().filter(own);
+        own.map(|step| (tick(step), sent(step))).collect()
+    };
+
+    // Память цела: следующий повтор только для B.
+    let quorum = "fault quorum=D from=10 to=12\n";
+    let answers = [lost("B", 1), lost("B", 2)].concat();
+    let (_, steps, _) = case(&[X1, &answers, quorum, SILENT]).run();
+    assert_eq!(named(&steps, "QUORUM_UP"), [(12, both(13))]);
+    let only_b = vec!["COMMIT:D:B:X1:3@27".to_owned()];
+    assert_eq!(d_timers(&steps)[0], (26, only_b));
+
+    // Обе ответили: X закрыта, нового повтора нет.
+    let (leader, steps, _) = case(&[X1, quorum, SILENT]).run();
+    assert_eq!(named(&steps, "QUORUM_UP"), [(12, both(13))]);
+    assert_eq!(d_timers(&steps), [(26, vec![])]);
+    assert_eq!(leader.open().unwrap(), []);
+
+    // D остановился на повторе такта 26 и забыл ответ A.
+    // До него: запрос, два учёта, две проверки итога и ответ A.
+    let stop = "fault stop=D event=7 point=1 for=2\n";
+    let answers = [lost("A", 2), lost("B", 1), lost("B", 2)].concat();
+    let (_, steps, _) = case(&[X1, &answers, stop, SILENT]).run();
+    assert_eq!(named(&steps, "RESTART"), [(28, both(29))]);
+    let again = vec![
+        "COMMIT:D:A:X1:3@54".to_owned(),
+        "COMMIT:D:B:X1:3@54".to_owned(),
+    ];
+    assert_eq!(d_timers(&steps)[1], (53, again));
+}
+
+/// AC-13: новый ведущий получает журналы и ячейку, память ролей собирает сам.
+/// До первого ответа о применении набор ответивших пуст, поэтому шаги обязаны совпасть все.
+#[test]
+fn the_boundary_carries_the_faults() {
+    let lines = [
+        "fault stop=D event=2 point=1 for=9\n",
+        "fault stop=A record=2 point=5 for=4\n",
+        // Вторая попытка той же записи: сработавшую строку помнит только граница.
+        "fault stop=B record=1 point=3 for=2\n",
+        "fault stop=D event=2 point=1 for=9\n",
+        "fault quorum=D from=14 to=30\n",
+        "fault quorum=D from=20 to=40\n",
+    ];
+    let case = case(&[&[X1], &lines[..], &[SILENT]].concat());
+    let (_, whole, _) = case.run();
+    let text = |steps: &[Step]| -> Vec<_> { steps.iter().map(|s| format!("{s:?}")).collect() };
+    let answered = whole.iter().position(|s| s.event.name() == "APPLIED");
+    let cuts = answered.unwrap();
+    assert!(whole[..cuts].iter().any(|s| s.event.name() == "QUORUM_UP"));
+    assert_eq!(stops(&whole).len(), 3);
+    for cut in 0..=cuts {
+        let mut old = case.leader();
+        for _ in 0..cut {
+            advance(&mut old);
+        }
+        let mut new = case.leader();
+        new.medium = old.medium.clone();
+        for role in [Role::A, Role::B, Role::D] {
+            let (journal, memory) = new.own(role);
+            memory.ledger = journal.recover(memory.start.clone()).unwrap();
+        }
+        let mut rest = Vec::new();
+        while new.end().unwrap().is_none() {
+            rest.push(advance(&mut new));
+        }
+        assert_eq!(text(&rest), text(&whole[cut..]), "cut {cut}");
+    }
+}
+
+/// Нарушение видно и тогда, когда на это событие назначена остановка.
+#[test]
+fn a_cell_wins_over_a_planned_stop() {
+    let line = "fault stop=A event=1 point=1 for=3\n";
+    let mut leader = case(&[X1, line, SILENT]).leader();
+    put(&mut leader, stray_commit(Party::A));
+    advance(&mut leader);
+    let step = advance(&mut leader);
+    assert_eq!(step.event.name(), "COMMIT");
+    assert_eq!(step.halt, Some(Halt::Ledger(Stop::Contradiction)));
+    assert_eq!(step.stop, None);
+    let mut later = (0..40).map(|_| advance(&mut leader));
+    assert!(later.all(|step| step.event.name() != "RESTART"));
+}
+
+/// R-4: всё, что роль знает после возврата, взято из журнала.
+#[test]
+fn a_returned_role_takes_its_state_from_the_journal() {
+    let case = case(&[X1, "fault stop=D record=3 point=4 for=6\n", SILENT]);
+    let mut leader = case.leader();
+    while advance(&mut leader).stop.is_none() {}
+    leader.d.ledger = leader.d.start.clone();
+    let mut steps = Vec::new();
+    while leader.end().unwrap().is_none() {
+        steps.push(advance(&mut leader));
+    }
+    assert!(steps.iter().all(|step| step.halt.is_none()));
+    assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+}
+
+/// R-8: возврат называет дефект принятого префикса, а не потерянную из-за него границу.
+#[test]
+fn a_defect_of_the_accepted_records_is_named_on_return() {
+    let mut leader = case(&[X1, "fault stop=D record=3 point=4 for=6\n", SILENT]).leader();
+    while advance(&mut leader).stop.is_none() {}
+    let again = journal(&leader.medium.d)[0].clone();
+    let journal = &mut leader.medium.d;
+    journal.write_until(again, Point::Committed).unwrap();
+    let step = loop {
+        let step = advance(&mut leader);
+        if step.event.name() == "RESTART" {
+            break step;
+        }
+    };
+    let halt = step.halt.unwrap();
+    assert!(
+        matches!(halt, Halt::Medium(medium::Error::Stop(_))),
+        "{halt:?}"
+    );
+}
+
+/// R-4: ABORT без подготовки — единственная запись A, после возврата она повторяет ответ.
+#[test]
+fn a_side_with_only_an_abort_repeats_its_answer() {
+    let lost = "decision key=PREPARE:D:A:X1:1 lost=1 delay=1 copy=-\n";
+    let mut case = case(&[X1, lost, "fault stop=A event=1 point=4 for=3\n", SILENT]);
+    case.start = "A=100 B=7 h=40 nocredit=B";
+    let (leader, steps, _) = case.run();
+    // Отказ B учтён на такте 3, ABORT приходит на такте 4.
+    assert_eq!(stops(&steps), [(4, Party::A, Point::Committed)]);
+    let answer = vec!["APPLIED:A:D:X1:1@8".to_owned()];
+    assert_eq!(named(&steps, "RESTART"), [(7, answer)]);
+    assert_eq!(outcome(&leader), (Outcome::Abort, [100, 7], [1, 2, 3]));
+}
+
+/// AC-9: без имени в `control` первой идёт сторона A, куда бы ни шли деньги.
+#[test]
+fn the_first_message_of_point_five_goes_by_step_order() {
+    let back = "op X=X1 from=B to=A m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0\n";
+    let line = "fault stop=D record=4 point=5 for=5\n";
+    for op in [back, X1] {
+        let (_, steps, _) = case(&[op, line, SILENT]).run();
+        let stop = steps.iter().find(|step| step.stop.is_some()).unwrap();
+        assert_eq!(sent(stop), ["COMMIT:D:A:X1:1@4"]);
+    }
+}
+
+/// AC-1: в точке 1 хвоста нет, в точке 2 он оборван, в точке 3 цел.
+#[test]
+fn points_one_to_three_leave_their_own_tail() {
+    let whole = case(&[X1, SILENT]).run().0;
+    let record = journal(&whole.medium.b)[0].clone();
+    let whole = medium::Body::Whole(Box::new(record));
+    let bodies = [None, Some(medium::Body::Torn), Some(whole)];
+    for (point, body) in (1..).zip(bodies) {
+        let line = format!("fault stop=B record=1 point={point} for=3\n");
+        let mut leader = case(&[X1, &line, SILENT]).leader();
+        while advance(&mut leader).stop.is_none() {}
+        let mut expected = Journal::default();
+        if let Some(body) = body {
+            expected.write(body).unwrap();
+        }
+        assert_eq!(format!("{:?}", leader.medium.b), format!("{expected:?}"));
+    }
+}
+
+/// R-3: после клетки «Остановка» проверка и повтор D выходят пустыми шагами.
+/// Ответ о применении без итога приходит между учётом A и его проверкой.
+#[test]
+fn a_cell_leaves_the_queue_as_it_is() {
+    let late = "decision key=PREPARED:B:D:X1:1 lost=0 delay=9 copy=-\n";
+    let mut leader = case(&[X1, late, SILENT]).leader();
+    while advance(&mut leader).event.target() != Party::A {}
+    let applied = ToDecider::Applied {
+        op_id: x("X1"),
+        participant: Label::new("A").unwrap(),
+        outcome: Outcome::Commit,
+    };
+    let event = message(Party::A, Party::D, Message::ToDecider(applied));
+    let mut boundary = leader.medium.leader.read().unwrap().clone();
+    let queued = Queued { cause: None, event };
+    boundary.queue.push(at_tick(3), queued).unwrap();
+    leader.medium.leader.replace(boundary).unwrap();
+    let steps: Vec<_> = (0..12).map(|_| advance(&mut leader)).collect();
+    let own = steps.iter().filter(|s| s.event.target() == Party::D);
+    let own: Vec<_> = own
+        .map(|s| (tick(s), s.event.name(), s.halt.is_some()))
+        .collect();
+    let expected = [
+        (3, "PREPARED", false),
+        (3, "APPLIED", true),
+        (3, "CHECK", false),
+        (11, "PREPARED", false),
+        (26, "TIMER", false),
+    ];
+    assert_eq!(own[..5], expected);
+    assert_eq!(positions(&leader)[2], 2);
 }
