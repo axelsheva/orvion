@@ -1,0 +1,200 @@
+== Разница папки ci/ между базой и копией
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-26T16:21:51Z
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+Linux 6.12.113+deb13-amd64 x86_64
+cc (Debian 14.2.0-19) 14.2.0
+GNU ld (GNU Binutils for Debian) 2.44
+сверено: commit: c4a6f54be168a1d2530674f791ec10f07c4ba407
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.00s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.69s
+код 0
+сверено: предупреждений нет
+
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.08s
+     Running tests/t02.rs (target/debug/build/integration-tests/7600598b70946ffd/out/t02-7600598b70946ffd)
+t02_commit_a_first: test
+t02_commit_a_first_o1: test
+t02_commit_a_first_o2: test
+t02_commit_b_first: test
+t02_commit_b_first_o1: test
+t02_commit_b_first_o2: test
+t02_deadline_a_first: test
+t02_deadline_a_first_o1: test
+t02_deadline_a_first_o2: test
+t02_deadline_b_first: test
+t02_deadline_b_first_o1: test
+t02_deadline_b_first_o2: test
+t02_process_stops: test
+t02_refusal_a_first: test
+t02_refusal_b_first: test
+t02_stop_matrix: test
+
+16 tests, 0 benchmarks
+код 0
+сверено: предупреждений нет
+сверено: T02, функций в списке: 16
+
+== Команда 8: cargo test --locked -p integration-tests --test t02 -- --show-output
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
+     Running tests/t02.rs (target/debug/build/integration-tests/7600598b70946ffd/out/t02-7600598b70946ffd)
+
+running 16 tests
+test t02_commit_b_first ... ok
+test t02_commit_a_first ... ok
+test t02_refusal_a_first ... ok
+test t02_refusal_b_first ... ok
+test t02_commit_a_first_o2 ... ok
+test t02_commit_b_first_o2 ... ok
+test t02_commit_b_first_o1 ... ok
+test t02_commit_a_first_o1 ... ok
+test t02_deadline_a_first ... ok
+test t02_deadline_b_first_o2 ... ok
+test t02_deadline_a_first_o2 ... ok
+test t02_deadline_b_first ... ok
+test t02_deadline_b_first_o1 ... ok
+test t02_deadline_a_first_o1 ... ok
+test t02_process_stops ... ok
+test t02_stop_matrix ... FAILED
+
+successes:
+
+---- t02_process_stops stdout ----
+T02: остановок процесса 122
+
+
+successes:
+    t02_commit_a_first
+    t02_commit_a_first_o1
+    t02_commit_a_first_o2
+    t02_commit_b_first
+    t02_commit_b_first_o1
+    t02_commit_b_first_o2
+    t02_deadline_a_first
+    t02_deadline_a_first_o1
+    t02_deadline_a_first_o2
+    t02_deadline_b_first
+    t02_deadline_b_first_o1
+    t02_deadline_b_first_o2
+    t02_process_stops
+    t02_refusal_a_first
+    t02_refusal_b_first
+
+failures:
+
+---- t02_stop_matrix stdout ----
+особый случай t02_refusal_a_first_A1_1, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_2, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_3, PREPARE: записи [1, 2, 3]
+
+thread 't02_stop_matrix' (344) panicked at crates/integration-tests/tests/t02.rs:312:5:
+assertion `left == right` failed: trace_v=1 scenario=T02_REFUSAL_A_FIRST_A1_4 profile=M1 queue=Y1 seed=-
+start A=100 B=7 h=40 nocredit=B
+height none
+op X=X1 from=A to=B m=25 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0
+decision key=ABORT:D:A:X1:1 lost=0 delay=1 copy=-
+decision key=ABORT:D:A:X1:2 lost=0 delay=1 copy=-
+decision key=ABORT:D:B:X1:1 lost=0 delay=2 copy=-
+decision key=ACCEPTED:D:K:X1:1 lost=0 delay=1 copy=-
+decision key=APPLIED:A:D:X1:1 lost=0 delay=1 copy=-
+decision key=APPLIED:B:D:X1:1 lost=0 delay=1 copy=-
+decision key=PREPARE:D:A:X1:1 lost=0 delay=1 copy=-
+decision key=PREPARE:D:B:X1:1 lost=0 delay=1 copy=-
+decision key=QUERY:A:D:X1:1 lost=0 delay=1 copy=-
+decision key=REFUSED:B:D:X1:1 lost=0 delay=1 copy=-
+decision key=REQUEST:K:D:X1:1 lost=0 delay=1 copy=-
+fault stop=A record=1 point=4 for=3
+control silent=K
+expect X=X1 result=ABORT A=100 B=7 records=2/2/4
+limit steps=5000 ticks=5000
+step=1 tick=0 order=1 target=ENV event=SUBMIT X=X1 cause_ref=input stop=- record=- pos=0/0/0 sent=REQUEST:K:D:X1:1@1 code=OK
+step=2 tick=1 order=2 target=D event=REQUEST X=X1 cause_ref=1 stop=- record=BIND pos=0/0/1 sent=ACCEPTED:D:K:X1:1@2,PREPARE:D:A:X1:1@2,PREPARE:D:B:X1:1@2 code=OK
+step=3 tick=2 order=4 target=ENV event=ACCEPTED X=X1 cause_ref=2 stop=- record=- pos=0/0/1 sent=- code=OK
+step=4 tick=2 order=5 target=A event=PREPARE X=X1 cause_ref=2 stop=4 record=PREPARE pos=1/0/1 sent=- code=OK
+step=5 tick=2 order=6 target=B event=PREPARE X=X1 cause_ref=2 stop=- record=REFUSE pos=1/1/1 sent=REFUSED:B:D:X1:1@3 code=OK
+step=6 tick=3 order=9 target=D event=REFUSED X=X1 cause_ref=5 stop=- record=EVIDENCE pos=1/1/2 sent=- code=OK
+step=7 tick=3 order=11 target=D event=CHECK X=X1 cause_ref=6 stop=- record=RESULT pos=1/1/3 sent=ABORT:D:A:X1:1@4,ABORT:D:B:X1:1@5 code=OK
+step=8 tick=4 order=12 target=A event=ABORT X=X1 cause_ref=7 stop=- record=- pos=1/1/3 sent=- code=OK
+step=9 tick=5 order=8 target=A event=RESTART X=- cause_ref=4 stop=- record=- pos=1/1/3 sent=QUERY:A:D:X1:1@6 code=OK
+step=10 tick=5 order=13 target=B event=ABORT X=X1 cause_ref=7 stop=- record=APPLY pos=1/2/3 sent=APPLIED:B:D:X1:1@6 code=OK
+step=11 tick=6 order=14 target=D event=QUERY X=X1 cause_ref=9 stop=- record=- pos=1/2/3 sent=ABORT:D:A:X1:2@7 code=OK
+step=12 tick=6 order=16 target=D event=APPLIED X=X1 cause_ref=10 stop=- record=- pos=1/2/3 sent=- code=OK
+step=13 tick=7 order=17 target=A event=ABORT X=X1 cause_ref=11 stop=- record=APPLY pos=2/2/3 sent=APPLIED:A:D:X1:1@8 code=OK
+step=14 tick=8 order=18 target=D event=APPLIED X=X1 cause_ref=13 stop=- record=- pos=2/2/3 sent=- code=OK
+step=15 tick=25 order=3 target=ENV event=TIMER X=X1 cause_ref=1 stop=- record=- pos=2/2/3 sent=- code=OK
+step=16 tick=26 order=7 target=D event=TIMER X=X1 cause_ref=2 stop=- record=- pos=2/2/3 sent=- code=OK
+step=17 tick=27 order=10 target=B event=TIMER X=X1 cause_ref=5 stop=- record=- pos=2/2/3 sent=- code=OK
+step=18 tick=30 order=15 target=A event=TIMER X=X1 cause_ref=9 stop=- record=- pos=2/2/3 sent=- code=OK
+verdict=incomplete exit=2 code=- steps=18 facts=0/1
+
+  left: Incomplete
+ right: Passed
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    t02_stop_matrix
+
+test result: FAILED. 15 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.43s
+
+error: test failed, to rerun pass `-p integration-tests --test t02`
+код 101
+СТОП: команда 8: код 101

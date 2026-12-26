@@ -1,0 +1,170 @@
+100c100
+<     "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+---
+>     "test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
+== Паспорт среды, снимок архива 20261213T000000Z
+2026-12-26T16:10:50Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+Linux 6.8.0-155-generic x86_64
+виртуализация: kvm
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+4
+Mem:            7941         587        5886           1        1730        7353
+ext4   18.3G
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+rustup 1.29.4 (373310ae7 2026-12-15)
+сверено: пакет gcc: 4:13.2.0-7ubuntu1
+сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
+сверено: пакет binutils: 2.42-4ubuntu2.11
+сверено: пакет libc6-dev: 2.39-0ubuntu8.13
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
+сверено: commit: 45541549c4a8d53c8512a19daabcff49886e44cd
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.26s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.36s
+код 0
+сверено: предупреждений нет
+
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.81s
+     Running tests/t02.rs (target/debug/build/integration-tests/83ad75f45f967ac7/out/t02-83ad75f45f967ac7)
+t02_commit_a_first: test
+t02_commit_a_first_o1: test
+t02_commit_a_first_o2: test
+t02_commit_b_first: test
+t02_commit_b_first_o1: test
+t02_commit_b_first_o2: test
+t02_deadline_a_first: test
+t02_deadline_a_first_o1: test
+t02_deadline_a_first_o2: test
+t02_deadline_b_first: test
+t02_deadline_b_first_o1: test
+t02_deadline_b_first_o2: test
+t02_process_stops: test
+t02_refusal_a_first: test
+t02_refusal_b_first: test
+t02_stop_matrix: test
+
+16 tests, 0 benchmarks
+код 0
+сверено: предупреждений нет
+сверено: T02, функций в списке: 16
+
+== Команда 8: cargo test --locked -p integration-tests --test t02 -- --show-output
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running tests/t02.rs (target/debug/build/integration-tests/83ad75f45f967ac7/out/t02-83ad75f45f967ac7)
+
+running 16 tests
+test t02_commit_b_first ... ok
+test t02_commit_a_first ... ok
+test t02_commit_a_first_o2 ... ok
+test t02_commit_a_first_o1 ... ok
+test t02_commit_b_first_o1 ... ok
+test t02_commit_b_first_o2 ... ok
+test t02_deadline_a_first ... ok
+test t02_deadline_a_first_o1 ... ok
+test t02_deadline_a_first_o2 ... ok
+test t02_deadline_b_first_o1 ... ok
+test t02_deadline_b_first ... ok
+test t02_deadline_b_first_o2 ... ok
+test t02_refusal_a_first ... ok
+test t02_refusal_b_first ... ok
+test t02_process_stops ... ok
+test t02_stop_matrix ... ok
+
+successes:
+
+---- t02_process_stops stdout ----
+T02: остановок процесса 122
+
+---- t02_stop_matrix stdout ----
+особый случай t02_refusal_a_first_A1_1, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_2, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_3, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_4, PREPARE: записи [2, 2, 3]
+особый случай t02_refusal_b_first_A1_1, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_b_first_A1_2, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_b_first_A1_3, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_b_first_A1_4, PREPARE: записи [2, 2, 3]
+T02: случаев матрицы 240
+
+
+successes:
+    t02_commit_a_first
+    t02_commit_a_first_o1
+    t02_commit_a_first_o2
+    t02_commit_b_first
+    t02_commit_b_first_o1
+    t02_commit_b_first_o2
+    t02_deadline_a_first
+    t02_deadline_a_first_o1
+    t02_deadline_a_first_o2
+    t02_deadline_b_first
+    t02_deadline_b_first_o1
+    t02_deadline_b_first_o2
+    t02_process_stops
+    t02_refusal_a_first
+    t02_refusal_b_first
+    t02_stop_matrix
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+
+код 0
+сверено: предупреждений нет
+СТОП: T02, итог: ожидалось «test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out», получено «test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out»

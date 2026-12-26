@@ -1,0 +1,839 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+status: done
+== Пакеты и Rust
+channel.toml: OK
+== Паспорт среды, снимок архива 20261213T000000Z
+2026-12-26T16:14:47Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+Linux 6.8.0-155-generic x86_64
+виртуализация: kvm
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+4
+Mem:            7941         588        5894           1        1721        7353
+ext4   18.3G
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+rustup 1.29.4 (373310ae7 2026-12-15)
+сверено: пакет gcc: 4:13.2.0-7ubuntu1
+сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
+сверено: пакет binutils: 2.42-4ubuntu2.11
+сверено: пакет libc6-dev: 2.39-0ubuntu8.13
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
+сверено: commit: 356b0b0244f1251897d2d3657399ec3e32bf9089
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.33s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.53s
+код 0
+сверено: предупреждений нет
+
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s
+     Running tests/t02.rs (target/debug/build/integration-tests/83ad75f45f967ac7/out/t02-83ad75f45f967ac7)
+t02_commit_a_first: test
+t02_commit_a_first_o1: test
+t02_commit_a_first_o2: test
+t02_commit_b_first: test
+t02_commit_b_first_o1: test
+t02_commit_b_first_o2: test
+t02_deadline_a_first: test
+t02_deadline_a_first_o1: test
+t02_deadline_a_first_o2: test
+t02_deadline_b_first: test
+t02_deadline_b_first_o1: test
+t02_deadline_b_first_o2: test
+t02_process_stops: test
+t02_refusal_a_first: test
+t02_refusal_b_first: test
+t02_stop_matrix: test
+
+16 tests, 0 benchmarks
+код 0
+сверено: предупреждений нет
+сверено: T02, функций в списке: 16
+
+== Команда 8: cargo test --locked -p integration-tests --test t02 -- --show-output
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running tests/t02.rs (target/debug/build/integration-tests/83ad75f45f967ac7/out/t02-83ad75f45f967ac7)
+
+running 16 tests
+test t02_commit_a_first_o2 ... ok
+test t02_commit_a_first_o1 ... ok
+test t02_commit_b_first ... ok
+test t02_commit_a_first ... ok
+test t02_commit_b_first_o2 ... ok
+test t02_commit_b_first_o1 ... ok
+test t02_deadline_a_first ... ok
+test t02_deadline_a_first_o1 ... ok
+test t02_deadline_b_first ... ok
+test t02_deadline_a_first_o2 ... ok
+test t02_deadline_b_first_o1 ... ok
+test t02_refusal_a_first ... ok
+test t02_refusal_b_first ... ok
+test t02_deadline_b_first_o2 ... ok
+test t02_process_stops ... ok
+test t02_stop_matrix ... ok
+
+successes:
+
+---- t02_process_stops stdout ----
+T02: остановок процесса 122
+
+---- t02_stop_matrix stdout ----
+особый случай t02_refusal_a_first_A1_1, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_2, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_3, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_a_first_A1_4, PREPARE: записи [2, 2, 3]
+особый случай t02_refusal_b_first_A1_1, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_b_first_A1_2, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_b_first_A1_3, PREPARE: записи [1, 2, 3]
+особый случай t02_refusal_b_first_A1_4, PREPARE: записи [2, 2, 3]
+T02: случаев матрицы 240
+
+
+successes:
+    t02_commit_a_first
+    t02_commit_a_first_o1
+    t02_commit_a_first_o2
+    t02_commit_b_first
+    t02_commit_b_first_o1
+    t02_commit_b_first_o2
+    t02_deadline_a_first
+    t02_deadline_a_first_o1
+    t02_deadline_a_first_o2
+    t02_deadline_b_first
+    t02_deadline_b_first_o1
+    t02_deadline_b_first_o2
+    t02_process_stops
+    t02_refusal_a_first
+    t02_refusal_b_first
+    t02_stop_matrix
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+код 0
+сверено: предупреждений нет
+сверено: T02, итог: test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+сверено: T02, матрица: T02: случаев матрицы 240
+сверено: T02, процесс: T02: остановок процесса 122
+
+== Команда 9: cargo test --workspace --locked
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+   Compiling types v0.1.0 (orvion/crates/types)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.95s
+     Running unittests src/lib.rs (target/debug/build/integration-tests/c85fda57203d26af/out/integration_tests-c85fda57203d26af)
+
+running 161 tests
+test classes::tests::a_height_at_a_standing_role_is_not_a_message ... ok
+test classes::tests::a_point_counts_without_a_record ... ok
+test classes::tests::a_loss_and_a_second_copy_are_apart ... ok
+test classes::tests::an_abort_is_split_by_its_basis ... ok
+test classes::tests::a_message_counts_as_standing_only_before_the_restart ... ok
+test classes::tests::the_names_are_different ... ok
+test classes::tests::a_refusal_is_split_by_its_reason ... ok
+test classes::tests::every_role_can_stand ... ok
+test classes::tests::two_operations_in_opposite_directions_keep_their_senders ... ok
+test compare::every_element_has_a_refused_pair ... ok
+test classes::tests::the_side_that_applies_first_is_named_by_its_part_in_the_operation ... ok
+test compare::two_readers_agree ... ok
+test classes::tests::two_operations_with_one_outcome_give_one_class ... ok
+test examples::e02_commit_is_applied_by_b_first ... ok
+test examples::e01_commit_is_applied_by_a_first ... ok
+test examples::e03_abort_by_the_deadline_is_applied_by_a_first ... ok
+test examples::e04_abort_by_the_deadline_is_applied_by_b_first ... ok
+test examples::e06_a_late_request_after_abort_writes_nothing ... ok
+test examples::e05_the_recipient_refuses ... ok
+test examples::e07_a_the_recipient_repeats_prepared_after_a_stop ... ok
+test examples::e07_b_the_decider_stops_before_both_answers ... ok
+test examples::e08_the_outcome_survives_the_deadline_and_a_stop ... ok
+test classes::tests::every_role_and_point_has_its_own_class ... ok
+test examples::e10_a_zero_is_not_an_amount ... ok
+test examples::e10_b_a_negative_number_is_not_an_amount ... ok
+test examples::e09_every_request_gets_its_answer ... ok
+test examples::e10_e_an_amount_above_the_limit_is_not_read ... ok
+test examples::e10_d_one_unit_more_is_refused ... ok
+test examples::e10_v_one_unit_is_paid ... ok
+test examples::e10_g_the_whole_balance_is_paid ... ok
+test examples::e09_4_a_stop_on_a_read_keeps_one_answer ... ok
+test examples::e10_zh_the_same_right_is_refused_and_the_key_stays_free ... ok
+test examples::e09_8_a_stop_on_a_link_keeps_one_answer ... ok
+test examples::e11_a_the_recipient_reaches_the_limit ... ok
+test examples::e11_b_the_recipient_refuses_above_the_limit ... ok
+test examples::e12_a_evidence_before_the_deadline_counts ... ok
+test examples::e12_b_evidence_at_the_deadline_counts ... ok
+test examples::e12_d_a_refusal_at_the_deadline_counts ... ok
+test examples::e11_v_an_expected_credit_counts_in_the_limit ... ok
+test examples::e12_e_a_refusal_after_the_deadline_does_not_count ... ok
+test examples::e12_g_counted_evidence_outlives_the_deadline ... ok
+test examples::e12_v_evidence_after_the_deadline_does_not_count ... ok
+test examples::e12_zh_a_request_after_the_deadline_is_denied ... ok
+test examples::e12_z_everything_at_the_deadline_is_in_time ... ok
+test examples::e12_zh_a_stop_on_a_denial_keeps_one_answer ... ok
+test examples::e13_b_the_answer_is_counted_first_after_the_quorum_returns ... ok
+test examples::e13_v_the_height_is_written_first_after_the_quorum_returns ... ok
+test examples::e14_a_both_payments_fit ... ok
+test examples::e14_d_payments_in_opposite_directions_fit ... ok
+test examples::e14_b_the_first_payment_leaves_too_little ... ok
+test examples::e14_e_money_on_the_way_cannot_be_spent ... ok
+test examples::e16_a_only_the_binding ... ok
+test examples::e14_g_neither_payment_passes ... ok
+test examples::e14_v_the_order_at_the_sender_decides ... ok
+test examples::e16_b_only_the_recipient_is_prepared ... ok
+test examples::e16_d_a_commit_with_one_prepared ... ok
+test examples::e16_e_the_sender_has_its_money_back_first ... ok
+test examples::e16_g_an_applied_commit_without_an_outcome ... ok
+test examples::e16_i_two_operations_are_on_the_way ... ok
+test examples::e16_v_the_refusal_is_not_counted_yet ... ok
+test examples::e16_z_an_abort_by_the_deadline_at_the_deadline ... ok
+test examples::e16_zh_an_applied_commit_without_a_preparation ... ok
+test examples::e17_a_paid_commit_is_applied_by_a_first ... ok
+test examples::e19_a_paid_abort_returns_everything ... ok
+test examples::e18_a_paid_commit_is_applied_by_b_first ... ok
+test examples::e20_the_fee_limit_and_the_replacement ... ok
+test observer::tests::a_false_refusal_of_the_recipient_is_refusal ... ok
+test observer::tests::a_fee_pair_of_a_row_with_another_amount_is_ref ... ok
+test observer::tests::a_binding_with_the_fee_pair_of_a_request_row_passes_ref ... ok
+test observer::tests::a_foreign_request_is_refused_and_a_stale_map_is_proved ... ok
+test observer::tests::a_negative_balance_is_range ... ok
+test observer::tests::a_participant_with_another_fee_pair_of_the_input_is_set ... ok
+test observer::tests::a_pending_to_a_participant_needs_a_binding_without_a_result ... ok
+test observer::tests::a_recipient_over_the_limit_is_range ... ok
+test observer::tests::a_second_commit_at_the_sender_is_once ... ok
+test observer::tests::a_second_equal_result_is_once ... ok
+test observer::tests::a_short_debit_on_a_closed_slice_is_ref ... ok
+test observer::tests::a_short_return_at_the_sender_is_sum_without_a_substituted_sum ... ok
+test observer::tests::an_abort_at_the_sender_only_keeps_the_sum_but_the_slice_is_pending ... ok
+test observer::tests::an_answer_from_a_record_needs_that_record ... ok
+test observer::tests::an_answer_needs_a_record_of_its_own_operation ... ok
+test observer::tests::an_answer_needs_a_record_that_follows_from_the_prefix ... ok
+test observer::tests::an_unexpected_halt_is_stop_and_a_planned_stop_is_not ... ok
+test observer::tests::an_unknown_boundary_is_not_an_empty_journal ... ok
+test observer::tests::answers_of_a_timer_and_a_restart_come_from_records ... ok
+test observer::tests::each_of_the_nine_impossible_sets_is_set ... ok
+test observer::tests::a_clean_run_with_request_rows_has_no_violation ... ok
+test observer::tests::each_z06_input_gets_its_code ... ok
+test observer::tests::not_applied_is_true_only_without_an_apply_record ... ok
+test observer::tests::of_two_violations_the_upper_code_is_named ... ok
+test observer::tests::range_counts_the_reserve_and_the_accrued_fee ... ok
+test observer::tests::every_answer_without_a_record_is_checked_against_the_request_and_the_journal ... ok
+test observer::tests::the_observer_reads_role_state_only_for_the_reply_type ... ok
+test observer::tests::the_paid_sum_drops_by_the_burned_half_when_the_sender_applies ... ok
+test observer::tests::the_sum_is_107_after_every_event_of_t02 ... ok
+test examples::e13_a_without_a_quorum_nothing_is_decided ... ok
+test observer::tests::a_process_stop_on_any_step_of_t02_keeps_the_result ... ok
+test observer::tests::two_commits_of_one_replay_key_are_key ... ok
+test reference::tests::a_binding_without_an_intent_is_an_error ... ok
+test reference::tests::a_fee_in_m1_is_an_error ... ok
+test reference::tests::a_fee_that_the_input_does_not_offer_is_an_error ... ok
+test reference::tests::a_refusal_of_a_recorded_x_is_an_error ... ok
+test reference::tests::a_result_without_an_open_binding_is_an_error ... ok
+test reference::tests::a_transfer_to_the_same_right_is_an_error ... ok
+test reference::tests::a_wrong_intent_in_the_records_changes_nothing ... ok
+test reference::tests::ac1_a_broken_apply_sum_changes_nothing ... ok
+test reference::tests::ac1_the_reference_names_only_record_types ... ok
+test reference::tests::ac2_c1_commit_and_abort ... ok
+test reference::tests::ac3_every_reason_true_and_false ... ok
+test reference::tests::ac4_c1_roots_after_commit ... ok
+test reference::tests::ac5_a_total_above_max ... ok
+test reference::tests::ac6_m3_fee ... ok
+test reference::tests::ac7_commit_without_funds_or_above_the_limit ... ok
+test reference::tests::ac8_an_abort_and_open_holds_leave_no_trace_in_the_root ... ok
+test reference::tests::results_are_applied_in_the_order_of_d ... ok
+test reference::tests::the_limit_counts_reserved_and_accrued ... ok
+test runs::tests::the_set_needs_every_run_and_ten_runs_of_every_class ... ok
+test runs::tests::the_words_of_the_set_name_its_code ... ok
+test second_reader::tests::document_deviations ... ok
+test second_reader::tests::every_element_has_its_own_error ... ok
+test second_reader::tests::every_element_is_checked ... ok
+test second_reader::tests::label_length ... ok
+test second_reader::tests::left_to_state_and_authority ... ok
+test second_reader::tests::line_length ... ok
+test second_reader::tests::list_count ... ok
+test second_reader::tests::number_limits ... ok
+test second_reader::tests::samples ... ok
+test second_reader::tests::shape ... ok
+test shrink::tests::a_failure_with_one_difference_is_another_failure ... ok
+test shrink::tests::an_operation_counted_in_a_result_stays ... ok
+test shrink::tests::an_unreadable_attempt_does_not_run ... ok
+test shrink::tests::answers_leave_with_their_requests ... ok
+test shrink::tests::the_order_starts_again_after_a_success ... ok
+test shrink::tests::z09_answers ... ok
+test verdict::tests::a_bad_input_is_invalid_before_the_first_step ... ok
+test verdict::tests::a_failure_names_the_step_but_not_its_number_or_operation ... ok
+test verdict::tests::a_failure_without_a_code_has_its_own_name ... ok
+test verdict::tests::a_missing_fact_is_told_by_what_was_there_instead ... ok
+test verdict::tests::a_run_with_injections_is_replayed_byte_for_byte ... ok
+test verdict::tests::a_spoil_does_not_move_the_stop_of_the_role ... ok
+test verdict::tests::a_spoiled_copy_is_seen_by_the_observer_only ... ok
+test verdict::tests::a_stop_counts_only_in_the_expected_cell ... ok
+test verdict::tests::an_expected_refusal_of_the_request_is_passed ... ok
+test verdict::tests::an_injected_message_takes_no_key_no_fate_and_no_answer ... ok
+test verdict::tests::an_injected_prepare_carries_the_binding_of_the_decider ... ok
+test verdict::tests::an_injection_is_numbered_after_the_other_first_events ... ok
+test verdict::tests::an_open_operation_at_rest_is_incomplete_even_with_the_fact ... ok
+test verdict::tests::an_operation_closed_by_words_only_is_still_open ... ok
+test verdict::tests::an_unknown_journal_is_invalid_whatever_was_expected ... ok
+test verdict::tests::an_unused_part_of_the_input_is_invalid_only_at_rest ... ok
+test verdict::tests::each_part_of_a_fact_matters ... ok
+test verdict::tests::edits_keep_their_places_in_the_copy ... ok
+test verdict::tests::every_state_of_a_role_is_told_apart ... ok
+test verdict::tests::facts_come_from_the_real_journals ... ok
+test verdict::tests::the_last_line_is_exact ... ok
+test verdict::tests::the_limit_yields_to_rest_and_to_a_violation ... ok
+test observer::tests::three_hundred_runs_without_faults_are_clean_after_every_step ... ok
+test verdict::tests::z07_answers ... ok
+test observer::tests::three_hundred_runs_with_faults_are_clean_after_every_step ... ok
+test observer::tests::three_hundred_runs_with_process_stops_are_clean_after_every_step ... ok
+test verdict::tests::three_hundred_random_runs_pass_and_repeat ... ok
+
+test result: ok. 161 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.40s
+
+     Running unittests src/bin/p0.rs (target/debug/build/integration-tests/29837da7abd6c0a3/out/p0-29837da7abd6c0a3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/p0.rs (target/debug/build/integration-tests/b40d566741a075d7/out/p0-b40d566741a075d7)
+
+running 18 tests
+test a_failed_seed_saves_its_trace ... ok
+test a_failed_trace_is_saved_before_the_output ... ok
+test a_minimal_trace_stays_the_same ... ok
+test a_real_failure_is_shrunk_and_both_traces_repeat_it ... ok
+test a_replay_without_the_course_saves_a_failed_trace ... ok
+test a_run_gives_a_class_one_at_most ... ok
+test a_changed_course_is_invalid_but_the_new_verdict_is_shown ... ok
+test a_failed_run_fails_the_set_and_its_trace_is_replayed ... ok
+test a_seed_gives_one_output_in_two_processes ... ok
+test a_trace_that_cannot_be_saved_keeps_the_code ... ok
+test a_wrong_command_line_runs_nothing ... ok
+test an_unreadable_file_gives_a_reason ... ok
+test a_set_names_the_reason_of_an_invalid_run ... ok
+test nothing_is_shrunk_without_a_failure_that_repeats ... ok
+test the_input_of_seed_one_is_the_input_of_the_document ... ok
+test a_set_prints_every_seed_and_every_counter ... ok
+test a_second_run_that_differs_makes_the_run_invalid ... ok
+test only_another_range_is_called_another_set ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.61s
+
+     Running tests/t02.rs (target/debug/build/integration-tests/83ad75f45f967ac7/out/t02-83ad75f45f967ac7)
+
+running 16 tests
+test t02_commit_b_first ... ok
+test t02_commit_a_first_o1 ... ok
+test t02_commit_a_first ... ok
+test t02_commit_a_first_o2 ... ok
+test t02_commit_b_first_o1 ... ok
+test t02_deadline_a_first_o2 ... ok
+test t02_commit_b_first_o2 ... ok
+test t02_deadline_a_first_o1 ... ok
+test t02_deadline_a_first ... ok
+test t02_deadline_b_first ... ok
+test t02_deadline_b_first_o2 ... ok
+test t02_deadline_b_first_o1 ... ok
+test t02_refusal_a_first ... ok
+test t02_refusal_b_first ... ok
+test t02_process_stops ... ok
+test t02_stop_matrix ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.54s
+
+     Running unittests src/lib.rs (target/debug/build/ledger/f7991c4aa4d7738c/out/ledger-f7991c4aa4d7738c)
+
+running 76 tests
+test decision::tests::a_participant_journal_cannot_decide ... ok
+test decision::tests::ac1_the_expiry_height_is_still_in_time ... ok
+test decision::tests::ac3_a_later_height_keeps_the_outcome_of_a_full_set ... ok
+test decision::tests::ac2_the_last_evidence_does_not_write_the_result ... ok
+test decision::tests::ac4_a_new_height_is_recorded_in_every_state ... ok
+test decision::tests::ac3_every_basis_of_the_result ... ok
+test decision::tests::ac4_a_question_about_the_outcome_in_every_state ... ok
+test decision::tests::ac4_the_same_evidence_again ... ok
+test decision::tests::ac4_an_applied_answer_in_every_state ... ok
+test decision::tests::ac4_another_evidence_stops ... ok
+test decision::tests::ac4_first_evidence_in_every_state ... ok
+test decision::tests::ac5_local_time_repeats_to_those_who_did_not_answer ... ok
+test decision::tests::ac6_an_incomplete_set_waits_and_a_refusal_wins_over_the_expiry ... ok
+test decision::tests::ac5_a_restart_repeats_to_both_and_writes_nothing ... ok
+test decision::tests::ac7_a_foreign_x_or_participant_stops ... ok
+test decision::tests::ac8_a_height_not_above_the_recorded_one_writes_nothing ... ok
+test intake::tests::a_participant_journal_cannot_receive_requests ... ok
+test decision::tests::ac7_the_first_member_is_named_of_two_refusals ... ok
+test intake::tests::ac1_row10_binds_and_asks_both_participants ... ok
+test intake::tests::ac1_row1_wrong_form_is_refused_without_a_record ... ok
+test intake::tests::ac1_row3_a_status_key_with_other_content_is_a_conflict ... ok
+test intake::tests::ac1_row3_other_content_under_the_same_key_is_a_conflict ... ok
+test intake::tests::ac1_row4_an_old_map_gives_stale_map_with_the_current_number ... ok
+test intake::tests::ac1_row8_a_passed_expiry_is_a_recorded_refusal ... ok
+test intake::tests::ac1_row9_a_fee_over_the_limit_is_a_recorded_refusal ... ok
+test intake::tests::ac1_row5_a_bound_x_links_a_new_request ... ok
+test intake::tests::ac1_row6_no_permission_is_refused_without_a_record ... ok
+test intake::tests::ac2_repeat_with_a_new_signature_returns_the_saved_answer ... ok
+test intake::tests::ac4_the_binding_keeps_its_fee_after_the_fee_changes ... ok
+test intake::tests::ac5_a_repeated_status_keeps_the_saved_pending ... ok
+test intake::tests::ac6_another_intent_for_a_bound_x_is_a_form_refusal ... ok
+test intake::tests::ac7_status_of_an_aborted_and_of_an_unbound_x ... ok
+test intake::tests::ac8_the_borders_are_accepted ... ok
+test participant::tests::ac11_a_request_for_another_side_stops ... ok
+test participant::tests::ac1_a_right_without_credits_can_still_pay ... ok
+test participant::tests::ac10_after_abort_without_prepare_any_binding_gets_the_abort ... ok
+test participant::tests::ac1_refusal_records_the_unchanged_balances ... ok
+test participant::tests::ac1_each_reason_is_given ... ok
+test participant::tests::ac1_the_first_broken_line_gives_the_reason ... ok
+test participant::tests::ac2_expected_credits_count_towards_the_limit ... ok
+test participant::tests::ac4_postings_move_money_once ... ok
+test participant::tests::ac5_replay_key_is_free_after_abort_and_spent_after_commit ... ok
+test participant::tests::ac6_commit_burns_half_of_the_base_rounded_down ... ok
+test participant::tests::ac8_accrued_fee_is_not_bound_money ... ok
+test participant::tests::ac3_ac12_every_cell_for_the_sender ... ok
+test participant::tests::ac3_ac12_every_cell_for_the_recipient ... ok
+test participant::tests::ac8_conflict_ends_where_free_plus_reserved_ends ... ok
+test participant::tests::ac8_free_money_must_cover_the_sum_and_the_fee ... ok
+test participant::tests::ac8_expected_credit_is_not_bound_money ... ok
+test participant::tests::ac9_bound_money_alone_reaches_the_limit ... ok
+test participant::tests::ac9_accrued_fee_alone_reaches_the_limit ... ok
+test participant::tests::the_decider_has_no_participant_rules ... ok
+test participant::tests::restart_answers_for_the_named_operation_only ... ok
+test state::tests::a_link_to_an_unbound_x_stops ... ok
+test state::tests::ac1_bind_keeps_binding_and_answer ... ok
+test state::tests::ac1_apply_posts_and_closes_the_operation ... ok
+test state::tests::ac1_deny_keeps_the_answer_and_binds_nothing ... ok
+test state::tests::a_record_that_contradicts_the_prefix_stops ... ok
+test state::tests::ac1_evidence_keeps_participant_verdict_and_height ... ok
+test state::tests::ac1_height_raises_the_height ... ok
+test state::tests::ac1_link_adds_a_request_to_the_same_binding ... ok
+test state::tests::ac1_read_keeps_the_answer_with_position_and_height ... ok
+test state::tests::ac1_refuse_keeps_the_reason_and_the_balances ... ok
+test state::tests::ac1_prepare_binds_money_at_the_sender_only ... ok
+test state::tests::ac1_result_keeps_the_outcome_and_its_basis ... ok
+test state::tests::ac3_no_state_and_no_answer_before_acceptance ... ok
+test state::tests::ac4_a_broken_prefix_stops_the_role ... ok
+test state::tests::ac4_every_kind_of_another_role_stops ... ok
+test state::tests::ac4_an_unknown_kind_stops_the_role ... ok
+test state::tests::ac5_types_is_the_only_direct_dependency ... ok
+test state::tests::ac6_transfer_from_b_to_a_with_a_fee ... ok
+test state::tests::ac7_a_later_height_leaves_the_saved_answer ... ok
+test state::tests::ac7_replay_key_is_busy_then_spent_or_free ... ok
+test tests::empty ... ok
+test state::tests::ac2_balances_of_every_cut ... ok
+test state::tests::ac7_saved_answers_after_d6 ... ok
+
+test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/simulator/5b6adafffefae275/out/simulator-5b6adafffefae275)
+
+running 224 tests
+test clock::tests::binding_messages_go_to_k_a_b ... ok
+test clock::tests::lost_first_copy_and_second_copy_take_two_numbers ... ok
+test clock::tests::closed_channel_takes_exactly_one_number ... ok
+test clock::tests::check_put_on_the_same_tick_waits_for_smaller_number ... ok
+test clock::tests::past_tick_is_rejected_and_clock_follows_events ... ok
+test clock::tests::send_without_second_copy_takes_one_number ... ok
+test clock::tests::smaller_tick_leaves_first_then_smaller_number ... ok
+test clock::tests::start_numbers_go_by_kind_then_by_scenario_row ... ok
+test clock::tests::step_sends_by_x_then_check_return_height_retries ... ok
+test fates::tests::a_message_without_a_decision_takes_one_tick ... ok
+test fates::tests::draw_loses_nothing_from_tick_400 ... ok
+test fates::tests::a_copy_goes_on_from_the_same_place ... ok
+test fates::tests::a_lost_first_copy_and_an_arriving_second_one ... ok
+test fates::tests::draw_takes_four_answers_and_the_decision_wins ... ok
+test fates::tests::draw_without_a_seed_is_refused ... ok
+test fates::tests::draw_without_decisions_starts_at_answer_32 ... ok
+test fates::tests::removing_an_operation_keeps_the_fates_of_the_other ... ok
+test fates::tests::the_second_send_of_the_same_message_is_number_two ... ok
+test fates::tests::each_of_the_four_parts_has_its_own_numbers ... ok
+test fates::tests::unused_decisions_are_listed ... ok
+test fates::tests::replay_of_the_record_gives_the_same_fates_without_the_generator ... ok
+test input::tests::a_fee_base_above_the_fee_is_refused ... ok
+test input::tests::a_fee_in_m1_is_refused ... ok
+test input::tests::a_refusal_names_the_line ... ok
+test inject::tests::a_body_of_another_form_is_refused ... ok
+test inject::tests::every_edit_body_is_read ... ok
+test input::tests::a_repeat_is_refused ... ok
+test input::tests::an_input_without_optional_lines_is_accepted ... ok
+test input::tests::an_incomplete_input_is_refused_with_its_reason ... ok
+test input::tests::another_spelling_of_the_input_is_refused ... ok
+test input::tests::every_field_of_the_t02_example_is_read ... ok
+test input::tests::seed_takes_the_whole_u64 ... ok
+test input::tests::the_forms_of_other_lines_give_their_values ... ok
+test input::tests::y1_none_and_pairs_are_three_values ... ok
+test leader::tests::a_cell_leaves_the_queue_as_it_is ... ok
+test input::tests::writing_gives_the_source_bytes ... ok
+test leader::tests::a_cell_wins_over_a_planned_stop ... ok
+test leader::tests::a_closed_channel_loses_both_copies ... ok
+test inject::tests::every_message_body_is_read ... ok
+test input::tests::a_wrong_value_is_refused_by_its_field ... ok
+test leader::tests::a_halted_decider_takes_no_request ... ok
+test leader::tests::a_defect_of_the_accepted_records_is_named_on_return ... ok
+test leader::tests::a_closed_channel_loses_what_is_sent_before_its_end ... ok
+test leader::tests::a_goes_before_b_when_the_money_goes_back ... ok
+test leader::tests::a_halted_participant_neither_writes_nor_answers ... ok
+test leader::tests::a_halted_sender_names_its_state_and_goes_silent ... ok
+test leader::tests::a_height_below_the_recorded_one_does_not_come_again ... ok
+test leader::tests::a_height_recorded_at_the_stop_is_not_repeated ... ok
+test leader::tests::a_lost_applied_repeats_the_outcome_to_that_side_only ... ok
+test leader::tests::a_lost_message_is_repeated_after_twenty_five_ticks ... ok
+test leader::tests::a_height_stopped_before_the_boundary_comes_every_tick ... ok
+test leader::tests::a_passed_deadline_is_checked_in_binding_order ... ok
+test leader::tests::a_request_row_binds_its_own_fee_base ... ok
+test leader::tests::a_refused_side_has_not_applied_yet ... ok
+test leader::tests::a_returned_decider_checks_the_outcome_on_the_same_tick ... ok
+test leader::tests::a_request_row_brings_its_own_fee_and_does_not_open_k ... ok
+test leader::tests::a_returned_decider_skips_operations_without_a_binding ... ok
+test leader::tests::a_process_stop_fires_once_and_may_hit_a_restart ... ok
+test leader::tests::a_returned_role_takes_its_state_from_the_journal ... ok
+test leader::tests::a_returned_decider_goes_by_binding_order ... ok
+test leader::tests::a_role_in_a_cell_stays_silent_after_the_return ... ok
+test leader::tests::a_side_with_only_an_abort_repeats_its_answer ... ok
+test leader::tests::a_standing_role_loses_its_messages_and_its_queue ... ok
+test leader::tests::a_stop_removes_the_checks_of_the_decider_only ... ok
+test leader::tests::a_stop_row_fires_once ... ok
+test leader::tests::after_a_applies_the_journals_are_two_one_four ... ok
+test leader::tests::after_an_abort_k_asks_only_the_source ... ok
+test leader::tests::an_accepted_height_is_not_written_again ... ok
+test leader::tests::a_waiting_role_gets_no_restart_from_the_return ... ok
+test leader::tests::a_role_with_an_unknown_boundary_is_silent ... ok
+test leader::tests::a_role_stop_on_the_interrupted_step_fires_again ... ok
+test leader::tests::an_unknown_leader_boundary_ends_the_run ... ok
+test leader::tests::an_unrecorded_height_comes_again ... ok
+test leader::tests::an_unsent_message_takes_nothing_from_the_generator ... ok
+test leader::tests::an_unknown_journal_at_the_return_stops_only_its_role ... ok
+test leader::tests::each_point_keeps_what_had_happened ... ok
+test leader::tests::k_asks_until_both_sides_applied ... ok
+test leader::tests::lost_events_and_restarts_are_not_counted ... ok
+test leader::tests::every_message_name_is_in_the_document ... ok
+test leader::tests::fates_are_drawn_in_the_order_of_numbers ... ok
+test leader::tests::numbers_stop_at_the_maximum ... ok
+test leader::tests::parts_of_later_tasks_are_refused ... ok
+test leader::tests::on_the_return_tick_the_smaller_number_is_lost ... ok
+test leader::tests::point_five_sends_the_named_message_or_the_first ... ok
+test leader::tests::points_one_to_three_leave_their_own_tail ... ok
+test leader::tests::points_without_a_record_or_a_message_are_equal ... ok
+test leader::tests::an_accepted_record_of_each_kind_is_not_written_again ... ok
+test leader::tests::rest_wins_over_the_limit ... ok
+test leader::tests::roles_do_not_stop_from_tick_400 ... ok
+test leader::tests::t02_commit_writes_on_the_ticks_of_z03 ... ok
+test leader::tests::t02_refusal_aborts_in_seventeen_steps ... ok
+test leader::tests::the_answer_to_a_request_row_does_not_reach_k ... ok
+test leader::tests::the_boundary_carries_the_faults ... ok
+test leader::tests::the_decider_forgets_who_answered_and_keys_go_on ... ok
+test leader::tests::the_first_message_of_point_five_goes_by_step_order ... ok
+test leader::tests::the_first_of_two_rows_on_one_event_wins ... ok
+test leader::tests::the_first_refusal_aborts_without_the_second_evidence ... ok
+test leader::tests::the_labels_match_the_document ... ok
+test leader::tests::the_observer_stops_the_run ... ok
+test leader::tests::the_repeated_step_is_the_same_step ... ok
+test leader::tests::the_restart_sends_the_outcome_to_both_sides ... ok
+test leader::tests::the_restart_waits_for_both_the_role_and_the_quorum ... ok
+test leader::tests::the_restarts_come_before_the_end_of_the_run ... ok
+test leader::tests::the_restarts_go_before_the_queue ... ok
+test leader::tests::the_retry_of_a_closed_operation_does_nothing ... ok
+test leader::tests::random_runs_agree_with_a_queue_rebuilt_from_steps ... ok
+test leader::tests::the_same_input_gives_the_same_steps ... ok
+test leader::tests::the_step_is_finished_only_after_the_observer ... ok
+test leader::tests::there_is_no_restart_without_a_boundary ... ok
+test leader::tests::without_a_quorum_the_decider_writes_nothing ... ok
+test leader::tests::without_a_record_nothing_is_sent ... ok
+test leader::tests::y1_heights_come_every_ten_ticks ... ok
+test medium::tests::a_new_body_replaces_the_old_tail ... ok
+test medium::tests::a_stop_of_the_fold_makes_the_boundary_unknown_and_keeps_the_data ... ok
+test medium::tests::ac1_boundary_moves_over_apply ... ok
+test medium::tests::ac1_boundary_moves_over_bind ... ok
+test medium::tests::ac1_boundary_moves_over_deny ... ok
+test medium::tests::ac1_boundary_moves_over_evidence ... ok
+test medium::tests::ac1_boundary_moves_over_height ... ok
+test medium::tests::ac1_boundary_moves_over_link ... ok
+test medium::tests::ac1_boundary_moves_over_prepare ... ok
+test medium::tests::ac1_boundary_moves_over_read ... ok
+test medium::tests::ac1_boundary_moves_over_refuse ... ok
+test medium::tests::ac1_boundary_moves_over_result ... ok
+test medium::tests::ac2_point_1_keeps_the_previous_journal ... ok
+test medium::tests::ac2_point_2_drops_the_torn_tail ... ok
+test medium::tests::ac2_point_3_drops_the_whole_tail ... ok
+test medium::tests::ac2_point_4_keeps_the_record ... ok
+test medium::tests::ac2_point_5_is_point_4_for_the_medium ... ok
+test medium::tests::ac3_unknown_boundary_gives_no_state_and_changes_nothing ... ok
+test medium::tests::ac4_states_of_all_roles_come_back_from_the_medium ... ok
+test medium::tests::ac4_unknown_leader_cell_is_not_read_or_replaced ... ok
+test medium::tests::ac5_boundary_does_not_move_without_a_new_whole_body ... ok
+test medium::tests::ac5_boundary_of_one_journal_does_not_move_the_others ... ok
+test random::tests::answers_become_values_at_the_borders_of_the_rules ... ok
+test random::tests::every_send_takes_four_answers ... ok
+test random::tests::fate_follows_the_y1_rules ... ok
+test random::tests::replay_key_follows_the_fifth_number ... ok
+test random::tests::seed_one_gives_the_answers_of_the_document ... ok
+test random::tests::stops_and_quorum_of_seed_one ... ok
+test random::tests::the_first_operation_of_seed_one ... ok
+test random::tests::thirty_one_answers_go_before_the_first_send ... ok
+test random::tests::unused_answers_are_still_taken ... ok
+test random::tests::y1_borders_of_loss_copy_and_copy_delay ... ok
+test sender::tests::a_late_stale_map_does_not_lower_the_map ... ok
+test sender::tests::a_new_r_after_not_bound_is_the_one_repeated ... ok
+test sender::tests::abort_asks_and_waits_only_for_the_source ... ok
+test sender::tests::accepted_answer::accepted ... ok
+test sender::tests::accepted_answer::done ... ok
+test sender::tests::accepted_answer::known ... ok
+test sender::tests::accepted_answer::saved ... ok
+test sender::tests::answers_of_sides_to_d_are_ignored ... ok
+test sender::tests::applied_by_a_side::accepted ... ok
+test sender::tests::applied_by_a_side::done ... ok
+test sender::tests::applied_by_a_side::known ... ok
+test sender::tests::applied_by_a_side::saved ... ok
+test sender::tests::closed_x_ignores_late_answers ... ok
+test sender::tests::commit_is_done_after_both_sides ... ok
+test sender::tests::control_silences_k_after_accepted ... ok
+test sender::tests::expired::accepted ... ok
+test sender::tests::expired::done ... ok
+test sender::tests::expired::known ... ok
+test sender::tests::expired::saved ... ok
+test sender::tests::fee_limit::accepted ... ok
+test sender::tests::fee_limit::done ... ok
+test sender::tests::fee_limit::known ... ok
+test sender::tests::fee_limit::saved ... ok
+test sender::tests::final_outcome::accepted ... ok
+test sender::tests::final_outcome::done ... ok
+test sender::tests::final_outcome::known ... ok
+test sender::tests::final_outcome::saved ... ok
+test sender::tests::form_or_authorization_refusal::accepted ... ok
+test sender::tests::form_or_authorization_refusal::done ... ok
+test sender::tests::form_or_authorization_refusal::known ... ok
+test sender::tests::form_or_authorization_refusal::saved ... ok
+test sender::tests::idempotency_conflict::accepted ... ok
+test sender::tests::idempotency_conflict::done ... ok
+test sender::tests::idempotency_conflict::known ... ok
+test sender::tests::idempotency_conflict::saved ... ok
+test sender::tests::not_applied_is_waiting_in_every_state ... ok
+test sender::tests::not_bound_after_t::accepted ... ok
+test sender::tests::not_bound_after_t::done ... ok
+test sender::tests::not_bound_after_t::known ... ok
+test sender::tests::not_bound_after_t::saved ... ok
+test sender::tests::not_bound_up_to_t::accepted ... ok
+test sender::tests::not_bound_up_to_t::done ... ok
+test sender::tests::not_bound_up_to_t::known ... ok
+test sender::tests::not_bound_up_to_t::saved ... ok
+test sender::tests::pending::accepted ... ok
+test sender::tests::pending::done ... ok
+test sender::tests::pending::known ... ok
+test sender::tests::pending::saved ... ok
+test sender::tests::questions_go_by_role_name ... ok
+test sender::tests::retry_keeps_r_and_every_status_takes_a_new_key ... ok
+test sender::tests::stale_map::accepted ... ok
+test sender::tests::stale_map::done ... ok
+test sender::tests::stale_map::known ... ok
+test sender::tests::stale_map::saved ... ok
+test sender::tests::timeout::accepted ... ok
+test sender::tests::timeout::done ... ok
+test sender::tests::timeout::known ... ok
+test sender::tests::timeout::saved ... ok
+test sender::tests::too_long_names_are_refused_at_the_start ... ok
+test sha256::tests::a_million_letters_match_the_published_example ... ok
+test sha256::tests::lengths_around_the_padding_border ... ok
+test sha256::tests::published_examples_of_fips_180_4 ... ok
+test trace::tests::a_run_stopped_by_the_observer_is_replayed_byte_for_byte ... ok
+test trace::tests::a_run_with_a_process_stop_is_replayed_byte_for_byte ... ok
+test trace::tests::a_run_with_faults_is_replayed_byte_for_byte ... ok
+test trace::tests::a_second_copy_follows_its_send_after_a_plus ... ok
+test trace::tests::a_silent_k_a_stopped_record_and_a_closed_channel ... ok
+test trace::tests::decisions_go_by_the_documented_order ... ok
+test trace::tests::events_without_x_have_a_dash_and_their_target ... ok
+test trace::tests::positions_follow_a_b_d_and_an_unknown_boundary_is_a_dash ... ok
+test leader::tests::the_return_keeps_the_boundary_and_nothing_else ... ok
+test trace::tests::stop_is_a_point_or_cell_or_boundary ... ok
+test trace::tests::the_code_of_the_caller_and_point_three_are_written ... ok
+test trace::tests::the_t02_commit_trace_matches_the_example_of_the_document ... ok
+test trace::tests::the_text_of_the_caller_is_the_last_line ... ok
+test trace::tests::replay_from_the_input_part_gives_the_same_bytes ... ok
+test trace::tests::the_trace_has_only_the_allowed_fields ... ok
+test trace::tests::two_processes_give_one_sha256 ... ok
+test leader::tests::random_runs_with_process_stops_close_every_operation_once ... ok
+test leader::tests::random_runs_with_faults_close_every_operation_once ... ok
+
+test result: ok. 224 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.80s
+
+     Running unittests src/lib.rs (target/debug/build/types/5b641cdf2a892e22/out/types-5b641cdf2a892e22)
+
+running 24 tests
+test code::tests::answers_of_p0 ... ok
+test line::tests::a_line_of_another_kind_is_refused ... ok
+test code::tests::reasons_and_outcomes_of_p0 ... ok
+test code::tests::record_kinds_of_p0 ... ok
+test line::tests::k3_gives_every_field ... ok
+test line::tests::k4_and_k5_give_every_field ... ok
+test line::tests::k1_gives_every_field ... ok
+test line::tests::a_wrong_value_is_refused_for_its_reason ... ok
+test line::tests::length_limits ... ok
+test line::tests::reading_leaves_facts_to_the_state ... ok
+test request::tests::every_field_changes_the_content ... ok
+test request::tests::intent_refuses_wrong_fields ... ok
+test request::tests::method_and_status_content_are_compared ... ok
+test request::tests::request_refuses_an_intent_of_another_chain ... ok
+test request::tests::route_permission_and_reference_stay_outside_the_action ... ok
+test value::tests::amount_arithmetic_is_checked ... ok
+test value::tests::amount_borders ... ok
+test value::tests::expiry_is_positive ... ok
+test value::tests::label_borders ... ok
+test value::tests::list_borders ... ok
+test value::tests::number_borders ... ok
+test value::tests::profiles_do_not_mix ... ok
+test value::tests::version_is_one ... ok
+test line::tests::one_error_in_any_field_is_refused ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests integration_tests
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests ledger
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests simulator
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests types
+
+running 1 test
+test crates/types/src/value.rs - value::Amount (line 186) - compile fail ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+
+код 0
+сверено: предупреждений нет
+цель | ожидалось | пройдено | упало | пропущено | отфильтровано
+integration_tests doc | 0 | 0 | 0 | 0 | 0
+integration_tests src/lib.rs | 161 | 161 | 0 | 0 | 0
+ledger doc | 0 | 0 | 0 | 0 | 0
+ledger src/lib.rs | 76 | 76 | 0 | 0 | 0
+p0 src/bin/p0.rs | 0 | 0 | 0 | 0 | 0
+p0 tests/p0.rs | 18 | 18 | 0 | 0 | 0
+simulator doc | 0 | 0 | 0 | 0 | 0
+simulator src/lib.rs | 224 | 224 | 0 | 0 | 0
+t02 tests/t02.rs | 16 | 16 | 0 | 0 | 0
+types doc | 1 | 1 | 0 | 0 | 0
+types src/lib.rs | 24 | 24 | 0 | 0 | 0
+всего пройдено 520, ошибок сверки 0
+
+== Команда 9: cargo test --locked -p integration-tests compare -- --show-output
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.00s
+     Running unittests src/lib.rs (target/debug/build/integration-tests/c85fda57203d26af/out/integration_tests-c85fda57203d26af)
+
+running 2 tests
+test compare::every_element_has_a_refused_pair ... ok
+test compare::two_readers_agree ... ok
+
+successes:
+
+---- compare::every_element_has_a_refused_pair stdout ----
+ДП-07: элементов с испорченной парой 51
+
+---- compare::two_readers_agree stdout ----
+ДП-07: пар 289, принять 88, отказать 201, расхождений 0
+
+
+successes:
+    compare::every_element_has_a_refused_pair
+    compare::two_readers_agree
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 159 filtered out; finished in 0.00s
+
+     Running unittests src/bin/p0.rs (target/debug/build/integration-tests/29837da7abd6c0a3/out/p0-29837da7abd6c0a3)
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/p0.rs (target/debug/build/integration-tests/b40d566741a075d7/out/p0-b40d566741a075d7)
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 18 filtered out; finished in 0.00s
+
+     Running tests/t02.rs (target/debug/build/integration-tests/83ad75f45f967ac7/out/t02-83ad75f45f967ac7)
+
+running 0 tests
+
+successes:
+
+successes:
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+ВСЁ СОВПАЛО
