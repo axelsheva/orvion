@@ -1,0 +1,5 @@
+Репозиторий: https://github.com/axelsheva/orvion
+Commit: 22317c57c8b91fd06a80534d4469bc1a2177b1e6
+Собери эту ревизию по разделу A18.1: https://github.com/axelsheva/orvion/blob/22317c57c8b91fd06a80534d4469bc1a2177b1e6/docs/d2/a18-development.md#a18-1
+До конца работы не открывай папку records/ и выгрузку трекера (.beads/), ни в копии, ни на GitHub.
+В конце сдай журнал команд и итоги T02.

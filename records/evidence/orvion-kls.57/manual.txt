@@ -1,0 +1,43 @@
+Ручной подъём машины СБ1 на хосте x86-64 с KVM. Команды взяты из A18.1 на R2, раздел «Как поднять машину СБ1».
+Отличие одно: последнюю строку, вход `vm` в оболочку, заменяют два вызова через ту же функцию: `vm grep serial /etc/cloud/build.info` и `vm bash -s` с командой выключения служб.
+После вывода машина остановлена, её папка удалена.
+
+== Команды
+
+curl -fsS -O https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img
+echo "ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2  ubuntu-24.04-server-cloudimg-amd64.img" | sha256sum -c
+ssh-keygen -q -t ed25519 -N '' -f key
+echo 'instance-id: sb1' > meta-data
+printf '#cloud-config\nssh_authorized_keys:\n- %s\n' "$(cat key.pub)" > user-data
+cloud-localds seed.iso user-data meta-data
+qemu-img create -q -f qcow2 -b "$PWD/ubuntu-24.04-server-cloudimg-amd64.img" -F qcow2 disk.qcow2 20G
+qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 8G -display none -daemonize -pidfile pid \
+  -drive file=disk.qcow2,if=virtio,format=qcow2 -drive file=seed.iso,if=virtio,format=raw,readonly=on \
+  -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22
+vm() { ssh -p 2223 -i key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 ubuntu@127.0.0.1 "$@"; }
+for _ in $(seq 60); do vm true < /dev/null 2> /dev/null && break; sleep 2; done
+vm cloud-init status --wait < /dev/null
+vm grep serial /etc/cloud/build.info < /dev/null
+vm bash -s < mask.sh
+
+== mask.sh
+
+sudo systemctl mask --now apt-daily.timer apt-daily-upgrade.timer apt-daily.service \
+  apt-daily-upgrade.service unattended-upgrades.service snapd.service snapd.socket
+
+== Вывод
+
+ubuntu-24.04-server-cloudimg-amd64.img: OK
+Warning: Permanently added '[127.0.0.1]:2223' (ED25519) to the list of known hosts.
+....status: done
+Warning: Permanently added '[127.0.0.1]:2223' (ED25519) to the list of known hosts.
+serial: 20261213
+Warning: Permanently added '[127.0.0.1]:2223' (ED25519) to the list of known hosts.
+Created symlink /etc/systemd/system/apt-daily.timer → /dev/null.
+Created symlink /etc/systemd/system/apt-daily-upgrade.timer → /dev/null.
+Created symlink /etc/systemd/system/apt-daily.service → /dev/null.
+Created symlink /etc/systemd/system/apt-daily-upgrade.service → /dev/null.
+Created symlink /etc/systemd/system/unattended-upgrades.service → /dev/null.
+Created symlink /etc/systemd/system/snapd.service → /dev/null.
+Created symlink /etc/systemd/system/snapd.socket → /dev/null.
+ручной подъём: верно

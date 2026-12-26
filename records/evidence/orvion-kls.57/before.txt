@@ -1,0 +1,21 @@
+status: done
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+uid=1000(ubuntu) gid=1000(ubuntu) groups=1000(ubuntu)
+crw-rw---- 1 root kvm 10, 232 Dec 26 21:32 /dev/kvm
+6
+Mem:              11           0          11           0           0          11
+/dev/vda1        40G  701M   37G   2% /
+нет git
+/usr/bin/curl
+/usr/bin/python3
+нет cc
+нет gcc
+нет cargo
+нет rustc
+нет qemu-system-x86_64
+/usr/bin/cloud-localds
+.bash_logout
+.bashrc
+.profile
+.ssh
+root

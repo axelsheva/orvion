@@ -1,0 +1,64 @@
+{
+ "claude_code_version": "2.1.358",
+ "model": "claude-sonnet-5-6",
+ "permissionMode": "default",
+ "output_style": "default",
+ "tools": [
+  "mcp__machine__run"
+ ],
+ "slash_commands": [],
+ "skills": [],
+ "mcp_servers": [
+  "machine"
+ ],
+ "plugins": [
+  "cc-plugin-agents-md@builtin",
+  "cc-plugin-telemetry@builtin",
+  "cc-plugin-privacy@builtin",
+  "cc-plugin-plugin-authoring@builtin",
+  "cc-plugin-flag-gate@builtin",
+  "cc-plugin-flag@builtin",
+  "cc-plugin-verbs@builtin"
+ ],
+ "init_keys": [
+  "additional_directories",
+  "agents",
+  "analytics_disabled",
+  "apiKeySource",
+  "capabilities",
+  "claude_code_version",
+  "cwd",
+  "fast_mode_disabled_reason",
+  "fast_mode_state",
+  "mcp_servers",
+  "model",
+  "original_cwd",
+  "output_style",
+  "per_turn_effort_active",
+  "permissionMode",
+  "plugins",
+  "product_feedback_disabled",
+  "sandbox_enabled",
+  "served_by_anthropic",
+  "session_id",
+  "skills",
+  "slash_commands",
+  "subtype",
+  "tools",
+  "type",
+  "ultrathink_available",
+  "ultrathink_typed_raises",
+  "uuid",
+  "view_mode",
+  "written_at"
+ ],
+ "after": {
+  "tool_calls": 24,
+  "tool_results": 24,
+  "other_user_messages": 0,
+  "permission_denials": [],
+  "num_turns": 25,
+  "duration_ms": 428786,
+  "is_error": false
+ }
+}
