@@ -439,7 +439,7 @@ fn applied(journal: &[Record], x: &OpId) -> Option<Outcome> {
 }
 
 /// Что записано под ключом запроса и какой ответ даёт запись.
-fn saved(content: &Content, asked: &RequestKey) -> Option<(Action, Reply)> {
+pub(crate) fn saved(content: &Content, asked: &RequestKey) -> Option<(Action, Reply)> {
     let plain = |answer| Reply { answer, read: None };
     let (key, action, reply) = match content {
         Content::Bind { key, binding } => (
