@@ -10,7 +10,7 @@ use simulator::event::{Event, Message, Source, Step};
 use simulator::fates::Mode;
 use simulator::input::{Input, Refusal};
 use simulator::leader::{Journals, Leader};
-use simulator::medium::Journal;
+use simulator::medium::{Journal, Point};
 use simulator::model::{Party, Role};
 use types::{Code, FormError, Intent, Label, Outcome, Profile, RecordKind};
 
@@ -1062,6 +1062,14 @@ fn five_points(
             other => panic!("{other:?}"),
         };
         assert_eq!(*source, Source::Row(1), "D стоит на первой строке");
+        let points = [
+            Point::Nothing,
+            Point::TornBody,
+            Point::WholeBody,
+            Point::Committed,
+            Point::Sent,
+        ];
+        assert_eq!(stopped.step.stop, Some(points[point - 1]));
         assert_eq!(
             count(stopped),
             usize::from(written),
@@ -1095,7 +1103,7 @@ fn e09_8_a_stop_on_a_link_keeps_one_answer() {
 
 #[test]
 fn e12_zh_a_stop_on_a_denial_keeps_one_answer() {
-    // Обе строки идут раньше самой операции: иначе запрос повторил бы ещё и K.
+    // Операцию подают после обеих строк: иначе отказ приёма мог бы записать запрос самой K.
     let rows = ask(2, "REQUEST", "RX1", "25", 5) + &ask(40, "REQUEST", "RX1", "25", 5);
     let answers = ["EXPIRED"; 2];
     five_points(
