@@ -789,9 +789,14 @@ fn a_window_is_measured_where_the_readings_are() {
     }
 
     // Оба окна короче отметки, а без показаний нет и первого.
-    let done = p0(&folder, &["measure", "I1", "0", "1", "1"]);
+    let done = p0(&folder, &["measure", "I1", "0", "1", "2"]);
     let out = utf8(&done.stdout);
     let (windows, reason) = if cfg!(target_os = "linux") {
+        // Профиль, прогрев и длина дошли до каждого окна.
+        let first = [1, 2].map(|length| {
+            format!("window profile=I1 first=1000001 warmup_s=0 window_s={length} mark=1000")
+        });
+        assert_eq!(starting(out, "window "), first);
         (2, "общей отметки нет, сверять нечего.")
     } else {
         (1, "окно не измерено, номер 1.")
