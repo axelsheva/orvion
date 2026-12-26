@@ -2206,6 +2206,11 @@ fn the_return_keeps_the_boundary_and_nothing_else() {
             let before = text(&leader.medium.leader);
             let mut stopped = leader.clone();
             stopped.attempt().unwrap();
+            // Память пропала: верной её делает только журнал.
+            for role in [Role::A, Role::B, Role::D] {
+                let (_, memory) = stopped.own(role);
+                memory.ledger = memory.start.clone();
+            }
             stopped.return_process();
             assert_eq!(text(&stopped.medium.leader), before);
             assert_eq!(text(&stopped), text(&rebuilt(&input, mode, &stopped)));
@@ -2281,6 +2286,7 @@ fn the_restarts_go_before_the_queue() {
             let same_tick = boundary.queue.events().next();
             overtaken += usize::from(same_tick.is_some_and(|(at, _)| at == boundary.queue.now()));
             let step = advance(&mut leader);
+            assert!(steps.iter().all(|earlier| earlier.order < step.order));
             assert_eq!(
                 (step.order, step.tick),
                 (free, steps[number as usize - 1].tick)
@@ -2492,8 +2498,11 @@ fn an_unknown_journal_at_the_return_stops_only_its_role() {
     let input = with_process(case.input(), &[number]);
     let mut leader = Leader::new(&input, Mode::Replay).unwrap();
     (1..number).for_each(|_| drop(advance(&mut leader)));
+    assert_ne!(text(&leader.a.ledger), text(&leader.a.start));
     leader.medium.a.lose_boundary();
-    let steps: Vec<_> = (0..40).map(|_| advance(&mut leader)).collect();
+    let mut steps = vec![advance(&mut leader)];
+    assert_eq!(text(&leader.a.ledger), text(&leader.a.start));
+    steps.extend((0..40).map(|_| advance(&mut leader)));
     let own: Vec<_> = steps
         .iter()
         .filter(|s| s.event.target() == Party::A)
