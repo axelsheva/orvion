@@ -98,7 +98,7 @@ def sealed(copy):
     found += [str(path.relative_to(copy)) for path in copy.rglob(".cargo")]
     for path in sorted(copy.glob("crates/*/src/**/*.rs")):
         code = path.read_text(encoding="utf-8").split("#[cfg(test)]\nmod tests {")[0].replace("#[cfg(test)]", "")
-        words = re.findall(r"\bcfg(?:_attr)?\b!?|\benv::vars?(?:_os)?\b|\b(?:option_)?env!", code)
+        words = re.findall(r"\bcfg(?:_attr)?\b!?|\benv::(?!args_os\b|current_exe\b)|\b(?:option_)?env!", code)
         found += [f"{path.relative_to(copy)}: {word}" for word in words]
     return found
 
@@ -106,8 +106,8 @@ def sealed(copy):
 def run(copy, *command):
     # При Д2 почти каждый прогон идёт до предела: без оптимизации запуск длился 20 минут, с ней — 5.
     # Остальное в сборке прежнее, проверки переполнения тоже.
-    fast = os.environ | {"CARGO_PROFILE_DEV_OPT_LEVEL": "2"}
-    return subprocess.run(command, cwd=copy, capture_output=True, text=True, env=fast)
+    env = os.environ | {"CARGO_PROFILE_DEV_OPT_LEVEL": "2", "CARGO_TARGET_DIR": str(pathlib.Path(copy, "target"))}
+    return subprocess.run(command, cwd=copy, capture_output=True, text=True, env=env)
 
 
 def build(copy):
@@ -119,8 +119,8 @@ def build(copy):
 def play(copy, where):
     """Ответы прогонов, которые не пройдены, со счётом, и слова о первом из них."""
     if where == SET:
-        out = run(copy, "target/debug/p0", "set", "Y1", "1", "1000").stdout.splitlines()
-        lines = [line for line in out if line.startswith("seed=")]
+        done = run(copy, "target/debug/p0", "set", "Y1", "1", "1000")
+        lines = [line for line in done.stdout.splitlines() if line.startswith("seed=")]
         if len(lines) != 1000 or not all(line.endswith(" same=yes") for line in lines):
             sys.exit(f"набор: строк {len(lines)}, или трассы не равны")
     else:
@@ -138,6 +138,10 @@ def play(copy, where):
             answer = verdict if code == "-" else code
             answers[answer] += 1
             first = first or (answer, line.split(" ")[0])
+    # Код 2 набора — редкий класс, другие — `p0` упал: строки прогонов об этом молчат.
+    right = {1} if first and where == SET else {1, 2} if first else {0}
+    if done.returncode not in right:
+        sys.exit(f"{where}: код p0 {done.returncode}, непройденных {sum(answers.values())}\n{done.stderr[-500:]}")
     if first and where != SET:
         trace = copy / re.search(r"^трасса: (.+)$", done.stderr, re.M)[1]
         steps = [line for line in trace.read_text(encoding="utf-8").splitlines() if line.startswith("step=")]
