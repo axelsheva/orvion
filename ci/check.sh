@@ -87,7 +87,7 @@ check() {
   run 4 cargo fmt --all -- --check; [ ! -s "$work/out" ] || stop "команда 4: есть вывод"
   run 5 cargo build --workspace --locked; quiet 5; clean
   run 6 cargo clippy --workspace --all-targets --locked -- -D warnings; quiet 6
-  echo; echo "== Команды 7 и 8: пропуск, цели T02 ещё нет. Их включает orvion-kls.32"
+  echo; echo "== Команды 7 и 8: пропуск, их включает orvion-kls.32"
   run 9 cargo test --workspace --locked; quiet 9
   python3 ci/tests.py < "$work/out" || stop "команда 9: число тестов"
   run 9 cargo test --locked -p integration-tests compare -- --show-output; quiet 9
