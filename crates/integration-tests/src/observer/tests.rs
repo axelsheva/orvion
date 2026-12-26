@@ -1870,17 +1870,22 @@ fn compared(input: &Input, leader: &Leader) -> (Vec<Basis>, [reference::Root; 2]
     (bases(journals), [root(0, "A"), root(1, "B")], applied)
 }
 
-/// orvion-kls.21, AC-6: остановка процесса на каждом шаге трёх ветвей T02.
+/// orvion-kls.21, AC-6: остановка процесса на каждом шаге трёх ветвей T02 в обеих очередностях.
 #[test]
 fn a_process_stop_on_any_step_of_t02_keeps_the_result() {
     let closed = "fault channel=B:D from=0 to=60\n";
     let refusing = "start A=100 B=7 h=40 nocredit=B\n";
-    for (start, heights, fault) in [
-        (C1, "none", ""),
-        (refusing, "none", ""),
-        (C1, "40:51", closed),
-    ] {
-        let mut whole = input("M1", start, heights, &[X1, fault, "control silent=K\n"]);
+    let orders = ["A", "B"].into_iter().flat_map(|later| {
+        [
+            (C1, "none", "COMMIT", "", later),
+            (refusing, "none", "ABORT", "", later),
+            (C1, "40:51", "ABORT", closed, later),
+        ]
+    });
+    for (start, heights, kind, fault, later) in orders {
+        let second = format!("decision key={kind}:D:{later}:X1:1 lost=0 delay=2 copy=-\n");
+        let body = [X1, &second, fault, "control silent=K\n"];
+        let mut whole = input("M1", start, heights, &body);
         let (leader, seen) = watched(&whole, Mode::Replay, Role::A);
         let expected = compared(&whole, &leader);
         assert_eq!(expected.2, [1, 1]);

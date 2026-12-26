@@ -2181,10 +2181,12 @@ fn first(steps: &[Step], wanted: impl Fn(&Step) -> bool) -> u64 {
     steps.iter().find(|step| wanted(step)).unwrap().number
 }
 
-/// Роли, которым шаг `number` дал «Перезапуск» после возврата процесса.
-fn restarted(steps: &[Step], number: u64) -> Vec<Party> {
-    let later = steps[number as usize..].iter();
+/// Роли, которым шаг на месте `place`, от 1, дал «Перезапуск» после возврата процесса.
+fn restarted(steps: &[Step], place: u64) -> Vec<Party> {
+    let (done, later) = steps.split_at(place as usize);
+    let number = done.last().unwrap().number;
     later
+        .iter()
         .take_while(|step| step.event.name() == "RESTART" && step.cause == Some(number))
         .map(|step| step.event.target())
         .collect()
@@ -2384,22 +2386,26 @@ fn a_waiting_role_gets_no_restart_from_the_return() {
     }
 }
 
-/// AC-7, R-10: клетку «Остановка» помнит граница ведущего.
+/// AC-7, R-10: клетку «Остановка» помнит граница ведущего, но только с законченного шага.
 #[test]
 fn a_role_in_a_cell_stays_silent_after_the_return() {
-    let input = with_process(case(&[X1, SILENT]).input(), &[4]);
-    let mut leader = Leader::new(&input, Mode::Replay).unwrap();
-    put(&mut leader, stray_commit(Party::A));
-    let steps: Vec<_> = (0..40).map(|_| advance(&mut leader)).collect();
-    assert!(steps[1].halt.is_some());
-    assert_eq!(restarted(&steps, 4), [Party::B, Party::D]);
-    let own = steps[2..].iter().filter(|s| s.event.target() == Party::A);
-    assert!(own.clone().any(|s| s.event.name() == "PREPARE"));
-    assert!(
-        own.clone()
-            .all(|s| s.record.is_none() && s.sent.is_empty() && s.halt.is_none())
-    );
-    assert_eq!(positions(&leader)[0], 0);
+    // Шаг 2 приводит A в клетку, шаг 4 — после неё.
+    for number in [2, 4] {
+        let input = with_process(case(&[X1, SILENT]).input(), &[number]);
+        let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+        put(&mut leader, stray_commit(Party::A));
+        let steps: Vec<_> = (0..40).map(|_| advance(&mut leader)).collect();
+        let cell = Some(Halt::Ledger(Stop::Contradiction));
+        assert_eq!(steps[1].halt, cell);
+        assert_eq!(restarted(&steps, number), [Party::B, Party::D]);
+        let own = steps[2..].iter().filter(|s| s.event.target() == Party::A);
+        assert!(own.clone().any(|s| s.event.name() == "PREPARE"));
+        assert!(
+            own.clone()
+                .all(|s| s.record.is_none() && s.sent.is_empty() && s.halt.is_none())
+        );
+        assert_eq!(positions(&leader)[0], 0);
+    }
 }
 
 /// AC-8.
@@ -2489,28 +2495,43 @@ fn the_restarts_come_before_the_end_of_the_run() {
     assert_eq!((steps.len(), end), (4, End::Limit));
 }
 
-/// AC-13: чужой журнал прогон не ломает.
+/// AC-13: чужой журнал прогон не ломает. Память роли пропала, а высоты Y1 назад не идут.
 #[test]
 fn an_unknown_journal_at_the_return_stops_only_its_role() {
-    let case = &branches()[0];
+    let mut case = case(&[X1, "fault channel=B:D from=0 to=90\n", SILENT]);
+    case.height = "Y1";
     let (_, whole, _) = case.run();
-    let number = first(&whole, |s| s.event.name() == "PREPARED");
+    let number = first(&whole, |s| s.event.name() == "HEIGHT" && tick(s) == 40);
     let input = with_process(case.input(), &[number]);
-    let mut leader = Leader::new(&input, Mode::Replay).unwrap();
-    (1..number).for_each(|_| drop(advance(&mut leader)));
-    assert_ne!(text(&leader.a.ledger), text(&leader.a.start));
-    leader.medium.a.lose_boundary();
-    let mut steps = vec![advance(&mut leader)];
-    assert_eq!(text(&leader.a.ledger), text(&leader.a.start));
-    steps.extend((0..40).map(|_| advance(&mut leader)));
-    let own: Vec<_> = steps
-        .iter()
-        .filter(|s| s.event.target() == Party::A)
-        .collect();
-    assert_eq!(own[0].cause, Some(number));
-    assert_eq!(own[0].halt, Some(Halt::Medium(medium::Error::Unknown)));
-    assert!(own[1..].iter().all(|s| s.halt.is_none()));
-    assert!(own.iter().all(|s| s.record.is_none() && s.sent.is_empty()));
-    assert!(own.iter().any(|s| s.event.name() == "COMMIT"));
-    assert_eq!(leader.decider().results.len(), 1);
+    for role in [Role::A, Role::B, Role::D] {
+        let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+        (1..number).for_each(|_| drop(advance(&mut leader)));
+        let (journal, memory) = leader.own(role);
+        assert_ne!(text(&memory.ledger), text(&memory.start));
+        journal.lose_boundary();
+        let mut steps = vec![advance(&mut leader)];
+        let memory = leader.memory(role);
+        assert_eq!(text(&memory.ledger), text(&memory.start));
+        steps.extend((0..60).map(|_| advance(&mut leader)));
+
+        let party = Event::Restart(role).target();
+        let own: Vec<_> = steps.iter().filter(|s| s.event.target() == party).collect();
+        assert_eq!(own[0].halt, Some(Halt::Medium(medium::Error::Unknown)));
+        assert!(own.len() > 1 && own[1..].iter().all(|s| s.halt.is_none()));
+        assert!(own.iter().all(|s| s.record.is_none() && s.sent.is_empty()));
+        // D назвал ошибку в самом повторном шаге, A и B — на «Перезапуске» после него.
+        let others: Vec<_> = ALL.into_iter().filter(|p| *p != party).collect();
+        let back = restarted(&steps, 1);
+        assert_eq!(
+            back,
+            if role == Role::D {
+                others
+            } else {
+                ALL.to_vec()
+            }
+        );
+        assert_eq!(leader.decider().results.is_empty(), role == Role::D);
+        let heights = heights(&steps);
+        assert!(heights.len() > 2 && heights.is_sorted(), "{heights:?}");
+    }
 }

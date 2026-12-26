@@ -508,7 +508,14 @@ impl Leader {
         if let Event::Height(height) = event {
             let recorded = self.decider().height;
             let again = if self.y1 {
-                Some((HEIGHT_PERIOD, next_height(recorded)))
+                // Незаписанная высота выходит снова, даже если журнал D прочитать нельзя.
+                let unrecorded = recorded < height;
+                let next = if unrecorded {
+                    height
+                } else {
+                    next_height(recorded)
+                };
+                Some((HEIGHT_PERIOD, next))
             } else {
                 (recorded < height).then_some((1, height))
             };
