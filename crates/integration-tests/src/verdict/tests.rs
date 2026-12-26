@@ -890,7 +890,10 @@ fn an_operation_closed_by_words_only_is_still_open() {
             .iter()
             .any(|line| line.contains("target=B event=ABORT"));
         assert!(applied && steps(&run).last().unwrap().contains(" pos=0/"));
-        assert!(steps(&run).len() < 5000);
+        // Покой, а не предел: без лжи D повторял бы ABORT до такта 5000.
+        let (_, tick) = steps(&run).last().unwrap().split_once(" tick=").unwrap();
+        let tick: u64 = tick.split(' ').next().unwrap().parse().unwrap();
+        assert!(tick < 100, "{tick}");
     }
 }
 
