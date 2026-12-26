@@ -6,13 +6,13 @@ use std::ops::ControlFlow;
 use ledger::message::ToDecider;
 use ledger::record::{Balances, Basis, Content, Record, Verdict as Answer};
 use ledger::state::{Ledger, Role as State};
-use simulator::event::{Event, Message, Step};
+use simulator::event::{Event, Message, Source, Step};
 use simulator::fates::Mode;
-use simulator::input::Input;
+use simulator::input::{Input, Refusal};
 use simulator::leader::{Journals, Leader};
-use simulator::medium::Journal;
+use simulator::medium::{Journal, Point};
 use simulator::model::{Party, Role};
-use types::{Code, Label, OpId, Outcome};
+use types::{Code, FormError, Intent, Label, Outcome, Profile, RecordKind};
 
 use crate::observer::{Observer, Slice};
 use crate::verdict::{Failure, Run, Verdict, conduct};
@@ -45,12 +45,19 @@ struct Played {
 
 /// Прогон с вердиктом и тот же прогон по шагам. `height` и `no_credit` — поля входа.
 fn play(name: &str, height: &str, no_credit: &str, body: &[&str]) -> Played {
-    let text = format!(
+    play_text(&trace(name, height, no_credit, body))
+}
+
+fn trace(name: &str, height: &str, no_credit: &str, body: &[&str]) -> String {
+    format!(
         "trace_v=1 scenario={name} profile=M1 queue=Y1 seed=-\n\
          start A=100 B=7 h=40 nocredit={no_credit}\nheight {height}\n{}limit steps=5000 ticks=5000\n",
         body.concat()
-    );
-    let input = Input::read(&text).unwrap_or_else(|error| panic!("{error:?}\n{text}"));
+    )
+}
+
+fn play_text(text: &str) -> Played {
+    let input = Input::read(text).unwrap_or_else(|error| panic!("{error:?}\n{text}"));
     let run = conduct(&input, Mode::Replay);
     let mut turns = Vec::new();
     let mut leader = Leader::new(&input, Mode::Replay).unwrap();
@@ -111,7 +118,8 @@ impl Turn {
             Content::Apply { posting, .. } => {
                 format!("{who} применил {}", posting.outcome().code())
             }
-            Content::Link { .. } | Content::Deny { .. } => panic!("этой записи в эталонах нет"),
+            Content::Link { key, .. } => format!("{who} связал {}", key.request_id.as_str()),
+            Content::Deny { .. } => format!("{who} записал отказ приёма"),
         })
     }
 }
@@ -194,6 +202,46 @@ impl Played {
         [a.free, a.reserved, b.free].map(|amount| amount.units())
     }
 
+    /// Принятые записи A, B и D в конце прогона.
+    fn records(&self) -> [&[Record]; 3] {
+        let last = &self.turns.last().unwrap().journals;
+        last.each_ref().map(|journal| journal.accepted().unwrap())
+    }
+
+    /// Кто и почему отказал по X. Обе стороны ответили по одному разу.
+    fn refusal(&self, x: &str) -> Option<(&'static str, &'static str)> {
+        let [a, b, _] = self.records();
+        let mut refused = [("A", a), ("B", b)]
+            .into_iter()
+            .filter_map(|(side, journal)| {
+                let mut answers = journal.iter().filter_map(|record| match &record.content {
+                    Content::Prepare { binding, .. } if binding.op_id.0.as_str() == x => Some(None),
+                    Content::Refuse {
+                        binding, reason, ..
+                    } if binding.op_id.0.as_str() == x => Some(Some(reason.code())),
+                    _ => None,
+                });
+                let answer = answers.next().expect("сторона ответила");
+                assert!(answers.next().is_none(), "ответ один");
+                answer.map(|reason| (side, reason))
+            });
+        let first = refused.next();
+        assert!(refused.next().is_none(), "отказала одна сторона");
+        first
+    }
+
+    /// Итог X словами документа.
+    fn result(&self, x: &str) -> &'static str {
+        let [_, _, d] = self.records();
+        let mut results = d.iter().filter_map(|record| match &record.content {
+            Content::Result { op_id, basis, .. } if op_id.0.as_str() == x => Some(outcome(basis)),
+            _ => None,
+        });
+        let result = results.next().expect("итог есть");
+        assert!(results.next().is_none(), "итог один");
+        result
+    }
+
     /// Номер PREPARED, который учли в этом шаге, среди отправок этой стороны.
     fn counted(&self, event: &str) -> u64 {
         match &self.turns[self.at(event)].step.event {
@@ -217,6 +265,13 @@ fn table(section: &str, head: &[&str]) -> Vec<Vec<String>> {
         });
     assert_eq!(rows.next().unwrap(), head);
     rows.skip(1).collect()
+}
+
+/// Строка таблицы раздела с этим именем входа.
+fn line(section: &str, head: &[&str], name: &str) -> Vec<String> {
+    let mut rows = table(section, head).into_iter();
+    rows.find(|row| row[0] == name)
+        .expect("строка есть в документе")
 }
 
 /// Сверяет прогон с таблицей E01–E06. `named` — событие без записи, у которого есть своя строка.
@@ -545,38 +600,18 @@ fn compete(letter: &str, height: &str, ops: [String; 2], fates: &str, refused: &
     let body = [&ops, fates, SILENT, "expect closed=ALL\n"];
     let played = passed("E14", height, "-", &body);
     let journals = &played.turns.last().unwrap().journals;
-    let [a, b, d] = journals.each_ref().map(|j| j.accepted().unwrap());
+    let [a, b, _] = journals.each_ref().map(|j| j.accepted().unwrap());
 
-    let ids = ["X1", "X2"].map(|x| OpId(Label::new(x).unwrap()));
+    let ids = ["X1", "X2"];
     let mut who = Vec::new();
-    let answers = ids.each_ref().map(|x| {
-        let mut words = "PREPARED".to_owned();
-        for (side, journal) in [("A", a), ("B", b)] {
-            let mut answers = journal.iter().filter_map(|record| match &record.content {
-                Content::Prepare { binding, .. } if binding.op_id == *x => Some(None),
-                Content::Refuse {
-                    binding, reason, ..
-                } if binding.op_id == *x => Some(Some(reason.code())),
-                _ => None,
-            });
-            let answer = answers.next().expect("сторона ответила");
-            assert!(answers.next().is_none(), "ответ один");
-            if let Some(reason) = answer {
-                who.push((side, x.0.as_str()));
-                words = format!("Отказ {reason}");
-            }
+    let answers = ids.map(|x| match played.refusal(x) {
+        None => "PREPARED".to_owned(),
+        Some((side, reason)) => {
+            who.push((side, x));
+            format!("Отказ {reason}")
         }
-        words
     });
-    let outcomes = ids.each_ref().map(|x| {
-        let mut results = d.iter().filter_map(|record| match &record.content {
-            Content::Result { op_id, basis, .. } if op_id == x => Some(outcome(basis)),
-            _ => None,
-        });
-        let result = results.next().expect("итог есть");
-        assert!(results.next().is_none(), "итог один");
-        result.to_owned()
-    });
+    let outcomes = ids.map(|x| played.result(x).to_owned());
     let [free_a, _, free_b] = played.money(played.turns.len() - 1);
     let mut seen = vec![name];
     seen.extend(answers);
@@ -632,4 +667,451 @@ fn e14_e_money_on_the_way_cannot_be_spent() {
     // B отвечает по Y до применения X: зачисления ещё нет.
     let ops = [pay("X1", "A", "B", 25), pay("X2", "B", "A", 30)];
     compete("е", "none", ops, "", &[("B", "X2")]);
+}
+
+/// Ответ D словами документа.
+fn reply(turn: &Turn) -> &'static str {
+    let mut replies = turn.step.sent.iter().filter(|sent| sent.key.to == Party::K);
+    let kind = replies.next().expect("D ответил").message.kind();
+    assert!(replies.next().is_none(), "ответ один");
+    match kind {
+        "ACCEPTED" => "X принята",
+        "FORM" => "Отказ формы у D",
+        kind => kind,
+    }
+}
+
+/// Повторный или другой запрос по X1.
+fn ask(tick: u64, method: &str, key: &str, amount: &str, map: u64) -> String {
+    let fee = if method == "STATUS" { "-" } else { "0" };
+    format!(
+        "request tick={tick} method={method} key={key} X=X1 m={amount} map={map} auth=1 fee={fee} fee_base={fee}\n"
+    )
+}
+
+/// X документа с другой суммой и тактом подачи.
+fn sum(amount: &str, tick: u64) -> String {
+    X.replace("m=25", &format!("m={amount}"))
+        .replace("tick=0", &format!("tick={tick}"))
+}
+
+#[test]
+fn e09_every_request_gets_its_answer() {
+    // Подачи идут по порядку документа. Номер 2 — сама операция.
+    let rows = [
+        ask(0, "REQUEST", "RX1", "25", 4),
+        ask(4, "REQUEST", "RX1", "25", 5),
+        ask(5, "STATUS", "S", "-", 5),
+        ask(20, "STATUS", "S", "-", 5),
+        ask(22, "STATUS", "S2", "-", 5),
+        ask(24, "REQUEST", "RX1", "26", 5),
+        ask(26, "REQUEST", "R2", "25", 5),
+    ]
+    .concat();
+    let result = "expect X=X1 result=COMMIT A=75 B=32 records=2/2/7\n";
+    let body = [&sum("25", 2), &rows, B_AFTER_S, SILENT, result];
+    let played = passed("E09", "none", "-", &body);
+    let is_request =
+        |turn: &&Turn| matches!(&turn.step.event, Event::Message(_, Message::Request { .. }));
+    let requests: Vec<_> = played.turns.iter().filter(is_request).collect();
+    assert_eq!(requests.len(), 8);
+    for (number, turn) in (1..).zip(&requests) {
+        let written = match turn.record().map(|record| &record.content) {
+            None => "Нет",
+            Some(Content::Bind { .. }) => "Да, привязка",
+            Some(Content::Read { .. }) => "Да",
+            Some(Content::Link { .. }) => "Да, связь запроса",
+            other => panic!("{other:?}"),
+        };
+        let name = format!("E09 · {number}");
+        let head = ["Вход", "Ответ", "Новая запись"];
+        let expected = line("E07–E09. Остановки и запросы", &head, &name);
+        assert_eq!([&name, reply(turn), written], expected[..]);
+    }
+    // S подают до итога, его повтор — после COMMIT у обеих сторон.
+    let place = |n: usize| requests[n - 1].step.number as usize - 1;
+    assert!(place(4) < played.at("D записал COMMIT"));
+    assert!(played.at("B применил COMMIT") < place(5));
+}
+
+/// Строка E10 или E11: ответ на подготовку, итог и остатки.
+fn bounds(name: &str) -> [String; 3] {
+    let head = [
+        "Вход",
+        "Ответ на подготовку",
+        "Итог",
+        "A и B после применения",
+    ];
+    let row = line("E10 и E11. Границы суммы", &head, name);
+    [row[1].clone(), row[2].clone(), row[3].clone()]
+}
+
+/// Два остатка так, как их пишет документ: разряды через пробел.
+fn pair(money: [u64; 3]) -> String {
+    let [a, _, b] = money;
+    let digits = |units: u64| {
+        let text = units.to_string();
+        let groups = text.as_bytes().rchunks(3).rev();
+        let groups: Vec<_> = groups.map(|g| std::str::from_utf8(g).unwrap()).collect();
+        groups.join(" ")
+    };
+    format!("{} и {}", digits(a), digits(b))
+}
+
+/// Одна X на границе суммы.
+fn bound(name: &str, start: &str, amount: &str) {
+    let played = run(name, start, &sum(amount, 0));
+    let answer = match played.refusal("X1") {
+        None => "PREPARED".to_owned(),
+        Some((side, reason)) => format!("{side}: отказ {reason}"),
+    };
+    let money = pair(played.money(played.turns.len() - 1));
+    assert_eq!([answer, played.result("X1").into(), money], bounds(name));
+}
+
+/// Прогон до покоя с другим началом: `start` — остатки A и B.
+fn run(name: &str, start: &str, ops: &str) -> Played {
+    let label = name.split(' ').next().unwrap();
+    let text = trace(label, "none", "-", &[ops, SILENT, "expect closed=ALL\n"]);
+    let played = play_text(&text.replace("A=100 B=7", start));
+    assert_eq!(played.run.verdict, Verdict::Passed);
+    played
+}
+
+/// Сумма, которой у намерения не бывает: отказ формы даёт чтение K1, D запроса не получает.
+fn unreadable(name: &str, amount: &str, error: FormError) {
+    let chain = Label::new("N").unwrap();
+    let read = |amount: &str| {
+        let line = format!("N/1/TRANSFER/A/B/{amount}/50/K1/0/Standard/MODEL/1");
+        Intent::read(&line, &chain, Profile::M1)
+    };
+    assert_eq!(read(amount), Err(error));
+    for near in ["1", "999999999999"] {
+        assert_eq!(
+            read(near).unwrap().fields().amount.units().to_string(),
+            near
+        );
+    }
+    let text = trace(
+        "E10",
+        "none",
+        "-",
+        &[&sum(amount, 0), "expect closed=ALL\n"],
+    );
+    let refusal = Input::read(&text).unwrap_err().refusal;
+    assert_eq!(refusal, Refusal::Value("m"));
+    let [answer, result, money] = bounds(name);
+    assert_eq!(answer, "Отказ формы у D");
+    assert_eq!(result, "Нет, X не привязана");
+    assert_eq!(money, pair([100, 0, 7]));
+}
+
+#[test]
+fn e10_a_zero_is_not_an_amount() {
+    unreadable("E10 · а", "0", FormError::Zero);
+}
+
+#[test]
+fn e10_b_a_negative_number_is_not_an_amount() {
+    unreadable("E10 · б", "-1", FormError::Number);
+}
+
+#[test]
+fn e10_v_one_unit_is_paid() {
+    bound("E10 · в", "A=100 B=7", "1");
+}
+
+#[test]
+fn e10_g_the_whole_balance_is_paid() {
+    bound("E10 · г", "A=100 B=7", "100");
+}
+
+#[test]
+fn e10_d_one_unit_more_is_refused() {
+    bound("E10 · д", "A=100 B=7", "101");
+}
+
+#[test]
+fn e10_e_an_amount_above_the_limit_is_not_read() {
+    unreadable("E10 · е", "1000000000000", FormError::Number);
+}
+
+#[test]
+fn e10_zh_the_same_right_is_refused_and_the_key_stays_free() {
+    let same = sum("25", 0).replace("to=B", "to=A");
+    let next = sum("25", 10).replace("X=X1", "X=X2");
+    let answer = "expect op=X1 reply=FORM\n";
+    let result = "expect X=X2 result=COMMIT A=75 B=32 records=2/2/4\n";
+    let body = [&same, &next, SILENT, answer, result];
+    let played = passed("E10J", "none", "-", &body);
+    let asked = played.first(|turn| turn.step.event.name() == "REQUEST");
+    let turn = &played.turns[asked];
+    let empty = |journal: &Journal| journal.accepted().unwrap().is_empty();
+    assert!(turn.journals.iter().all(empty));
+    let seen = [
+        reply(turn).to_owned(),
+        "Нет, X не привязана. `replay_key` свободен".into(),
+        pair(played.money(asked)),
+    ];
+    assert_eq!(seen, bounds("E10 · ж"));
+}
+
+#[test]
+fn e11_a_the_recipient_reaches_the_limit() {
+    bound("E11 · а", "A=10 B=999999999994", "5");
+}
+
+#[test]
+fn e11_b_the_recipient_refuses_above_the_limit() {
+    bound("E11 · б", "A=10 B=999999999994", "6");
+}
+
+#[test]
+fn e11_v_an_expected_credit_counts_in_the_limit() {
+    let ops = both(3, 3).concat();
+    let played = run("E11 · в", "A=10 B=999999999994", &ops);
+    assert_eq!(played.refusal("X1"), None);
+    let (side, reason) = played.refusal("X2").unwrap();
+    let seen = [
+        format!("X: PREPARED. Y: у {side} отказ {reason}"),
+        format!("X: {}. Y: {}", played.result("X1"), played.result("X2")),
+        pair(played.money(played.turns.len() - 1)),
+    ];
+    assert_eq!(seen, bounds("E11 · в"));
+    // B ответил сначала по X, затем по Y, и оба раза до любого итога.
+    let prepared = played.at("B записал подготовку");
+    let refused = played.at("B записал отказ");
+    let result = played.first(|turn| {
+        matches!(
+            turn.record().map(|r| &r.content),
+            Some(Content::Result { .. })
+        )
+    });
+    assert!(prepared < refused && refused < result);
+}
+
+/// Строка E12: свидетельство B и итог.
+fn deadline(name: &str) -> [String; 2] {
+    let head = ["Вход", "Свидетельство B", "Итог"];
+    let row = line("E12 и E13. Срок", &head, name);
+    [row[1].clone(), row[2].clone()]
+}
+
+/// Случай E12: на какой высоте учли A и B. `no_credit` — право, которое не принимает зачисления.
+fn in_time(letter: &str, height: &str, no_credit: &str, body: &[&str], counted: [Option<u64>; 2]) {
+    let end = [SILENT, "expect closed=ALL\n"];
+    let played = passed("E12", height, no_credit, &[body, &end].concat());
+    let [_, b, d] = played.records();
+    let heights = ["A", "B"].map(|side| {
+        d.iter().find_map(|record| match &record.content {
+            Content::Evidence {
+                participant,
+                height,
+                ..
+            } if participant.as_str() == side => Some(height.0.get()),
+            _ => None,
+        })
+    });
+    assert_eq!(heights, counted);
+    let evidence = if heights[1].is_some() {
+        "Учтено"
+    } else {
+        "Не учтено"
+    };
+    let result = played.result("X1");
+    assert_eq!([evidence, result], deadline(&format!("E12 · {letter}"))[..]);
+    let refuses = matches!(b[0].content, Content::Refuse { .. });
+    assert_eq!(refuses, no_credit == "B");
+    let money = if result == "COMMIT" {
+        [75, 0, 32]
+    } else {
+        [100, 0, 7]
+    };
+    assert_eq!(played.money(played.turns.len() - 1), money);
+    let came = played.first(|turn| {
+        let event = &turn.step.event;
+        matches!(event, Event::Message(key, _) if (key.from, key.to) == (Party::B, Party::D))
+    });
+    if heights[1].is_none() {
+        // Не потеряно, а пришло поздно: после записи высоты и до итога.
+        assert!(played.at("D записал высоту 51") < came);
+        assert!(came < played.at("D записал ABORT по сроку"));
+        assert!(played.turns[came].record().is_none());
+    }
+    if letter == "г" {
+        let events = played.events();
+        let from = events.iter().position(|e| e == "D учёл PREPARED от B");
+        let order = ["D записал высоту 51", "D записал COMMIT"];
+        assert_eq!(events[from.unwrap() + 1..][..2], order);
+    }
+}
+
+/// Свидетельство B доходит до D с этой задержкой, на такте 2 + `delay`.
+fn from_b(kind: &str, delay: u64) -> String {
+    format!("decision key={kind}:B:D:X1:1 lost=0 delay={delay} copy=-\n")
+}
+
+#[test]
+fn e12_a_evidence_before_the_deadline_counts() {
+    let late = from_b("PREPARED", 7);
+    in_time("а", "4:49", "-", &[X, &late], [Some(40), Some(49)]);
+}
+
+#[test]
+fn e12_b_evidence_at_the_deadline_counts() {
+    let late = from_b("PREPARED", 7);
+    in_time("б", "4:50", "-", &[X, &late], [Some(40), Some(50)]);
+}
+
+#[test]
+fn e12_v_evidence_after_the_deadline_does_not_count() {
+    // Высота и свидетельство на такте 4, проверка итога — после них.
+    let late = from_b("PREPARED", 2);
+    in_time("в", "4:51", "-", &[X, &late], [Some(40), None]);
+}
+
+#[test]
+fn e12_g_counted_evidence_outlives_the_deadline() {
+    // D стоит сразу после учёта. Высоту 51 подают снова, она раньше проверки итога.
+    let late = from_b("PREPARED", 7);
+    let stop = "fault stop=D record=4 point=4 for=2\n";
+    in_time(
+        "г",
+        "4:50,10:51",
+        "-",
+        &[X, &late, stop],
+        [Some(40), Some(50)],
+    );
+}
+
+#[test]
+fn e12_d_a_refusal_at_the_deadline_counts() {
+    let late = from_b("REFUSED", 7);
+    in_time("д", "4:50", "B", &[X, &late], [Some(40), Some(50)]);
+}
+
+#[test]
+fn e12_e_a_refusal_after_the_deadline_does_not_count() {
+    let late = from_b("REFUSED", 2);
+    in_time("е", "4:51", "B", &[X, &late], [Some(40), None]);
+}
+
+#[test]
+fn e12_zh_a_request_after_the_deadline_is_denied() {
+    let answer = "expect op=X1 reply=EXPIRED\n";
+    let played = passed("E12", "1:51", "-", &[&sum("25", 2), SILENT, answer]);
+    assert_eq!(
+        played.events(),
+        ["D записал высоту 51", "D записал отказ приёма"]
+    );
+    let asked = &played.turns[played.at("D записал отказ приёма")];
+    let seen = [
+        format!("Нет. Ответ на R: {}", reply(asked)),
+        "Нет, X не привязана".into(),
+    ];
+    assert_eq!(seen, deadline("E12 · ж"));
+    assert_eq!(played.money(played.turns.len() - 1), [100, 0, 7]);
+}
+
+#[test]
+fn e12_z_everything_at_the_deadline_is_in_time() {
+    let x = sum("25", 2);
+    in_time("з", "1:50", "-", &[&x], [Some(50), Some(50)]);
+    let played = passed("E12", "1:50", "-", &[&x, SILENT, "expect closed=ALL\n"]);
+    assert!(played.at("D записал высоту 50") < played.at("D привязал X"));
+}
+
+/// D останавливают в каждой из пяти точек на одной записи, затем тот же запрос подают снова.
+/// `answers` — ответ на вторую строку, когда записи не было и когда она была.
+fn five_points(
+    name: &str,
+    height: &str,
+    body: [&str; 2],
+    kind: RecordKind,
+    stop: u64,
+    answers: [&str; 2],
+) {
+    let [input, rows] = body;
+    for point in 1..=5 {
+        let written = point >= 4;
+        let second = answers[usize::from(written)];
+        let first = if point == 5 { second } else { "-" };
+        let fault = format!("fault stop=D record={stop} point={point} for=3\n");
+        let expect = format!("expect request=1 reply={first}\nexpect request=2 reply={second}\n");
+        let played = passed("STOP", height, "-", &[input, rows, &fault, SILENT, &expect]);
+        let trace = played.run.trace.as_ref().unwrap();
+        let asked: Vec<_> = trace
+            .lines()
+            .filter(|l| l.starts_with("request "))
+            .collect();
+        let key = |line: &str| {
+            line.split(' ')
+                .find(|w| w.starts_with("key="))
+                .map(str::to_owned)
+        };
+        assert_eq!(asked.len(), 2);
+        assert!(key(asked[0]).is_some() && key(asked[0]) == key(asked[1]));
+
+        let count = |turn: &Turn| {
+            let d = turn.journals[2].accepted().unwrap();
+            d.iter().filter(|r| r.content.kind() == kind).count()
+        };
+        let stopped = &played.turns[played.first(|turn| turn.step.stop.is_some())];
+        let source = match &stopped.step.event {
+            Event::Message(_, Message::Request { source, .. }) => source,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(*source, Source::Row(1), "D стоит на первой строке");
+        let points = [
+            Point::Nothing,
+            Point::TornBody,
+            Point::WholeBody,
+            Point::Committed,
+            Point::Sent,
+        ];
+        assert_eq!(stopped.step.stop, Some(points[point - 1]));
+        assert_eq!(
+            count(stopped),
+            usize::from(written),
+            "{name}, точка {point}"
+        );
+        assert_eq!(
+            count(played.turns.last().unwrap()),
+            1,
+            "{name}, точка {point}"
+        );
+        println!("остановка D: {name}, запись {}, точка {point}", kind.code());
+    }
+}
+
+#[test]
+fn e09_4_a_stop_on_a_read_keeps_one_answer() {
+    let input = [X, "decision key=PREPARED:B:D:X1:1 lost=0 delay=12 copy=-\n"];
+    // Второй раз S подают после COMMIT: новое чтение видит итог, повтор — прежний ответ.
+    let rows = ask(5, "STATUS", "S", "-", 5) + &ask(40, "STATUS", "S", "-", 5);
+    let answers = ["COMMIT", "PENDING"];
+    let body = [input[0], &(rows + input[1])];
+    five_points("E09 · 4", "none", body, RecordKind::Read, 3, answers);
+}
+
+#[test]
+fn e09_8_a_stop_on_a_link_keeps_one_answer() {
+    let rows = ask(20, "REQUEST", "R2", "25", 5) + &ask(40, "REQUEST", "R2", "25", 5);
+    let answers = ["ACCEPTED"; 2];
+    five_points("E09 · 8", "none", [X, &rows], RecordKind::Link, 5, answers);
+}
+
+#[test]
+fn e12_zh_a_stop_on_a_denial_keeps_one_answer() {
+    // Операцию подают после обеих строк: иначе отказ приёма мог бы записать запрос самой K.
+    let rows = ask(2, "REQUEST", "RX1", "25", 5) + &ask(40, "REQUEST", "RX1", "25", 5);
+    let answers = ["EXPIRED"; 2];
+    five_points(
+        "E12 · ж",
+        "1:51",
+        [&sum("25", 60), &rows],
+        RecordKind::Deny,
+        2,
+        answers,
+    );
 }
