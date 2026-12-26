@@ -16,4 +16,6 @@ pub mod verdict;
 #[cfg(test)]
 mod compare;
 #[cfg(test)]
+mod examples;
+#[cfg(test)]
 mod pairs;
