@@ -1076,3 +1076,157 @@ fn the_last_line_is_exact() {
         "verdict=invalid exit=3 code=- steps=0 facts=0/1"
     );
 }
+
+/// orvion-kls.26, AC-1: сбой берут из самого шага.
+#[test]
+fn a_failure_names_the_step_but_not_its_number_or_operation() {
+    // D записал итог, а учтённых PREPARED в его журнале нет: Z09.
+    let input = read(&[SILENT, CLOSED]);
+    let mut found = None;
+    let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+    leader
+        .run(|step, now| {
+            if step.record != Some(RecordKind::Result) {
+                return ControlFlow::Continue(());
+            }
+            found = Some((step.clone(), [now.a, now.b, now.d].map(Journal::clone)));
+            ControlFlow::Break(())
+        })
+        .unwrap();
+    let (step, [a, b, d]) = found.unwrap();
+    let edits = Edits {
+        dropped: [1].into(),
+        added: Vec::new(),
+    };
+    let journals = [a, b, edits.apply(&d).unwrap()];
+    let failed = one_step(&input, &step, &journals);
+    assert_eq!(failed.verdict, Verdict::Violation);
+    let set = Failure::Step {
+        code: Check::Set,
+        role: Party::D,
+        record: Some(RecordKind::Result),
+        cell: None,
+    };
+    assert_eq!(failed.failure, Some(set));
+
+    // Остановка роли: другая X и другой шаг дают тот же сбой.
+    let stopped = |state| Failure::Step {
+        code: Check::Stop,
+        role: Party::A,
+        record: None,
+        cell: Some(("COMMIT", state)),
+    };
+    let stray = t02(&["inject tick=0 to=A body=COMMIT:D:X1\n", CLOSED]);
+    let other = OP.replace("X1", "X2").replace("K1", "K2");
+    let later = t02(&[&other, "inject tick=1 to=A body=COMMIT:D:X2\n", CLOSED]);
+    assert!(stray.steps < later.steps);
+    assert_eq!(stray.failure, Some(stopped("NONE")));
+    assert_eq!(later.failure, stray.failure);
+
+    // Клетка без X.
+    let (mut step, journals) = first(&input, "PREPARE");
+    step.event = Event::Restart(Role::A);
+    step.record = None;
+    step.sent.clear();
+    step.halt = Some(Halt::Ledger(Stop::Owner));
+    let halted = one_step(&input, &step, &journals);
+    let nameless = Failure::Step {
+        code: Check::Stop,
+        role: Party::A,
+        record: None,
+        cell: Some(("RESTART", "-")),
+    };
+    assert_eq!(halted.failure, Some(nameless));
+}
+
+/// orvion-kls.26, AC-1: сбои без кода и прогоны без сбоя.
+#[test]
+fn a_failure_without_a_code_has_its_own_name() {
+    let short = full(&[START, OP, SILENT, CLOSED, "limit steps=8 ticks=5000\n"]);
+    assert_eq!(run(&short, Mode::Replay).failure, Some(Failure::Limit));
+    for expect in ["expect code=SUM\n", "expect stop=A cell=COMMIT:NONE\n"] {
+        assert_eq!(t02(&[SILENT, expect]).failure, Some(Failure::Absent));
+    }
+    // Открытая X раньше факта, которого тоже нет.
+    for expect in [CLOSED, COMMIT] {
+        let open = ending(&read(&[SILENT, expect]), at_rest(1));
+        assert_eq!(open.failure, Some(Failure::Open));
+    }
+    assert_eq!(t02(&[SILENT, COMMIT]).failure, None);
+    let stray = "inject tick=0 to=A body=COMMIT:D:X1\n";
+    let expected = t02(&[stray, "expect stop=A cell=COMMIT:NONE\n"]);
+    assert_eq!(
+        (expected.verdict, expected.failure),
+        (Verdict::Passed, None)
+    );
+    let unused = t02(&["decision key=ASK:K:B:X1:9 lost=0 delay=1 copy=-\n", CLOSED]);
+    assert_eq!((unused.verdict.exit(), unused.failure), (3, None));
+    let spoiled = t02(&["inject tick=0 to=A body=DROP:1\n", CLOSED]);
+    assert_eq!(
+        (spoiled.verdict, spoiled.failure),
+        (invalid(Reason::Spoil), None)
+    );
+    // Сбой пропадает вместе с доверием к прогону.
+    let failed = t02(&[SILENT, "expect code=SUM\n"]).confirm(&t02(&[CLOSED]));
+    assert_eq!(
+        (failed.verdict, failed.failure),
+        (invalid(Reason::Trace), None)
+    );
+}
+
+/// orvion-kls.26, AC-1: первый факт, которого нет, и то, что было вместо него.
+#[test]
+fn a_missing_fact_is_told_by_what_was_there_instead() {
+    let missing = |body: &[&str]| match t02(body).failure {
+        Some(Failure::Fact {
+            expect,
+            row,
+            instead,
+        }) => (expect, row, instead),
+        other => panic!("{body:?} {other:?}"),
+    };
+    let instead = |body: &[&str]| missing(body).2;
+    let abort = "expect X=X1 result=ABORT A=75 B=32 records=2/2/4\n";
+    assert_eq!(instead(&[SILENT, abort]), Some("COMMIT".into()));
+    // Итог верен: другое число записей и другие остатки — разные сбои.
+    let nine = "expect X=X1 result=COMMIT A=75 B=32 records=2/2/9\n";
+    let four = instead(&[SILENT, nine]);
+    let status = "request tick=5 method=STATUS key=S1 X=X1 m=- map=5 auth=1 fee=- fee_base=-\n";
+    let five = instead(&[status, SILENT, nine]);
+    assert!(four.is_some() && five.is_some());
+    assert_ne!(four, five);
+    let refund = "op X=X2 from=B to=A m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=0\n";
+    let richer = refund.replace("m=5 ", "m=4 ");
+    assert_ne!(
+        instead(&[refund, SILENT, nine]),
+        instead(&[&richer, SILENT, nine])
+    );
+    // Верный факт перед пропавшим в сбой не входит.
+    let wrong = "expect op=X1 reply=PENDING\n";
+    let (expect, row, got) = missing(&[SILENT, COMMIT, wrong, nine]);
+    assert_eq!(expect, read(&[wrong]).expects[0]);
+    assert_eq!((row, got), (None, Some("ACCEPTED".into())));
+    let deaf = "fault channel=D:K from=0 to=5000\n";
+    let fed = "inject tick=3 to=K body=ACCEPTED:D:X1\n";
+    let nothing = instead(&[deaf, fed, SILENT, "expect op=X1 reply=ACCEPTED\n"]);
+    assert_eq!(nothing, None);
+
+    // Строка `request` — сама строка, а не её номер.
+    let before = status.replace("S1", "S0");
+    let pending = |number| format!("expect request={number} reply=PENDING\n");
+    let second = missing(&[&before, status, SILENT, &pending(2)]);
+    assert_eq!(second, missing(&[status, SILENT, &pending(1)]));
+    assert_eq!(second.1, read(&[status, CLOSED]).requests.pop());
+    assert_eq!(second.2, Some("COMMIT".into()));
+    assert_ne!(second, missing(&[&before, SILENT, &pending(1)]));
+    // Первым пришёл верный ответ, затем другой: называют другой.
+    let row = "request tick=0 method=REQUEST key=Q1 X=X1 m=25 map=5 auth=0 fee=0 fee_base=0\n";
+    let own = "decision key=REQUEST:K:D:X1:1 lost=0 delay=5 copy=-\n";
+    let copies = "decision key=REQUEST:K:D:X1:2 lost=0 delay=1 copy=9\n";
+    let two = |reply: &str| {
+        let expect = format!("expect request=1 reply={reply}\n");
+        instead(&[row, own, copies, SILENT, &expect])
+    };
+    let replies = (two("AUTH"), two("ACCEPTED"));
+    assert_eq!(replies, (Some("ACCEPTED".into()), Some("AUTH".into())));
+}

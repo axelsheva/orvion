@@ -8,6 +8,8 @@ use std::{fs, io};
 
 use integration_tests::classes::CLASSES;
 use integration_tests::runs::{self, Second};
+use integration_tests::verdict::{Failure, Verdict, run};
+use simulator::fates::Mode;
 use simulator::input::Input;
 use simulator::{sha256, trace};
 
@@ -111,6 +113,8 @@ fn a_wrong_command_line_runs_nothing() {
         "replay",
         "replay a b",
         "replay cases/none.trace",
+        "shrink",
+        "shrink a b",
         "shrink cases/none.trace",
         "help",
     ];
@@ -119,6 +123,13 @@ fn a_wrong_command_line_runs_nothing() {
         let done = p0(&folder, &args);
         assert_eq!(done.status.code(), Some(3), "{line}");
         assert!(done.stdout.is_empty() && !done.stderr.is_empty(), "{line}");
+        // У верной строки с пропавшим файлом причина другая.
+        let hint = utf8(&done.stderr).contains("replay <файл>, shrink <файл>");
+        assert_eq!(
+            hint,
+            !line.contains("none") && line != "set Y1 5 4",
+            "{line}"
+        );
     }
     #[cfg(unix)]
     {
@@ -208,18 +219,31 @@ fn a_failed_trace_is_saved_before_the_output() {
     }
     let input = short(5);
     type Run<'a> = &'a dyn Fn(&Path) -> io::Result<u8>;
-    let runs: [Run; 3] = [
-        &|cases| runs::seed(&input, cases, &mut Closed, &mut io::sink()),
-        &|cases| runs::replay(&input.to_text(), cases, &mut Closed, &mut io::sink()),
-        &|cases| {
-            let second = |_| Ok(echo(&input));
-            runs::set(5..=5, short, second, cases, &mut Closed, &mut io::sink())
-        },
+    let runs: [(Run, usize); 4] = [
+        (
+            &|cases| runs::seed(&input, cases, &mut Closed, &mut io::sink()),
+            1,
+        ),
+        (
+            &|cases| runs::replay(&input.to_text(), cases, &mut Closed, &mut io::sink()),
+            1,
+        ),
+        (
+            &|cases| runs::shrink(&input.to_text(), cases, &mut Closed, &mut io::sink()),
+            2,
+        ),
+        (
+            &|cases| {
+                let second = |_| Ok(echo(&input));
+                runs::set(5..=5, short, second, cases, &mut Closed, &mut io::sink())
+            },
+            1,
+        ),
     ];
-    for run in runs {
+    for (run, files) in runs {
         let folder = folder("closed");
         assert!(run(&folder.join("cases")).is_err());
-        assert_eq!(cases(&folder).len(), 1);
+        assert_eq!(cases(&folder).len(), files);
     }
 }
 
@@ -548,4 +572,185 @@ fn a_trace_that_cannot_be_saved_keeps_the_code() {
         (Some(2), &first.stdout)
     );
     assert!(utf8(&blocked.stderr).starts_with("трасса не сохранена: "));
+}
+
+/// Две операции, все виды отказов, запрос и два необычных решения. Лишний COMMIT у D подан, пока
+/// тот учёл только один PREPARED: код SET. Если кворум цел или PREPARED дошёл, у D уже есть свой
+/// COMMIT, и код — ONCE.
+const DEFECT: &str = "\
+trace_v=1 scenario=DEFECT profile=M1 queue=Y1 seed=-
+start A=100 B=7 h=40 nocredit=-
+height none
+op X=X1 from=A to=B m=25 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K1 tick=0
+op X=X2 from=B to=A m=3 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=2
+request tick=6 method=STATUS key=S1 X=X1 m=- map=5 auth=1 fee=- fee_base=-
+decision key=PREPARED:B:D:X1:1 lost=1 delay=1 copy=-
+decision key=STATUS:K:D:X1:1 lost=0 delay=2 copy=-
+fault stop=A event=4 point=1 for=3
+fault channel=D:K from=5 to=9
+fault quorum=D from=20 to=40
+inject tick=30 to=D body=ADD:RESULT:X1:COMMIT
+expect closed=ALL
+limit steps=5000 ticks=5000
+";
+
+/// Файлы, которые назвал stderr, по порядку.
+fn named(folder: &Path, stderr: &[u8]) -> Vec<PathBuf> {
+    let lines = starting(utf8(stderr), "трасса: ");
+    let names = lines
+        .iter()
+        .map(|line| line.strip_prefix("трасса: ").unwrap());
+    names.map(|name| folder.join(name)).collect()
+}
+
+/// orvion-kls.26, AC-5 и AC-7.
+#[test]
+fn a_real_failure_is_shrunk_and_both_traces_repeat_it() {
+    let folder = folder("shrink");
+    fs::write(folder.join("defect"), DEFECT).unwrap();
+    let done = p0(&folder, &["shrink", "defect"]);
+    assert_eq!(done.status.code(), Some(1), "{}", utf8(&done.stderr));
+    let files = named(&folder, &done.stderr);
+    assert_eq!(files.len(), 2);
+    let mut sorted = files.clone();
+    sorted.sort();
+    assert_eq!(cases(&folder), sorted);
+    let [whole, small] = [0, 1].map(|n| fs::read_to_string(&files[n]).unwrap());
+
+    // Обычные решения в готовой трассе есть, необычное осталось одно.
+    let elements = |trace: &str| {
+        let lines = trace::parts(trace).0.lines();
+        let unusual = |line: &&str| !line.ends_with(" lost=0 delay=1 copy=-");
+        lines.filter(unusual).map(str::to_owned).collect::<Vec<_>>()
+    };
+    let given: Vec<_> = DEFECT.lines().map(str::to_owned).collect();
+    assert_eq!(elements(&whole), given);
+    let gone = [4, 5, 7, 8, 9];
+    let kept = given.iter().enumerate().filter(|(n, _)| !gone.contains(n));
+    let kept: Vec<_> = kept.map(|(_, line)| line.clone()).collect();
+    assert_eq!(elements(&small), kept);
+    assert!(small.lines().filter(|l| l.starts_with("decision ")).count() > 1);
+
+    let last = small.lines().last().unwrap();
+    let sum = sha256::hex(small.as_bytes());
+    // Удачи: X2, запрос, остановка и канал, затем решение STATUS.
+    let words = "Минимальна по одному элементу: попыток 10, удач 5.";
+    assert_eq!(
+        utf8(&done.stdout),
+        format!("{last}\nsha256={sum}\n{words}\n")
+    );
+
+    for (file, trace) in files.iter().zip([&whole, &small]) {
+        let again = p0(&folder, &["replay", file.to_str().unwrap()]);
+        assert_eq!(again.status.code(), Some(1));
+        assert!(utf8(&again.stdout).ends_with("\ncourse=equal\n"));
+        assert!(trace.lines().last().unwrap().contains(" code=SET "));
+    }
+
+    // Без любого оставшегося элемента сбой другой. Операция одна, её не трогают.
+    let failure = |text: &str| {
+        let run = run(text, Mode::Replay);
+        assert!(!matches!(run.verdict, Verdict::Invalid(_)), "{text}");
+        run.failure
+    };
+    let small = kept.join("\n") + "\n";
+    let wanted = failure(&small);
+    assert!(matches!(wanted, Some(Failure::Step { .. })));
+    assert_eq!(failure(DEFECT), wanted);
+    let is_element = |line: &&String| line.starts_with("decision ") || line.starts_with("fault ");
+    let left: Vec<_> = kept.iter().filter(is_element).collect();
+    assert_eq!(left.len(), 2);
+    for line in left {
+        let without = small.replacen(&format!("{line}\n"), "", 1);
+        assert_ne!(failure(&without), wanted, "{line}");
+    }
+}
+
+/// orvion-kls.26, AC-6 и AC-7: «не завершён» и повторное сокращение.
+#[test]
+fn a_minimal_trace_stays_the_same() {
+    let folder = folder("shrink_again");
+    fs::write(folder.join("short"), short(1).to_text()).unwrap();
+    let done = p0(&folder, &["shrink", "short"]);
+    assert_eq!(done.status.code(), Some(2));
+    let small = named(&folder, &done.stderr).pop().unwrap();
+    let trace = fs::read_to_string(&small).unwrap();
+    assert_eq!(starting(&trace, "op ").len(), 1);
+    assert!(starting(&trace, "fault ").is_empty());
+    let decisions = starting(&trace, "decision ");
+    assert!(!decisions.is_empty());
+    let usual = |line: &&str| line.ends_with(" lost=0 delay=1 copy=-");
+    assert!(decisions.iter().all(usual), "{decisions:?}");
+
+    let files = cases(&folder);
+    assert_eq!(files.len(), 2);
+    let again = p0(&folder, &["shrink", small.to_str().unwrap()]);
+    let (first, _) = utf8(&done.stdout).split_once("Минимальна").unwrap();
+    let expected = format!("{first}Минимальна по одному элементу: попыток 0, удач 0.\n");
+    assert_eq!(utf8(&again.stdout), expected);
+    assert_eq!((again.status.code(), again.stderr.len()), (Some(2), 0));
+    assert_eq!(cases(&folder), files);
+
+    // Файл только со «Входом», который уже минимален: одна трасса, а не две.
+    fs::remove_dir_all(folder.join("cases")).unwrap();
+    fs::write(folder.join("input"), trace::parts(&trace).0).unwrap();
+    let input = p0(&folder, &["shrink", "input"]);
+    assert_eq!(input.stdout, again.stdout);
+    assert_eq!(named(&folder, &input.stderr), [small]);
+
+    // Сохранить нельзя: код и вывод прежние.
+    fs::remove_dir_all(folder.join("cases")).unwrap();
+    fs::write(folder.join("cases"), "файл").unwrap();
+    let blocked = p0(&folder, &["shrink", "short"]);
+    let same = (blocked.status.code(), &blocked.stdout);
+    assert_eq!(same, (Some(2), &done.stdout));
+    assert_eq!(
+        starting(utf8(&blocked.stderr), "трасса не сохранена: ").len(),
+        2
+    );
+}
+
+/// orvion-kls.26, AC-4: Z09 · е и остальное, что сокращать нельзя.
+#[test]
+fn nothing_is_shrunk_without_a_failure_that_repeats() {
+    let folder = folder("shrink_nothing");
+    let failed = p0(&folder, &["shrink", "none"]);
+    assert_eq!(failed.status.code(), Some(3));
+    let input = short(5);
+    let mut trace = Vec::new();
+    runs::seed(&input, &folder, &mut trace, &mut io::sink()).unwrap();
+    for file in fs::read_dir(&folder).unwrap() {
+        fs::remove_file(file.unwrap().path()).unwrap();
+    }
+    let (trace, _) = utf8(&trace).rsplit_once("sha256=").unwrap();
+    let last = trace.lines().last().unwrap();
+    let full = runs::input(5).to_text();
+    let unused = "decision key=ASK:K:B:X1:99 lost=0 delay=1 copy=-\nfault ";
+    let texts = [
+        (
+            trace.replacen("step=1 tick=", "step=1 tick=9", 1),
+            "другая трасса",
+        ),
+        (trace.replacen(last, "", 1), "другая трасса"),
+        (full.clone(), "сбоя нет: прогон пройден"),
+        (
+            full.replacen("fault ", unused, 1),
+            "неиспользованное решение ASK:K:B:X1:99",
+        ),
+        (full.trim_end().to_owned(), "вход не прочитан"),
+    ];
+    for (text, reason) in texts {
+        fs::write(folder.join("file"), text).unwrap();
+        let done = p0(&folder, &["shrink", "file"]);
+        assert_eq!(done.status.code(), Some(3), "{reason}");
+        let err = utf8(&done.stderr);
+        assert!(err.contains(reason) && err.lines().count() == 1, "{err}");
+        assert!(
+            done.stdout.is_empty() && cases(&folder).is_empty(),
+            "{reason}"
+        );
+    }
+    // Тот же файл без порчи сокращается.
+    fs::write(folder.join("file"), trace).unwrap();
+    assert_eq!(p0(&folder, &["shrink", "file"]).status.code(), Some(2));
 }

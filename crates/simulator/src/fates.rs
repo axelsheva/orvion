@@ -7,7 +7,7 @@ use crate::random::{SplitMix64, draw_fate, draw_run};
 use types::{Label, OpId, Tick};
 
 /// Сообщение без решения в повторе: один такт, без второй копии.
-const DEFAULT: Fate = Fate {
+pub const DEFAULT: Fate = Fate {
     lost: false,
     delay: 1,
     copy: None,

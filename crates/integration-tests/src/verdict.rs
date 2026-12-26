@@ -14,13 +14,13 @@ use ledger::state::{Ledger, Role as State};
 use simulator::event::{self, Event, Halt, Message, Source, Step};
 use simulator::fates::Mode;
 use simulator::inject::Spoil;
-use simulator::input::{Expect, Fault, Input, InputError, write_key};
+use simulator::input::{Expect, ExtraRequest, Fault, Input, InputError, write_key};
 use simulator::leader::{self, Broken, End, Journals, Leader};
 use simulator::medium::{self, Journal, Point};
 use simulator::model::{MessageKey, Party, Role};
 use simulator::sender;
 use simulator::trace::Trace;
-use types::{Code, Label, Number, OpId, Outcome, Seq};
+use types::{Code, Label, Number, OpId, Outcome, RecordKind, Seq};
 
 use crate::classes::Seen;
 use crate::observer::{Check, Given, Observer, Slice};
@@ -98,8 +98,36 @@ impl fmt::Display for Reason {
     }
 }
 
+/// По чему узнают тот же сбой: docs/d4/a19-verification.md#shrink. Причины выше действуют раньше.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Failure {
+    /// На шаге назван код.
+    Step {
+        code: Check,
+        role: Party,
+        record: Option<RecordKind>,
+        /// Клетка «Остановка»: событие и состояние.
+        cell: Option<(&'static str, &'static str)>,
+    },
+    Limit,
+    /// Ожидаемой остановки или кода не было.
+    Absent,
+    /// В покое осталась открытая X.
+    Open,
+    /// Первый ожидаемый факт, которого нет.
+    Fact {
+        /// Номер строки `request` здесь 0: при сокращении он меняется, и вместо него — `row`.
+        expect: Expect,
+        row: Option<ExtraRequest>,
+        /// Что было вместо факта.
+        instead: Option<String>,
+    },
+}
+
 pub struct Run {
     pub verdict: Verdict,
+    /// У «пройден» и «недействителен» сбоя нет.
+    pub failure: Option<Failure>,
     /// Число шагов в трассе.
     pub steps: u64,
     /// Имена из [`crate::classes::CLASSES`].
@@ -113,6 +141,7 @@ impl Run {
     pub fn confirm(mut self, again: &Run) -> Run {
         if self.trace != again.trace {
             self.verdict = Verdict::Invalid(Reason::Trace);
+            self.failure = None;
         }
         self
     }
@@ -124,6 +153,7 @@ pub fn run(text: &str, mode: Mode) -> Run {
         Ok(input) => conduct(&input, mode),
         Err(error) => Run {
             verdict: Verdict::Invalid(Reason::Input(error)),
+            failure: None,
             steps: 0,
             classes: BTreeSet::new(),
             trace: None,
@@ -136,7 +166,7 @@ pub fn conduct(input: &Input, mode: Mode) -> Run {
     let leader = names(input).and_then(|()| Leader::new(input, mode).map_err(Reason::Refused));
     let mut leader = match leader {
         Ok(leader) => leader,
-        Err(reason) => return watch.close(Verdict::Invalid(reason), None, 0),
+        Err(reason) => return watch.close(Verdict::Invalid(reason), None, None, 0),
     };
     let end = leader.run(|step, journals| watch.step(step, journals));
     let end = end.and_then(|end| {
@@ -193,6 +223,8 @@ struct Last {
     code: Option<Check>,
     /// Роль остановилась. Без кода — там, где ждали.
     halted: bool,
+    /// Сбой, если есть код.
+    failure: Option<Failure>,
     invalid: Option<Reason>,
 }
 
@@ -241,13 +273,22 @@ impl<'a> Watch<'a> {
         }
         self.last.halted = step.halt.is_some();
         match found {
-            Ok(code) => self.last.code = code,
+            Ok(code) => {
+                self.last.code = code;
+                self.last.failure = code.map(|code| Failure::Step {
+                    code,
+                    role: step.event.target(),
+                    record: step.record,
+                    cell: cell(step, journals),
+                });
+            }
             Err(reason) => self.last.invalid = Some(reason),
         }
         let Last {
             code,
             halted,
             invalid,
+            ..
         } = &self.last;
         if code.is_some() || *halted || invalid.is_some() {
             ControlFlow::Break(())
@@ -358,38 +399,44 @@ impl<'a> Watch<'a> {
     fn finish(self, end: Result<Ended, Broken>, journals: Journals<'_>) -> Run {
         let ended = match end {
             Ok(ended) => ended,
-            Err(broken) => return self.close(Verdict::Invalid(Reason::Leader(broken)), None, 0),
+            Err(broken) => {
+                return self.close(Verdict::Invalid(Reason::Leader(broken)), None, None, 0);
+            }
         };
         // D закрывает X по словам сторон, поэтому сверяют и с журналами.
         let full = matches!(self.observer.slice(journals), Ok(Slice::Full(_)));
         let open = ended.open > 0 || !full;
-        let present = self.present(open, journals).unwrap_or(0);
+        let facts = self.facts(open, journals).unwrap_or_default();
+        let present = facts.iter().filter(|is| **is).count();
         let mut code = self.last.code;
         let expects = &self.input.expects;
-        let verdict = if let Some(reason) = &self.last.invalid {
-            Verdict::Invalid(reason.clone())
+        let (verdict, failure) = if let Some(reason) = &self.last.invalid {
+            (Verdict::Invalid(reason.clone()), None)
         } else if self.last.halted || code.is_some() {
             // Единственный факт здесь — эта остановка или этот код.
             if awaits(expects) && present == 1 {
-                Verdict::Passed
+                (Verdict::Passed, None)
             } else {
-                Verdict::Violation
+                (Verdict::Violation, self.last.failure.clone())
             }
         } else if ended.end != End::Rest {
-            Verdict::Incomplete
+            (Verdict::Incomplete, Some(Failure::Limit))
         } else if let Some(reason) = self.untouched(&ended) {
-            Verdict::Invalid(reason)
+            (Verdict::Invalid(reason), None)
         } else if awaits(expects) {
             if matches!(expects[0], Expect::Stop { .. }) {
                 code = Some(Check::Stop);
             }
-            Verdict::Violation
-        } else if open || present < expects.len() {
-            Verdict::Incomplete
+            (Verdict::Violation, Some(Failure::Absent))
+        } else if open {
+            (Verdict::Incomplete, Some(Failure::Open))
+        } else if let Some(place) = facts.iter().position(|is| !is) {
+            let failure = self.fact(&expects[place], journals);
+            (Verdict::Incomplete, Some(failure))
         } else {
-            Verdict::Passed
+            (Verdict::Passed, None)
         };
-        self.close(verdict, code, present)
+        self.close(verdict, failure, code, present)
     }
 
     /// Часть входа, до которой прогон в покое не дошёл.
@@ -403,12 +450,12 @@ impl<'a> Watch<'a> {
         })
     }
 
-    /// Сколько ожидаемых фактов есть.
-    fn present(&self, open: bool, journals: Journals<'_>) -> Result<usize, medium::Error> {
+    /// Какие из ожидаемых фактов есть, по порядку строк.
+    fn facts(&self, open: bool, journals: Journals<'_>) -> Result<Vec<bool>, medium::Error> {
         let free = self.observer.free(journals)?;
+        let counts = counts(journals)?;
         let d = journals.d.accepted()?;
-        let counts = [journals.a.accepted()?, journals.b.accepted()?, d].map(|j| j.len() as u64);
-        let is_present = |expect: &&Expect| match expect {
+        let is_present = |expect: &Expect| match expect {
             Expect::Result {
                 x,
                 result,
@@ -416,11 +463,7 @@ impl<'a> Watch<'a> {
                 b,
                 records,
             } => {
-                let outcome = d.iter().find_map(|record| match &record.content {
-                    Content::Result { op_id, basis, .. } if op_id == x => Some(basis.outcome()),
-                    _ => None,
-                });
-                outcome == Some(*result)
+                outcome(d, x) == Some(*result)
                     && free == [a, b].map(|amount| amount.units().into())
                     && counts == *records
             }
@@ -445,11 +488,54 @@ impl<'a> Watch<'a> {
             Expect::Stop { .. } => self.last.halted && self.last.code.is_none(),
             Expect::Code(code) => self.last.code.is_some_and(|c| c.code() == code.as_str()),
         };
-        Ok(self.input.expects.iter().filter(is_present).count())
+        Ok(self.input.expects.iter().map(is_present).collect())
+    }
+
+    /// Сбой «нет этого факта». Журналы здесь читаются: прогон дошёл до покоя.
+    fn fact(&self, expect: &Expect, journals: Journals<'_>) -> Failure {
+        let (mut expect, mut row) = (expect.clone(), None);
+        let instead = match &mut expect {
+            Expect::Result { x, result, .. } => {
+                let got = outcome(journals.d.accepted().unwrap_or_default(), x);
+                if got == Some(*result) {
+                    let free = self.observer.free(journals);
+                    Some(format!("{free:?} {:?}", counts(journals)))
+                } else {
+                    got.map(|outcome| outcome.code().to_owned())
+                }
+            }
+            Expect::RequestReply { request, reply } => {
+                let source = Source::Row(*request);
+                row = Some(self.input.requests[*request - 1].clone());
+                *request = 0;
+                let reply = reply.as_ref().map(Label::as_str);
+                let mut got = self.replies.iter().filter(|(from, ..)| *from == source);
+                let other = got.find(|(.., name)| Some(*name) != reply);
+                other.map(|(.., name)| (*name).to_owned())
+            }
+            Expect::OpReply { x, .. } => {
+                let mut got = self.replies.iter();
+                let first = got.find(|(from, op_id, _)| *from == Source::Sender && op_id == x);
+                first.map(|(.., name)| (*name).to_owned())
+            }
+            // Их отсутствие в покое — другой сбой.
+            Expect::AllClosed | Expect::Stop { .. } | Expect::Code(_) => None,
+        };
+        Failure::Fact {
+            expect,
+            row,
+            instead,
+        }
     }
 
     /// Последняя строка трассы: docs/d4/a19-verification.md#trace.
-    fn close(self, verdict: Verdict, code: Option<Check>, present: usize) -> Run {
+    fn close(
+        self,
+        verdict: Verdict,
+        failure: Option<Failure>,
+        code: Option<Check>,
+        present: usize,
+    ) -> Run {
         let last = format!(
             "verdict={} exit={} code={} steps={} facts={present}/{}",
             verdict.name(),
@@ -460,6 +546,7 @@ impl<'a> Watch<'a> {
         );
         Run {
             verdict,
+            failure,
             steps: self.steps,
             classes: self.seen.classes,
             trace: Some(self.trace.finish(self.input, &last)),
@@ -474,6 +561,20 @@ fn label(role: Role) -> Label {
 /// Ждёт ли вход остановку или код. Такая строка `expect` одна.
 fn awaits(expects: &[Expect]) -> bool {
     matches!(expects, [Expect::Stop { .. } | Expect::Code(_)])
+}
+
+/// Число записей A, B и D.
+fn counts(journals: Journals<'_>) -> Result<[u64; 3], medium::Error> {
+    let Journals { a, b, d } = journals;
+    Ok([a.accepted()?, b.accepted()?, d.accepted()?].map(|journal| journal.len() as u64))
+}
+
+/// Итог X у D.
+fn outcome(d: &[Record], x: &OpId) -> Option<Outcome> {
+    d.iter().find_map(|record| match &record.content {
+        Content::Result { op_id, basis, .. } if op_id == x => Some(basis.outcome()),
+        _ => None,
+    })
 }
 
 fn bound<'a>(d: &'a [Record], x: &OpId) -> Result<&'a Binding, Reason> {
@@ -527,22 +628,28 @@ fn states(role: Party) -> &'static [&'static str] {
 }
 
 /// Остановилась ли роль в этой клетке, ничего не записав и не отправив.
-fn hit(step: &Step, journals: Journals<'_>, (role, cell): (Party, &str)) -> bool {
-    let state = match (&step.halt, step.event.x()) {
-        (Some(Halt::Sender(state)), _) => match state {
+fn hit(step: &Step, journals: Journals<'_>, (role, expected): (Party, &str)) -> bool {
+    step.event.target() == role
+        && cell(step, journals) == expected.split_once(':')
+        && step.record.is_none()
+        && step.sent.is_empty()
+}
+
+/// Событие и состояние, в котором роль остановилась. У события без X состояние — «-».
+fn cell(step: &Step, journals: Journals<'_>) -> Option<(&'static str, &'static str)> {
+    let state = match (step.halt.as_ref()?, step.event.x()) {
+        (Halt::Sender(state), _) => match state {
             sender::State::Saved => "SAVED",
             sender::State::Accepted => "ACCEPTED",
             sender::State::Known { .. } => "KNOWN",
             sender::State::Done(_) => "DONE",
             sender::State::Closed => "CLOSED",
         },
-        (Some(Halt::Ledger(_)), Some(x)) => recorded(step.event.target(), x, journals),
-        _ => return false,
+        (Halt::Ledger(_), Some(x)) => recorded(step.event.target(), x, journals),
+        (Halt::Ledger(_), None) => "-",
+        (Halt::Medium(_), _) => return None,
     };
-    step.event.target() == role
-        && cell.split_once(':') == Some((step.event.name(), state))
-        && step.record.is_none()
-        && step.sent.is_empty()
+    Some((step.event.name(), state))
 }
 
 /// Состояние X у роли по её принятым записям. Шаг с остановкой записи не даёт,

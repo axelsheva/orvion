@@ -1,4 +1,4 @@
-//! Команды `seed`, `set` и `replay`: docs/d4/a19-verification.md#commands.
+//! Команды `seed`, `set`, `replay` и `shrink`: docs/d4/a19-verification.md#commands.
 //! Вход по seed, второй запуск и папку дают параметрами: у верной модели провала нет,
 //! и тест подставляет его сам. Разбор аргументов — в `src/bin/p0.rs`.
 
@@ -16,6 +16,7 @@ use simulator::trace;
 use types::{Amount, Height, Label, Number, Profile};
 
 use crate::classes::CLASSES;
+use crate::shrink::minimal;
 use crate::verdict::{Reason, Run, Verdict, conduct};
 
 /// Код, когда прогона нет или верить ему нельзя.
@@ -76,12 +77,8 @@ pub fn replay(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> io::Result<u8> {
-    let input = match trace::input(file) {
-        Ok(input) => input,
-        Err(error) => {
-            explain(&Verdict::Invalid(Reason::Input(error)), err)?;
-            return Ok(INVALID);
-        }
+    let Some(input) = read(file, err)? else {
+        return Ok(INVALID);
     };
     let run = conduct(&input, Mode::Replay);
     let trace = text(&run);
@@ -103,6 +100,60 @@ pub fn replay(
     let sum = sha256::hex(trace.as_bytes());
     writeln!(out, "{}\nsha256={sum}\ncourse={course}", last(trace))?;
     Ok(verdict.exit())
+}
+
+/// Сокращает трассу сбоя: docs/d4/a19-verification.md#shrink. Ответ — код минимальной трассы.
+pub fn shrink(
+    file: &str,
+    folder: &Path,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> io::Result<u8> {
+    let Some(input) = read(file, err)? else {
+        return Ok(INVALID);
+    };
+    let run = conduct(&input, Mode::Replay);
+    let trace = text(&run);
+    let given = trace::parts(file).1;
+    if !given.is_empty() && given != trace::parts(trace).1 {
+        explain(&Verdict::Invalid(Reason::Trace), err)?;
+        return Ok(INVALID);
+    }
+    let Some(minimal) = minimal(&input, |input| conduct(input, Mode::Replay).failure) else {
+        explain(&run.verdict, err)?;
+        if run.verdict == Verdict::Passed {
+            writeln!(err, "сбоя нет: прогон пройден")?;
+        }
+        return Ok(INVALID);
+    };
+    let least = conduct(&minimal.input, Mode::Replay);
+    let small = text(&least);
+    if trace != file {
+        keep(folder, &input, trace, err)?;
+    }
+    if small != trace {
+        keep(folder, &input, small, err)?;
+    }
+    writeln!(
+        out,
+        "{}\nsha256={}\nМинимальна по одному элементу: попыток {}, удач {}.",
+        last(small),
+        sha256::hex(small.as_bytes()),
+        minimal.attempts,
+        minimal.successes
+    )?;
+    Ok(least.verdict.exit())
+}
+
+/// «Вход» файла. Если его нет, причина уже названа.
+fn read(file: &str, err: &mut dyn Write) -> io::Result<Option<Input>> {
+    match trace::input(file) {
+        Ok(input) => Ok(Some(input)),
+        Err(error) => {
+            explain(&Verdict::Invalid(Reason::Input(error)), err)?;
+            Ok(None)
+        }
+    }
 }
 
 /// Чем кончился второй запуск: весь stdout команды `seed` и код выхода.
