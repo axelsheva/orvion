@@ -8,7 +8,7 @@ use std::{env, fs};
 use integration_tests::runs::{self, INVALID, Second};
 
 const FOLDER: &str = "cases";
-const USAGE: &str = "команды: seed Y1 <seed>, set Y1 <от> <до>, replay <файл>. Числа — от 0 до 2^64 - 1 без знака и ведущего нуля";
+const USAGE: &str = "команды: seed Y1 <seed>, set Y1 <от> <до>, replay <файл>, shrink <файл>. Числа — от 0 до 2^64 - 1 без знака и ведущего нуля";
 
 fn main() -> ExitCode {
     let mut err = io::stderr();
@@ -34,6 +34,7 @@ fn command(out: &mut dyn Write, err: &mut dyn Write) -> io::Result<u8> {
             runs::set(from..=to, runs::input, second, folder, out, err)
         }
         Some(["replay", file]) => runs::replay(&fs::read_to_string(file)?, folder, out, err),
+        Some(["shrink", file]) => runs::shrink(&fs::read_to_string(file)?, folder, out, err),
         _ => {
             writeln!(err, "{USAGE}")?;
             Ok(INVALID)
