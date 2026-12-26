@@ -52,18 +52,43 @@ impl Case {
         Leader::new(&self.input(), Mode::Replay).unwrap()
     }
 
-    /// Прогон до конца с проверкой очереди после каждого шага.
     fn run(&self) -> (Leader, Vec<Step>, End) {
-        let mut leader = self.leader();
-        let mut steps = Vec::new();
-        let end = loop {
-            if let Some(end) = leader.end().unwrap() {
-                break end;
-            }
-            steps.push(advance(&mut leader));
-        };
-        (leader, steps, end)
+        finish(self.leader())
     }
+
+    /// Прогон с остановками процесса в шагах `numbers`.
+    fn stopped(&self, numbers: &[u64]) -> (Leader, Vec<Step>, End) {
+        finish(Leader::new(&with_process(self.input(), numbers), Mode::Replay).unwrap())
+    }
+}
+
+fn with_process(mut input: Input, numbers: &[u64]) -> Input {
+    let stops = numbers.iter().map(|&number| Fault::Process(number));
+    input.faults.extend(stops);
+    input
+}
+
+/// Прогон до конца с проверкой очереди после каждого шага.
+fn finish(mut leader: Leader) -> (Leader, Vec<Step>, End) {
+    let mut steps = Vec::new();
+    let end = loop {
+        if let Some(end) = leader.end().unwrap() {
+            break end;
+        }
+        steps.push(advance(&mut leader));
+    };
+    (leader, steps, end)
+}
+
+/// Новый ведущий с тем же носителем: состояния ролей свёрнуты из журналов.
+fn rebuilt(input: &Input, mode: Mode, old: &Leader) -> Leader {
+    let mut new = Leader::new(input, mode).unwrap();
+    new.medium = old.medium.clone();
+    for role in [Role::A, Role::B, Role::D] {
+        let (journal, memory) = new.own(role);
+        memory.ledger = journal.recover(memory.start.clone()).unwrap();
+    }
+    new
 }
 
 /// Один законченный шаг. В очереди не больше одного повтора на роль и X, а в Y1 — одна высота.
@@ -145,6 +170,13 @@ fn state(leader: &Leader, name: &str) -> State {
     leader.medium.leader.read().unwrap().senders[&x(name)]
         .state()
         .clone()
+}
+
+/// Участник попал в клетку «Остановка» раньше.
+fn halt(leader: &mut Leader, party: Party) {
+    let mut boundary = leader.medium.leader.read().unwrap().clone();
+    boundary.halted.insert(party);
+    leader.medium.leader.replace(boundary).unwrap();
 }
 
 /// Кладёт событие в очередь мимо входа.
@@ -354,13 +386,13 @@ fn an_unrecorded_height_comes_again() {
     let mut explicit = case(&[X1]);
     explicit.height = "10:51";
     let mut leader = explicit.leader();
-    leader.d.halted = true;
+    halt(&mut leader, Party::D);
     let steps: Vec<_> = (0..6).map(|_| advance(&mut leader)).collect();
     assert_eq!(heights(&steps), [(10, 51), (11, 51), (12, 51), (13, 51)]);
 
     explicit.height = "Y1";
     let mut leader = explicit.leader();
-    leader.d.halted = true;
+    halt(&mut leader, Party::D);
     let steps: Vec<_> = (0..7).map(|_| advance(&mut leader)).collect();
     assert_eq!(heights(&steps), [(10, 41), (20, 41), (30, 41)]);
 }
@@ -697,13 +729,9 @@ fn a_request_row_brings_its_own_fee_and_does_not_open_k() {
 
 #[test]
 fn parts_of_later_tasks_are_refused() {
-    for (line, part) in [
-        ("fault process=1\n", "process"),
-        ("inject tick=0 to=A body=Z\n", "inject"),
-    ] {
-        let refused = Leader::new(&case(&[X1, line]).input(), Mode::Replay);
-        assert_eq!(refused.err(), Some(Refusal::Unsupported(part)));
-    }
+    let line = "inject tick=0 to=A body=Z\n";
+    let refused = Leader::new(&case(&[X1, line]).input(), Mode::Replay);
+    assert_eq!(refused.err(), Some(Refusal::Unsupported("inject")));
     let mut long = case(&[X1]);
     long.limit = "steps=10000 ticks=1";
     let refused = Leader::new(&long.input(), Mode::Replay).err();
@@ -1307,6 +1335,43 @@ fn random_runs_with_faults_close_every_operation_once() {
     );
 }
 
+/// Конец случайного прогона: покой, всё закрыто один раз, деньги целы. Отдаёт итоги.
+fn closed_once(leader: &Leader, input: &Input, seed: u64) -> Vec<Outcome> {
+    assert_eq!(leader.end().unwrap(), Some(End::Rest), "seed {seed}");
+    assert_eq!(leader.open().unwrap(), [], "seed {seed}");
+    let journals = leader.journals();
+    let results = journal(journals.d)
+        .iter()
+        .filter_map(|record| match &record.content {
+            Content::Result { op_id, basis, .. } => Some((op_id.clone(), basis.outcome())),
+            _ => None,
+        });
+    let results: Vec<_> = results.collect();
+    let decided: BTreeMap<_, _> = results.iter().cloned().collect();
+    assert_eq!(results.len(), decided.len());
+    // Итог есть у каждой привязанной X, и только у неё.
+    let bound: BTreeSet<_> = leader.decider().bindings.keys().collect();
+    assert!(decided.keys().eq(bound), "seed {seed}");
+    for side in [journals.a, journals.b] {
+        let applied = journal(side)
+            .iter()
+            .filter_map(|record| match &record.content {
+                Content::Apply { op_id, posting } => Some((op_id.clone(), posting.outcome())),
+                _ => None,
+            });
+        let applied: Vec<_> = applied.collect();
+        assert_eq!(applied.len(), decided.len());
+        assert_eq!(applied.into_iter().collect::<BTreeMap<_, _>>(), decided);
+    }
+    let money: u64 = [Role::A, Role::B]
+        .map(|role| leader.participant(role).balances)
+        .iter()
+        .flat_map(|b| [b.free, b.reserved, b.accrued_fee, b.burned].map(Amount::units))
+        .sum();
+    assert_eq!(money, input.a.units() + input.b.units(), "seed {seed}");
+    decided.into_values().collect()
+}
+
 /// 300 прогонов до покоя. Возвращает, сколько раз сработала каждая точка.
 fn agree_with_the_mirror(input: fn(u64) -> Input) -> BTreeMap<Point, u64> {
     let mut outcomes = BTreeMap::new();
@@ -1322,41 +1387,10 @@ fn agree_with_the_mirror(input: fn(u64) -> Input) -> BTreeMap<Point, u64> {
                 *fired.entry(point).or_insert(0) += 1;
             }
         }
-        assert_eq!(leader.end().unwrap(), Some(End::Rest), "seed {seed}");
-        assert_eq!(leader.open().unwrap(), [], "seed {seed}");
-        let journals = leader.journals();
-        let results = journal(journals.d)
-            .iter()
-            .filter_map(|record| match &record.content {
-                Content::Result { op_id, basis, .. } => Some((op_id.clone(), basis.outcome())),
-                _ => None,
-            });
-        let results: Vec<_> = results.collect();
-        let decided: BTreeMap<_, _> = results.iter().cloned().collect();
-        assert_eq!(results.len(), decided.len());
-        // Итог есть у каждой привязанной X, и только у неё.
-        let bound: BTreeSet<_> = leader.decider().bindings.keys().collect();
-        assert!(decided.keys().eq(bound), "seed {seed}");
-        for side in [journals.a, journals.b] {
-            let applied = journal(side)
-                .iter()
-                .filter_map(|record| match &record.content {
-                    Content::Apply { op_id, posting } => Some((op_id.clone(), posting.outcome())),
-                    _ => None,
-                });
-            let applied: Vec<_> = applied.collect();
-            assert_eq!(applied.len(), decided.len());
-            assert_eq!(applied.into_iter().collect::<BTreeMap<_, _>>(), decided);
-        }
-        for outcome in decided.values() {
+        let decided = closed_once(&leader, &input, seed);
+        for outcome in decided {
             *outcomes.entry(outcome.code()).or_insert(0) += 1;
         }
-        let money: u64 = [Role::A, Role::B]
-            .map(|role| leader.participant(role).balances)
-            .iter()
-            .flat_map(|b| [b.free, b.reserved, b.accrued_fee, b.burned].map(Amount::units))
-            .sum();
-        assert_eq!(money, input.a.units() + input.b.units(), "seed {seed}");
     }
     // Обе ветви встретились не один раз.
     assert!(
@@ -1987,16 +2021,7 @@ fn the_boundary_carries_the_faults() {
         for _ in 0..cut {
             advance(&mut old);
         }
-        let mut new = case.leader();
-        new.medium = old.medium.clone();
-        for role in [Role::A, Role::B, Role::D] {
-            let (journal, memory) = new.own(role);
-            memory.ledger = journal.recover(memory.start.clone()).unwrap();
-        }
-        let mut rest = Vec::new();
-        while new.end().unwrap().is_none() {
-            rest.push(advance(&mut new));
-        }
+        let (_, rest, _) = finish(rebuilt(&case.input(), Mode::Replay, &old));
         assert_eq!(text(&rest), text(&whole[cut..]), "cut {cut}");
     }
 }
@@ -2128,4 +2153,355 @@ fn a_cell_leaves_the_queue_as_it_is() {
     ];
     assert_eq!(own[..5], expected);
     assert_eq!(positions(&leader)[2], 2);
+}
+
+/// Ветви T02 с одной очерёдностью: COMMIT, отказ B и срок.
+fn branches() -> [Case; 3] {
+    let mut refusal = case(&[X1, SILENT]);
+    refusal.start = "A=100 B=7 h=40 nocredit=B";
+    let closed = "fault channel=B:D from=0 to=60\n";
+    [case(&[X1, B_LATER, SILENT]), refusal, deadline(&[closed])]
+}
+
+/// Остановки ролей во всех видах точек и две потери кворума.
+const FAULTS: [&str; 5] = [
+    "fault stop=D event=2 point=1 for=9\n",
+    "fault stop=A record=2 point=5 for=4\n",
+    "fault stop=B record=1 point=3 for=2\n",
+    "fault quorum=D from=14 to=30\n",
+    "fault quorum=D from=20 to=40\n",
+];
+
+fn text(value: &impl std::fmt::Debug) -> String {
+    format!("{value:?}")
+}
+
+/// Номер первого шага, для которого `wanted` верно.
+fn first(steps: &[Step], wanted: impl Fn(&Step) -> bool) -> u64 {
+    steps.iter().find(|step| wanted(step)).unwrap().number
+}
+
+/// Роли, которым шаг `number` дал «Перезапуск» после возврата процесса.
+fn restarted(steps: &[Step], number: u64) -> Vec<Party> {
+    let later = steps[number as usize..].iter();
+    later
+        .take_while(|step| step.event.name() == "RESTART" && step.cause == Some(number))
+        .map(|step| step.event.target())
+        .collect()
+}
+
+const ALL: [Party; 3] = [Party::A, Party::B, Party::D];
+
+/// AC-1: возврат границу не меняет, а кроме носителя ничего не пережило.
+#[test]
+fn the_return_keeps_the_boundary_and_nothing_else() {
+    let mut inputs = vec![(
+        case(&[&[X1], &FAULTS[..], &[SILENT]].concat()).input(),
+        Mode::Replay,
+    )];
+    inputs.extend((0..5).map(|seed| (random_faults(seed), Mode::Draw)));
+    for (input, mode) in inputs {
+        let mut leader = Leader::new(&input, mode).unwrap();
+        while leader.end().unwrap().is_none() {
+            let before = text(&leader.medium.leader);
+            let mut stopped = leader.clone();
+            stopped.attempt().unwrap();
+            stopped.return_process();
+            assert_eq!(text(&stopped.medium.leader), before);
+            assert_eq!(text(&stopped), text(&rebuilt(&input, mode, &stopped)));
+            advance(&mut leader);
+        }
+    }
+}
+
+/// AC-2. Исключение — шаг D по X, о применении которой ему уже отвечали.
+#[test]
+fn the_repeated_step_is_the_same_step() {
+    let mut inputs = branches().map(|case| (case.input(), Mode::Replay)).to_vec();
+    inputs.extend((0..5).map(|seed| (random_faults(seed), Mode::Draw)));
+    let mut without_record = 0;
+    for (input, mode) in inputs {
+        let (_, whole, _) = finish(Leader::new(&input, mode).unwrap());
+        let mut answered = BTreeSet::new();
+        for step in &whole {
+            let stopped = with_process(input.clone(), &[step.number]);
+            let mut leader = Leader::new(&stopped, mode).unwrap();
+            let again = (0..step.number)
+                .map(|_| advance(&mut leader))
+                .last()
+                .unwrap();
+            let same = |s: &Step| (s.number, s.tick, s.order, s.cause, text(&s.event));
+            assert_eq!(same(&again), same(step));
+            let x = step.event.x().cloned();
+            let decider = step.event.target() == Party::D;
+            if step.record.is_none() && !(decider && answered.contains(&x)) {
+                assert_eq!(text(&again), text(step));
+                without_record += 1;
+            }
+            if step.event.name() == "APPLIED" {
+                answered.insert(x);
+            }
+        }
+    }
+    assert!(without_record > 100, "{without_record}");
+}
+
+/// AC-2: набор ответивших пропал, а номера ключей — нет.
+#[test]
+fn the_decider_forgets_who_answered_and_keys_go_on() {
+    let case = &branches()[0];
+    let (_, whole, _) = case.run();
+    let timer = |s: &Step| s.event.name() == "TIMER" && s.event.target() == Party::D;
+    let number = first(&whole, timer);
+    let step = &whole[number as usize - 1];
+    assert_eq!((tick(step), sent(step)), (26, vec![]));
+    let (_, steps, _) = case.stopped(&[number]);
+    let again = sent(&steps[number as usize - 1]);
+    assert_eq!(again, ["COMMIT:D:A:X1:2@27", "COMMIT:D:B:X1:2@27"]);
+
+    let bound = first(&whole, |s| s.record == Some(RecordKind::Bind));
+    let (_, steps, _) = case.stopped(&[bound]);
+    let restart = sent(&steps[bound as usize + 2]);
+    assert_eq!(restart, ["PREPARE:D:A:X1:1@2", "PREPARE:D:B:X1:1@2"]);
+}
+
+/// AC-3.
+#[test]
+fn the_restarts_go_before_the_queue() {
+    let case = &branches()[0];
+    let (_, whole, _) = case.run();
+    let mut overtaken = 0;
+    for number in 1..=whole.len() as u64 {
+        let input = with_process(case.input(), &[number]);
+        let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+        let mut steps: Vec<_> = (0..number).map(|_| advance(&mut leader)).collect();
+        for _ in ALL {
+            let boundary = leader.medium.leader.read().unwrap();
+            let free = boundary.queue.clone().skip();
+            let same_tick = boundary.queue.events().next();
+            overtaken += usize::from(same_tick.is_some_and(|(at, _)| at == boundary.queue.now()));
+            let step = advance(&mut leader);
+            assert_eq!(
+                (step.order, step.tick),
+                (free, steps[number as usize - 1].tick)
+            );
+            steps.push(step);
+        }
+        assert_eq!(restarted(&steps, number), ALL);
+        steps.extend(finish(leader).1);
+        assert!((1..).zip(&steps).all(|(n, step)| step.number == n));
+    }
+    assert!(overtaken > 0);
+}
+
+/// AC-4, Z05 · д: высота записана до остановки, повтор записи не даёт.
+#[test]
+fn an_accepted_height_is_not_written_again() {
+    let case = &branches()[2];
+    let (whole, steps, _) = case.run();
+    let number = first(&steps, |s| s.record == Some(RecordKind::Height));
+    let (leader, steps, _) = case.stopped(&[number]);
+    let height = |record: &&Record| matches!(record.content, Content::Height { .. });
+    assert_eq!(
+        journal(leader.journals().d).iter().filter(height).count(),
+        1
+    );
+    assert_eq!(heights(&steps), [(40, 51)]);
+    assert_eq!(steps[number as usize - 1].record, None);
+    assert_eq!(outcome(&leader), outcome(&whole));
+}
+
+/// AC-4: каждый вид записи.
+#[test]
+fn an_accepted_record_of_each_kind_is_not_written_again() {
+    use RecordKind::*;
+    let rows = [
+        X1,
+        "op X=X2 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=39 replay_key=K2 tick=0\n",
+        "request tick=8 method=REQUEST key=Q1 X=X1 m=25 map=5 auth=1 fee=0 fee_base=0\n",
+        "request tick=9 method=STATUS key=S1 X=X1 m=- map=5 auth=1 fee=- fee_base=-\n",
+        SILENT,
+    ];
+    let mut kinds = BTreeSet::new();
+    for case in branches().into_iter().chain([case(&rows)]) {
+        let (whole, steps, _) = case.run();
+        for step in steps.iter().filter(|step| step.record.is_some()) {
+            let (leader, again, _) = case.stopped(&[step.number]);
+            assert_eq!(positions(&leader), positions(&whole), "{step:?}");
+            assert_eq!(again[step.number as usize - 1].record, None);
+            kinds.insert(step.record.unwrap().code());
+        }
+    }
+    let every = [
+        Bind, Link, Deny, Read, Evidence, Height, Result, Prepare, Refuse, Apply,
+    ];
+    assert_eq!(kinds, every.iter().map(|kind| kind.code()).collect());
+}
+
+/// AC-5, основа Z07 · з.
+#[test]
+fn an_unknown_leader_boundary_ends_the_run() {
+    let mut leader = branches()[0].leader();
+    advance(&mut leader);
+    leader.attempt().unwrap();
+    leader.medium.leader.lose_boundary();
+    leader.return_process();
+    let unknown = Broken::Leader(medium::Error::Unknown);
+    assert_eq!(leader.attempt().err(), Some(unknown));
+    let end = leader.run(|step, _| panic!("{step:?}"));
+    assert_eq!(end, Err(unknown));
+}
+
+/// AC-7: возврат процесса не будит роль раньше срока.
+#[test]
+fn a_waiting_role_gets_no_restart_from_the_return() {
+    let stand = "fault stop=A event=1 point=4 for=20\n";
+    let quorum = "fault quorum=D from=4 to=30\n";
+    for (line, party, back, others) in [
+        (stand, Party::A, 22, [Party::B, Party::D]),
+        (quorum, Party::D, 30, [Party::A, Party::B]),
+    ] {
+        let case = case(&[X1, line, SILENT]);
+        let (_, whole, _) = case.run();
+        let gone = |s: &Step| s.stop.is_some() || s.event.name() == "QUORUM_DOWN";
+        let from = first(&whole, gone);
+        // Шаг самой остановки и следующий за ним.
+        for number in [from, from + 1] {
+            let (leader, steps, end) = case.stopped(&[number]);
+            assert_eq!(restarted(&steps, number), others);
+            let returned = steps.iter().find(|s| {
+                s.event.target() == party && ["RESTART", "QUORUM_UP"].contains(&s.event.name())
+            });
+            assert_eq!(returned.map(tick), Some(back));
+            assert_eq!((outcome(&leader).0, end), (Outcome::Commit, End::Rest));
+        }
+    }
+}
+
+/// AC-7, R-10: клетку «Остановка» помнит граница ведущего.
+#[test]
+fn a_role_in_a_cell_stays_silent_after_the_return() {
+    let input = with_process(case(&[X1, SILENT]).input(), &[4]);
+    let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+    put(&mut leader, stray_commit(Party::A));
+    let steps: Vec<_> = (0..40).map(|_| advance(&mut leader)).collect();
+    assert!(steps[1].halt.is_some());
+    assert_eq!(restarted(&steps, 4), [Party::B, Party::D]);
+    let own = steps[2..].iter().filter(|s| s.event.target() == Party::A);
+    assert!(own.clone().any(|s| s.event.name() == "PREPARE"));
+    assert!(
+        own.clone()
+            .all(|s| s.record.is_none() && s.sent.is_empty() && s.halt.is_none())
+    );
+    assert_eq!(positions(&leader)[0], 0);
+}
+
+/// AC-8.
+#[test]
+fn a_process_stop_fires_once_and_may_hit_a_restart() {
+    let case = &branches()[0];
+    let (_, whole, _) = case.run();
+    let (_, once, _) = case.stopped(&[3]);
+    let restarts = once.iter().filter(|s| s.event.name() == "RESTART");
+    assert_eq!(restarts.count(), 3);
+    assert_eq!(text(&case.stopped(&[3, 3]).1), text(&once));
+    assert_eq!(
+        text(&case.stopped(&[whole.len() as u64 + 1]).1),
+        text(&whole)
+    );
+
+    // Шаг 5 — «Перезапуск» B после остановки в шаге 3.
+    let (leader, steps, _) = case.stopped(&[3, 5]);
+    let targets: Vec<_> = steps[3..9]
+        .iter()
+        .map(|s| (s.event.name(), s.event.target()))
+        .collect();
+    let again = [Party::A, Party::B, Party::A, Party::B, Party::D];
+    assert_eq!(targets[..5], again.map(|party| ("RESTART", party)));
+    assert_ne!(targets[5].0, "RESTART");
+    assert_eq!(restarted(&steps, 5), ALL);
+    assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+}
+
+/// AC-9: розыгрыш, отказы ролей и две остановки процесса.
+#[test]
+fn random_runs_with_process_stops_close_every_operation_once() {
+    let mut outcomes = BTreeSet::new();
+    for seed in 0..300 {
+        let mut random = SplitMix64::new(seed ^ 0xDEAD);
+        let numbers = [random.answer() % 4 + 1, random.answer() % 60 + 1];
+        let input = with_process(random_faults(seed), &numbers);
+        let (leader, steps, _) = finish(Leader::new(&input, Mode::Draw).unwrap());
+        assert!(!restarted(&steps, numbers[0]).is_empty(), "seed {seed}");
+        assert!(steps.iter().all(|step| step.halt.is_none()));
+        let decided = closed_once(&leader, &input, seed);
+        outcomes.extend(decided.iter().map(|outcome| outcome.code()));
+    }
+    assert_eq!(outcomes.len(), 2);
+}
+
+/// AC-10: отметки о прерванной остановке роли нет, а принятая запись есть.
+#[test]
+fn a_role_stop_on_the_interrupted_step_fires_again() {
+    let both = |at, point| format!("fault stop=A {at}=1 point={point} for=3\n");
+    let stop = |lines: &str| {
+        let case = case(&[X1, lines, SILENT]);
+        let number = first(&case.run().1, |s| s.stop.is_some());
+        let (leader, steps, _) = case.stopped(&[number]);
+        assert_eq!(outcome(&leader), (Outcome::Commit, [75, 32], [2, 2, 4]));
+        steps[number as usize - 1].stop
+    };
+    for number in 1..=5 {
+        assert_eq!(stop(&both("event", number)), Some(point(number)));
+        let kept = (number < 4).then_some(point(number));
+        assert_eq!(stop(&both("record", number)), kept);
+    }
+    let rows = both("record", 4) + &both("event", 1);
+    assert_eq!(stop(&rows), Some(Point::Nothing));
+}
+
+/// AC-12.
+#[test]
+fn the_restarts_come_before_the_end_of_the_run() {
+    let mut case = case(&[X1, B_LATER, SILENT]);
+    let (_, whole, _) = case.run();
+    let last = whole.len() as u64;
+    let (_, steps, end) = case.stopped(&[last]);
+    assert_eq!((restarted(&steps, last), end), (ALL.to_vec(), End::Rest));
+
+    // На такте 2 выходят обе подготовки, следующие события — на такте 3.
+    let number = whole.iter().filter(|step| tick(step) <= 2).count() as u64;
+    case.limit = "steps=5000 ticks=2";
+    let (_, steps, end) = case.stopped(&[number]);
+    // Проверку итога «Перезапуск» D ставит на тот же такт: она ещё выходит.
+    let last = steps.last().unwrap();
+    assert_eq!((last.number, last.event.name()), (number + 4, "CHECK"));
+    assert_eq!((restarted(&steps, number), end), (ALL.to_vec(), End::Limit));
+
+    case.limit = "steps=4 ticks=5000";
+    let (_, steps, end) = case.stopped(&[4]);
+    assert_eq!((steps.len(), end), (4, End::Limit));
+}
+
+/// AC-13: чужой журнал прогон не ломает.
+#[test]
+fn an_unknown_journal_at_the_return_stops_only_its_role() {
+    let case = &branches()[0];
+    let (_, whole, _) = case.run();
+    let number = first(&whole, |s| s.event.name() == "PREPARED");
+    let input = with_process(case.input(), &[number]);
+    let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+    (1..number).for_each(|_| drop(advance(&mut leader)));
+    leader.medium.a.lose_boundary();
+    let steps: Vec<_> = (0..40).map(|_| advance(&mut leader)).collect();
+    let own: Vec<_> = steps
+        .iter()
+        .filter(|s| s.event.target() == Party::A)
+        .collect();
+    assert_eq!(own[0].cause, Some(number));
+    assert_eq!(own[0].halt, Some(Halt::Medium(medium::Error::Unknown)));
+    assert!(own[1..].iter().all(|s| s.halt.is_none()));
+    assert!(own.iter().all(|s| s.record.is_none() && s.sent.is_empty()));
+    assert!(own.iter().any(|s| s.event.name() == "COMMIT"));
+    assert_eq!(leader.decider().results.len(), 1);
 }

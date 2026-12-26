@@ -4,7 +4,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::ops::ControlFlow;
 
 use ledger::decision;
@@ -114,7 +114,6 @@ struct Boundary {
     fates: Fates,
     /// Только поданные X.
     senders: BTreeMap<OpId, Sender>,
-    sender_halted: bool,
     /// Сколько событий приняла каждая роль, пока работала.
     taken: BTreeMap<Role, u64>,
     /// Строки `fault stop`, которые уже сработали: место среди отказов входа.
@@ -123,6 +122,10 @@ struct Boundary {
     standing: BTreeSet<Role>,
     /// Сколько потерь кворума D идёт сейчас.
     losses: usize,
+    /// Участники, которых остановила клетка «Остановка» или ошибка носителя. Они не возвращаются.
+    halted: BTreeSet<Party>,
+    /// «Перезапуск» после возврата процесса: идёт раньше очереди, номер постановки берёт при выходе.
+    restarts: VecDeque<Queued>,
 }
 
 /// Память роли с журналом.
@@ -131,7 +134,6 @@ struct Memory {
     /// Состояние до первой записи: от него сворачивают журнал.
     start: Ledger,
     ledger: Ledger,
-    halted: bool,
 }
 
 /// Строка `request`, готовая к отправке.
@@ -296,9 +298,6 @@ fn send(plan: &mut Plan, to: Party, message: Message) {
 
 impl Leader {
     pub fn new(input: &Input, mode: Mode) -> Result<Self, Refusal> {
-        if input.faults.iter().any(|f| matches!(f, Fault::Process(_))) {
-            return Err(Refusal::Unsupported("process"));
-        }
         if !input.injects.is_empty() {
             return Err(Refusal::Unsupported("inject"));
         }
@@ -357,7 +356,6 @@ impl Leader {
         let memory = |ledger: Ledger| Memory {
             start: ledger.clone(),
             ledger,
-            halted: false,
         };
         let participant = |role: Role, free| -> Result<Memory, Refusal> {
             let accepts = !input.no_credit.contains(&role);
@@ -374,11 +372,12 @@ impl Leader {
                 queue: Queue::start(start),
                 fates: Fates::new(mode, input.seed, &input.decisions)?,
                 senders: BTreeMap::new(),
-                sender_halted: false,
                 taken: BTreeMap::new(),
                 fired: BTreeSet::new(),
                 standing: BTreeSet::new(),
                 losses: 0,
+                halted: BTreeSet::new(),
+                restarts: VecDeque::new(),
             }),
             ops: input.ops.clone(),
             faults: input.faults.clone(),
@@ -431,6 +430,10 @@ impl Leader {
     /// Причина закончить до следующего шага.
     fn end(&self) -> Result<Option<End>, Broken> {
         let now = self.medium.leader.read()?;
+        // Такт «Перезапусков» — такт шага, который уже выполнен: проверяют только число шагов.
+        if !now.restarts.is_empty() {
+            return Ok((now.step >= self.max_steps).then_some(End::Limit));
+        }
         if now
             .queue
             .events()
@@ -447,11 +450,46 @@ impl Leader {
         Ok((now.step >= self.max_steps || late).then_some(End::Limit))
     }
 
+    /// Шаг до ответа наблюдателя. `fault process` останавливает процесс после работы роли
+    /// и до отметки ведущего: docs/d4/a19-verification.md#leader.
+    fn perform(&mut self) -> Result<(Step, Boundary), Broken> {
+        let (step, next) = self.attempt()?;
+        if !self.faults.contains(&Fault::Process(step.number)) {
+            return Ok((step, next));
+        }
+        self.return_process();
+        let (step, mut next) = self.attempt()?;
+        next.restarts = [Role::A, Role::B, Role::D]
+            .map(Event::Restart)
+            .into_iter()
+            .filter(|event| self.works(&next, event.target()))
+            .map(|event| Queued {
+                cause: Some(step.number),
+                event,
+            })
+            .collect();
+        Ok((step, next))
+    }
+
+    /// Возврат процесса: память ролей собирают из журналов, граница ведущего прежняя.
+    fn return_process(&mut self) {
+        self.applied.clear();
+        for role in [Role::A, Role::B, Role::D] {
+            let (journal, memory) = self.own(role);
+            // Ошибку носителя назовёт первое событие роли.
+            let ledger = journal.recover(memory.start.clone());
+            memory.ledger = ledger.unwrap_or_else(|_| memory.start.clone());
+        }
+    }
+
     /// Работа роли по следующему событию. Прежняя граница остаётся в ячейке ведущего,
     /// новую записывают после ответа наблюдателя.
-    fn perform(&mut self) -> Result<(Step, Boundary), Broken> {
+    fn attempt(&mut self) -> Result<(Step, Boundary), Broken> {
         let mut next = self.medium.leader.read()?.clone();
-        let (tick, order, queued) = next.queue.pop().expect("пустую очередь видит end");
+        let (tick, order, queued) = match next.restarts.pop_front() {
+            Some(queued) => (next.queue.now(), next.queue.skip(), queued),
+            None => next.queue.pop().expect("пустую очередь видит end"),
+        };
         let Queued { cause, event } = queued;
         next.step += 1;
 
@@ -460,12 +498,7 @@ impl Leader {
         let (record, stop, halt) = match self.take(&mut next, tick, &event, &mut plan) {
             Ok((record, stop)) => (record, stop, None),
             Err(halt) => {
-                match party {
-                    Party::A => self.a.halted = true,
-                    Party::B => self.b.halted = true,
-                    Party::D => self.d.halted = true,
-                    Party::K => next.sender_halted = true,
-                }
+                next.halted.insert(party);
                 (None, None, Some(halt))
             }
         };
@@ -1014,14 +1047,8 @@ impl Leader {
 
     /// Принимает ли участник события: не остановлен, не стоит, а у D есть кворум.
     fn works(&self, now: &Boundary, party: Party) -> bool {
-        let halted = match party {
-            Party::A => self.a.halted,
-            Party::B => self.b.halted,
-            Party::D => self.d.halted,
-            Party::K => now.sender_halted,
-        };
         let stands = role(party).is_some_and(|role| now.standing.contains(&role));
-        !halted && !stands && !(party == Party::D && now.losses > 0)
+        !now.halted.contains(&party) && !stands && !(party == Party::D && now.losses > 0)
     }
 
     /// Закрыт ли канал для отправки на этом такте.
