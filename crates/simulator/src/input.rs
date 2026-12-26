@@ -895,27 +895,27 @@ fn natural(text: &str, name: &'static str) -> Result<u64, Refusal> {
 }
 
 /// Целое не больше MAX.
-fn bounded(text: &str, name: &'static str) -> Result<Number, Refusal> {
+pub(crate) fn bounded(text: &str, name: &'static str) -> Result<Number, Refusal> {
     Number::new(natural(text, name)?).map_err(|_| Refusal::Value(name))
 }
 
-fn positive(text: &str, name: &'static str) -> Result<u64, Refusal> {
+pub(crate) fn positive(text: &str, name: &'static str) -> Result<u64, Refusal> {
     match bounded(text, name)?.get() {
         0 => Err(Refusal::Value(name)),
         n => Ok(n),
     }
 }
 
-fn label(text: &str, name: &'static str) -> Result<Label, Refusal> {
+pub(crate) fn label(text: &str, name: &'static str) -> Result<Label, Refusal> {
     Label::new(text).map_err(|_| Refusal::Value(name))
 }
 
-fn code<C: Code>(text: &str, name: &'static str) -> Result<C, Refusal> {
+pub(crate) fn code<C: Code>(text: &str, name: &'static str) -> Result<C, Refusal> {
     C::from_code(text).map_err(|_| Refusal::Value(name))
 }
 
 /// Право с деньгами: A или B.
-fn side(text: &str, name: &'static str) -> Result<Role, Refusal> {
+pub(crate) fn side(text: &str, name: &'static str) -> Result<Role, Refusal> {
     match code(text, name)? {
         Role::D => Err(Refusal::Value(name)),
         role => Ok(role),

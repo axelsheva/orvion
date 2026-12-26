@@ -1,6 +1,7 @@
 pub mod clock;
 pub mod event;
 pub mod fates;
+pub mod inject;
 pub mod input;
 pub mod leader;
 pub mod medium;

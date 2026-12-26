@@ -7,9 +7,84 @@ use types::{
     Amount, Answer, Code, Height, Method, Number, OpId, Outcome, RecordKind, Request, Tick,
 };
 
+use crate::inject::Spoil;
 use crate::medium::{self, Point};
 use crate::model::{Fate, MessageKey, Party, Role};
 use crate::sender::State;
+
+/// Имена сообщений: docs/d4/a19-verification.md#trace.
+pub const MESSAGES: [&str; 20] = [
+    "REQUEST",
+    "STATUS",
+    "ASK",
+    "ACCEPTED",
+    "FORM",
+    "AUTH",
+    "STALE_MAP",
+    "EXPIRED",
+    "FEE_LIMIT",
+    "IDEMPOTENCY_CONFLICT",
+    "UNBOUND",
+    "PENDING",
+    "PREPARE",
+    "COMMIT",
+    "ABORT",
+    "PREPARED",
+    "REFUSED",
+    "QUERY",
+    "APPLIED",
+    "STATE",
+];
+
+/// Имена внутренних событий.
+pub const INTERNAL: [&str; 8] = [
+    "SUBMIT",
+    "CHECK",
+    "TIMER",
+    "HEIGHT",
+    "RESTART",
+    "QUORUM_DOWN",
+    "QUORUM_UP",
+    "SPOIL",
+];
+
+/// Имя ответа D на запрос. `None` — так отвечают участники.
+fn answer_name(answer: Answer) -> Option<&'static str> {
+    Some(match answer {
+        Answer::Accepted => "ACCEPTED",
+        Answer::FormRefusal => "FORM",
+        Answer::AuthorizationRefusal => "AUTH",
+        Answer::StaleMap => "STALE_MAP",
+        Answer::Expired => "EXPIRED",
+        Answer::FeeLimit => "FEE_LIMIT",
+        Answer::IdempotencyConflict => "IDEMPOTENCY_CONFLICT",
+        Answer::NotBound => "UNBOUND",
+        Answer::Pending => "PENDING",
+        Answer::Final(outcome) => outcome.code(),
+        Answer::Prepared | Answer::Refused(_) | Answer::Applied(_) | Answer::NotApplied => {
+            return None;
+        }
+    })
+}
+
+/// Ответ D на запрос по имени.
+pub fn answer(name: &str) -> Option<Answer> {
+    [
+        Answer::Accepted,
+        Answer::FormRefusal,
+        Answer::AuthorizationRefusal,
+        Answer::StaleMap,
+        Answer::Expired,
+        Answer::FeeLimit,
+        Answer::IdempotencyConflict,
+        Answer::NotBound,
+        Answer::Pending,
+        Answer::Final(Outcome::Commit),
+        Answer::Final(Outcome::Abort),
+    ]
+    .into_iter()
+    .find(|&answer| answer_name(answer) == Some(name))
+}
 
 /// Чей это запрос. Ответ на строку `request` до состояния K не доходит.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -56,21 +131,9 @@ impl Message {
                 Method::Status => "STATUS",
             },
             Self::Ask(_) => "ASK",
-            Self::Reply { reply, .. } => match reply.answer {
-                Answer::Accepted => "ACCEPTED",
-                Answer::FormRefusal => "FORM",
-                Answer::AuthorizationRefusal => "AUTH",
-                Answer::StaleMap => "STALE_MAP",
-                Answer::Expired => "EXPIRED",
-                Answer::FeeLimit => "FEE_LIMIT",
-                Answer::IdempotencyConflict => "IDEMPOTENCY_CONFLICT",
-                Answer::NotBound => "UNBOUND",
-                Answer::Pending => "PENDING",
-                Answer::Final(outcome) => outcome.code(),
-                Answer::Prepared | Answer::Refused(_) | Answer::Applied(_) | Answer::NotApplied => {
-                    unreachable!("так отвечают участники, а не D")
-                }
-            },
+            Self::Reply { reply, .. } => {
+                answer_name(reply.answer).expect("так отвечают участники, а не D")
+            }
             Self::ToParticipant(ToParticipant::Prepare(_)) => "PREPARE",
             Self::ToParticipant(ToParticipant::Decision { outcome, .. }) => outcome.code(),
             Self::ToParticipant(ToParticipant::Pending { .. }) => "PENDING",
@@ -121,6 +184,8 @@ pub enum Event {
     /// Начало и конец потери кворума D.
     QuorumDown,
     QuorumUp,
+    /// Правка копии журнала этой роли. Роли это событие не касается.
+    Spoil(Role, Spoil),
 }
 
 impl Event {
@@ -134,6 +199,16 @@ impl Event {
             Self::Restart(_) => "RESTART",
             Self::QuorumDown => "QUORUM_DOWN",
             Self::QuorumUp => "QUORUM_UP",
+            Self::Spoil(..) => "SPOIL",
+        }
+    }
+
+    /// Намеренная подача, а не событие самого прогона.
+    pub fn is_injected(&self) -> bool {
+        match self {
+            Self::Message(key, _) => key.number == MessageKey::INJECTED,
+            Self::Spoil(..) => true,
+            _ => false,
         }
     }
 
@@ -143,7 +218,7 @@ impl Event {
             Self::Submit(_) | Self::Row(..) => Party::K,
             Self::Message(key, _) => key.to,
             Self::Check(_) | Self::Height(_) | Self::QuorumDown | Self::QuorumUp => Party::D,
-            Self::Restart(role) => match role {
+            Self::Restart(role) | Self::Spoil(role, _) => match role {
                 Role::A => Party::A,
                 Role::B => Party::B,
                 Role::D => Party::D,
@@ -159,7 +234,11 @@ impl Event {
             | Self::Check(op_id)
             | Self::Timer(_, op_id) => Some(op_id),
             Self::Message(_, message) => Some(message.x()),
-            Self::Height(_) | Self::Restart(_) | Self::QuorumDown | Self::QuorumUp => None,
+            Self::Height(_)
+            | Self::Restart(_)
+            | Self::QuorumDown
+            | Self::QuorumUp
+            | Self::Spoil(..) => None,
         }
     }
 }

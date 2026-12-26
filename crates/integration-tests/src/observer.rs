@@ -18,8 +18,8 @@ use simulator::leader::Journals;
 use simulator::medium;
 use simulator::model::{Party, Role};
 use types::{
-    Action, Amount, Answer, Code, Height, Intent, IntentFields, Kind, Label, MAX, Mode, OpId,
-    Outcome, Priority, Profile, Request, RequestKey, Version,
+    Action, Amount, Answer, Code, FormError, Height, Intent, IntentFields, Kind, Label, MAX, Mode,
+    OpId, Outcome, Priority, Profile, Request, RequestKey, Version,
 };
 
 use crate::reference::{self, Start};
@@ -46,6 +46,44 @@ pub enum Check {
     Slice,
     Ref,
     Reply,
+}
+
+impl Check {
+    /// В порядке проверок.
+    pub const ALL: [Self; 10] = [
+        Self::Stop,
+        Self::Range,
+        Self::Set,
+        Self::Once,
+        Self::Sum,
+        Self::Key,
+        Self::Refusal,
+        Self::Slice,
+        Self::Ref,
+        Self::Reply,
+    ];
+}
+
+impl Code for Check {
+    fn code(self) -> &'static str {
+        match self {
+            Self::Stop => "STOP",
+            Self::Range => "RANGE",
+            Self::Set => "SET",
+            Self::Once => "ONCE",
+            Self::Sum => "SUM",
+            Self::Key => "KEY",
+            Self::Refusal => "REFUSAL",
+            Self::Slice => "SLICE",
+            Self::Ref => "REF",
+            Self::Reply => "REPLY",
+        }
+    }
+
+    fn from_code(code: &str) -> Result<Self, FormError> {
+        let found = Self::ALL.into_iter().find(|check| check.code() == code);
+        found.ok_or(FormError::Code)
+    }
 }
 
 /// Ответ на запрос нового полного среза.
@@ -739,6 +777,11 @@ impl Observer {
     /// Ответ на запрос нового полного среза.
     pub fn slice(&self, journals: Journals<'_>) -> Result<Slice, medium::Error> {
         Ok(self.view(journals)?.slice())
+    }
+
+    /// Свободные остатки A и B.
+    pub fn free(&self, journals: Journals<'_>) -> Result<[i128; 2], medium::Error> {
+        Ok(self.view(journals)?.sides.map(|side| side.free))
     }
 
     fn view<'a>(&self, journals: Journals<'a>) -> Result<View<'a>, medium::Error> {

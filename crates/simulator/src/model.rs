@@ -97,6 +97,11 @@ pub struct MessageKey {
     pub number: u64,
 }
 
+impl MessageKey {
+    /// Номер у намеренной подачи: ключа отправки она не берёт.
+    pub const INJECTED: u64 = 0;
+}
+
 /// Где роль останавливается.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StopAt {

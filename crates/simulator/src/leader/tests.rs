@@ -731,7 +731,7 @@ fn a_request_row_brings_its_own_fee_and_does_not_open_k() {
 fn parts_of_later_tasks_are_refused() {
     let line = "inject tick=0 to=A body=Z\n";
     let refused = Leader::new(&case(&[X1, line]).input(), Mode::Replay);
-    assert_eq!(refused.err(), Some(Refusal::Unsupported("inject")));
+    assert_eq!(refused.err(), Some(Refusal::Inject(1)));
     let mut long = case(&[X1]);
     long.limit = "steps=10000 ticks=1";
     let refused = Leader::new(&long.input(), Mode::Replay).err();
@@ -803,6 +803,13 @@ fn every_message_name_is_in_the_document() {
         })
         .collect();
     assert_eq!(names, listed);
+    let constant: BTreeSet<_> = crate::event::MESSAGES.map(str::to_owned).into();
+    assert_eq!(constant, listed);
+    let row = format!(
+        "| Внутренние события | {} |",
+        crate::event::INTERNAL.join(", ")
+    );
+    assert!(DOC.lines().any(|line| line == row));
 }
 
 #[test]
