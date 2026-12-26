@@ -1,0 +1,298 @@
+recognition · Когда A может снова потратить связанное · - · -: APPLY ABORT, 7486→10000; срок, A раньше
+recognition · Когда B может их потратить · - · -: APPLY COMMIT, 700→3200; COMMIT, B раньше
+recognition · Когда известно, чьи это 25 единиц · - · -: RESULT набор полон; COMMIT, B раньше
+recognition · Когда клиенту можно показать новые остатки обеих сторон · - · -: 7486/3200; COMMIT, B раньше
+limits · A · `replay_key` не занят и не израсходован другой X · выполнено · -: PREPARE; COMMIT
+limits · A · `replay_key` не занят и не израсходован другой X · нарушено · -: REFUSE REPLAY; один replay_key
+limits · A · m + f ≤ свободно · выполнено · -: PREPARE; COMMIT
+limits · A · m + f ≤ свободно · нарушено · -: REFUSE CONFLICT; занятые деньги
+limits · A · m + f ≤ свободно · нарушено · -: REFUSE INSUFFICIENT; отказ A
+limits · B · Право получателя не закрыто и принимает зачисления · выполнено · -: PREPARE; COMMIT
+limits · B · Право получателя не закрыто и принимает зачисления · нарушено · -: REFUSE RECIPIENT; срок, отказ поздно
+limits · B · свободно + всё связанное + залог + начисленная комиссия + все ожидаемые зачисления + m ≤ MAX · выполнено · -: PREPARE; COMMIT
+limits · B · свободно + всё связанное + залог + начисленная комиссия + все ожидаемые зачисления + m ≤ MAX · нарушено · -: REFUSE LIMIT; предел B
+limits · Приём у D · m — целое от 1 до MAX · выполнено · -: BIND, ACCEPTED→K, PREPARE→A, PREPARE→B; COMMIT
+limits · Приём у D · m — целое от 1 до MAX · нарушено · -: FORM→K; приём на то же право
+check · Нет подготовки или есть отказ · Любые допустимые · - · -: 0; COMMIT, B раньше
+check · Подготовка, итог не применён · COMMIT не применён · - · -: m + f; COMMIT, B раньше
+check · Подготовка, итог не применён · COMMIT применён · - · -: f; COMMIT, B раньше
+check · Применён ABORT · COMMIT не применён · - · -: 0; срок, A раньше
+check · Применён COMMIT · COMMIT не применён · - · -: m; COMMIT, A раньше
+check · Применён COMMIT · COMMIT применён · - · -: 0; COMMIT, B раньше
+intake · 1 · Неверны форма, сумма, сеть, версия или право обращения · - · -: FORM→K; приём на то же право
+intake · 10 · Остальное · - · h < T: BIND, ACCEPTED→K, PREPARE→A, PREPARE→B; COMMIT
+intake · 10 · Остальное · - · h = T: BIND, ACCEPTED→K, PREPARE→A, PREPARE→B; всё при h = T
+intake · 2 · R уже записан с тем же содержанием · - · -: ACCEPTED→K; D стоит при привязке
+intake · 3 · R уже записан с другим содержанием · - · -: IDEMPOTENCY_CONFLICT→K; приём
+intake · 4 · Маршрут использует устаревшую карту · - · -: STALE_MAP→K; приём
+intake · 5 · X уже привязана, R новый · - · -: LINK, ACCEPTED→K; приём
+intake · 6 · Нет действительного разрешения на X · - · -: AUTH→K; приём
+intake · 8 · h > T · - · h > T: DENY EXPIRED, EXPIRED→K; приём после срока
+intake · 9 · f больше `fee_limit` · - · h < T: DENY FEE_LIMIT, FEE_LIMIT→K; приём при малом лимите
+intake · статус · ABORT · - · -: READ, ABORT→K; срок, A раньше
+intake · статус · COMMIT · - · -: READ, COMMIT→K; COMMIT
+intake · статус · PENDING · - · -: READ, PENDING→K; свидетельства потеряны
+intake · статус · X не привязана · - · -: READ, UNBOUND→K; приём
+intake · статус · повтор S · - · -: PENDING→K; приём
+deadline · Набор PREPARED полон, h выросла выше T до записи итога · - · h > T: RESULT набор полон, COMMIT→A, COMMIT→B; набор до срока
+deadline · Набор неполон, h > T · - · h > T: RESULT срок, ABORT→A, ABORT→B; срок, A раньше
+deadline · Набор неполон, h ≤ T, отказа нет · - · h < T: -; срок, A раньше
+deadline · Набор неполон, h ≤ T, отказа нет · - · h = T: -; всё при h = T
+deadline · Нет кворума D · - · -: -; нет кворума
+deadline · Свидетельство пришло, когда в журнале D уже записана высота больше T · - · h > T: -; срок, свидетельство поздно
+deadline · Свидетельство учтено при h ≤ T · - · h < T: EVIDENCE; COMMIT
+deadline · Свидетельство учтено при h ≤ T · - · h = T: EVIDENCE; всё при h = T
+deadline · Учтён отказ участника · - · h > T: RESULT отказ B, ABORT→A, ABORT→B; отказ до срока
+deadline · Учтён отказ участника · - · h < T: RESULT отказ A, ABORT→A, ABORT→B; отказ A
+decider · PREPARED от i, свидетельств i нет · ABORT · PREPARED от B: ABORT→B; срок, A раньше
+decider · PREPARED от i, свидетельств i нет · Ждёт · PREPARED от A, h < T: EVIDENCE; COMMIT
+decider · PREPARED от i, свидетельств i нет · Ждёт · PREPARED от B, h > T: -; срок, свидетельство поздно
+decider · PREPARED от i, свидетельств i нет · Ждёт · PREPARED от B, h < T: EVIDENCE; COMMIT
+decider · Запрос итога от участника · ABORT · от B: ABORT→B; ABORT потерян
+decider · Запрос итога от участника · COMMIT · от A: COMMIT→A; COMMIT потерян
+decider · Запрос итога от участника · COMMIT · от B: COMMIT→B; COMMIT потерян
+decider · Запрос итога от участника · Ждёт · от A: PENDING→A; свидетельства потеряны
+decider · Запрос итога от участника · Ждёт · от B: PENDING→B; свидетельства потеряны
+decider · Истекло местное время · ABORT · -: ABORT→A, ABORT→B; ABORT потерян
+decider · Истекло местное время · COMMIT · -: COMMIT→A, COMMIT→B; COMMIT потерян
+decider · Истекло местное время · Ждёт · -: PREPARE→A, PREPARE→B; свидетельства потеряны
+decider · Истекло местное время · Ждёт · -: PREPARE→B; PREPARED от B потеряно
+decider · Истекло местное время · COMMIT · -: COMMIT→B; COMMIT потерян у B
+decider · Истекло местное время · ABORT · -: ABORT→B; ABORT потерян у B
+decider · Перезапуск · Ждёт · -: PREPARE→B; D стоит после одного свидетельства
+decider · Ответ о применении от i · ABORT · ABORT от A: -; срок, A раньше
+decider · Ответ о применении от i · ABORT · ABORT от B: -; срок, A раньше
+decider · Ответ о применении от i · COMMIT · COMMIT от A: -; COMMIT
+decider · Ответ о применении от i · COMMIT · COMMIT от B: -; COMMIT
+decider · Отказ i, свидетельств i нет · ABORT · REFUSED от B: ABORT→B; срок, отказ после итога
+decider · Отказ i, свидетельств i нет · Ждёт · REFUSED от A, h < T: EVIDENCE; отказ A
+decider · Отказ i, свидетельств i нет · Ждёт · REFUSED от B, h > T: -; срок, отказ поздно
+decider · Отказ i, свидетельств i нет · Ждёт · REFUSED от B, h < T: EVIDENCE; отказ B
+decider · Перезапуск · ABORT · -: ABORT→A, ABORT→B; D стоит при ABORT
+decider · Перезапуск · COMMIT · -: COMMIT→A, COMMIT→B; D стоит при COMMIT
+decider · Перезапуск · Ждёт · -: PREPARE→A, PREPARE→B; D стоит при привязке
+decider · Подтверждена новая высота · ABORT · -: HEIGHT; высоты при ABORT
+decider · Подтверждена новая высота · COMMIT · -: HEIGHT; высоты
+decider · Подтверждена новая высота · Ждёт · -: HEIGHT; срок, A раньше
+decider · Проверка итога · ABORT · отказ учтён, h < T: -; отказ A
+decider · Проверка итога · COMMIT · набор полон, h < T: -; COMMIT
+decider · Проверка итога · Ждёт · набор неполон, h > T: RESULT срок, ABORT→A, ABORT→B; срок, A раньше
+decider · Проверка итога · Ждёт · набор неполон, h < T: -; срок, A раньше
+decider · Проверка итога · Ждёт · набор неполон, h = T: -; всё при h = T
+decider · Проверка итога · Ждёт · набор полон, h = T: RESULT набор полон, COMMIT→A, COMMIT→B; всё при h = T
+decider · Проверка итога · Ждёт · отказ учтён, h = T: RESULT отказ B, ABORT→A, ABORT→B; отказ при h = T
+decider · PREPARED от i, свидетельств i нет · Ждёт · PREPARED от B, h = T: EVIDENCE; всё при h = T
+decider · Отказ i, свидетельств i нет · Ждёт · REFUSED от B, h = T: EVIDENCE; отказ при h = T
+decider · Проверка итога · Ждёт · набор полон, h > T: RESULT набор полон, COMMIT→A, COMMIT→B; набор до срока
+decider · Проверка итога · Ждёт · набор полон, h < T: RESULT набор полон, COMMIT→A, COMMIT→B; COMMIT
+decider · Проверка итога · Ждёт · отказ учтён, h > T: RESULT отказ B, ABORT→A, ABORT→B; отказ до срока
+decider · Проверка итога · Ждёт · отказ учтён, h < T: RESULT отказ A, ABORT→A, ABORT→B; отказ A
+decider · Проверка итога · Ждёт · отказ учтён, h < T: RESULT отказ B, ABORT→A, ABORT→B; отказ B
+decider · То же свидетельство i ещё раз · ABORT · PREPARED от B: ABORT→B; копии при ABORT
+decider · То же свидетельство i ещё раз · ABORT · REFUSED от A: ABORT→A; ABORT потерян
+decider · То же свидетельство i ещё раз · COMMIT · PREPARED от A: COMMIT→A; копии при COMMIT
+decider · То же свидетельство i ещё раз · COMMIT · PREPARED от B: COMMIT→B; копии при COMMIT
+decider · То же свидетельство i ещё раз · Ждёт · PREPARED от A, h < T: -; копия свидетельства до итога
+decider · То же свидетельство i ещё раз · Ждёт · REFUSED от A, h < T: -; отказ A потерян
+decider · То же свидетельство i ещё раз · Ждёт · REFUSED от B, h < T: -; отказ B потерян
+participant · ABORT от D · Готов · A: APPLY ABORT, APPLIED→D; срок, A раньше
+participant · ABORT от D · Готов · B: APPLY ABORT, APPLIED→D; срок, A раньше
+participant · ABORT от D · Нет записей · A: APPLY ABORT, APPLIED→D; ABORT без подготовки
+participant · ABORT от D · Нет записей · B: APPLY ABORT, APPLIED→D; ABORT без подготовки
+participant · ABORT от D · Отказал · A: APPLY ABORT, APPLIED→D; отказ A
+participant · ABORT от D · Отказал · B: APPLY ABORT, APPLIED→D; срок, отказ поздно
+participant · ABORT от D · Применил ABORT · A: APPLIED→D; ABORT потерян
+participant · ABORT от D · Применил ABORT · B: APPLIED→D; срок, A раньше
+participant · COMMIT от D · Готов · A: APPLY COMMIT, APPLIED→D; COMMIT
+participant · COMMIT от D · Готов · B: APPLY COMMIT, APPLIED→D; COMMIT
+participant · COMMIT от D · Применил COMMIT · A: APPLIED→D; COMMIT потерян
+participant · COMMIT от D · Применил COMMIT · B: APPLIED→D; COMMIT потерян
+participant · Запрос подготовки · Готов · A: PREPARED→D; свидетельства потеряны
+participant · Запрос подготовки · Готов · B: PREPARED→D; свидетельства потеряны
+participant · Запрос подготовки · Нет записей · A: PREPARE, PREPARED→D; COMMIT
+participant · Запрос подготовки · Нет записей · A: REFUSE CONFLICT, REFUSED→D; занятые деньги
+participant · Запрос подготовки · Нет записей · A: REFUSE INSUFFICIENT, REFUSED→D; отказ A
+participant · Запрос подготовки · Нет записей · A: REFUSE REPLAY, REFUSED→D; один replay_key
+participant · Запрос подготовки · Нет записей · B: PREPARE, PREPARED→D; COMMIT
+participant · Запрос подготовки · Нет записей · B: REFUSE LIMIT, REFUSED→D; предел B
+participant · Запрос подготовки · Нет записей · B: REFUSE RECIPIENT, REFUSED→D; срок, отказ поздно
+participant · Запрос подготовки · Отказал · A: REFUSED→D; отказ A потерян
+participant · Запрос подготовки · Отказал · B: REFUSED→D; отказ B потерян
+participant · Запрос подготовки · Применил ABORT · A: APPLIED→D; копии при ABORT
+participant · Запрос подготовки · Применил ABORT · B: APPLIED→D; копии при ABORT
+participant · Запрос подготовки · Применил COMMIT · A: APPLIED→D; копии при COMMIT
+participant · Запрос подготовки · Применил COMMIT · B: APPLIED→D; копии при COMMIT
+participant · Запрос подготовки той же X с другой привязкой · Нет записей · A: PREPARE, PREPARED→D; другая привязка у A
+participant · Запрос подготовки той же X с другой привязкой · Нет записей · B: PREPARE, PREPARED→D; другая привязка у B
+participant · Истекло местное время · Готов · A: QUERY→D; свидетельства потеряны
+participant · Истекло местное время · Готов · B: QUERY→D; свидетельства потеряны
+participant · Истекло местное время · Отказал · A: REFUSED→D; отказ A потерян
+participant · Истекло местное время · Отказал · B: REFUSED→D; отказ B потерян
+participant · Истекло местное время · Применил ABORT · A: -; срок, A раньше
+participant · Истекло местное время · Применил ABORT · B: -; срок, A раньше
+participant · Истекло местное время · Применил COMMIT · A: -; COMMIT
+participant · Истекло местное время · Применил COMMIT · B: -; COMMIT
+participant · Перезапуск · Готов · A: QUERY→D; A и B стоят при подготовке
+participant · Перезапуск · Готов · B: QUERY→D; A и B стоят при подготовке
+participant · Перезапуск · Отказал · A: REFUSED→D; A стоит при отказе
+participant · Перезапуск · Отказал · B: REFUSED→D; B стоит при отказе
+participant · Перезапуск · Применил ABORT · A: APPLIED→D; B стоит при отказе
+participant · Перезапуск · Применил ABORT · B: APPLIED→D; A стоит при отказе
+participant · Перезапуск · Применил COMMIT · A: APPLIED→D; A и B стоят при применении
+participant · Перезапуск · Применил COMMIT · B: APPLIED→D; A и B стоят при применении
+participant · Истекло местное время · Нет записей · A: -; роль A
+participant · Истекло местное время · Нет записей · B: -; роль B
+participant · Перезапуск · Нет записей · A: -; роль A
+participant · Перезапуск · Нет записей · B: -; роль B
+проводки · ABORT без подготовки или после отказа · Проводка A · -: -; отказ A
+проводки · ABORT без подготовки или после отказа · Проводка B · -: -; срок, отказ поздно
+проводки · ABORT после подготовки · Проводка A · -: связано −2514, свободно +2514; срок, A раньше
+проводки · ABORT после подготовки · Проводка B · -: ожидаемое −2500; срок, A раньше
+проводки · COMMIT · Проводка A · -: связано −2514, комиссия +9, сожжено 5; COMMIT, B раньше
+проводки · COMMIT · Проводка B · -: ожидаемое снято, свободно +2500; COMMIT, B раньше
+sender · COMMIT или ABORT с доказательством · X принята · ABORT: ASK→A, Итог известен; срок, A раньше
+sender · COMMIT или ABORT с доказательством · X принята · COMMIT: ASK→A, ASK→B, Итог известен; COMMIT
+sender · COMMIT или ABORT с доказательством · Завершено · ABORT: Завершено; ABORT у K после «Завершено»
+sender · COMMIT или ABORT с доказательством · Завершено · COMMIT: Завершено; ответы K после «Завершено»
+sender · COMMIT или ABORT с доказательством · Итог известен · ABORT: Итог известен; ABORT у K до «Завершено»
+sender · COMMIT или ABORT с доказательством · Итог известен · COMMIT: Итог известен; ответы K до «Завершено»
+sender · EXPIRED · X сохранена · -: закрыта; приём после срока
+sender · FEE_LIMIT · X сохранена · -: закрыта; приём при малом лимите
+sender · PENDING · X принята · -: X принята; свидетельства потеряны
+sender · PENDING · Завершено · -: Завершено; PENDING после «Завершено»
+sender · PENDING · Итог известен · -: Итог известен; PENDING до «Завершено»
+sender · X применена: COMMIT — у A и у B, ABORT — у A · Завершено · ABORT у A: Завершено; ABORT у K после «Завершено»
+sender · X применена: COMMIT — у A и у B, ABORT — у A · Завершено · COMMIT у A: Завершено; ответы K после «Завершено»
+sender · X применена: COMMIT — у A и у B, ABORT — у A · Итог известен · ABORT у A: Завершено; срок, A раньше
+sender · X применена: COMMIT — у A и у B, ABORT — у A · Итог известен · COMMIT у B: Завершено; COMMIT
+sender · Нет ответа или местное время вышло · X принята · -: STATUS S_X1_1→D, X принята; COMMIT
+sender · Нет ответа или местное время вышло · X сохранена · -: REQUEST RX1→D, X сохранена; D стоит при привязке
+sender · Нет ответа или местное время вышло · Завершено · -: Завершено; COMMIT
+sender · Нет ответа или местное время вышло · Итог известен · -: ASK→A, ASK→B, Итог известен; применение потеряно
+sender · Ответ «X принята» · X принята · -: X принята; копии при COMMIT
+sender · Ответ «X принята» · X сохранена · -: X принята; COMMIT
+sender · Ответ «X принята» · Завершено · -: Завершено; ответы K после «Завершено»
+sender · Ответ «X принята» · Итог известен · -: Итог известен; ответы K до «Завершено»
+sender · Отказ формы или разрешения · X сохранена · форма: закрыта; приём на то же право
+sender · STALE_MAP · X сохранена · -: REQUEST RX1→D, X сохранена; роль K: STALE_MAP
+sender · STALE_MAP · X принята · -: REQUEST RX1→D, X принята; роль K: ACCEPTED STALE_MAP
+sender · STALE_MAP · X принята · -: STATUS S_X1_1→D, X принята; роль K: ACCEPTED TIMEOUT STALE_MAP
+sender · STALE_MAP · Итог известен · -: REQUEST RX1→D, Итог известен; роль K: COMMIT STALE_MAP
+sender · STALE_MAP · Итог известен · -: STATUS S_X1_1→D, Итог известен; роль K: ACCEPTED TIMEOUT COMMIT STALE_MAP
+sender · STALE_MAP · Завершено · -: Завершено; роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT STALE_MAP
+sender · Отказ формы или разрешения · X принята · форма: STATUS S_X1_1→D, X принята; роль K: ACCEPTED FORM
+sender · Отказ формы или разрешения · Итог известен · форма: STATUS S_X1_1→D, Итог известен; роль K: COMMIT FORM
+sender · Отказ формы или разрешения · Завершено · форма: Завершено; роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT FORM
+sender · Отказ формы или разрешения · X сохранена · разрешение: закрыта; роль K: AUTH
+sender · Отказ формы или разрешения · X принята · разрешение: STATUS S_X1_1→D, X принята; роль K: ACCEPTED AUTH
+sender · Отказ формы или разрешения · Итог известен · разрешение: STATUS S_X1_1→D, Итог известен; роль K: COMMIT AUTH
+sender · Отказ формы или разрешения · Завершено · разрешение: Завершено; роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT AUTH
+sender · «X не привязана», высота ответа не больше T · X сохранена · -: REQUEST RX1_2→D, X сохранена; роль K: UNBOUND:50
+sender · «X не привязана», высота ответа не больше T · X принята · -: X принята; роль K: ACCEPTED UNBOUND:50
+sender · «X не привязана», высота ответа не больше T · Итог известен · -: Итог известен; роль K: COMMIT UNBOUND:50
+sender · «X не привязана», высота ответа не больше T · Завершено · -: Завершено; роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT UNBOUND:50
+sender · «X не привязана», высота ответа больше T · X сохранена · -: закрыта; роль K: UNBOUND:51
+sender · FEE_LIMIT · X принята · -: STATUS S_X1_1→D, X принята; роль K: ACCEPTED FEE_LIMIT
+sender · FEE_LIMIT · Итог известен · -: STATUS S_X1_1→D, Итог известен; роль K: COMMIT FEE_LIMIT
+sender · FEE_LIMIT · Завершено · -: Завершено; роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT FEE_LIMIT
+sender · PENDING · X сохранена · -: X принята; роль K: PENDING
+sender · COMMIT или ABORT с доказательством · X сохранена · COMMIT: ASK→A, ASK→B, Итог известен; роль K: COMMIT
+sender · COMMIT или ABORT с доказательством · X сохранена · ABORT: ASK→A, Итог известен; роль K: ABORT
+sender · X применена: COMMIT — у A и у B, ABORT — у A · X сохранена · COMMIT у A: STATUS S_X1_1→D, X сохранена; роль K: APPLIED:A:COMMIT
+sender · X применена: COMMIT — у A и у B, ABORT — у A · X принята · COMMIT у A: STATUS S_X1_1→D, X принята; роль K: ACCEPTED APPLIED:A:COMMIT
+sender · X применена: COMMIT — у A и у B, ABORT — у A · X сохранена · COMMIT у B: STATUS S_X1_1→D, X сохранена; роль K: APPLIED:B:COMMIT
+sender · X применена: COMMIT — у A и у B, ABORT — у A · X принята · COMMIT у B: STATUS S_X1_1→D, X принята; роль K: ACCEPTED APPLIED:B:COMMIT
+sender · X применена: COMMIT — у A и у B, ABORT — у A · X сохранена · ABORT у A: STATUS S_X1_1→D, X сохранена; роль K: APPLIED:A:ABORT
+sender · X применена: COMMIT — у A и у B, ABORT — у A · X принята · ABORT у A: STATUS S_X1_1→D, X принята; роль K: ACCEPTED APPLIED:A:ABORT
+slice · Новый полный срез, все операции закрыты · - · -: 7486/3200; COMMIT, B раньше
+slice · Новый полный срез, есть открытая операция · - · -: PENDING; COMMIT
+decider · Другое свидетельство i · Ждёт · REFUSED от A, h < T · остановка; ждёт B, tick=5 to=D body=REFUSED:A:X1:LIMIT
+decider · Другое свидетельство i · Ждёт · REFUSED от B, h < T · остановка; ждёт A, tick=5 to=D body=REFUSED:B:X1:LIMIT
+decider · Другое свидетельство i · COMMIT · REFUSED от A · остановка; COMMIT, tick=5 to=D body=REFUSED:A:X1:LIMIT
+decider · Другое свидетельство i · COMMIT · REFUSED от B · остановка; COMMIT, tick=5 to=D body=REFUSED:B:X1:LIMIT
+decider · Другое свидетельство i · ABORT · PREPARED от A · остановка; отказ A, tick=5 to=D body=PREPARED:A:X1
+decider · Другое свидетельство i · ABORT · PREPARED от B · остановка; отказ B, tick=5 to=D body=PREPARED:B:X1
+decider · Другое свидетельство i · ABORT · REFUSED от A · остановка; отказ A, tick=5 to=D body=REFUSED:A:X1:LIMIT
+decider · Ответ о применении от i · Ждёт · COMMIT от A · остановка; COMMIT, tick=2 to=D body=APPLIED:A:X1:COMMIT
+decider · Ответ о применении от i · Ждёт · ABORT от B · остановка; COMMIT, tick=2 to=D body=APPLIED:B:X1:ABORT
+decider · Ответ о применении от i · COMMIT · ABORT от A · остановка; COMMIT, tick=5 to=D body=APPLIED:A:X1:ABORT
+decider · Ответ о применении от i · COMMIT · ABORT от B · остановка; COMMIT, tick=5 to=D body=APPLIED:B:X1:ABORT
+decider · Ответ о применении от i · ABORT · COMMIT от A · остановка; отказ A, tick=5 to=D body=APPLIED:A:X1:COMMIT
+decider · Ответ о применении от i · ABORT · COMMIT от B · остановка; отказ A, tick=5 to=D body=APPLIED:B:X1:COMMIT
+participant · Запрос подготовки той же X с другой привязкой · Готов · A · остановка; COMMIT, tick=3 to=A body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Готов · B · остановка; COMMIT, tick=3 to=B body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Отказал · A · остановка; стоит A, tick=5 to=A body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Отказал · B · остановка; стоит B, tick=5 to=B body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Применил COMMIT · A · остановка; COMMIT, tick=5 to=A body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Применил COMMIT · B · остановка; COMMIT, tick=5 to=B body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Применил ABORT · A · остановка; отказ A, tick=5 to=A body=PREPARE:D:X1:26
+participant · Запрос подготовки той же X с другой привязкой · Применил ABORT · B · остановка; отказ A, tick=5 to=B body=PREPARE:D:X1:26
+participant · COMMIT от D · Нет записей · A · остановка; COMMIT, tick=0 to=A body=COMMIT:D:X1
+participant · COMMIT от D · Нет записей · B · остановка; COMMIT, tick=0 to=B body=COMMIT:D:X1
+participant · COMMIT от D · Отказал · A · остановка; стоит A, tick=5 to=A body=COMMIT:D:X1
+participant · COMMIT от D · Отказал · B · остановка; стоит B, tick=5 to=B body=COMMIT:D:X1
+participant · COMMIT от D · Применил ABORT · A · остановка; отказ A, tick=5 to=A body=COMMIT:D:X1
+participant · COMMIT от D · Применил ABORT · B · остановка; отказ A, tick=5 to=B body=COMMIT:D:X1
+participant · ABORT от D · Применил COMMIT · A · остановка; COMMIT, tick=5 to=A body=ABORT:D:X1
+participant · ABORT от D · Применил COMMIT · B · остановка; COMMIT, tick=5 to=B body=ABORT:D:X1
+sender · IDEMPOTENCY_CONFLICT · X сохранена · - · остановка; COMMIT, tick=0 to=K body=IDEMPOTENCY_CONFLICT:D:X1
+sender · IDEMPOTENCY_CONFLICT · X принята · - · остановка; COMMIT, tick=3 to=K body=IDEMPOTENCY_CONFLICT:D:X1
+sender · IDEMPOTENCY_CONFLICT · Итог известен · - · остановка; COMMIT, tick=28 to=K body=IDEMPOTENCY_CONFLICT:D:X1
+sender · IDEMPOTENCY_CONFLICT · Завершено · - · остановка; COMMIT, tick=30 to=K body=IDEMPOTENCY_CONFLICT:D:X1
+sender · «X не привязана», высота ответа больше T · X принята · - · остановка; COMMIT, tick=3 to=K body=UNBOUND:D:X1:51
+sender · «X не привязана», высота ответа больше T · Итог известен · - · остановка; COMMIT, tick=28 to=K body=UNBOUND:D:X1:51
+sender · «X не привязана», высота ответа больше T · Завершено · - · остановка; COMMIT, tick=30 to=K body=UNBOUND:D:X1:51
+sender · EXPIRED · X принята · - · остановка; COMMIT, tick=3 to=K body=EXPIRED:D:X1
+sender · EXPIRED · Итог известен · - · остановка; COMMIT, tick=28 to=K body=EXPIRED:D:X1
+sender · EXPIRED · Завершено · - · остановка; COMMIT, tick=30 to=K body=EXPIRED:D:X1
+sender · COMMIT или ABORT с доказательством · Итог известен · ABORT · остановка; COMMIT, tick=28 to=K body=ABORT:D:X1
+sender · COMMIT или ABORT с доказательством · Завершено · ABORT · остановка; COMMIT, tick=30 to=K body=ABORT:D:X1
+D · PREPARED от i, свидетельств i нет · COMMIT: i = A, остановка, тест одной роли
+D · PREPARED от i, свидетельств i нет · COMMIT: i = B, остановка, тест одной роли
+D · Отказ i, свидетельств i нет · COMMIT: i = A, остановка, тест одной роли
+D · Отказ i, свидетельств i нет · COMMIT: i = B, остановка, тест одной роли
+impossible · Участник применил COMMIT или ABORT, а у D нет такого же итога; COMMIT, tick=10 to=D body=DROP:4; verdict=passed exit=0 code=SET steps=14 facts=1/1
+impossible · У D два разных итога X; COMMIT, tick=10 to=D body=ADD:RESULT:X1:ABORT; verdict=passed exit=0 code=SET steps=14 facts=1/1
+impossible · У участника есть запись по X, а у D нет привязки X; COMMIT, tick=3 to=D body=DROP:1; verdict=passed exit=0 code=SET steps=6 facts=1/1
+impossible · У D есть COMMIT, но нет двух учтённых PREPARED с высотой не больше T; COMMIT, tick=4 to=D body=DROP:3; verdict=passed exit=0 code=SET steps=10 facts=1/1
+impossible · У D есть ABORT по сроку, но набор PREPARED полон, учтён отказ или высота не больше T; COMMIT, tick=2 to=D body=ADD:RESULT:X1:ABORT; verdict=passed exit=0 code=SET steps=3 facts=1/1
+impossible · У D есть ABORT по отказу, но отказ не учтён; отказ A, tick=4 to=D body=DROP:2; verdict=passed exit=0 code=SET steps=10 facts=1/1
+impossible · D учёл PREPARED или отказ участника, у которого нет соответствующей записи; COMMIT, tick=4 to=A body=DROP:1; verdict=passed exit=0 code=SET steps=10 facts=1/1
+impossible · Участник применил COMMIT без своей подготовки; COMMIT, tick=10 to=A body=DROP:1; verdict=passed exit=0 code=SET steps=14 facts=1/1
+impossible · У одного участника есть и подготовка, и отказ по X; COMMIT, tick=3 to=A body=ADD:REFUSE:X1:INSUFFICIENT; verdict=passed exit=0 code=SET steps=6 facts=1/1
+limits · A, есть одноразовый вход · Вход не занят другой открытой X · выполнено; исключена: Заказ
+limits · A, есть одноразовый вход · Вход не занят другой открытой X · нарушено; исключена: Заказ
+limits · A, есть одноразовый вход · Вход не израсходован · выполнено; исключена: Заказ
+limits · A, есть одноразовый вход · Вход не израсходован · нарушено; исключена: Заказ
+limits · A, расчёт за единицу · Единица принята, срок спора прошёл · выполнено; исключена: Заказ
+limits · A, расчёт за единицу · Единица принята, срок спора прошёл · нарушено; исключена: Заказ
+limits · A, вывод залога или CLOSE · Условия вывода или закрытия права · выполнено; исключена: Вызов контракта, CLOSE, вывод залога
+limits · A, вывод залога или CLOSE · Условия вывода или закрытия права · нарушено; исключена: Вызов контракта, CLOSE, вывод залога
+limits · A, возврат или закрытие приложения · Приложение не закрыто · выполнено; исключена: Заказ
+limits · A, возврат или закрытие приложения · Приложение не закрыто · нарушено; исключена: Заказ
+limits · B, вызов контракта · Проверки A13 вместо проверок RECIPIENT и LIMIT · выполнено; исключена: Вызов контракта
+limits · B, вызов контракта · Проверки A13 вместо проверок RECIPIENT и LIMIT · нарушено; исключена: Вызов контракта
+limits · B, платная запись A15 или A16 · Проверки A15 или A16 вместо проверок RECIPIENT и LIMIT · выполнено; исключена: Вызов контракта, CLOSE, вывод залога, плата за записи
+limits · B, платная запись A15 или A16 · Проверки A15 или A16 вместо проверок RECIPIENT и LIMIT · нарушено; исключена: Вызов контракта, CLOSE, вывод залога, плата за записи
+intake · 7 · T не больше границы окна W у D · -; исключена: Окно W
+decider · Ответ «вне окна» от i · ABORT; исключена: Окно W
+decider · Ответ «вне окна» от i · COMMIT; исключена: Окно W
+decider · Ответ «вне окна» от i · Ждёт; исключена: Окно W
+sender · «Вне окна» · X принята; исключена: Окно W
+sender · «Вне окна» · X сохранена; исключена: Окно W
+sender · «Вне окна» · Завершено; исключена: Окно W
+sender · «Вне окна» · Итог известен; исключена: Окно W
+slice · Прежний срез · -; исключена: Прежний срез
+slice · Остаток одной стороны · -; исключена: Прежний срез и остаток одной стороны
+recognition: в P0 4, тестом роли 0, исключено 0
+limits: в P0 10, тестом роли 0, исключено 14
+check: в P0 6, тестом роли 0, исключено 0
+intake: в P0 14, тестом роли 0, исключено 1
+deadline: в P0 7, тестом роли 0, исключено 0
+decider: в P0 30, тестом роли 2, исключено 3
+participant: в P0 30, тестом роли 2, исключено 0
+проводки: в P0 6, тестом роли 0, исключено 0
+sender: в P0 48, тестом роли 19, исключено 4
+slice: в P0 2, тестом роли 0, исключено 2
+impossible: в P0 9, тестом роли 0, исключено 0
+Клетки A10: в P0 166, прогоном 143, тестом роли 23, исключено 24, пустых 0
