@@ -5,6 +5,8 @@
 #[cfg(test)]
 mod cells;
 #[cfg(test)]
+mod table;
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
@@ -662,8 +664,12 @@ fn recorded(role: Party, x: &OpId, journals: Journals<'_>) -> &'static str {
         Party::B => journals.b,
         Party::D | Party::K => journals.d,
     };
-    let records = journal.accepted().unwrap_or_default().iter();
-    let mut states = records.filter_map(|record| match &record.content {
+    last_state(journal.accepted().unwrap_or_default(), x)
+}
+
+/// Состояние X после этих записей одной роли.
+fn last_state(records: &[Record], x: &OpId) -> &'static str {
+    let mut states = records.iter().filter_map(|record| match &record.content {
         Content::Bind { binding, .. } => Some((&binding.op_id, "WAIT")),
         Content::Result { op_id, basis, .. } => Some((op_id, basis.outcome().code())),
         Content::Prepare { binding, .. } => Some((&binding.op_id, "READY")),

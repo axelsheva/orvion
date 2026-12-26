@@ -31,7 +31,7 @@ const WORLDS: [(&str, &str, &str); 7] = [
 
 /// 26 клеток, до которых доходит подача: роль, строка и столбец таблицы, прогон, подача, имя для `expect`.
 /// Ещё две — [`without_evidence`].
-const CELLS: &str = "\
+pub(super) const CELLS: &str = "\
 D | Другое свидетельство i | Ждёт | ждёт B | tick=5 to=D body=REFUSED:A:X1:LIMIT | REFUSED:WAIT
 D | Другое свидетельство i | Ждёт | ждёт A | tick=5 to=D body=REFUSED:B:X1:LIMIT | REFUSED:WAIT
 D | Другое свидетельство i | COMMIT | COMMIT | tick=5 to=D body=REFUSED:A:X1:LIMIT | REFUSED:COMMIT
@@ -83,17 +83,17 @@ D | Ответ о применении от i | ABORT | отказ A | tick=5 to
 K | COMMIT или ABORT с доказательством | Итог известен | COMMIT | tick=28 to=K body=COMMIT:D:X1
 K | COMMIT или ABORT с доказательством | Завершено | COMMIT | tick=30 to=K body=COMMIT:D:X1";
 
-/// Недостижимый набор, прогон, правка и набор, который она нарушает заодно: отдельно его не подать.
-const SETS: &str = "\
-Участник применил итог, которого у D нет | COMMIT | tick=10 to=D body=DROP:4 | -
-У D два разных итога | COMMIT | tick=10 to=D body=ADD:RESULT:X1:ABORT | ABORT по сроку при полном наборе
-Запись участника без привязки у D | COMMIT | tick=3 to=D body=DROP:1 | -
-COMMIT без двух учтённых PREPARED | COMMIT | tick=4 to=D body=DROP:3 | -
-ABORT по сроку, а срок не прошёл | COMMIT | tick=2 to=D body=ADD:RESULT:X1:ABORT | -
-ABORT по отказу, а отказ не учтён | отказ A | tick=4 to=D body=DROP:2 | -
-D учёл PREPARED, а у участника записи нет | COMMIT | tick=4 to=A body=DROP:1 | -
-COMMIT применён без своей подготовки | COMMIT | tick=10 to=A body=DROP:1 | свидетельство без записи участника
-У участника и подготовка, и отказ | COMMIT | tick=3 to=A body=ADD:REFUSE:X1:INSUFFICIENT | -";
+/// Недостижимый набор словами A10, прогон, правка и набор, который она нарушает заодно: отдельно его не подать.
+pub(super) const SETS: &str = "\
+Участник применил COMMIT или ABORT, а у D нет такого же итога | COMMIT | tick=10 to=D body=DROP:4 | -
+У D два разных итога X | COMMIT | tick=10 to=D body=ADD:RESULT:X1:ABORT | ABORT по сроку при полном наборе
+У участника есть запись по X, а у D нет привязки X | COMMIT | tick=3 to=D body=DROP:1 | -
+У D есть COMMIT, но нет двух учтённых PREPARED с высотой не больше T | COMMIT | tick=4 to=D body=DROP:3 | -
+У D есть ABORT по сроку, но набор PREPARED полон, учтён отказ или высота не больше T | COMMIT | tick=2 to=D body=ADD:RESULT:X1:ABORT | -
+У D есть ABORT по отказу, но отказ не учтён | отказ A | tick=4 to=D body=DROP:2 | -
+D учёл PREPARED или отказ участника, у которого нет соответствующей записи | COMMIT | tick=4 to=A body=DROP:1 | -
+Участник применил COMMIT без своей подготовки | COMMIT | tick=10 to=A body=DROP:1 | свидетельство без записи участника
+У одного участника есть и подготовка, и отказ по X | COMMIT | tick=3 to=A body=ADD:REFUSE:X1:INSUFFICIENT | -";
 
 /// События строки таблицы A10 и состояние её столбца, как их называет `cell=`.
 fn named(row: &str, column: &str) -> (&'static [&'static str], &'static str) {
@@ -128,13 +128,13 @@ fn named(row: &str, column: &str) -> (&'static [&'static str], &'static str) {
 }
 
 /// Строки таблицы по частям.
-fn rows<const N: usize>(table: &str) -> impl Iterator<Item = [&str; N]> {
+pub(super) fn rows<const N: usize>(table: &str) -> impl Iterator<Item = [&str; N]> {
     let parts = |line| str::split(line, " | ").collect::<Vec<_>>().try_into();
     table.lines().map(move |line| parts(line).expect("столбцы"))
 }
 
 /// Вход: прогон по имени и строки между его решениями и пределом.
-fn text(world: &str, body: &[&str]) -> String {
+pub(super) fn text(world: &str, body: &[&str]) -> String {
     let (_, start, late) = WORLDS.iter().find(|(name, ..)| *name == world).unwrap();
     let late = match *late {
         "" => String::new(),
@@ -148,17 +148,22 @@ fn text(world: &str, body: &[&str]) -> String {
     )
 }
 
-/// Записи A, B и D и свободные остатки.
-type Books = ([Vec<Record>; 3], [i128; 2]);
+/// Записи A, B и D, свободные остатки и новый полный срез.
+pub(super) type Books = ([Vec<Record>; 3], [i128; 2], Slice);
 
 /// Ведущий без вердикта: каждый шаг, журналы до первого шага и после каждого. Прогон кончается покоем
 /// или остановкой роли.
-fn walk(text: &str) -> (Vec<Step>, Vec<Books>) {
+pub(super) fn walk(text: &str) -> (Vec<Step>, Vec<Books>) {
     let input = read(text);
     let mut leader = Leader::new(&input, Mode::Replay).unwrap();
     let books = |now: Journals<'_>| {
         let records = [now.a, now.b, now.d].map(|journal| journal.accepted().unwrap().to_vec());
-        (records, Observer::new(&input).free(now).unwrap())
+        let observer = Observer::new(&input);
+        (
+            records,
+            observer.free(now).unwrap(),
+            observer.slice(now).unwrap(),
+        )
     };
     let (mut steps, mut all) = (Vec::new(), vec![books(leader.journals())]);
     leader
@@ -239,23 +244,23 @@ fn answer(party: Party) -> Sent {
     }
 }
 
-fn read(text: &str) -> Input {
+pub(super) fn read(text: &str) -> Input {
     Input::read(text).unwrap_or_else(|error| panic!("{error:?}\n{text}"))
 }
 
-fn last(run: &Run) -> &str {
+pub(super) fn last(run: &Run) -> &str {
     run.trace.as_ref().unwrap().lines().last().unwrap()
 }
 
 /// Две клетки D: COMMIT записан, а свидетельства от i нет. Прогон такого не даёт, поэтому журнал D
 /// собран здесь, а роль проверена одна. Отдаёт строки таблицы.
-fn without_evidence() -> [&'static str; 2] {
+pub(super) fn without_evidence() -> [&'static str; 2] {
     let number = |n| Number::new(n).unwrap();
     let label = |name| Label::new(name).unwrap();
     let (_, books) = walk(&text("COMMIT", &["expect closed=ALL\n"]));
     let bound = books
         .iter()
-        .find(|(records, _)| records[2].len() == 1)
+        .find(|(records, ..)| records[2].len() == 1)
         .unwrap();
     let ledger = Ledger::decider(label("D"), Height(number(40))).unwrap();
     let ledger = ledger.recover(bound.0[2].clone()).unwrap();
@@ -389,21 +394,27 @@ fn the_right_content_does_not_stop_the_role() {
     assert_eq!((cells.len(), runs), (4, 6));
 }
 
+/// Прогон с правкой журнала: наблюдатель назвал SET на ней самой.
+pub(super) fn named_set(world: &str, inject: &str) -> Run {
+    let parts = [&format!("inject {inject}\n"), "expect code=SET\n"];
+    let named = run(&text(world, &parts), Mode::Replay);
+    assert_eq!(named.verdict, Verdict::Passed, "{inject}: {}", last(&named));
+    let mut trace = named.trace.as_ref().unwrap().lines();
+    let step = trace.rfind(|line| line.starts_with("step=")).unwrap();
+    assert!(
+        step.contains(" event=SPOIL ") && step.ends_with(" code=SET"),
+        "{inject}: {step}"
+    );
+    named
+}
+
 /// AC-3.
 #[test]
 fn every_impossible_set_is_named() {
     let mut sets = BTreeSet::new();
     for [set, world, inject, also] in rows(SETS) {
         let run = |parts: &[&str]| run(&text(world, parts), Mode::Replay);
-        let named = run(&[&format!("inject {inject}\n"), "expect code=SET\n"]);
-        assert_eq!(named.verdict, Verdict::Passed, "{set}: {}", last(&named));
-        // SET назван на самой правке.
-        let mut trace = named.trace.as_ref().unwrap().lines();
-        let step = trace.rfind(|line| line.starts_with("step=")).unwrap();
-        assert!(
-            step.contains(" event=SPOIL ") && step.ends_with(" code=SET"),
-            "{set}: {step}"
-        );
+        let named = named_set(world, inject);
         let clean = run(&["expect closed=ALL\n"]);
         assert_eq!(clean.verdict, Verdict::Passed, "{set}: {}", last(&clean));
         assert!(last(&clean).contains(" code=- "), "{set}: {}", last(&clean));
