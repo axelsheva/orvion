@@ -1,0 +1,45 @@
+# Сверки чтением, свои команды. Ревизия 22317c57c8b91fd06a80534d4469bc1a2177b1e6.
+## git diff 22317c5 HEAD -- crates ci Cargo.lock docs (HEAD a078278)
+(пусто = разницы нет)
+## Клетки «остановка» в трёх таблицах A10 (счёт по тексту)
+decider строк 11 столбцов 3 остановок 8
+participant строк 6 столбцов 5 остановок 8
+sender строк 13 столбцов 4 остановок 12
+всего 28
+## ДП-39: свой расчёт против CSV, отказы и порядок байтов emission.py
+baseline.csv строк 20 равно своему расчёту True год 20 143761562963670
+burn.csv строк 20 равно своему расчёту True год 20 121243042132358
+--initial=-1 код 1 ValueError: Negative input
+--annual-burn=-1 код 1 ValueError: Negative input
+--annual-burn=106000000000000 код 1 ValueError: Burn exceeds available supply
+--annual-burn=7000000000000 код 1 ValueError: Burn exceeds available supply
+cmp baseline 0
+cmp burn 0
+## Вторая программа чтения: ссылки на пакет types
+0
+4a7f9c2742341412c1d8cb5c9806209ca02ecc75a67a8c9324a8b750b315cdd6  crates/integration-tests/src/second_reader.rs
+## Сравнение моих выводов с выводами orvion-kls.57
+seed 1000 1000 равны
+дефекты 12 12 равны
+ДП-07 2 2 равны
+ДП-39 15 15 равны
+SHA-256 12 12 равны
+клетки 295 295 равны
+T02 10 10 равны
+остановки D 15 15 равны
+project-ci: тело равно копии orvion-kls.57 True
+журнал сборщика против моего T02: True
+## Файлы повтора сборки: байты и SHA-256
+509 b2b6f30f7dc8e0337b75a6cd93d5d6c1b52b543b868571ef30b2efa5412f1bb5  records/evidence/orvion-kls.57/task.txt
+1244 cf80b68c6ac483ecd154de662b26945c236e99bc199677ffd2de71c4bad3bdce  records/evidence/orvion-kls.57/start.json
+463 59d17d55e92f9d7e8d156071a00a6ce3ec6ba8c45dc253d5846d4561ce5778e0  records/evidence/orvion-kls.57/before.txt
+1679 3e45be6e05b6c406164cd7498de3b9474cae952b1eb61aee34b00e7c1de75af2  records/evidence/orvion-kls.57/machine.sh
+179199 82bcc8a899d03e12f4329e4f283b60ad9db62635900171dfdc0aab8d2649b2f8  records/evidence/orvion-kls.57/journal.txt
+7630 7c776c27f9b015be4f35d743bf7b551293df08c1b3b75bd9f6aa923a363e1537  records/evidence/orvion-kls.57/answer.md
+1608 37432981890e83ea744fc04fefb7efe2268f2abf79c6baaa87e61cb5554aeee2  records/evidence/orvion-kls.40/launch.sh
+3185 8fbeb4b849192d96a751f2dd22ae553c066d5b2b1dc9ef313b3f32797eeeab1d  records/evidence/orvion-kls.40/shell.py
+## Вызовы инструмента в журнале сборщика
+вызовов 24; с кодом 0: 23; с кодом 1: 1; команд самого агента с ответом [exit=0]: 36, с другим ответом: 0
+## GitHub без учётной записи
+b62229ed61d87b0a2661d411e7f63b23ff412bf1	refs/heads/main
+22317c5 входит в main
