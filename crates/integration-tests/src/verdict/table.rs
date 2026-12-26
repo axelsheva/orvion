@@ -2,6 +2,7 @@
 //! docs/d4/a19-verification.md#p0-tables. Клетку выводит из шага [`Derive`], а не подпись в списке.
 //! Клетки «Остановка» и недостижимые наборы — в [`super::cells`].
 
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
 use ledger::message::{ToDecider, ToParticipant};
@@ -81,6 +82,14 @@ fn ready(records: &[Record]) -> impl Iterator<Item = &Binding> {
     })
 }
 
+fn in_time(h: Height, t: Height) -> &'static str {
+    match h.cmp(&t) {
+        Ordering::Less => "h < T",
+        Ordering::Equal => "h = T",
+        Ordering::Greater => "h > T",
+    }
+}
+
 fn height(d: &[Record], start: Height) -> Height {
     let mut heights = d.iter().rev().filter_map(|record| match record.content {
         Content::Height { new, .. } => Some(new),
@@ -123,7 +132,8 @@ fn sender_cell(k: &mut Sender, heard: Heard, source: &str, t: Height) -> (Option
             };
             Some((row, what.into()))
         }
-        // Строку исполняет только полный ответ: COMMIT у обеих сторон, ABORT у той, что платит.
+        // Когда итог известен, строку исполняет последний ожидаемый ответ. До этого — любой ответ
+        // «применён» от стороны, которую K спросила бы.
         Heard::Side { side, applied } => applied.and_then(|outcome| {
             let whole = match k.state() {
                 K::Known {
@@ -139,17 +149,20 @@ fn sender_cell(k: &mut Sender, heard: Heard, source: &str, t: Height) -> (Option
     let column = named(k.state());
     let output = k.step(heard);
     let sent = match &output {
-        Output::Request(request) => match request.action() {
-            Action::Submit(_) => "REQUEST→D, ",
-            Action::Status { .. } => "STATUS→D, ",
-        },
-        Output::Ask(sides) => match sides.len() {
-            2 => "ASK→A, ASK→B, ",
-            _ if sides[0].as_str() == "A" => "ASK→A, ",
-            _ => "ASK→B, ",
-        },
-        Output::Wait => "",
-        Output::Stop => "остановка",
+        // Ключ отличает повтор R от нового запроса и прежний S от нового.
+        Output::Request(request) => {
+            let kind = match request.action() {
+                Action::Submit(_) => "REQUEST",
+                Action::Status { .. } => "STATUS",
+            };
+            format!("{kind} {}→D, ", request.key().request_id.as_str())
+        }
+        Output::Ask(sides) => {
+            let ask = |side: &Label| format!("ASK→{}, ", side.as_str());
+            sides.iter().map(ask).collect()
+        }
+        Output::Wait => String::new(),
+        Output::Stop => "остановка".into(),
     };
     let state = match output {
         Output::Stop => "",
@@ -325,7 +338,7 @@ impl Derive<'_> {
             });
             let counted: Vec<_> = counted.collect();
             let refused = counted.iter().any(|(_, v)| matches!(v, Said::Refused(_)));
-            let in_time = if h <= t { "h ≤ T" } else { "h > T" };
+            let in_time = in_time(h, t);
             let (row, what) = match &step.event {
                 Event::Message(_, Message::ToDecider(message)) => match message {
                     ToDecider::Evidence {
@@ -347,7 +360,7 @@ impl Derive<'_> {
                                     "Свидетельство пришло, когда в журнале D уже записана высота больше T"
                                 }
                             };
-                            self.add("deadline", row, "-", "-", &effect);
+                            self.add("deadline", row, "-", in_time, &effect);
                         }
                         let what =
                             format!("{} от {}", verdict_code(*verdict), participant.as_str());
@@ -466,7 +479,14 @@ impl Derive<'_> {
                 _ => "статус · X не привязана",
             }
         };
-        self.add("intake", row, "-", "-", &effect);
+        // Срок смотрят только последние три строки.
+        let what = match (request.action(), &row[..2]) {
+            (Action::Submit(intent), "8 " | "9 " | "10") => {
+                in_time(h, intent.fields().expiry.height())
+            }
+            _ => "-",
+        };
+        self.add("intake", row, "-", what, &effect);
     }
 
     fn participant(&mut self, step: &Step, who: Party, books: &Books, record: Option<&Content>) {
@@ -489,7 +509,8 @@ impl Derive<'_> {
             let row = match &step.event {
                 Event::Message(_, Message::ToParticipant(message)) => match message {
                     ToParticipant::Prepare(binding) => {
-                        // Без записей сравнивают с тем, что привязал D.
+                        // Без записей сравнивают с тем, что привязал D. После ABORT без подготовки сравнивать не с
+                        // чем: по A10 действует строка «Запрос подготовки».
                         let known = match state {
                             "NONE" => bound_by(&books.0[2], &op.x),
                             _ => bound_by(before, &op.x),
@@ -738,6 +759,10 @@ COMMIT, A раньше | A=10000 B=700 | nocredit=- | none | платная | CO
 свидетельства потеряны | A=100 B=7 | nocredit=- | none | X1 | PREPARED:A:D=- PREPARED:B:D=- | -
 отказ A потерян | A=10 B=7 | nocredit=- | none | X1 | REFUSED:A:D=- PREPARED:B:D=- | -
 отказ B потерян | A=100 B=7 | nocredit=B | none | X1 | REFUSED:B:D=- PREPARED:A:D=- | -
+PREPARED от B потеряно | A=100 B=7 | nocredit=- | none | X1 | PREPARED:B:D=- | -
+COMMIT потерян у B | A=100 B=7 | nocredit=- | none | X1 | COMMIT:D:B=- | -
+ABORT потерян у B | A=10 B=7 | nocredit=- | none | X1 | ABORT:D:B=- | -
+D стоит после одного свидетельства | A=100 B=7 | nocredit=- | none | X1 | - | fault stop=D record=2 point=4 for=2
 COMMIT потерян | A=100 B=7 | nocredit=- | none | X1 | COMMIT:D:A=- COMMIT:D:B=- | -
 ABORT потерян | A=10 B=7 | nocredit=- | none | X1 | ABORT:D:A=- ABORT:D:B=- | -
 копии при COMMIT | A=100 B=7 | nocredit=- | none | X1 | PREPARE:D:A=1+15 PREPARE:D:B=1+15 PREPARED:A:D=1+15 PREPARED:B:D=1+15 COMMIT:D:A=1+15 COMMIT:D:B=1+15 APPLIED:A:D=1+15 ACCEPTED:D:K=1+15 | -
@@ -754,6 +779,8 @@ B стоит при отказе | A=100 B=7 | nocredit=B | none | X1 | - | faul
 D стоит при привязке | A=100 B=7 | nocredit=- | none | X1 | - | fault stop=D record=1 point=4 for=2
 D стоит при COMMIT | A=100 B=7 | nocredit=- | none | X1 | - | fault stop=D record=4 point=4 for=2
 D стоит при ABORT | A=10 B=7 | nocredit=- | none | X1 | - | fault stop=D record=4 point=4 for=2
+всё при h = T | A=100 B=7 | nocredit=- | 1:50 | поздняя | PREPARED:B:D=9 | -
+отказ при h = T | A=100 B=7 | nocredit=B | 1:50 | поздняя | - | -
 отказ до срока | A=100 B=7 | nocredit=B | 4:50,10:51 | X1 | REFUSED:B:D=7 | fault stop=D record=4 point=4 for=2
 приём | A=100 B=7 | nocredit=- | none | поздняя | PREPARED:B:D=6 | request tick=0 method=STATUS key=S0 X=X1 m=- map=5 auth=1 fee=- fee_base=-; request tick=0 method=REQUEST key=R9 X=X1 m=25 map=5 auth=0 fee=0 fee_base=0; request tick=0 method=REQUEST key=RX1 X=X1 m=25 map=4 auth=1 fee=0 fee_base=0; request tick=4 method=REQUEST key=RX1 X=X1 m=25 map=5 auth=1 fee=0 fee_base=0; request tick=5 method=STATUS key=S X=X1 m=- map=5 auth=1 fee=- fee_base=-; request tick=20 method=STATUS key=S X=X1 m=- map=5 auth=1 fee=- fee_base=-; request tick=24 method=REQUEST key=RX1 X=X1 m=26 map=5 auth=1 fee=0 fee_base=0; request tick=26 method=REQUEST key=R2 X=X1 m=25 map=5 auth=1 fee=0 fee_base=0
 приём после срока | A=100 B=7 | nocredit=- | 1:51 | поздняя | - | expect op=X1 reply=EXPIRED
@@ -848,14 +875,15 @@ B · свободно + всё связанное + залог + начисле�
         "intake",
         "\
 1 · Неверны форма, сумма, сеть, версия или право обращения | - | - | FORM→K | приём на то же право
-10 · Остальное | - | - | BIND, ACCEPTED→K, PREPARE→A, PREPARE→B | COMMIT
+10 · Остальное | - | h < T | BIND, ACCEPTED→K, PREPARE→A, PREPARE→B | COMMIT
+10 · Остальное | - | h = T | BIND, ACCEPTED→K, PREPARE→A, PREPARE→B | всё при h = T
 2 · R уже записан с тем же содержанием | - | - | ACCEPTED→K | D стоит при привязке
 3 · R уже записан с другим содержанием | - | - | IDEMPOTENCY_CONFLICT→K | приём
 4 · Маршрут использует устаревшую карту | - | - | STALE_MAP→K | приём
 5 · X уже привязана, R новый | - | - | LINK, ACCEPTED→K | приём
 6 · Нет действительного разрешения на X | - | - | AUTH→K | приём
-8 · h > T | - | - | DENY EXPIRED, EXPIRED→K | приём после срока
-9 · f больше `fee_limit` | - | - | DENY FEE_LIMIT, FEE_LIMIT→K | приём при малом лимите
+8 · h > T | - | h > T | DENY EXPIRED, EXPIRED→K | приём после срока
+9 · f больше `fee_limit` | - | h < T | DENY FEE_LIMIT, FEE_LIMIT→K | приём при малом лимите
 статус · ABORT | - | - | READ, ABORT→K | срок, A раньше
 статус · COMMIT | - | - | READ, COMMIT→K | COMMIT
 статус · PENDING | - | - | READ, PENDING→K | свидетельства потеряны
@@ -867,20 +895,22 @@ B · свободно + всё связанное + залог + начисле�
         "\
 Набор PREPARED полон, h выросла выше T до записи итога | - | h > T | RESULT набор полон, COMMIT→A, COMMIT→B | набор до срока
 Набор неполон, h > T | - | h > T | RESULT срок, ABORT→A, ABORT→B | срок, A раньше
-Набор неполон, h ≤ T, отказа нет | - | h ≤ T | - | срок, A раньше
+Набор неполон, h ≤ T, отказа нет | - | h < T | - | срок, A раньше
+Набор неполон, h ≤ T, отказа нет | - | h = T | - | всё при h = T
 Нет кворума D | - | - | - | нет кворума
-Свидетельство пришло, когда в журнале D уже записана высота больше T | - | - | - | срок, свидетельство поздно
-Свидетельство учтено при h ≤ T | - | - | EVIDENCE | COMMIT
+Свидетельство пришло, когда в журнале D уже записана высота больше T | - | h > T | - | срок, свидетельство поздно
+Свидетельство учтено при h ≤ T | - | h < T | EVIDENCE | COMMIT
+Свидетельство учтено при h ≤ T | - | h = T | EVIDENCE | всё при h = T
 Учтён отказ участника | - | h > T | RESULT отказ B, ABORT→A, ABORT→B | отказ до срока
-Учтён отказ участника | - | h ≤ T | RESULT отказ A, ABORT→A, ABORT→B | отказ A",
+Учтён отказ участника | - | h < T | RESULT отказ A, ABORT→A, ABORT→B | отказ A",
     ),
     (
         "decider",
         "\
 PREPARED от i, свидетельств i нет | ABORT | PREPARED от B | ABORT→B | срок, A раньше
-PREPARED от i, свидетельств i нет | Ждёт | PREPARED от A, h ≤ T | EVIDENCE | COMMIT
+PREPARED от i, свидетельств i нет | Ждёт | PREPARED от A, h < T | EVIDENCE | COMMIT
 PREPARED от i, свидетельств i нет | Ждёт | PREPARED от B, h > T | - | срок, свидетельство поздно
-PREPARED от i, свидетельств i нет | Ждёт | PREPARED от B, h ≤ T | EVIDENCE | COMMIT
+PREPARED от i, свидетельств i нет | Ждёт | PREPARED от B, h < T | EVIDENCE | COMMIT
 Запрос итога от участника | ABORT | от B | ABORT→B | ABORT потерян
 Запрос итога от участника | COMMIT | от A | COMMIT→A | COMMIT потерян
 Запрос итога от участника | COMMIT | от B | COMMIT→B | COMMIT потерян
@@ -889,36 +919,45 @@ PREPARED от i, свидетельств i нет | Ждёт | PREPARED от B,
 Истекло местное время | ABORT | - | ABORT→A, ABORT→B | ABORT потерян
 Истекло местное время | COMMIT | - | COMMIT→A, COMMIT→B | COMMIT потерян
 Истекло местное время | Ждёт | - | PREPARE→A, PREPARE→B | свидетельства потеряны
+Истекло местное время | Ждёт | - | PREPARE→B | PREPARED от B потеряно
+Истекло местное время | COMMIT | - | COMMIT→B | COMMIT потерян у B
+Истекло местное время | ABORT | - | ABORT→B | ABORT потерян у B
+Перезапуск | Ждёт | - | PREPARE→B | D стоит после одного свидетельства
 Ответ о применении от i | ABORT | ABORT от A | - | срок, A раньше
 Ответ о применении от i | ABORT | ABORT от B | - | срок, A раньше
 Ответ о применении от i | COMMIT | COMMIT от A | - | COMMIT
 Ответ о применении от i | COMMIT | COMMIT от B | - | COMMIT
 Отказ i, свидетельств i нет | ABORT | REFUSED от B | ABORT→B | срок, отказ после итога
-Отказ i, свидетельств i нет | Ждёт | REFUSED от A, h ≤ T | EVIDENCE | отказ A
+Отказ i, свидетельств i нет | Ждёт | REFUSED от A, h < T | EVIDENCE | отказ A
 Отказ i, свидетельств i нет | Ждёт | REFUSED от B, h > T | - | срок, отказ поздно
-Отказ i, свидетельств i нет | Ждёт | REFUSED от B, h ≤ T | EVIDENCE | отказ B
+Отказ i, свидетельств i нет | Ждёт | REFUSED от B, h < T | EVIDENCE | отказ B
 Перезапуск | ABORT | - | ABORT→A, ABORT→B | D стоит при ABORT
 Перезапуск | COMMIT | - | COMMIT→A, COMMIT→B | D стоит при COMMIT
 Перезапуск | Ждёт | - | PREPARE→A, PREPARE→B | D стоит при привязке
 Подтверждена новая высота | ABORT | - | HEIGHT | высоты при ABORT
 Подтверждена новая высота | COMMIT | - | HEIGHT | высоты
 Подтверждена новая высота | Ждёт | - | HEIGHT | срок, A раньше
-Проверка итога | ABORT | отказ учтён, h ≤ T | - | отказ A
-Проверка итога | COMMIT | набор полон, h ≤ T | - | COMMIT
+Проверка итога | ABORT | отказ учтён, h < T | - | отказ A
+Проверка итога | COMMIT | набор полон, h < T | - | COMMIT
 Проверка итога | Ждёт | набор неполон, h > T | RESULT срок, ABORT→A, ABORT→B | срок, A раньше
-Проверка итога | Ждёт | набор неполон, h ≤ T | - | срок, A раньше
+Проверка итога | Ждёт | набор неполон, h < T | - | срок, A раньше
+Проверка итога | Ждёт | набор неполон, h = T | - | всё при h = T
+Проверка итога | Ждёт | набор полон, h = T | RESULT набор полон, COMMIT→A, COMMIT→B | всё при h = T
+Проверка итога | Ждёт | отказ учтён, h = T | RESULT отказ B, ABORT→A, ABORT→B | отказ при h = T
+PREPARED от i, свидетельств i нет | Ждёт | PREPARED от B, h = T | EVIDENCE | всё при h = T
+Отказ i, свидетельств i нет | Ждёт | REFUSED от B, h = T | EVIDENCE | отказ при h = T
 Проверка итога | Ждёт | набор полон, h > T | RESULT набор полон, COMMIT→A, COMMIT→B | набор до срока
-Проверка итога | Ждёт | набор полон, h ≤ T | RESULT набор полон, COMMIT→A, COMMIT→B | COMMIT
+Проверка итога | Ждёт | набор полон, h < T | RESULT набор полон, COMMIT→A, COMMIT→B | COMMIT
 Проверка итога | Ждёт | отказ учтён, h > T | RESULT отказ B, ABORT→A, ABORT→B | отказ до срока
-Проверка итога | Ждёт | отказ учтён, h ≤ T | RESULT отказ A, ABORT→A, ABORT→B | отказ A
-Проверка итога | Ждёт | отказ учтён, h ≤ T | RESULT отказ B, ABORT→A, ABORT→B | отказ B
+Проверка итога | Ждёт | отказ учтён, h < T | RESULT отказ A, ABORT→A, ABORT→B | отказ A
+Проверка итога | Ждёт | отказ учтён, h < T | RESULT отказ B, ABORT→A, ABORT→B | отказ B
 То же свидетельство i ещё раз | ABORT | PREPARED от B | ABORT→B | копии при ABORT
 То же свидетельство i ещё раз | ABORT | REFUSED от A | ABORT→A | ABORT потерян
 То же свидетельство i ещё раз | COMMIT | PREPARED от A | COMMIT→A | копии при COMMIT
 То же свидетельство i ещё раз | COMMIT | PREPARED от B | COMMIT→B | копии при COMMIT
-То же свидетельство i ещё раз | Ждёт | PREPARED от A, h ≤ T | - | копия свидетельства до итога
-То же свидетельство i ещё раз | Ждёт | REFUSED от A, h ≤ T | - | отказ A потерян
-То же свидетельство i ещё раз | Ждёт | REFUSED от B, h ≤ T | - | отказ B потерян",
+То же свидетельство i ещё раз | Ждёт | PREPARED от A, h < T | - | копия свидетельства до итога
+То же свидетельство i ещё раз | Ждёт | REFUSED от A, h < T | - | отказ A потерян
+То же свидетельство i ещё раз | Ждёт | REFUSED от B, h < T | - | отказ B потерян",
     ),
     (
         "participant",
@@ -1001,8 +1040,8 @@ X применена: COMMIT — у A и у B, ABORT — у A | Завершен
 X применена: COMMIT — у A и у B, ABORT — у A | Завершено | COMMIT у A | Завершено | ответы K после «Завершено»
 X применена: COMMIT — у A и у B, ABORT — у A | Итог известен | ABORT у A | Завершено | срок, A раньше
 X применена: COMMIT — у A и у B, ABORT — у A | Итог известен | COMMIT у B | Завершено | COMMIT
-Нет ответа или местное время вышло | X принята | - | STATUS→D, X принята | COMMIT
-Нет ответа или местное время вышло | X сохранена | - | REQUEST→D, X сохранена | D стоит при привязке
+Нет ответа или местное время вышло | X принята | - | STATUS S_X1_1→D, X принята | COMMIT
+Нет ответа или местное время вышло | X сохранена | - | REQUEST RX1→D, X сохранена | D стоит при привязке
 Нет ответа или местное время вышло | Завершено | - | Завершено | COMMIT
 Нет ответа или местное время вышло | Итог известен | - | ASK→A, ASK→B, Итог известен | применение потеряно
 Ответ «X принята» | X принята | - | X принята | копии при COMMIT
@@ -1010,34 +1049,36 @@ X применена: COMMIT — у A и у B, ABORT — у A | Итог изв�
 Ответ «X принята» | Завершено | - | Завершено | ответы K после «Завершено»
 Ответ «X принята» | Итог известен | - | Итог известен | ответы K до «Завершено»
 Отказ формы или разрешения | X сохранена | форма | закрыта | приём на то же право
-STALE_MAP | X сохранена | - | REQUEST→D, X сохранена | роль K: STALE_MAP
-STALE_MAP | X принята | - | REQUEST→D, X принята | роль K: ACCEPTED STALE_MAP
-STALE_MAP | Итог известен | - | REQUEST→D, Итог известен | роль K: COMMIT STALE_MAP
+STALE_MAP | X сохранена | - | REQUEST RX1→D, X сохранена | роль K: STALE_MAP
+STALE_MAP | X принята | - | REQUEST RX1→D, X принята | роль K: ACCEPTED STALE_MAP
+STALE_MAP | X принята | - | STATUS S_X1_1→D, X принята | роль K: ACCEPTED TIMEOUT STALE_MAP
+STALE_MAP | Итог известен | - | REQUEST RX1→D, Итог известен | роль K: COMMIT STALE_MAP
+STALE_MAP | Итог известен | - | STATUS S_X1_1→D, Итог известен | роль K: ACCEPTED TIMEOUT COMMIT STALE_MAP
 STALE_MAP | Завершено | - | Завершено | роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT STALE_MAP
-Отказ формы или разрешения | X принята | форма | STATUS→D, X принята | роль K: ACCEPTED FORM
-Отказ формы или разрешения | Итог известен | форма | STATUS→D, Итог известен | роль K: COMMIT FORM
+Отказ формы или разрешения | X принята | форма | STATUS S_X1_1→D, X принята | роль K: ACCEPTED FORM
+Отказ формы или разрешения | Итог известен | форма | STATUS S_X1_1→D, Итог известен | роль K: COMMIT FORM
 Отказ формы или разрешения | Завершено | форма | Завершено | роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT FORM
 Отказ формы или разрешения | X сохранена | разрешение | закрыта | роль K: AUTH
-Отказ формы или разрешения | X принята | разрешение | STATUS→D, X принята | роль K: ACCEPTED AUTH
-Отказ формы или разрешения | Итог известен | разрешение | STATUS→D, Итог известен | роль K: COMMIT AUTH
+Отказ формы или разрешения | X принята | разрешение | STATUS S_X1_1→D, X принята | роль K: ACCEPTED AUTH
+Отказ формы или разрешения | Итог известен | разрешение | STATUS S_X1_1→D, Итог известен | роль K: COMMIT AUTH
 Отказ формы или разрешения | Завершено | разрешение | Завершено | роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT AUTH
-«X не привязана», высота ответа не больше T | X сохранена | - | REQUEST→D, X сохранена | роль K: UNBOUND:50
+«X не привязана», высота ответа не больше T | X сохранена | - | REQUEST RX1_2→D, X сохранена | роль K: UNBOUND:50
 «X не привязана», высота ответа не больше T | X принята | - | X принята | роль K: ACCEPTED UNBOUND:50
 «X не привязана», высота ответа не больше T | Итог известен | - | Итог известен | роль K: COMMIT UNBOUND:50
 «X не привязана», высота ответа не больше T | Завершено | - | Завершено | роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT UNBOUND:50
 «X не привязана», высота ответа больше T | X сохранена | - | закрыта | роль K: UNBOUND:51
-FEE_LIMIT | X принята | - | STATUS→D, X принята | роль K: ACCEPTED FEE_LIMIT
-FEE_LIMIT | Итог известен | - | STATUS→D, Итог известен | роль K: COMMIT FEE_LIMIT
+FEE_LIMIT | X принята | - | STATUS S_X1_1→D, X принята | роль K: ACCEPTED FEE_LIMIT
+FEE_LIMIT | Итог известен | - | STATUS S_X1_1→D, Итог известен | роль K: COMMIT FEE_LIMIT
 FEE_LIMIT | Завершено | - | Завершено | роль K: COMMIT APPLIED:A:COMMIT APPLIED:B:COMMIT FEE_LIMIT
 PENDING | X сохранена | - | X принята | роль K: PENDING
 COMMIT или ABORT с доказательством | X сохранена | COMMIT | ASK→A, ASK→B, Итог известен | роль K: COMMIT
 COMMIT или ABORT с доказательством | X сохранена | ABORT | ASK→A, Итог известен | роль K: ABORT
-X применена: COMMIT — у A и у B, ABORT — у A | X сохранена | COMMIT у A | STATUS→D, X сохранена | роль K: APPLIED:A:COMMIT
-X применена: COMMIT — у A и у B, ABORT — у A | X принята | COMMIT у A | STATUS→D, X принята | роль K: ACCEPTED APPLIED:A:COMMIT
-X применена: COMMIT — у A и у B, ABORT — у A | X сохранена | COMMIT у B | STATUS→D, X сохранена | роль K: APPLIED:B:COMMIT
-X применена: COMMIT — у A и у B, ABORT — у A | X принята | COMMIT у B | STATUS→D, X принята | роль K: ACCEPTED APPLIED:B:COMMIT
-X применена: COMMIT — у A и у B, ABORT — у A | X сохранена | ABORT у A | STATUS→D, X сохранена | роль K: APPLIED:A:ABORT
-X применена: COMMIT — у A и у B, ABORT — у A | X принята | ABORT у A | STATUS→D, X принята | роль K: ACCEPTED APPLIED:A:ABORT",
+X применена: COMMIT — у A и у B, ABORT — у A | X сохранена | COMMIT у A | STATUS S_X1_1→D, X сохранена | роль K: APPLIED:A:COMMIT
+X применена: COMMIT — у A и у B, ABORT — у A | X принята | COMMIT у A | STATUS S_X1_1→D, X принята | роль K: ACCEPTED APPLIED:A:COMMIT
+X применена: COMMIT — у A и у B, ABORT — у A | X сохранена | COMMIT у B | STATUS S_X1_1→D, X сохранена | роль K: APPLIED:B:COMMIT
+X применена: COMMIT — у A и у B, ABORT — у A | X принята | COMMIT у B | STATUS S_X1_1→D, X принята | роль K: ACCEPTED APPLIED:B:COMMIT
+X применена: COMMIT — у A и у B, ABORT — у A | X сохранена | ABORT у A | STATUS S_X1_1→D, X сохранена | роль K: APPLIED:A:ABORT
+X применена: COMMIT — у A и у B, ABORT — у A | X принята | ABORT у A | STATUS S_X1_1→D, X принята | роль K: ACCEPTED APPLIED:A:ABORT",
     ),
     (
         "slice",
@@ -1047,19 +1088,19 @@ X применена: COMMIT — у A и у B, ABORT — у A | X принята
     ),
 ];
 
-/// Чего в P0 нет: таблица, начало имени строки, столбец (`*` — все) и причина из #p0-out.
+/// Чего в P0 нет: таблица, начало имени строки и причина из #p0-out. Исключены все столбцы строки.
 const OUT: &str = "\
-limits | A, есть одноразовый вход · | * | Заказ
-limits | A, расчёт за единицу · | * | Заказ
-limits | A, вывод залога или CLOSE · | * | Вызов контракта, CLOSE, вывод залога
-limits | A, возврат или закрытие приложения · | * | Заказ
-limits | B, вызов контракта · | * | Вызов контракта
-limits | B, платная запись A15 или A16 · | * | Вызов контракта, CLOSE, вывод залога, плата за записи
-intake | 7 · | * | Окно W
-decider | Ответ «вне окна» от i | * | Окно W
-sender | «Вне окна» | * | Окно W
-slice | Прежний срез | * | Прежний срез
-slice | Остаток одной стороны | * | Прежний срез и остаток одной стороны";
+limits | A, есть одноразовый вход · | Заказ
+limits | A, расчёт за единицу · | Заказ
+limits | A, вывод залога или CLOSE · | Вызов контракта, CLOSE, вывод залога
+limits | A, возврат или закрытие приложения · | Заказ
+limits | B, вызов контракта · | Вызов контракта
+limits | B, платная запись A15 или A16 · | Вызов контракта, CLOSE, вывод залога, плата за записи
+intake | 7 · | Окно W
+decider | Ответ «вне окна» от i | Окно W
+sender | «Вне окна» | Окно W
+slice | Прежний срез | Прежний срез
+slice | Остаток одной стороны | Прежний срез и остаток одной стороны";
 
 /// Сколько клеток в P0 и сколько исключено.
 const COUNTS: [(&str, usize, usize); 11] = [
@@ -1174,8 +1215,8 @@ fn document() -> BTreeSet<[String; 3]> {
 
 /// Клетка по одной роли, без ведущего: то, до чего прогон не доходит.
 fn alone(role: &str, row: &str) -> Cell {
-    let (steps, books) = walk(&text("COMMIT"));
     if let Some(said) = role.strip_prefix("K: ") {
+        let (steps, _) = walk(&text("COMMIT"));
         let Message::Request { request, .. } = &steps[0].sent[0].message else {
             panic!("первый шаг — подача");
         };
@@ -1185,6 +1226,7 @@ fn alone(role: &str, row: &str) -> Cell {
         for word in said.split(' ') {
             let parts: Vec<_> = word.split(':').collect();
             let heard = match parts[..] {
+                ["TIMEOUT"] => Heard::Timeout,
                 ["APPLIED", side, outcome] => Heard::Side {
                     side: Label::new(side).unwrap(),
                     applied: Some(Outcome::from_code(outcome).unwrap()),
@@ -1210,7 +1252,6 @@ fn alone(role: &str, row: &str) -> Cell {
     let input = read(&text("COMMIT"));
     let free = if role == "A" { input.a } else { input.b };
     let ledger = Ledger::participant(Label::new(role).unwrap(), free, true).unwrap();
-    assert_eq!(books[0].0[usize::from(role == "B")], []);
     let step = participant::step(&ledger, event).unwrap();
     assert_eq!((step.record, step.send.len()), (None, 0));
     ["participant", row, "Нет записей", role, "-"].map(str::to_owned)
@@ -1241,7 +1282,10 @@ fn every_cell_of_a10_is_executed() {
         for line @ [row, column, what, effect, by] in rows(list) {
             let shown = format!("{table} · {row} · {column} · {what}: {effect}; {by}");
             assert!(line.iter().all(|part| !part.is_empty()), "пусто: {shown}");
-            assert!(lines.insert((table, line)), "дважды: {shown}");
+            assert!(
+                lines.insert((table, [row, column, what, effect])),
+                "дважды: {shown}"
+            );
             let cell = [table, row, column, what, effect].map(str::to_owned);
             let kind = if let Some(role) = by.strip_prefix("роль ") {
                 assert_eq!(alone(role, row), cell, "{shown}");
@@ -1316,17 +1360,14 @@ fn every_cell_of_a10_is_executed() {
     }
 
     let mut out = BTreeSet::new();
-    for [table, row, column, reason] in rows(OUT) {
+    for [table, row, reason] in rows(OUT) {
         assert!(
             section(A19, "p0-out").contains(&format!("\n| {reason}")),
             "{reason}"
         );
         let fits = |cell: &&[String; 3]| cell[0] == table && cell[1].starts_with(row);
         let cells: Vec<_> = document.iter().filter(fits).cloned().collect();
-        assert!(
-            column == "*" && !cells.is_empty(),
-            "нет строки {table} · {row}"
-        );
+        assert!(!cells.is_empty(), "нет строки {table} · {row}");
         for cell in cells {
             assert!(
                 !executed.contains_key(&cell),
@@ -1345,7 +1386,7 @@ fn every_cell_of_a10_is_executed() {
     // Клетку участников исполняет каждая сторона.
     for cell in document.iter().filter(|cell| cell[0] == "participant") {
         for side in ["A", "B"] {
-            let own = |(table, line): &(&&str, [&str; 5])| {
+            let own = |(table, line): &(&&str, [&str; 4])| {
                 **table == "participant" && line[..2] == cell[1..] && line[2] == side
             };
             let stop = |[role, row, column, _, inject, _]: [&str; 6]| {
@@ -1381,5 +1422,22 @@ fn every_cell_of_a10_is_executed() {
         out.len()
     );
     // Строка списка на каждое содержание: пропавшее содержание клетку не опустошит.
-    assert_eq!((all, lines.len()), (166, 194));
+    assert_eq!((all, lines.len()), (166, 208));
+}
+
+/// Шаг роли, которая стоит, клеткой не считается: пустой, он сошёл бы за «ожидание».
+#[test]
+fn a_standing_role_executes_nothing() {
+    let run = text("COMMIT").replace(
+        "expect ",
+        "decision key=PREPARE:D:A:X1:1 lost=0 delay=1 copy=5\n\
+         fault stop=A record=1 point=4 for=9\nexpect ",
+    );
+    let (steps, _) = walk(&run);
+    let kinds = steps.iter().filter(|step| step.event.target() == Party::A);
+    let kinds: Vec<_> = kinds.map(|step| step.event.name()).collect();
+    assert_eq!(kinds[..3], ["PREPARE", "PREPARE", "RESTART"]);
+    let cells = derive(&run);
+    let own = cells.iter().find(|c| c[0] == "participant" && c[3] == "A");
+    assert_eq!(own.unwrap()[1..], ["Перезапуск", "Готов", "A", "QUERY→D"]);
 }
