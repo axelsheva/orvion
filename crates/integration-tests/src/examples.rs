@@ -1237,13 +1237,12 @@ fn e16_i_two_operations_are_on_the_way() {
 
 /// Недостижимый набор E16: верный прогон и правка копии журнала на такте 8.
 fn unreachable_set(letter: &str, height: &str, fates: &str, edit: &str, wanted: [&[&str]; 3]) {
-    let clean = passed(
+    passed(
         "E16",
         height,
         "-",
         &[X, fates, SILENT, "expect closed=ALL\n"],
     );
-    assert!(clean.run.failure.is_none());
 
     let inject = format!("inject tick=8 {edit}\n");
     let body = [X, fates, &inject, SILENT, "expect code=SET\n"];
@@ -1323,7 +1322,7 @@ fn paid(x: &str, limit: u64, tick: u64) -> String {
     )
 }
 
-/// Прогон T02-FEE: профиль M3, вердикт отдельно от T02.
+/// Прогон T02-FEE: своё имя в трассе и профиль M3.
 fn t02_fee(name: &str, height: &str, body: &[&str]) -> Played {
     let label = format!("T02_FEE_{name}");
     let text = trace(&label, height, "-", body)
