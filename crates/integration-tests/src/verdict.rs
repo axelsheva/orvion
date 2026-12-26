@@ -3,6 +3,8 @@
 //! которых верный ведущий не даёт.
 
 #[cfg(test)]
+mod cells;
+#[cfg(test)]
 mod tests;
 
 use std::collections::BTreeSet;
