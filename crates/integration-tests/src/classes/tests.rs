@@ -98,6 +98,16 @@ fn a_refusal_is_split_by_its_reason() {
     );
 }
 
+/// Кто отправитель, решает операция этой X, а не другая.
+#[test]
+fn two_operations_in_opposite_directions_keep_their_senders() {
+    let back = "op X=X2 from=B to=A m=5 fee=0 fee_base=0 fee_limit=0 T=50 replay_key=K2 tick=0\n";
+    assert_eq!(
+        t02(back),
+        ["COMMIT", "COMMIT_FROM_FIRST", "COMMIT_TO_FIRST"]
+    );
+}
+
 /// Две X с одним итогом — тот же набор классов.
 #[test]
 fn two_operations_with_one_outcome_give_one_class() {
@@ -183,6 +193,21 @@ fn a_message_counts_as_standing_only_before_the_restart() {
         has(&alone, "QUORUM") && !has(&alone, "STANDING"),
         "{alone:?}"
     );
+}
+
+/// PREPARE останавливает A или B на такте 2. Копия PREPARE приходит на такте 4.
+#[test]
+fn every_role_can_stand() {
+    for role in ["A", "B"] {
+        let lines = |length| {
+            t02(&format!(
+                "decision key=PREPARE:D:{role}:X1:1 lost=0 delay=1 copy=3\n\
+                 fault stop={role} event=1 point=1 for={length}\n"
+            ))
+        };
+        assert!(has(&lines(3), "STANDING"), "{role}");
+        assert!(!has(&lines(1), "STANDING"), "{role}");
+    }
 }
 
 /// D стоит с такта 1 до такта 4, высота 41 выходит из очереди на такте 2.

@@ -2,7 +2,7 @@
 
 use std::io::{self, Write};
 use std::path::Path;
-use std::process::{Command, ExitCode};
+use std::process::{Command, ExitCode, Stdio};
 use std::{env, fs};
 
 use integration_tests::runs::{self, INVALID, Second};
@@ -51,6 +51,7 @@ fn number(text: &str) -> Option<u64> {
 fn second(seed: u64) -> io::Result<Second> {
     let output = Command::new(env::current_exe()?)
         .args(["seed", "Y1", &seed.to_string()])
+        .stderr(Stdio::inherit())
         .output()?;
     Ok(Second {
         stdout: output.stdout,

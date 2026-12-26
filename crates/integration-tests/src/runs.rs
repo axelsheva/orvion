@@ -61,11 +61,11 @@ pub fn seed(
 ) -> io::Result<u8> {
     let run = conduct(input, Mode::Draw);
     let trace = text(&run);
-    writeln!(out, "{trace}sha256={}", sha256::hex(trace.as_bytes()))?;
     explain(&run.verdict, err)?;
     if run.verdict != Verdict::Passed {
         keep(folder, input, trace, err)?;
     }
+    writeln!(out, "{trace}sha256={}", sha256::hex(trace.as_bytes()))?;
     Ok(run.verdict.exit())
 }
 
@@ -91,8 +91,6 @@ pub fn replay(
         _ if given == now => "equal",
         _ => "different",
     };
-    let sum = sha256::hex(trace.as_bytes());
-    writeln!(out, "{}\nsha256={sum}\ncourse={course}", last(trace))?;
     explain(&run.verdict, err)?;
     let mut verdict = run.verdict.clone();
     if course == "different" {
@@ -102,6 +100,8 @@ pub fn replay(
     if verdict != Verdict::Passed && trace != file {
         keep(folder, &input, trace, err)?;
     }
+    let sum = sha256::hex(trace.as_bytes());
+    writeln!(out, "{}\nsha256={sum}\ncourse={course}", last(trace))?;
     Ok(verdict.exit())
 }
 
@@ -131,8 +131,6 @@ pub fn set(
         let trace = text(&run);
         let sum = sha256::hex(trace.as_bytes());
         let compared = compare(&run, trace, second(seed));
-        let same = if compared.is_ok() { "yes" } else { "no" };
-        writeln!(out, "seed={seed} {} sha256={sum} same={same}", last(trace))?;
         if let Verdict::Invalid(reason) = &run.verdict {
             writeln!(err, "seed={seed}: {reason}")?;
         }
@@ -148,7 +146,12 @@ pub fn set(
         {
             keep(folder, &input, other, err)?;
         }
-        tally.add(&run, compared.is_ok());
+        let same = compared
+            .as_ref()
+            .map_or_else(|differs| differs.same, |()| true);
+        let word = if same { "yes" } else { "no" };
+        writeln!(out, "seed={seed} {} sha256={sum} same={word}", last(trace))?;
+        tally.add(&run, compared.is_ok(), same);
     }
     tally.report(out)?;
     if seeds != ORV02 {
@@ -160,6 +163,8 @@ pub fn set(
 /// Почему второй запуск не подтвердил первый.
 struct Differs {
     reason: String,
+    /// Трассы равны, а не сошлось другое.
+    same: bool,
     /// Другая трасса, если она дошла целой.
     trace: Option<String>,
 }
@@ -167,6 +172,7 @@ struct Differs {
 fn compare(run: &Run, trace: &str, second: io::Result<Second>) -> Result<(), Differs> {
     let differs = |reason: &str| Differs {
         reason: reason.to_owned(),
+        same: false,
         trace: None,
     };
     let second = second.map_err(|error| differs(&format!("второй процесс не запущен: {error}")))?;
@@ -186,7 +192,10 @@ fn compare(run: &Run, trace: &str, second: io::Result<Second>) -> Result<(), Dif
         });
     }
     if second.code != Some(run.verdict.exit().into()) {
-        return Err(differs("у второго процесса другой код"));
+        return Err(Differs {
+            same: true,
+            ..differs("у второго процесса другой код")
+        });
     }
     Ok(())
 }
@@ -202,8 +211,12 @@ struct Tally {
 }
 
 impl Tally {
-    fn add(&mut self, run: &Run, same: bool) {
-        let exit = if same { run.verdict.exit() } else { INVALID };
+    fn add(&mut self, run: &Run, confirmed: bool, same: bool) {
+        let exit = if confirmed {
+            run.verdict.exit()
+        } else {
+            INVALID
+        };
         self.runs += 1;
         self.verdicts[usize::from(exit)] += 1;
         self.same += u64::from(same);

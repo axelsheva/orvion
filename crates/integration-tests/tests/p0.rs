@@ -51,8 +51,9 @@ fn short(seed: u64) -> Input {
 /// Что напечатала бы команда `seed` с этим входом.
 fn echo(input: &Input) -> Second {
     let mut stdout = Vec::new();
-    let nowhere = Path::new(env!("CARGO_TARGET_TMPDIR")).join("echo");
-    let code = runs::seed(input, &nowhere, &mut stdout, &mut io::sink()).unwrap();
+    // На месте папки стоит файл программы: сохранить трассу нельзя, и лишних файлов нет.
+    let nowhere = Path::new(env!("CARGO_BIN_EXE_p0"));
+    let code = runs::seed(input, nowhere, &mut stdout, &mut io::sink()).unwrap();
     Second {
         stdout,
         code: Some(code.into()),
@@ -122,10 +123,12 @@ fn a_wrong_command_line_runs_nothing() {
     #[cfg(unix)]
     {
         use std::os::unix::ffi::OsStrExt;
-        let args = ["seed", "Y1"].map(OsStr::new);
-        let done = p0(&folder, &[args[0], args[1], OsStr::from_bytes(b"\xff")]);
-        assert_eq!(done.status.code(), Some(3));
-        assert!(done.stdout.is_empty() && !done.stderr.is_empty());
+        for number in [&b"\xff"[..], b"1"] {
+            let args = [&b"seed"[..], b"Y1", number, b"\xff"].map(OsStr::from_bytes);
+            let done = p0(&folder, &args[..]);
+            assert_eq!(done.status.code(), Some(3));
+            assert!(done.stdout.is_empty() && !done.stderr.is_empty());
+        }
     }
     assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
 }
@@ -175,6 +178,49 @@ fn the_input_of_seed_one_is_the_input_of_the_document() {
     let last = runs::input(u64::MAX).to_text();
     assert!(last.starts_with("trace_v=1 scenario=Y1_18446744073709551615 "));
     assert_eq!(Input::read(&last), Ok(runs::input(u64::MAX)));
+}
+
+/// AC-9: провал самой команды `seed`.
+#[test]
+fn a_failed_seed_saves_its_trace() {
+    let folder = folder("seed_failed");
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = runs::seed(&short(5), &folder.join("cases"), &mut out, &mut err).unwrap();
+    assert_eq!(code, 2);
+    let files = cases(&folder);
+    assert_eq!(files.len(), 1);
+    let saved = fs::read_to_string(&files[0]).unwrap();
+    assert!(utf8(&out).starts_with(&format!("{saved}sha256=")));
+    assert!(utf8(&err).ends_with(&format!("-- replay {}\n", files[0].display())));
+}
+
+/// Вывод закрыт: трасса провала уже на диске.
+#[test]
+fn a_failed_trace_is_saved_before_the_output() {
+    struct Closed;
+    impl io::Write for Closed {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::BrokenPipe.into())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let input = short(5);
+    type Run<'a> = &'a dyn Fn(&Path) -> io::Result<u8>;
+    let runs: [Run; 3] = [
+        &|cases| runs::seed(&input, cases, &mut Closed, &mut io::sink()),
+        &|cases| runs::replay(&input.to_text(), cases, &mut Closed, &mut io::sink()),
+        &|cases| {
+            let second = |_| Ok(echo(&input));
+            runs::set(5..=5, short, second, cases, &mut Closed, &mut io::sink())
+        },
+    ];
+    for run in runs {
+        let folder = folder("closed");
+        assert!(run(&folder.join("cases")).is_err());
+        assert_eq!(cases(&folder).len(), 1);
+    }
 }
 
 /// AC-3: настоящий второй процесс.
@@ -252,9 +298,15 @@ fn a_second_run_that_differs_makes_the_run_invalid() {
             "{}",
             done.err
         );
-        let total = "runs=3 passed=2 violation=0 incomplete=0 invalid=1 same=2 ";
+        // Трассы равны только там, где разошёлся один код.
+        let (pairs, word) = if reason == "другой код" {
+            (3, "yes")
+        } else {
+            (2, "no")
+        };
+        let total = format!("runs=3 passed=2 violation=0 incomplete=0 invalid=1 same={pairs} ");
         let line = starting(&done.out, "runs=")[0];
-        assert!(line.starts_with(total), "{line}");
+        assert!(line.starts_with(&total), "{line}");
         // Шаги и классы — от первого запуска, последняя строка трассы прежняя.
         let rest = |out: &str| {
             let steps = starting(out, "runs=")[0]
@@ -265,13 +317,55 @@ fn a_second_run_that_differs_makes_the_run_invalid() {
             (steps, starting(out, "class=").join("\n"))
         };
         assert_eq!(rest(&done.out), rest(&plain.out), "{reason}");
-        assert!(starting(&done.out, "seed=2 verdict=passed ")[0].ends_with(" same=no"));
+        let line = starting(&done.out, "seed=2 verdict=passed ")[0];
+        assert!(line.ends_with(&format!(" same={word}")), "{line}");
         assert_eq!(cases(&folder).len(), saved, "{reason}");
         for file in cases(&folder) {
             let text = fs::read_to_string(&file).unwrap();
             assert!(done.err.contains(file.to_str().unwrap()));
             assert!(text.ends_with(" facts=1/1\n"));
         }
+    }
+}
+
+/// Причину называет и сам прогон, не только сверка.
+#[test]
+fn a_set_names_the_reason_of_an_invalid_run() {
+    let input = |seed| {
+        let text = runs::input(seed).to_text();
+        let unused = "decision key=ASK:K:B:X1:99 lost=0 delay=1 copy=-\nfault ";
+        let text = match seed {
+            2 => text.replacen("fault ", unused, 1),
+            _ => text,
+        };
+        Input::read(&text).unwrap()
+    };
+    let done = set(&folder("set_invalid"), 3, input, |seed| {
+        Ok(echo(&input(seed)))
+    });
+    assert_eq!(done.code, 1);
+    let named = starting(&done.err, "seed=");
+    assert_eq!(named, ["seed=2: неиспользованное решение ASK:K:B:X1:99"]);
+    let total = "runs=3 passed=2 violation=0 incomplete=0 invalid=1 same=3 ";
+    assert!(starting(&done.out, "runs=")[0].starts_with(total));
+}
+
+/// AC-5: о другом наборе говорят, если диапазон не 1–1000. Вход здесь короткий: отказ по сроку.
+#[test]
+fn only_another_range_is_called_another_set() {
+    let text = "trace_v=1 scenario=LATE profile=M1 queue=Y1 seed=1\n\
+        start A=100 B=7 h=40 nocredit=-\n\
+        height none\n\
+        op X=X1 from=A to=B m=5 fee=0 fee_base=0 fee_limit=0 T=39 replay_key=K1 tick=0\n\
+        expect closed=ALL\n\
+        limit steps=5000 ticks=5000\n";
+    let input = |_| Input::read(text).unwrap();
+    for (last, other) in [(999, true), (1000, false), (1001, true)] {
+        let done = set(&folder("set_range"), last, input, |s| Ok(echo(&input(s))));
+        assert_eq!(done.code, 2);
+        assert_eq!(done.out.contains("Это не набор ORV-02"), other, "{last}");
+        let expired = format!("class=EXPIRED runs={last}");
+        assert_eq!(starting(&done.out, "class=EXPIRED "), [expired]);
     }
 }
 
@@ -347,6 +441,11 @@ fn a_replay_without_the_course_saves_a_failed_trace() {
     assert_eq!(utf8(&done.stderr), said);
     let sum = format!("\nsha256={}\n", sha256::hex(saved.as_bytes()));
     assert!(utf8(&done.stdout).contains(&sum));
+    // seed во входе розыгрыша не включает: без решения сообщение идёт такт.
+    let decisions = starting(&saved, "decision ");
+    assert!(!decisions.is_empty());
+    let usual = |line: &&str| line.ends_with(" lost=0 delay=1 copy=-");
+    assert!(decisions.iter().all(usual), "{decisions:?}");
 
     // Пройденный прогон не сохраняют.
     fs::write(folder.join("full"), runs::input(5).to_text()).unwrap();

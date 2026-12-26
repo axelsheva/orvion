@@ -86,9 +86,9 @@ impl Seen {
             Party::D => now.d,
             Party::K => return,
         };
+        // Последняя запись роли: прочитать её ещё раз на шаге без записи не вредно.
         // Журнал, который нельзя прочитать, назовёт вердикт.
-        let records = journal.accepted().unwrap_or_default();
-        if let Some(record) = records.last().filter(|_| step.record.is_some()) {
+        if let Some(record) = journal.accepted().unwrap_or_default().last() {
             self.record(ops, target, &record.content);
         }
     }
