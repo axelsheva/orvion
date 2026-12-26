@@ -324,11 +324,11 @@ impl Tally {
 }
 
 /// Трасса прогона, у которого вход прочитан.
-fn text(run: &Run) -> &str {
+pub(crate) fn text(run: &Run) -> &str {
     run.trace.as_deref().expect("вход прочитан, трасса есть")
 }
 
-fn last(trace: &str) -> &str {
+pub(crate) fn last(trace: &str) -> &str {
     trace.lines().last().expect("трасса кончается вердиктом")
 }
 
@@ -340,7 +340,12 @@ fn explain(verdict: &Verdict, err: &mut dyn Write) -> io::Result<()> {
 }
 
 /// Сохраняет трассу и называет команду повтора. Ошибка сохранения вердикт не меняет.
-fn keep(folder: &Path, input: &Input, trace: &str, err: &mut dyn Write) -> io::Result<()> {
+pub(crate) fn keep(
+    folder: &Path,
+    input: &Input,
+    trace: &str,
+    err: &mut dyn Write,
+) -> io::Result<()> {
     match save(folder, input.scenario.as_str(), trace) {
         Ok(path) => writeln!(
             err,

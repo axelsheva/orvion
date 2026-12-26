@@ -117,6 +117,16 @@ fn a_wrong_command_line_runs_nothing() {
         "shrink a b",
         "shrink cases/none.trace",
         "help",
+        "window I1 0",
+        "window I1 0 1 1",
+        "window I1 0 0",
+        "window I1 -1 1",
+        "window I4 0 1",
+        "window Y1 0 1",
+        "measure I1 0 1",
+        "measure I1 0 1 0",
+        "measure I1 01 1 1",
+        "measure I4 0 1 1",
     ];
     for line in lines {
         let args: Vec<_> = line.split_whitespace().collect();
@@ -753,4 +763,46 @@ fn nothing_is_shrunk_without_a_failure_that_repeats() {
     // Тот же файл без порчи сокращается.
     fs::write(folder.join("file"), trace).unwrap();
     assert_eq!(p0(&folder, &["shrink", "file"]).status.code(), Some(2));
+}
+
+/// Замеры идут только в Linux: в другой системе нет `/proc`, и код 3 стоит до первого прогона.
+#[test]
+fn a_window_is_measured_where_the_readings_are() {
+    let folder = folder("window");
+    let done = p0(&folder, &["window", "I1", "0", "1"]);
+    let (out, err) = (utf8(&done.stdout), utf8(&done.stderr));
+    if cfg!(target_os = "linux") {
+        assert_eq!(done.status.code(), Some(0), "{out}{err}");
+        let first = "window profile=I1 first=1000001 warmup_s=0 window_s=1 mark=1000\n";
+        assert!(out.starts_with(first), "{out}");
+        for name in [
+            "events_per_second=",
+            "cpu_ms_per_1000_steps=",
+            "memory_peak_mib=",
+        ] {
+            let value = starting(out, name)[0].strip_prefix(name).unwrap();
+            assert!(value.parse::<f64>().unwrap() > 0.0, "{out}");
+        }
+    } else {
+        assert_eq!(done.status.code(), Some(3));
+        assert!(out.is_empty() && err.contains("/proc/self/stat"), "{err}");
+    }
+
+    // Оба окна короче отметки, а без показаний нет и первого.
+    let done = p0(&folder, &["measure", "I1", "0", "1", "2"]);
+    let out = utf8(&done.stdout);
+    let (windows, reason) = if cfg!(target_os = "linux") {
+        // Профиль, прогрев и длина дошли до каждого окна.
+        let first = [1, 2].map(|length| {
+            format!("window profile=I1 first=1000001 warmup_s=0 window_s={length} mark=1000")
+        });
+        assert_eq!(starting(out, "window "), first);
+        (2, "общей отметки нет, сверять нечего.")
+    } else {
+        (1, "окно не измерено, номер 1.")
+    };
+    assert_eq!(done.status.code(), Some(3));
+    assert_eq!(starting(out, "series window=").len(), windows, "{out}");
+    assert!(out.trim_end().ends_with(reason), "{out}");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
 }
