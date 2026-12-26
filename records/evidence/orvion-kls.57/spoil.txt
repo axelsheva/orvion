@@ -1,0 +1,5 @@
+без порчи: код 0, упали: нет
+начислено 9 → 8: код 101, упали: examples::e17_a_paid_commit_is_applied_by_a_first, examples::e18_a_paid_commit_is_applied_by_b_first
+распределение 6 → 7: код 101, упали: examples::e17_a_paid_commit_is_applied_by_a_first, examples::e18_a_paid_commit_is_applied_by_b_first
+валидаторам 3 → 2: код 101, упали: examples::e17_a_paid_commit_is_applied_by_a_first, examples::e18_a_paid_commit_is_applied_by_b_first
+в A19 нет строки приложения: код 101, упали: verdict::table::every_cell_of_a10_is_executed
