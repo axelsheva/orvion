@@ -84,6 +84,38 @@
     curl -fsS https://static.rust-lang.org/rustup/rustup-init.sh -o rustup-init.sh
     sh rustup-init.sh -y --profile minimal --default-toolchain 1.100.1 -c clippy -c rustfmt
 
+<a id="machine"></a>
+
+**Как поднять машину СБ1.** Нужен Linux x86-64 с чтением и записью `/dev/kvm`. На хосте с Debian или Ubuntu хватает пакетов `qemu-system-x86`, `qemu-utils` и `cloud-image-utils`. Машине дают 4 ядра, 8 ГиБ памяти и диск 20 ГиБ.
+Готовый сценарий — `bash ci/vm.sh`: он поднимает такую машину, выполняет в ней девять команд и удаляет её. Те же шаги вручную, в новой пустой папке:
+
+    curl -fsS -O https://cloud-images.ubuntu.com/releases/noble/release-20261213/ubuntu-24.04-server-cloudimg-amd64.img
+    echo "ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2  ubuntu-24.04-server-cloudimg-amd64.img" | sha256sum -c
+    ssh-keygen -q -t ed25519 -N '' -f key
+    echo 'instance-id: sb1' > meta-data
+    printf '#cloud-config\nssh_authorized_keys:\n- %s\n' "$(cat key.pub)" > user-data
+    cloud-localds seed.iso user-data meta-data
+    qemu-img create -q -f qcow2 -b "$PWD/ubuntu-24.04-server-cloudimg-amd64.img" -F qcow2 disk.qcow2 20G
+    qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 8G -display none -daemonize -pidfile pid \
+      -drive file=disk.qcow2,if=virtio,format=qcow2 -drive file=seed.iso,if=virtio,format=raw,readonly=on \
+      -nic user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:2223-:22
+    vm() { ssh -p 2223 -i key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=5 ubuntu@127.0.0.1 "$@"; }
+    for _ in $(seq 60); do vm true < /dev/null 2> /dev/null && break; sleep 2; done
+    vm cloud-init status --wait < /dev/null
+    vm
+
+Сумму образа сверяют здесь, до первого запуска: изнутри машины файл образа не виден. Там виден только выпуск, `serial` в `/etc/cloud/build.info`.
+Первая команда внутри выключает службы, которые ставят обновления сами:
+
+    sudo systemctl mask --now apt-daily.timer apt-daily-upgrade.timer apt-daily.service \
+      apt-daily-upgrade.service unattended-upgrades.service snapd.service snapd.socket
+
+Затем в машине ставят Rust и компоновщик командами из этого раздела и берут ревизию:
+
+    git clone <адрес репозитория> orvion && cd orvion && git checkout --detach <commit>
+
+В каждом новом входе перед командами выполняют `. "$HOME/.cargo/env"`, иначе `cargo` не найден. Дальше идут [девять команд](#commands). Ссылки на `records/` в этом разделе ведут к прежним проверкам, для сборки они не нужны.
+
 <a id="linker"></a>
 
 **Компоновщик.** Для этой цели `rustc` вызывает программу `cc`. В образе её нет: ни `gcc`, ни `binutils`, ни `clang` в него не входят. Поэтому перед сборкой ставят четыре пакета из [снимка архива Ubuntu](https://snapshot.ubuntu.com/) на `20261213T000000Z`:

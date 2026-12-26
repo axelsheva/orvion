@@ -4,7 +4,7 @@
 use std::ops::ControlFlow;
 
 use ledger::message::ToDecider;
-use ledger::record::{Balances, Basis, Content, Record, Verdict as Answer};
+use ledger::record::{Balances, Basis, Content, Posting, Record, Verdict as Answer};
 use ledger::state::{Ledger, Role as State};
 use simulator::event::{Event, Message, Source, Step};
 use simulator::fates::Mode;
@@ -317,6 +317,32 @@ fn compare(played: &Played, section: &str, name: &str, named: impl Fn(&Turn) -> 
         })
         .collect();
     assert_eq!(seen, expected);
+}
+
+/// Доли под таблицей E17 и E18. Роль их не считает: они следуют из записей PREPARE и APPLY у A.
+fn compare_shares(played: &Played) {
+    let (_, rest) = DOC.split_once("\n### E17 и E18. Платный COMMIT\n").unwrap();
+    let (section, _) = rest.split_once("\n### ").unwrap();
+    let [a, _, _] = played.records();
+    let [
+        Content::Prepare { binding, .. },
+        Content::Apply {
+            posting: Posting::Debit {
+                accrued, burned, ..
+            },
+            ..
+        },
+    ] = [&a[0].content, &a[1].content]
+    else {
+        panic!("{a:?}");
+    };
+    let [fee, base, accrued, burned] =
+        [binding.fee, binding.fee_base, *accrued, *burned].map(|amount| amount.units());
+    let [pool, validators] = [base - burned, fee - base];
+    let said = format!(
+        "\nНачислено {accrued}: {pool} на распределение и {validators} валидаторам. Списано {fee} "
+    );
+    assert!(section.contains(&said), "{said}");
 }
 
 #[test]
@@ -1347,6 +1373,7 @@ fn e17_a_paid_commit_is_applied_by_a_first() {
     compare(&played, "E17 и E18. Платный COMMIT", "E17", |_| {
         None
     });
+    compare_shares(&played);
     for side in [Party::A, Party::B] {
         let is_commit =
             |turn: &Turn| turn.step.event.name() == "COMMIT" && turn.step.event.target() == side;
@@ -1374,6 +1401,7 @@ fn e18_a_paid_commit_is_applied_by_b_first() {
     compare(&played, "E17 и E18. Платный COMMIT", "E18", |_| {
         None
     });
+    compare_shares(&played);
 }
 
 #[test]
