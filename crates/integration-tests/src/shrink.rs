@@ -96,10 +96,8 @@ fn without_requests(input: &Input, is_gone: impl Fn(usize, &ExtraRequest) -> boo
         .map(|(place, request)| is_gone(place, request))
         .collect();
     let mut input = input.clone();
-    let mut place = 0..;
-    input
-        .requests
-        .retain(|_| place.next().is_some_and(|place: usize| !gone[place]));
+    let mut goes = gone.iter();
+    input.requests.retain(|_| goes.next() == Some(&false));
     input.expects.retain_mut(|expect| {
         let Expect::RequestReply { request, .. } = expect else {
             return true;
@@ -134,6 +132,7 @@ mod tests {
     const USUAL: &str = "decision key=PREPARED:A:D:X1:1 lost=0 delay=1 copy=-\n";
     const LATE: &str = "decision key=PREPARED:A:D:X2:1 lost=0 delay=3 copy=-\n";
     const STOP: &str = "fault stop=A event=4 point=1 for=3\n";
+    const STOP_B: &str = "fault stop=B event=2 point=2 for=4\n";
     const CHANNEL: &str = "fault channel=D:K from=5 to=9\n";
     const QUORUM: &str = "fault quorum=D from=20 to=40\n";
     /// Не элемент: его не пробуют.
@@ -193,7 +192,7 @@ mod tests {
     #[test]
     fn the_order_starts_again_after_a_success() {
         // Каналы, кворум и остановки во входе стоят не в порядке попыток.
-        let faults = [PROCESS, CHANNEL, QUORUM, STOP];
+        let faults = [PROCESS, CHANNEL, QUORUM, STOP, STOP_B];
         let input = read(
             &[
                 &[X1, X2, ASK1, ASK2, LATE, LOST, USUAL][..],
@@ -209,7 +208,7 @@ mod tests {
                 .then(set)
                 .filter(|_| {
                     is_original
-                        || [ASK1, ASK2, STOP, QUORUM, LATE, LOST]
+                        || [ASK1, ASK2, STOP, STOP_B, QUORUM, LATE, LOST]
                             .iter()
                             .all(|l| text.contains(l))
                 })
@@ -227,6 +226,7 @@ mod tests {
             ASK1.into(),
             ASK2.into(),
             STOP.into(),
+            STOP_B.into(),
             QUORUM.into(),
         ];
         // Строки входа идут в порядке входа, поэтому сравнивают наборы строк.
@@ -245,7 +245,7 @@ mod tests {
         let expected: Vec<_> = first.chain(second).map(|gone| lines(&gone)).collect();
         let runs: Vec<_> = runs[1..].iter().map(|gone| lines(gone)).collect();
         assert_eq!(runs, expected);
-        assert_eq!((minimal.attempts, minimal.successes), (15, 1));
+        assert_eq!((minimal.attempts, minimal.successes), (17, 1));
     }
 
     /// AC-1: удача — только равный сбой.
@@ -332,7 +332,8 @@ mod tests {
             (minimal.input, minimal.attempts)
         };
         let both = result.to_owned() + missing;
-        // X1 не пробуют только из-за чужой строки `result`: своя уходит вместе с ней.
+        // X2 не пробуют из-за строки `result` о X1. X1 пробуют: своя строка уходит вместе с ней,
+        // и вход без `expect` не читается.
         let (input, attempts) = shrink(&both, &fact);
         assert_eq!((input.ops.len(), attempts), (2, 1));
         assert_eq!(shrink(missing, &fact), (read(&[X1, missing]), 1));
