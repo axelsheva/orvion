@@ -2531,7 +2531,7 @@ fn an_unknown_journal_at_the_return_stops_only_its_role() {
             }
         );
         assert_eq!(leader.decider().results.is_empty(), role == Role::D);
-        let heights = heights(&steps);
+        let heights: Vec<_> = heights(&steps).into_iter().map(|(_, h)| h).collect();
         assert!(heights.len() > 2 && heights.is_sorted(), "{heights:?}");
     }
 }
