@@ -8,7 +8,7 @@ ALLOWED = {
     "integration-tests": {"types", "ledger", "simulator"},
 }
 # Новую цель, например tests/t02.rs, добавляют сюда тем же коммитом.
-TARGETS = {name: ["lib"] for name in ALLOWED}
+TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test"]}
 
 meta = json.load(sys.stdin)
 members = set(meta["workspace_members"])
