@@ -1,0 +1,106 @@
+== Разница папки ci/ между базой и копией
+diff --git a/ci/tests.txt b/ci/tests.txt
+index 0f06446..bddc3f9 100644
+--- a/ci/tests.txt
++++ b/ci/tests.txt
+@@ -4,7 +4,7 @@ integration_tests src/lib.rs 161
+ integration_tests doc 0
+ p0 src/bin/p0.rs 0
+ p0 tests/p0.rs 18
+-t02 tests/t02.rs 16
++t02 tests/t02.rs 15
+ ledger src/lib.rs 76
+ ledger doc 0
+ simulator src/lib.rs 224
+== Конец разницы
+== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh
+2026-12-26T16:21:05Z
+PRETTY_NAME="Debian GNU/Linux 13 (trixie)"
+Linux 6.12.113+deb13-amd64 x86_64
+cc (Debian 14.2.0-19) 14.2.0
+GNU ld (GNU Binutils for Debian) 2.44
+сверено: commit: fec7857c762b540f509daa98841188af027eeb1b
+намеренная ошибка: none
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 4, прямых связей 6, внешних пакетов 0, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.72s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.86s
+код 0
+сверено: предупреждений нет
+
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.07s
+     Running tests/t02.rs (target/debug/build/integration-tests/7600598b70946ffd/out/t02-7600598b70946ffd)
+t02_commit_a_first: test
+t02_commit_a_first_o1: test
+t02_commit_a_first_o2: test
+t02_commit_b_first: test
+t02_commit_b_first_o1: test
+t02_commit_b_first_o2: test
+t02_deadline_a_first: test
+t02_deadline_a_first_o1: test
+t02_deadline_a_first_o2: test
+t02_deadline_b_first: test
+t02_deadline_b_first_o1: test
+t02_deadline_b_first_o2: test
+t02_process_stops: test
+t02_refusal_a_first: test
+t02_stop_matrix: test
+
+15 tests, 0 benchmarks
+код 0
+сверено: предупреждений нет
+СТОП: T02, функций в списке: ожидалось «16», получено «15»
