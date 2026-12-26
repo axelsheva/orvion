@@ -8,11 +8,12 @@ use ledger::record::{Balances, Basis, Content, Record, Verdict as Answer};
 use ledger::state::{Ledger, Role as State};
 use simulator::event::{Event, Message, Source, Step};
 use simulator::fates::Mode;
+use simulator::inject::Spoil;
 use simulator::input::{Input, Refusal};
 use simulator::leader::{Journals, Leader};
 use simulator::medium::{Journal, Point};
 use simulator::model::{Party, Role};
-use types::{Code, FormError, Intent, Label, Outcome, Profile, RecordKind};
+use types::{Code, FormError, Intent, Label, OpId, Outcome, Profile, RecordKind};
 
 use crate::observer::{Observer, Slice};
 use crate::verdict::{Failure, Run, Verdict, conduct};
@@ -59,8 +60,15 @@ fn trace(name: &str, height: &str, no_credit: &str, body: &[&str]) -> String {
 fn play_text(text: &str) -> Played {
     let input = Input::read(text).unwrap_or_else(|error| panic!("{error:?}\n{text}"));
     let run = conduct(&input, Mode::Replay);
+    let turns = steps(&input);
+    assert_eq!(run.steps, turns.len() as u64);
+    Played { input, run, turns }
+}
+
+/// Все шаги входа до покоя или предела.
+fn steps(input: &Input) -> Vec<Turn> {
     let mut turns = Vec::new();
-    let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+    let mut leader = Leader::new(input, Mode::Replay).unwrap();
     leader
         .run(|step, now| {
             turns.push(Turn {
@@ -70,8 +78,7 @@ fn play_text(text: &str) -> Played {
             ControlFlow::Continue(())
         })
         .unwrap();
-    assert_eq!(run.steps, turns.len() as u64);
-    Played { input, run, turns }
+    turns
 }
 
 /// То же, и прогон пройден: все строки `expect` и все проверки верны.
@@ -166,19 +173,23 @@ impl Played {
         let sum = observer.sum(now).unwrap();
         let slice = match observer.slice(now).unwrap() {
             Slice::Pending => "PENDING".to_owned(),
-            Slice::Full([a, b]) => format!("{a} и {b}"),
+            Slice::Full([a, b]) => format!("{} и {}", digits(a), digits(b)),
         };
-        vec![
+        let accrued = a.accrued_fee.units();
+        let mut row = vec![
             event,
             counts.map(|count| count.to_string()).join("/"),
-            free[0].to_string(),
-            a.reserved.units().to_string(),
-            free[1].to_string(),
-            // Комиссии в M1 нет, поэтому остальное — в пути.
-            (sum - free[0] - free[1]).to_string(),
-            sum.to_string(),
-            slice,
-        ]
+            digits(free[0]),
+            digits(a.reserved.units()),
+            digits(free[1]),
+        ];
+        if self.input.profile == Profile::M3 {
+            row.extend([digits(accrued), digits(a.burned.units())]);
+        }
+        // Остальное — в пути. Сожжённого в сверке уже нет.
+        let way = sum - free[0] - free[1] - i128::from(accrued);
+        row.extend([digits(way), digits(sum), slice]);
+        row
     }
 
     /// Все события с записью по порядку.
@@ -255,7 +266,7 @@ impl Played {
 fn table(section: &str, head: &[&str]) -> Vec<Vec<String>> {
     let start = format!("\n### {section}\n");
     let (_, rest) = DOC.split_once(&start).expect("раздел есть в документе");
-    let (section, _) = rest.split_once("\n### ").unwrap_or((rest, ""));
+    let (section, _) = rest.split_once("\n#").unwrap_or((rest, ""));
     let mut rows = section
         .lines()
         .filter(|line| line.starts_with('|'))
@@ -274,19 +285,14 @@ fn line(section: &str, head: &[&str], name: &str) -> Vec<String> {
         .expect("строка есть в документе")
 }
 
-/// Сверяет прогон с таблицей E01–E06. `named` — событие без записи, у которого есть своя строка.
+/// Сверяет прогон с таблицей E01–E06 или E17–E19. `named` — событие без записи, у которого есть своя строка.
 fn compare(played: &Played, section: &str, name: &str, named: impl Fn(&Turn) -> Option<String>) {
-    let head = [
-        "Шаг",
-        "Событие",
-        "a/b/d",
-        "A свободно",
-        "A связано",
-        "B свободно",
-        "В пути",
-        "Сверка",
-        "Новый полный срез",
-    ];
+    let mut head = vec!["Шаг", "Событие", "a/b/d"];
+    head.extend(["A свободно", "A связано", "B свободно"]);
+    if played.input.profile == Profile::M3 {
+        head.extend(["Начислено", "Сожжено"]);
+    }
+    head.extend(["В пути", "Сверка", "Новый полный срез"]);
     // В общей таблице строки другого эталона пропускают.
     let own = format!("{name} · ");
     let expected: Vec<_> = table(section, &head)
@@ -746,15 +752,17 @@ fn bounds(name: &str) -> [String; 3] {
     [row[1].clone(), row[2].clone(), row[3].clone()]
 }
 
-/// Два остатка так, как их пишет документ: разряды через пробел.
+/// Число так, как его пишет документ: разряды через пробел.
+fn digits(units: impl ToString) -> String {
+    let text = units.to_string();
+    let groups = text.as_bytes().rchunks(3).rev();
+    let groups: Vec<_> = groups.map(|g| std::str::from_utf8(g).unwrap()).collect();
+    groups.join(" ")
+}
+
+/// Два остатка словами документа.
 fn pair(money: [u64; 3]) -> String {
     let [a, _, b] = money;
-    let digits = |units: u64| {
-        let text = units.to_string();
-        let groups = text.as_bytes().rchunks(3).rev();
-        let groups: Vec<_> = groups.map(|g| std::str::from_utf8(g).unwrap()).collect();
-        groups.join(" ")
-    };
     format!("{} и {}", digits(a), digits(b))
 }
 
@@ -1114,4 +1122,331 @@ fn e12_zh_a_stop_on_a_denial_keeps_one_answer() {
         2,
         answers,
     );
+}
+
+/// Запись без остатков: что записано и по какой X.
+fn brief(record: &Record) -> String {
+    let x = |op_id: &OpId| op_id.0.as_str().to_owned();
+    match &record.content {
+        Content::Bind { binding, .. } => format!("BIND {}", x(&binding.op_id)),
+        Content::Deny { op_id, .. } => format!("DENY {}", x(op_id)),
+        Content::Prepare { binding, .. } => format!("PREPARE {}", x(&binding.op_id)),
+        Content::Refuse { binding, .. } => format!("REFUSE {}", x(&binding.op_id)),
+        Content::Apply { op_id, posting } => {
+            format!("{} {}", posting.outcome().code(), x(op_id))
+        }
+        Content::Evidence {
+            op_id,
+            participant,
+            verdict,
+            ..
+        } => {
+            let said = match verdict {
+                Answer::Prepared => "PREPARED",
+                Answer::Refused(_) => "REFUSED",
+            };
+            format!("{} {said} {}", participant.as_str(), x(op_id))
+        }
+        Content::Height { new, .. } => format!("HEIGHT {}", new.0.get()),
+        Content::Result { op_id, basis, .. } => format!("{}: {}", x(op_id), outcome(basis)),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Полный состав журналов A, B и D после шага.
+fn set(turn: &Turn) -> [Vec<String>; 3] {
+    let journals = turn.journals.each_ref();
+    journals.map(|journal| journal.accepted().unwrap().iter().map(brief).collect())
+}
+
+const SETS: [&str; 5] = ["Вход", "Достижим", "В пути", "Сверка", "Новый полный срез"];
+
+/// Достижимый набор E16: прогон проходит через него и кончается вердиктом «пройден».
+fn reachable(letter: &str, height: &str, no_credit: &str, body: &[&str], wanted: [&[&str]; 3]) {
+    let end = [SILENT, "expect closed=ALL\n"];
+    let played = passed("E16", height, no_credit, &[body, &end].concat());
+    let turn = &played.turns[played.first(|turn| set(turn) == wanted)];
+    let row = played.row(String::new(), &turn.journals);
+    let [_, _, _, reserved, _, way, sum, slice] = &row[..] else {
+        panic!("{row:?}");
+    };
+    let way = if played.input.ops.len() == 2 {
+        // Связано у A только по Y: её итога ещё нет.
+        let [way, y] = [way, reserved].map(|text| text.parse::<u64>().unwrap());
+        format!("{} по X и {y} по Y", way - y)
+    } else {
+        way.clone()
+    };
+    let name = format!("E16 · {letter}");
+    let expected = line("E16. Наборы записей", &SETS, &name);
+    assert_eq!([&name, "Да", &way, sum, slice], expected[..]);
+}
+
+#[test]
+fn e16_a_only_the_binding() {
+    reachable("а", "none", "-", &[X], [&[], &[], &["BIND X1"]]);
+}
+
+#[test]
+fn e16_b_only_the_recipient_is_prepared() {
+    let late = "decision key=PREPARE:D:A:X1:1 lost=0 delay=5 copy=-\n";
+    let wanted: [&[&str]; 3] = [&[], &["PREPARE X1"], &["BIND X1"]];
+    reachable("б", "none", "-", &[X, late], wanted);
+}
+
+#[test]
+fn e16_v_the_refusal_is_not_counted_yet() {
+    let late = from_b("REFUSED", 5);
+    let d = ["BIND X1", "A PREPARED X1"];
+    let wanted: [&[&str]; 3] = [&["PREPARE X1"], &["REFUSE X1"], &d];
+    reachable("в", "none", "B", &[X, &late], wanted);
+}
+
+#[test]
+fn e16_e_the_sender_has_its_money_back_first() {
+    let later = "decision key=ABORT:D:B:X1:1 lost=0 delay=9 copy=-\n";
+    let a = ["PREPARE X1", "ABORT X1"];
+    let d = [
+        "BIND X1",
+        "A PREPARED X1",
+        "HEIGHT 51",
+        "X1: ABORT по сроку",
+    ];
+    let wanted: [&[&str]; 3] = [&a, &["PREPARE X1"], &d];
+    reachable("е", "5:51", "-", &[X, B_LOST, later], wanted);
+}
+
+#[test]
+fn e16_i_two_operations_are_on_the_way() {
+    // По Y учтён только PREPARED от B, поэтому итога по ней нет.
+    let later = "decision key=COMMIT:D:B:X1:1 lost=0 delay=9 copy=-\n";
+    let slow = "decision key=PREPARED:A:D:X2:1 lost=0 delay=15 copy=-\n";
+    let ops = both(25, 25).concat();
+    let a = ["PREPARE X1", "PREPARE X2", "COMMIT X1"];
+    let b = ["PREPARE X1", "PREPARE X2"];
+    let d = [
+        "BIND X1",
+        "BIND X2",
+        "A PREPARED X1",
+        "B PREPARED X1",
+        "B PREPARED X2",
+        "X1: COMMIT",
+    ];
+    reachable("и", "none", "-", &[&ops, slow, later], [&a, &b, &d]);
+}
+
+/// Недостижимый набор E16: верный прогон и правка копии журнала на такте 8.
+fn unreachable_set(letter: &str, height: &str, fates: &str, edit: &str, wanted: [&[&str]; 3]) {
+    passed(
+        "E16",
+        height,
+        "-",
+        &[X, fates, SILENT, "expect closed=ALL\n"],
+    );
+
+    let inject = format!("inject tick=8 {edit}\n");
+    let body = [X, fates, &inject, SILENT, "expect code=SET\n"];
+    let input = Input::read(&trace("E16", height, "-", &body)).unwrap();
+    let run = conduct(&input, Mode::Replay);
+    assert_eq!(run.verdict, Verdict::Passed);
+    // Прогон кончился на шаге правки: код назван там.
+    let turns = steps(&input);
+    let turn = &turns[run.steps as usize - 1];
+    let Event::Spoil(role, spoil) = &turn.step.event else {
+        panic!("{:?}", turn.step.event);
+    };
+    let mut copy = set(turn);
+    let side = [Role::A, Role::B, Role::D].iter().position(|r| r == role);
+    let journal = &mut copy[side.unwrap()];
+    match spoil {
+        Spoil::Drop(number) => drop(journal.remove(*number as usize - 1)),
+        Spoil::Result(x, Outcome::Abort) => {
+            journal.push(format!("{}: {}", x.0.as_str(), outcome(&Basis::Deadline)));
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(copy, wanted);
+    let name = format!("E16 · {letter}");
+    let expected = line("E16. Наборы записей", &SETS, &name);
+    assert_eq!([&name, "Нет. Остановка", "—", "—", "—"], expected[..]);
+}
+
+#[test]
+fn e16_g_an_applied_commit_without_an_outcome() {
+    let later = "decision key=COMMIT:D:B:X1:1 lost=0 delay=9 copy=-\n";
+    let a = ["PREPARE X1", "COMMIT X1"];
+    let d = ["BIND X1", "A PREPARED X1", "B PREPARED X1"];
+    unreachable_set(
+        "г",
+        "none",
+        later,
+        "to=D body=DROP:4",
+        [&a, &["PREPARE X1"], &d],
+    );
+}
+
+#[test]
+fn e16_d_a_commit_with_one_prepared() {
+    let later = "decision key=COMMIT:D:A:X1:1 lost=0 delay=9 copy=-\n\
+                 decision key=COMMIT:D:B:X1:1 lost=0 delay=9 copy=-\n";
+    let d = ["BIND X1", "A PREPARED X1", "X1: COMMIT"];
+    let wanted: [&[&str]; 3] = [&["PREPARE X1"], &["PREPARE X1"], &d];
+    unreachable_set("д", "none", later, "to=D body=DROP:3", wanted);
+}
+
+#[test]
+fn e16_zh_an_applied_commit_without_a_preparation() {
+    let later = "decision key=COMMIT:D:A:X1:1 lost=0 delay=9 copy=-\n";
+    let d = ["BIND X1", "A PREPARED X1", "B PREPARED X1", "X1: COMMIT"];
+    let wanted: [&[&str]; 3] = [&["PREPARE X1"], &["COMMIT X1"], &d];
+    unreachable_set("ж", "none", later, "to=B body=DROP:1", wanted);
+}
+
+#[test]
+fn e16_z_an_abort_by_the_deadline_at_the_deadline() {
+    let late = from_b("PREPARED", 20);
+    let d = [
+        "BIND X1",
+        "A PREPARED X1",
+        "HEIGHT 50",
+        "X1: ABORT по сроку",
+    ];
+    let wanted: [&[&str]; 3] = [&["PREPARE X1"], &["PREPARE X1"], &d];
+    unreachable_set("з", "4:50", &late, "to=D body=ADD:RESULT:X1:ABORT", wanted);
+}
+
+/// Операция M3: 2 500 от A к B, комиссия 14 с базой 11.
+fn paid(x: &str, limit: u64, tick: u64) -> String {
+    format!(
+        "op X={x} from=A to=B m=2500 fee=14 fee_base=11 fee_limit={limit} T=50 replay_key=K1 tick={tick}\n"
+    )
+}
+
+/// Прогон T02-FEE: своё имя в трассе и профиль M3.
+fn t02_fee(name: &str, height: &str, body: &[&str]) -> Played {
+    let label = format!("T02_FEE_{name}");
+    let text = trace(&label, height, "-", body)
+        .replace("profile=M1", "profile=M3")
+        .replace("A=100 B=7", "A=10000 B=700");
+    let played = play_text(&text);
+    assert_eq!(played.run.verdict, Verdict::Passed);
+    let trace = played.run.trace.as_ref().unwrap();
+    assert!(trace.contains(&format!(" scenario={label} profile=M3 ")));
+    played
+}
+
+const PAID: &str = "expect X=X1 result=COMMIT A=7486 B=3200 records=2/2/4\n";
+
+#[test]
+fn e17_a_paid_commit_is_applied_by_a_first() {
+    // Каждой стороне итог приходит дважды.
+    let twice = "decision key=COMMIT:D:A:X1:1 lost=0 delay=1 copy=4\n\
+                 decision key=COMMIT:D:B:X1:1 lost=0 delay=2 copy=5\n";
+    let body = [&paid("X1", 14, 0), twice, SILENT, PAID];
+    let played = t02_fee("E17", "none", &body);
+    compare(&played, "E17 и E18. Платный COMMIT", "E17", |_| {
+        None
+    });
+    for side in [Party::A, Party::B] {
+        let is_commit =
+            |turn: &Turn| turn.step.event.name() == "COMMIT" && turn.step.event.target() == side;
+        let commits: Vec<_> = (0..played.turns.len())
+            .filter(|&place| is_commit(&played.turns[place]))
+            .collect();
+        let [first, second] = commits[..] else {
+            panic!("{commits:?}");
+        };
+        assert!(played.turns[first].record().is_some());
+        assert!(played.turns[second].record().is_none());
+        let [before, after] =
+            [second - 1, second].map(|place| played.balances(&played.turns[place].journals));
+        assert_eq!(before, after);
+    }
+    let end = played.row(String::new(), &played.turns.last().unwrap().journals);
+    assert_eq!(end[1..8], ["2/2/4", "7 486", "0", "3 200", "9", "5", "0"]);
+}
+
+#[test]
+fn e18_a_paid_commit_is_applied_by_b_first() {
+    let later = "decision key=COMMIT:D:A:X1:1 lost=0 delay=2 copy=-\n";
+    let body = [&paid("X1", 14, 0), later, SILENT, PAID];
+    let played = t02_fee("E18", "none", &body);
+    compare(&played, "E17 и E18. Платный COMMIT", "E18", |_| {
+        None
+    });
+}
+
+#[test]
+fn e19_a_paid_abort_returns_everything() {
+    let later = "decision key=ABORT:D:B:X1:1 lost=0 delay=2 copy=-\n";
+    let result = "expect X=X1 result=ABORT A=10000 B=700 records=2/2/4\n";
+    let body = [&paid("X1", 14, 0), B_LOST, later, SILENT, result];
+    let played = t02_fee("E19", "10:51", &body);
+    compare(&played, "E19. Платный ABORT", "E19", |_| None);
+}
+
+#[test]
+fn e20_the_fee_limit_and_the_replacement() {
+    // X — X1, Y — X2. A получает оба запроса подготовки на такте 14, Y раньше.
+    let cheap = |tick: u64, key: &str| {
+        format!(
+            "request tick={tick} method=REQUEST key={key} X=X1 m=2500 map=5 auth=1 fee=13 fee_base=10\n"
+        )
+    };
+    let ops = paid("X1", 13, 0) + &paid("X2", 14, 8);
+    let rows = cheap(4, "RX1") + &cheap(12, "R3");
+    let slow = "decision key=PREPARE:D:A:X2:1 lost=0 delay=5 copy=-\n";
+    let body = [&ops, &rows, slow, SILENT, "expect closed=ALL\n"];
+    let played = t02_fee("E20", "none", &body);
+
+    let is_request =
+        |turn: &&Turn| matches!(&turn.step.event, Event::Message(_, Message::Request { .. }));
+    let requests: Vec<_> = played.turns.iter().filter(is_request).collect();
+    assert_eq!(requests.len(), 4);
+    let short = |x: &OpId| if x.0.as_str() == "X1" { "X" } else { "Y" };
+    let records = |turn: &Turn| turn.journals[0].accepted().unwrap().len();
+    let mut seen: Vec<[String; 2]> = Vec::new();
+    for turn in &requests {
+        assert_eq!(records(turn), 0, "у A резерва нет");
+        let answered = short(turn.step.sent[0].message.x());
+        let written = match turn.record().map(|record| &record.content) {
+            Some(Content::Deny { .. }) => "Да, отказ приёма. Резерва нет".to_owned(),
+            None => {
+                assert_eq!(seen[0][0], reply(turn));
+                "Нет. Повтор R возвращает прежний ответ".to_owned()
+            }
+            Some(Content::Bind { binding, .. }) => {
+                let fees = [binding.fee, binding.fee_base].map(|fee| fee.units());
+                assert_eq!(short(&binding.op_id), answered);
+                if answered == "Y" {
+                    assert_eq!(fees, [14, 11]);
+                    format!("Да, привязка Y. Ответ относится к операции {answered}")
+                } else {
+                    let [fee, base] = fees;
+                    format!("Да, привязка X: `fee` = {fee}, `fee_base` = {base}")
+                }
+            }
+            other => panic!("{other:?}"),
+        };
+        seen.push([reply(turn).to_owned(), written]);
+    }
+    // Номер 5: обе записи A стоят после привязки X.
+    let done = played.first(|turn| records(turn) == 2);
+    assert_eq!(set(&played.turns[done])[0], ["PREPARE X2", "REFUSE X1"]);
+    assert_eq!(played.refusal("X2"), None);
+    let (side, reason) = played.refusal("X1").unwrap();
+    assert_eq!(side, "A");
+    seen.push([
+        format!("Y: PREPARED. X: отказ {reason}"),
+        "По одной записи у A".into(),
+    ]);
+    for (number, [answer, written]) in (1..).zip(seen) {
+        let name = format!("E20 · {number}");
+        let head = ["Вход", "Ответ", "Новая запись"];
+        let expected = line("E20. Лимит комиссии и замена", &head, &name);
+        assert_eq!([name, answer, written], expected[..]);
+    }
+    let results = ["X1", "X2"].map(|x| played.result(x));
+    assert_eq!(results, ["ABORT по отказу", "COMMIT"]);
+    assert_eq!(played.money(played.turns.len() - 1), [7486, 0, 3200]);
 }
