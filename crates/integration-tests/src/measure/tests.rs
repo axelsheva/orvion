@@ -145,7 +145,7 @@ fn a_window_counts_whole_cycles() {
     assert_eq!(*fake.seeds.borrow(), seeds);
 }
 
-/// Посчитано отдельно от программы: по трассам `p0 seed Y1` для 1 000 001–1 000 006.
+/// Посчитано отдельно от программы: records/evidence/orvion-kls.38/window.py по трассам `p0 seed Y1`.
 const WINDOW: &str = "\
 window profile=I3 first=1000001 warmup_s=2 window_s=6 mark=2
 warmup cycles=2 failed=0
@@ -180,6 +180,15 @@ fn memory_is_averaged_by_minutes() {
         ]
     );
     assert!(out.contains("\nstable=- growth_mib=-\n"));
+}
+
+/// Одиннадцатая минута неполная, в расчёт она не входит: (449,5 − 150) раз по 0,5 МиБ.
+#[test]
+fn a_window_is_judged_by_its_full_minutes() {
+    let (code, out) = Fake::new(&[]).window(&plan(0, 630));
+    assert_eq!(code, 0);
+    assert!(out.contains("\nminute=11 samples=30 "));
+    assert!(out.contains("\nstable=no growth_mib=149.8\n"), "{out}");
 }
 
 /// Прогрев — циклы 1 и 2, окно — 3–7, оборванный — 8.
@@ -314,10 +323,13 @@ fn a_series_compares_the_common_marks() {
 
     let seed = told(FIRST + 1, &[(2, "aa"), (4, "bb")], 5);
     let other = told(FIRST, &[(2, "aa"), (4, "xx")], 5);
+    // Цепочка расходится и дальше, а называют первую отметку: сбой в её тысяче циклов.
+    let early = told(FIRST, &[(2, "xx"), (4, "yy")], 5);
     let empty = told(FIRST, &[], 1);
     for (window, words) in [
         (&seed, "окно 2 начато не с seed 1000001"),
         (&other, "окна 1 и 2 разошлись к отметке 4"),
+        (&early, "окна 1 и 2 разошлись к отметке 2"),
         (&empty, "общей отметки нет"),
     ] {
         let (code, out) = run_series(&[good(&long), good(window)]);
@@ -385,6 +397,8 @@ fn a_broken_series_keeps_every_line_before_the_break() {
 fn the_text_of_a_record_holds_its_values() {
     let input = Input::read(RECORDS).unwrap();
     let mut leader = Leader::new(&input, Mode::Replay).unwrap();
+    // До первого шага ждут три операции, два запроса и две высоты.
+    assert_eq!(leader.longest_queue(), 7);
     leader.run(|_, _| ControlFlow::Continue(())).unwrap();
     let Journals { a, b, d } = leader.journals();
     let records = [a, b, d].map(|journal| journal.accepted().unwrap());
