@@ -58,7 +58,11 @@ fn line(step: &Step, journals: Journals<'_>, code: &str) -> String {
         party => party.code(),
     };
     let x = step.event.x().map_or("-", |x| x.0.as_str());
-    let cause = step.cause.map_or("input".into(), |cause| cause.to_string());
+    let cause = match step.cause {
+        Some(cause) => cause.to_string(),
+        None if step.event.is_injected() => "inject".into(),
+        None => "input".into(),
+    };
     let stop = match (&step.halt, step.stop) {
         (Some(Halt::Medium(_)), _) => "BOUNDARY".into(),
         (Some(Halt::Ledger(_) | Halt::Sender(_)), _) => "CELL".into(),

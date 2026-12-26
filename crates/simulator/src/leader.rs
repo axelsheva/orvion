@@ -21,6 +21,7 @@ use types::{
 use crate::clock::{Past, Queue, Slot, Start, in_step_order};
 use crate::event::{Event, Halt, Message, Sent, Source, Step};
 use crate::fates::{Fates, Mode, NoSeed};
+use crate::inject;
 use crate::input::{Ask, ExtraRequest, Fault, Heights, Input};
 use crate::medium::{self, Journal, Medium, Point};
 use crate::model::{MessageKey, Operation, Party, Role, RoleStop, StopAt};
@@ -38,6 +39,8 @@ pub enum Refusal {
     /// Эту часть входа ведущий ещё не исполняет.
     Unsupported(&'static str),
     NoSeed,
+    /// Строка `inject` с этим номером, от 1.
+    Inject(usize),
     Form(FormError),
     Ledger(Stop),
 }
@@ -298,9 +301,6 @@ fn send(plan: &mut Plan, to: Party, message: Message) {
 
 impl Leader {
     pub fn new(input: &Input, mode: Mode) -> Result<Self, Refusal> {
-        if !input.injects.is_empty() {
-            return Err(Refusal::Unsupported("inject"));
-        }
         let control = input.control.as_ref();
         if input.max_steps > sender::LAST {
             return Err(Refusal::Unsupported("limit"));
@@ -352,6 +352,28 @@ impl Leader {
                 put(Start::Quorum, loss.from, Event::QuorumDown);
                 put(Start::Quorum, loss.until, Event::QuorumUp);
             }
+        }
+        for (number, line) in (1..).zip(&input.injects) {
+            let binding = |x: &OpId, amount| {
+                let op = input.ops.iter().find(|op| op.x == *x)?;
+                let intent = intent(&settings, op, amount).ok()?;
+                let decider = Label::new(Role::D.code()).ok()?;
+                let (fee, base) = (op.fee, op.fee_base);
+                intake::binding(&settings, decider, x.clone(), intent, fee, base).ok()
+            };
+            let event = inject::read(line, input.profile, settings.map, binding)
+                .map_err(|_| Refusal::Inject(number))?;
+            // До подачи X состояния K по ней нет.
+            let submitted = |x: &OpId| {
+                input
+                    .ops
+                    .iter()
+                    .any(|op| op.x == *x && op.tick <= line.tick)
+            };
+            if line.to == Party::K && !event.x().is_some_and(submitted) {
+                return Err(Refusal::Inject(number));
+            }
+            put(Start::Inject, line.tick, event);
         }
         let memory = |ledger: Ledger| Memory {
             start: ledger.clone(),
@@ -425,6 +447,12 @@ impl Leader {
             .flat_map(|party| self.ops.iter().map(move |op| (party, op.x.clone())))
             .filter(|(party, x)| self.is_open(now, *party, x))
             .collect())
+    }
+
+    /// Решения входа, которые прогон не использовал, по порядку ключей.
+    pub fn unused(&self) -> Result<Vec<MessageKey>, Broken> {
+        let now = self.medium.leader.read()?;
+        Ok(now.fates.unused().cloned().collect())
     }
 
     /// Причина закончить до следующего шага.
@@ -612,6 +640,7 @@ impl Leader {
             }
             Event::QuorumDown => next.losses += 1,
             Event::QuorumUp => next.losses -= 1,
+            Event::Spoil(..) => return Ok((None, None)),
             _ => {}
         }
         if !self.works(next, party) {
@@ -762,8 +791,8 @@ impl Leader {
                 send(plan, Party::D, message);
                 Ok(None)
             }
-            Event::Restart(_) | Event::QuorumDown | Event::QuorumUp => {
-                unreachable!("события отказов разбирает take")
+            Event::Restart(_) | Event::QuorumDown | Event::QuorumUp | Event::Spoil(..) => {
+                unreachable!("события отказов и правку разбирает take")
             }
             Event::Check(x) => self.decide(turn, decision::Event::Check(x.clone()), plan),
             Event::Height(height) => self.decide(turn, decision::Event::Height(*height), plan),

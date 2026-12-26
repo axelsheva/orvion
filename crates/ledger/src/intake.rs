@@ -4,7 +4,9 @@
 #[cfg(test)]
 pub(crate) mod tests;
 
-use types::{Action, Amount, Answer, Label, List, Number, Request, Version};
+use types::{
+    Action, Amount, Answer, FormError, Intent, Label, List, Number, OpId, Request, Version,
+};
 
 use crate::message::{FromDecider, Step, ToParticipant};
 use crate::record::{Binding, Content, Denial, Status};
@@ -106,17 +108,8 @@ pub fn receive(
         }));
     }
     // Строка 10.
-    let binding = Binding {
-        op_id,
-        intent: intent.clone(),
-        rules_v: settings.rules_v,
-        epoch: settings.epoch,
-        bound_map: settings.map,
-        members: List::new(vec![fields.source.clone(), fields.recipient.clone()])?,
-        decider: ledger.owner().clone(),
-        fee,
-        fee_base,
-    };
+    let decider = ledger.owner().clone();
+    let binding = binding(settings, decider, op_id, intent.clone(), fee, fee_base)?;
     let send = binding
         .members
         .as_slice()
@@ -129,6 +122,30 @@ pub fn receive(
     Ok(Step {
         record: Some(Content::Bind { key, binding }),
         send,
+    })
+}
+
+/// Привязка X, которую записывает D с этой настройкой.
+pub fn binding(
+    settings: &Settings,
+    decider: Label,
+    op_id: OpId,
+    intent: Intent,
+    fee: Amount,
+    fee_base: Amount,
+) -> Result<Binding, FormError> {
+    let fields = intent.fields();
+    let members = List::new(vec![fields.source.clone(), fields.recipient.clone()])?;
+    Ok(Binding {
+        op_id,
+        intent,
+        rules_v: settings.rules_v,
+        epoch: settings.epoch,
+        bound_map: settings.map,
+        members,
+        decider,
+        fee,
+        fee_base,
     })
 }
 
