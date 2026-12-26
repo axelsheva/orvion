@@ -1131,6 +1131,26 @@ fn each_of_the_nine_impossible_sets_is_set() {
             vec![bind(&x1), result("X1", refused_b(), 40)],
         ),
         (
+            "5: deadline with a late refusal",
+            vec![],
+            vec![refuse(&x1, Reason::Limit)],
+            vec![
+                bind(&x1),
+                evidence("X1", "B", refused, 51),
+                result("X1", Basis::Deadline, 51),
+            ],
+        ),
+        (
+            "6: a refusal after the deadline is not counted",
+            vec![],
+            vec![refuse(&x1, Reason::Limit)],
+            vec![
+                bind(&x1),
+                evidence("X1", "B", refused, 51),
+                result("X1", refused_b(), 51),
+            ],
+        ),
+        (
             "7: PREPARED without a record",
             vec![],
             vec![],
@@ -1347,6 +1367,29 @@ fn an_answer_needs_a_record_that_follows_from_the_prefix() {
     let commit = Answer::Final(Outcome::Commit);
     let done = |last| [committed(&x1), vec![last]].concat();
     let final_commit = Status::Final(Outcome::Commit);
+    let other = intent("A", "B", m1(30), m1(0), "K1");
+    let larger = submit("Q1", other.clone(), Some("U1"), 5);
+    let no_permit = submit("Q1", x1.intent.clone(), None, 5);
+    let false_permit = submit("Q1", x1.intent.clone(), Some("U2"), 5);
+    let old_map = submit("Q1", x1.intent.clone(), Some("U1"), 4);
+    let closed_status = Request::status(
+        label("N"),
+        label("W"),
+        label("Q1"),
+        x("X1"),
+        Expiry::new(height(50)).unwrap(),
+        None,
+        number(5),
+    );
+    let foreign = Content::Deny {
+        key: own(),
+        op_id: x("X2"),
+        intent: x1.intent.clone(),
+        height: height(51),
+        fee: m1(0),
+        denial: Denial::Expired,
+    };
+    let repeated = world(&[], &[], std::slice::from_ref(&bound));
     let cases = [
         (
             "link",
@@ -1358,7 +1401,7 @@ fn an_answer_needs_a_record_that_follows_from_the_prefix() {
         (
             "link without a binding",
             &asked,
-            vec![link],
+            vec![link.clone()],
             accepted,
             false,
         ),
@@ -1370,7 +1413,13 @@ fn an_answer_needs_a_record_that_follows_from_the_prefix() {
             accepted,
             false,
         ),
-        ("late binding", &asked, vec![late(), bound], accepted, false),
+        (
+            "late binding",
+            &asked,
+            vec![late(), bound.clone()],
+            accepted,
+            false,
+        ),
         (
             "expired",
             &asked,
@@ -1434,6 +1483,71 @@ fn an_answer_needs_a_record_that_follows_from_the_prefix() {
             told(1, 41, Answer::Pending),
             false,
         ),
+        // Намерение не то, что у привязки: отказ формы, #ids.
+        (
+            "link of another intent",
+            &larger,
+            vec![
+                bind(&x1),
+                Content::Link {
+                    key: own(),
+                    op_id: x("X1"),
+                    intent: other,
+                },
+            ],
+            accepted,
+            false,
+        ),
+        (
+            "refusal of another X",
+            &asked,
+            vec![late(), foreign],
+            expired,
+            false,
+        ),
+        // Строка 5 раньше строки 6, строка 4 раньше обеих.
+        (
+            "link without a permit",
+            &no_permit,
+            vec![bind(&x1), link.clone()],
+            accepted,
+            true,
+        ),
+        (
+            "binding without a permit",
+            &no_permit,
+            vec![bound.clone()],
+            accepted,
+            false,
+        ),
+        (
+            "binding by a false permit",
+            &false_permit,
+            vec![bound.clone()],
+            accepted,
+            false,
+        ),
+        (
+            "binding by an old map",
+            &old_map,
+            vec![bound.clone()],
+            accepted,
+            false,
+        ),
+        (
+            "link by an old map",
+            &old_map,
+            vec![bind(&x1), link],
+            accepted,
+            false,
+        ),
+        (
+            "read without a permit",
+            &closed_status,
+            vec![bind(&x1), read(1, 40, Status::Pending)],
+            told(1, 40, Answer::Pending),
+            false,
+        ),
     ];
     let sides = ["A", "B"].map(|who| prepare(&x1, who));
     for (name, request, d, reply, right) in cases {
@@ -1446,6 +1560,10 @@ fn an_answer_needs_a_record_that_follows_from_the_prefix() {
         };
         let code = answered(&world(a, b, &d), request, reply, true);
         assert_eq!(code, (!right).then_some(Check::Reply), "{name}");
+    }
+    // Повтор, строка 2, отвечает раньше строк 4 и 6.
+    for request in [&no_permit, &old_map] {
+        assert_eq!(answered(&repeated, request, accepted, false), None);
     }
 }
 

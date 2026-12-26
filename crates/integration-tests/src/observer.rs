@@ -255,15 +255,20 @@ impl<'a> View<'a> {
                             (x, who, verdict) == (op_id, side, Verdict::Prepared) && at <= deadline
                         })
                     });
-                    let refused = |side: &str| {
-                        counted.iter().any(|&(x, who, verdict, _)| {
-                            (x, who) == (op_id, side) && matches!(verdict, Verdict::Refused(_))
+                    let refused = |side: &str, until: Height| {
+                        counted.iter().any(|&(x, who, verdict, at)| {
+                            (x, who) == (op_id, side)
+                                && matches!(verdict, Verdict::Refused(_))
+                                && at <= until
                         })
                     };
                     let wrong = match basis {
                         Basis::Complete => !full,
-                        Basis::Deadline => full || refused("A") || refused("B") || now <= deadline,
-                        Basis::Refusal(who) => !refused(who.as_str()),
+                        Basis::Deadline => {
+                            full || refused("A", now) || refused("B", now) || now <= deadline
+                        }
+                        // После срока отказ не учитывают: docs/d3/a10-ledger.md#deadline.
+                        Basis::Refusal(who) => !refused(who.as_str(), deadline),
                     };
                     if wrong {
                         return true;
@@ -461,18 +466,17 @@ fn ill_formed(request: &Request) -> bool {
 }
 
 /// Та ли запись приёма или чтения следует из префикса D перед ней:
-/// docs/d3/a10-ledger.md#intake, строки 5 и 8–10 и чтение статуса.
-fn lawful(content: &Content, prefix: &[Record], start: Height) -> bool {
+/// docs/d3/a10-ledger.md#intake, строки 5 и 8–10 и чтение статуса. `asked` — X запроса.
+fn lawful(content: &Content, asked: &OpId, prefix: &[Record], start: Height) -> bool {
     let height = prefix.iter().rev().find_map(|record| match record.content {
         Content::Height { new, .. } => Some(new),
         _ => None,
     });
     let height = height.unwrap_or(start);
-    let bound = |x: &OpId| {
-        prefix.iter().any(|record| {
-            matches!(&record.content, Content::Bind { binding, .. } if binding.op_id == *x)
-        })
-    };
+    let bound = prefix.iter().find_map(|record| match &record.content {
+        Content::Bind { binding, .. } if binding.op_id == *asked => Some(&binding.intent),
+        _ => None,
+    });
     let denial = |intent: &Intent, fee: Amount| {
         let fields = intent.fields();
         if height > fields.expiry.height() {
@@ -481,20 +485,28 @@ fn lawful(content: &Content, prefix: &[Record], start: Height) -> bool {
             (units(fee) > units(fields.fee_limit)).then_some(Denial::FeeLimit)
         }
     };
+    let subject = match content {
+        Content::Bind { binding, .. } => &binding.op_id,
+        Content::Link { op_id, .. } | Content::Deny { op_id, .. } | Content::Read { op_id, .. } => {
+            op_id
+        }
+        _ => return false,
+    };
+    if subject != asked {
+        return false;
+    }
     match content {
         Content::Bind { binding, .. } => {
-            !bound(&binding.op_id) && denial(&binding.intent, binding.fee).is_none()
+            bound.is_none() && denial(&binding.intent, binding.fee).is_none()
         }
-        Content::Link { op_id, .. } => bound(op_id),
+        Content::Link { intent, .. } => bound == Some(intent),
         Content::Deny {
-            op_id,
             intent,
             fee,
             denial: written,
             ..
-        } => !bound(op_id) && denial(intent, *fee) == Some(*written),
+        } => bound.is_none() && denial(intent, *fee) == Some(*written),
         Content::Read {
-            op_id,
             position,
             height: read,
             status,
@@ -503,12 +515,12 @@ fn lawful(content: &Content, prefix: &[Record], start: Height) -> bool {
             let result = prefix.iter().find_map(|record| match &record.content {
                 Content::Result {
                     op_id: x, basis, ..
-                } if x == op_id => Some(basis.outcome()),
+                } if x == asked => Some(basis.outcome()),
                 _ => None,
             });
             let expected = match result {
                 Some(outcome) => Status::Final(outcome),
-                None if bound(op_id) => Status::Pending,
+                None if bound.is_some() => Status::Pending,
                 None => Status::NotBound,
             };
             (*status, *read, position.get()) == (expected, height, prefix.len() as u64)
@@ -532,11 +544,17 @@ fn answers(step: &Step, op_id: &OpId, reply: Reply, view: &View) -> bool {
     let same = saved
         .as_ref()
         .is_some_and(|(_, action, _)| action == request.action());
+    let stale = request.route_map().get() < MAP;
+    let permitted = request.authorization().map(Label::as_str) == Some(PERMIT);
     if let Some((place, _, own)) = &saved
         && same
         && *own == reply
     {
-        return lawful(&journal[*place].content, &journal[..*place], view.height);
+        let content = &journal[*place].content;
+        // Новую запись дают только после строк 4 и 6, а связь — раньше строки 6.
+        let admitted = step.record.is_none()
+            || !stale && (permitted || matches!(content, Content::Link { .. }));
+        return admitted && lawful(content, op_id, &journal[..*place], view.height);
     }
     // Ответ без записи: шаг с новой записью и чтение его не дают.
     if step.record.is_some() || reply.read.is_some() {
@@ -547,7 +565,6 @@ fn answers(step: &Step, op_id: &OpId, reply: Reply, view: &View) -> bool {
         return reply.answer == Answer::FormRefusal;
     }
     let fresh = saved.is_none();
-    let stale = request.route_map().get() < MAP;
     let bound = journal.iter().find_map(|record| match &record.content {
         Content::Bind { binding, .. } if binding.op_id == *op_id => Some(&binding.intent),
         _ => None,
@@ -561,10 +578,7 @@ fn answers(step: &Step, op_id: &OpId, reply: Reply, view: &View) -> bool {
         Answer::FormRefusal => fresh && !stale && other,
         Answer::IdempotencyConflict => !fresh && !same,
         Answer::StaleMap => fresh && stale,
-        Answer::AuthorizationRefusal => {
-            let permit = request.authorization().map(Label::as_str);
-            fresh && !stale && !linked && permit != Some(PERMIT)
-        }
+        Answer::AuthorizationRefusal => fresh && !stale && !linked && !permitted,
         _ => false,
     }
 }
