@@ -11,9 +11,17 @@ trap 'rm -rf "$work"' EXIT
 
 stop() { echo "СТОП: $*"; exit 1; }
 same() { [ "$2" = "$3" ] || stop "$1: ожидалось «$3», получено «$2»"; echo "сверено: $1: $2"; }
-# В песочнице у каждой команды свой CARGO_HOME: тест копии не подложит туда настройки или программы для следующей.
+# У каждой команды пустой CARGO_HOME: тест копии не подложит туда настройки или программы для следующей.
 # Файлы .cargo в папках выше рабочей это не закрывает, как и другие записи намеренно вредной копии.
-fresh() { [ "$mode" = sb1 ] || { CARGO_HOME=$(mktemp -d "$work/cargo.XXXXXX"); export CARGO_HOME; }; }
+# Путь один и тот же, иначе Cargo собирал бы внешние пакеты заново для каждой команды.
+# Внешние пакеты лежат в копии, в ci/crates, и сеть не нужна. Сумму каждого Cargo сверяет с Cargo.lock при распаковке.
+fresh() {
+  export CARGO_HOME=$work/cargo
+  rm -rf "$CARGO_HOME"; mkdir "$CARGO_HOME"
+  [ -d "$work/orvion/ci/crates" ] || return 0
+  export AWS_LC_SYS_USE_SYSTEM=0 CARGO_NET_OFFLINE=true
+  printf '[source.crates-io]\nreplace-with = "saved"\n[source.saved]\nlocal-registry = "%s"\n' "$work/orvion/ci/crates" > "$CARGO_HOME/config.toml"
+}
 run() {
   local number=$1 code=0; shift
   echo; echo "== Команда $number: $*"
@@ -46,7 +54,7 @@ spoil() {
     filter) filter=(no_such_test); return ;;
     lock) rm Cargo.lock ;;
     channel) sed -i 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
-    version) rustup toolchain install 1.99.0 --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
+    version) rustup toolchain install 1.99.0 --no-self-update --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
     *) stop "неизвестная ошибка" ;;
   esac
   git -c user.name=ci -c user.email=ci@invalid commit -qam "намеренная ошибка: $defect"
@@ -74,7 +82,7 @@ check() {
   git init -q "$work/orvion"; cd "$work/orvion"
   git fetch -q "$bundle" HEAD; git checkout -q --detach FETCH_HEAD
   same commit "$(git rev-parse HEAD)" "$commit"
-  echo "намеренная ошибка: $defect"; spoil; clean
+  echo "намеренная ошибка: $defect"; fresh; spoil; clean
   # Эти файлы меняют смысл команд 4–6 и 9: другие флаги, отключённое форматирование, мягкие пороги Clippy.
   local settings; settings=$(git ls-files -- ':(glob)**/.cargo' ':(glob)**/.cargo/**' ':(glob)**/rustfmt.toml' \
     ':(glob)**/.rustfmt.toml' ':(glob)**/clippy.toml' ':(glob)**/.clippy.toml') || stop "git ls-files"

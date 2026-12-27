@@ -19,7 +19,9 @@ if [ "$candidate" != "$base" ]; then
     echo "изменилась только папка .beads/, команды не нужны"; exit 0
   fi
   echo "== Разница папки ci/ между базой и копией"
-  git -C "$candidate" --no-pager diff --text --no-ext-diff --no-textconv --no-color "$tree" HEAD -- ci
+  git -C "$candidate" --no-pager diff --text --no-ext-diff --no-textconv --no-color "$tree" HEAD -- ci ':(exclude)ci/crates/*.crate'
+  # Архивы двоичные: печатают только имена и размеры. Их суммы сверяет ci/graph.py.
+  git -C "$candidate" --no-pager diff --stat --no-ext-diff --no-color "$tree" HEAD -- 'ci/crates/*.crate'
   echo "== Конец разницы"
 fi
 
