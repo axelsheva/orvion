@@ -1,0 +1,36 @@
+Пороги: {'create-time': 5000, 'create-mem': 4294967296, 'verify-h-time': 500, 'verify-h-mem': 1073741824, 'verify-v-time': 100, 'verify-v-mem': 1073741824, 'send-total': 1048576, 'send-message': 262144, 'send-proof': 196608, 'net': 8388608, 'path': 15000, 'restore-time': 900000, 'restore-mem': 2147483648}
+Опыты: 10
+   О1 | роль/срок: Исследователь | До P2
+   О2 | роль/срок: Исследователь с независимым специалистом | До P2
+   О3 | роль/срок: Исследователь | До P2
+   О4 | роль/срок: Исследователь | До P2
+   О5 | роль/срок: Исследователь | До P2
+   О6 | роль/срок: Автор сетевого опыта | До P2
+   О7 | роль/срок: Исследователь | До P2
+   О8 | роль/срок: Автор ORV-06 | До P2
+   О9 | роль/срок: Автор ORV-06 | До P2
+   О10 | роль/срок: Ответственный за безопасность | До P2
+
+K1: общий вердикт: превышает
+  превышает: 4 (net, send-message, send-proof, send-total)
+  нет данных: 22 (create-mem, create-time, path, restore-mem, restore-time, verify-h-mem, verify-h-time, verify-v-mem, verify-v-time)
+  порога нет: 10 (create-c-time, create-cpu, encode, restore-bytes, restore-index, scan-output, verify-bad, verify-cpu)
+
+K2: общий вердикт: превышает
+  превышает: 2 (send-message, send-proof)
+  нет данных: 23 (create-mem, create-time, net, path, restore-mem, restore-time, verify-h-mem, verify-h-time, verify-v-mem, verify-v-time)
+  не определено: 1 (send-total)
+  порога нет: 10 (create-c-time, create-cpu, encode, restore-bytes, restore-index, scan-output, verify-bad, verify-cpu)
+
+K3: общий вердикт: нет данных
+  нет данных: 23 (create-mem, create-time, net, path, restore-mem, restore-time, verify-h-mem, verify-h-time, verify-v-mem, verify-v-time)
+  в пределах: 3 (send-message, send-proof, send-total)
+  порога нет: 10 (create-c-time, create-cpu, encode, restore-bytes, restore-index, scan-output, verify-bad, verify-cpu)
+
+K4: общий вердикт: превышает
+  превышает: 2 (restore-time)
+  нет данных: 21 (create-mem, create-time, net, path, restore-mem, restore-time, verify-h-mem, verify-h-time, verify-v-mem, verify-v-time)
+  в пределах: 3 (send-message, send-proof, send-total)
+  порога нет: 10 (create-c-time, create-cpu, encode, restore-bytes, restore-index, scan-output, verify-bad, verify-cpu)
+
+Расхождения: 0
