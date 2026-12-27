@@ -53,12 +53,16 @@ spoil() {
     case) sed -i 's/Point::Committed => \[2, 2, 3\],/Point::Committed => [2, 2, 4],/' $t02 ;;
     filter) filter=(no_such_test); return ;;
     lock) rm Cargo.lock ;;
+    stale) sed -i 's/^version = "0.1.0"/version = "0.1.1"/' Cargo.toml ;;
+    external) sed -i '/^shlex /d' ci/external.txt ;;
+    feature) sed -i 's/"alloc", /"alloc", "prebuilt-nasm", /' crates/format/Cargo.toml; cargo metadata --format-version 1 > /dev/null ;;
+    crate) printf 'x' >> ci/crates/zeroize-1.9.2.crate ;;
     channel) sed -i 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
     version) rustup toolchain install 1.99.0 --no-self-update --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
     *) stop "неизвестная ошибка" ;;
   esac
   git -c user.name=ci -c user.email=ci@invalid commit -qam "намеренная ошибка: $defect"
-  git show --stat --format='%s' HEAD; git show --format= -U0 HEAD -- crates rust-toolchain.toml ci/tests.txt
+  git show --stat --format='%s' HEAD; git show --format= -U0 HEAD -- crates Cargo.toml rust-toolchain.toml ci/tests.txt ci/external.txt
 }
 
 passport() {
