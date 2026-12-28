@@ -552,23 +552,49 @@ fn missing_and_extra_files() {
     }
     open_node(&model).unwrap();
     assert_eq!(model.list().unwrap(), before);
-    replace(&model, &part_name(1), &vec![0; SIZE + BLOCK]);
-    assert_eq!(lost(open_node(&model)), "длина части не та");
+    for size in [SIZE - BLOCK, SIZE + BLOCK] {
+        replace(&model, &part_name(1), &vec![0; size]);
+        assert_eq!(lost(open_node(&model)), "длина части не та");
+    }
     model.clone().remove(&part_name(1)).unwrap();
     assert_eq!(lost(open_node(&model)), "нет части журнала");
+}
+
+/// Копия пропала, испорчена или оборвана. Вторую не потеряют и после двух сбоев посреди починки.
+#[test]
+fn one_lost_copy_is_restored_through_faults() {
+    for name in COPIES {
+        for bytes in [None, Some([1; 5].as_slice()), Some(&[1; BOUNDARY])] {
+            let model = with_groups(&[1, 1]);
+            match bytes {
+                None => model.clone().remove(name).unwrap(),
+                Some(bytes) => replace(&model, name, bytes),
+            }
+            model.clone().sync_dir().unwrap();
+            model.log(|log| log.sent = vec![vec![1], vec![2]]);
+            let state = model.run.borrow().state.clone();
+            let life = |model: &Model| short_life(model, 3);
+            assert_eq!(explore(life, state, 2, Extra::default()).lost, 0);
+        }
+    }
 }
 
 /// Диск не ответил на чтение. Это не утрата, и файлы не тронуты.
 #[test]
 fn read_errors_are_not_a_loss() {
     let part: &'static str = part_name(1).leak();
-    for (unreadable, opens) in [
-        (vec![COPIES[0]], true),
-        (vec![COPIES[1]], true),
-        (COPIES.to_vec(), false),
-        (vec![part], false),
+    for (unreadable, damaged, opens) in [
+        (vec![COPIES[0]], false, true),
+        (vec![COPIES[1]], false, true),
+        (vec![COPIES[0]], true, false),
+        (COPIES.to_vec(), false, false),
+        (vec![part], false, false),
     ] {
         let model = with_groups(&[1]);
+        // Одной копии диск не отдал, другая испорчена.
+        if damaged {
+            model.poke(COPIES[1], 0, 1);
+        }
         model.run.borrow_mut().unreadable = unreadable;
         let before = model.run.borrow().state.clone();
         match open_node(&model) {
@@ -655,7 +681,10 @@ fn real_files_match_the_model() {
     let path = folder("files");
     let scenario = |journal: Journal<NodeData, Dir>| {
         let journal = journal.commit((1..81).map(node).collect(), Vec::new)?;
-        let journal = journal.save_snapshot(7, b"old")?.save_snapshot(9, b"new")?;
+        let journal = journal
+            .save_snapshot(7, b"old")?
+            .save_snapshot(9, b"draft")?
+            .save_snapshot(9, b"new")?;
         let journal = journal.commit((81..121).map(node).collect(), || vec![node(500)])?;
         journal.drop_before(2)?.keep_snapshot(9)
     };

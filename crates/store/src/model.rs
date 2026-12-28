@@ -237,9 +237,21 @@ impl State {
         out
     }
 
-    /// Порча одного блока, который уже лежит на диске.
+    /// Порча одного блока, который уже лежит на диске, обрыв или пропажа одного файла.
     fn corrupt(&self) -> Vec<Self> {
         let mut out = Vec::new();
+        for (name, inode) in &self.disk {
+            if self.cache.get(name) == Some(inode) && self.inodes[*inode].dirty.is_empty() {
+                let mut state = self.clone();
+                let file = &mut state.inodes[*inode];
+                file.disk.pop();
+                file.cache = file.disk.clone();
+                out.push(state.clone());
+                state.cache.remove(name);
+                state.disk.remove(name);
+                out.push(state);
+            }
+        }
         for (i, inode) in self.inodes.iter().enumerate() {
             for at in 0..inode.disk.len() {
                 if !inode.dirty.contains(&at) {
@@ -560,12 +572,16 @@ pub fn explore(
     extra: Extra,
 ) -> Count {
     let mut count = Count::default();
-    let mut check = |state: &State, hurt: bool| {
+    let mut check = |state: &State, error: bool, corrupt: bool| {
         let (result, mut done) = run(&life, state, None);
         count.starts += 1;
         match result {
             Ok(()) => {}
-            Err(Error::Lost(_)) if hurt => count.lost += 1,
+            Err(Error::Lost(_)) if corrupt => count.lost += 1,
+            // После ошибки фиксации кэш новый, а на диске обрывок. Так могут пропасть обе копии, и только они.
+            Err(Error::Lost("обе копии границы не читаются")) if error => {
+                count.lost += 1
+            }
             Err(other) => panic!("запуск без сбоя не прошёл: {other:?}"),
         }
         done.mark();
@@ -577,7 +593,7 @@ pub fn explore(
     // Состояние, сколько сбоев осталось, были ли ошибка и порча. Сначала те, у кого сбоев осталось больше.
     let mut todo = VecDeque::from([(start, faults, false, false)]);
     while let Some((state, left, error, corrupt)) = todo.pop_front() {
-        let done = check(&state, error || corrupt);
+        let done = check(&state, error, corrupt);
         if left == 0 {
             continue;
         }
@@ -587,7 +603,7 @@ pub fn explore(
                 return;
             }
             if left == 1 {
-                check(&state, error || corrupt);
+                check(&state, error, corrupt);
             } else {
                 todo.push_back((state, left - 1, error, corrupt));
             }

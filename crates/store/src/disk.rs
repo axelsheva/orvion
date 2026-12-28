@@ -22,7 +22,8 @@ pub trait Disk {
 /// Каталог на настоящем диске. Пока он открыт, другой писатель его не откроет.
 pub struct Dir {
     path: PathBuf,
-    /// Файл держат открытым: ошибку фоновой записи ОС сообщает тому, кто открыл его раньше неё.
+    folder: File,
+    /// Файл и каталог держат открытыми: ошибку фоновой записи ОС сообщает тому, кто открыл их раньше неё.
     open: HashMap<String, File>,
     _lock: File,
 }
@@ -51,6 +52,7 @@ impl Dir {
         })?;
         Ok(Self {
             path: path.into(),
+            folder: File::open(path)?,
             open: HashMap::new(),
             _lock: lock,
         })
@@ -104,7 +106,7 @@ impl Disk for Dir {
     }
 
     fn sync_dir(&mut self) -> io::Result<()> {
-        File::open(&self.path)?.sync_all()
+        self.folder.sync_all()
     }
 
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {

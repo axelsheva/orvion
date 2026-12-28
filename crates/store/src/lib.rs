@@ -36,7 +36,7 @@ pub enum Error {
     Lost(&'static str),
     /// Ошибка диска. Результат последнего действия неизвестен, повторять его нельзя.
     Disk(io::Error),
-    /// Неверный вызов. На диск ничего не писали.
+    /// Неверный вызов. На диск ничего не писали, но журнал надо открыть заново.
     Refused(&'static str),
 }
 
@@ -266,6 +266,8 @@ where
                 self.disk.sync(name)?;
             }
         }
+        // Копию мог создать прошлый запуск, убитый до фиксации каталога.
+        self.disk.sync_dir()?;
         for name in order {
             if self
                 .disk
@@ -369,9 +371,14 @@ where
         Ok(self)
     }
 
-    /// Байты снимка. Хеш сверяет вызывающий.
+    /// Байты принятого снимка. Хеш сверяет вызывающий.
     pub fn snapshot(&self, height: u64) -> Result<Vec<u8>, Error> {
-        Ok(self.disk.read(&snapshot_name(height))?)
+        self.disk
+            .read(&snapshot_name(height))
+            .map_err(|error| match error.kind() {
+                ErrorKind::NotFound => Error::Lost("нет файла снимка"),
+                _ => Error::Disk(error),
+            })
     }
 
     /// Удалить все снимки, кроме снимка высоты `height`.
