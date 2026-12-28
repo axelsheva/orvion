@@ -1,0 +1,667 @@
+//! Приёмка ADR 0003: перебор сбоев на модели, порча каждого байта и настоящие файлы.
+
+use crate::model::{Extra, Model, State, explore};
+use crate::{BLOCK, BOUNDARY, COPIES, Dir, Disk, Error, FRAME, Journal, TEMPORARY, part_name};
+use format::node::{Boundary, NodeData, Snapshot};
+use format::record::{Hash, Version};
+use format::votes::{ProposedValue, TimeoutElapsed, Timer, Validity, VoteData};
+use format::{Num, read, write};
+use std::path::PathBuf;
+use std::{env, fs, io, process};
+
+/// Часть из четырёх блоков: иначе перебор не дойдёт до новой части.
+const SIZE: usize = 4 * BLOCK;
+const NUMBER: [u8; 32] = [7; 32];
+/// С этого номера идут высоты снимков.
+const SNAPSHOT: u64 = 1_000_000;
+
+fn node(height: u64) -> NodeData {
+    NodeData::Snapshot(Snapshot {
+        version: Version,
+        height: Num::new(height).unwrap(),
+        snapshot: [1; 32],
+        root: [2; 32],
+    })
+}
+
+fn node_height(data: &NodeData) -> u64 {
+    match data {
+        NodeData::Snapshot(snapshot) => snapshot.height.get(),
+        NodeData::Block(_) => panic!("блока в опыте нет"),
+    }
+}
+
+fn vote(height: u64) -> VoteData {
+    VoteData::TimerInput(TimeoutElapsed {
+        height: Num::new(height).unwrap(),
+        round: Num::new(0).unwrap(),
+        timer: Timer::Propose,
+    })
+}
+
+fn vote_height(data: &VoteData) -> u64 {
+    match data {
+        VoteData::TimerInput(timer) => timer.height.get(),
+        _ => panic!("в опыте только таймеры"),
+    }
+}
+
+/// Журнал и записи, которые он показал: номер части и высота.
+struct Opened<D> {
+    journal: Journal<D, Model>,
+    seen: Vec<(u64, u64)>,
+}
+
+/// Открыть журнал и сверить его с тем, что обещано. `read` — высота записи.
+macro_rules! open {
+    ($model:expr, $height:expr) => {{
+        let model: &Model = $model;
+        let mut seen = Vec::new();
+        let journal = Journal::open_sized(model.clone(), Some(NUMBER), SIZE, |part, data| {
+            seen.push((part, $height(&data)));
+        })?;
+        check(model, &seen);
+        Opened { journal, seen }
+    }};
+}
+
+/// Видно всё, на что ушёл ответ, и целые группы последнего вызова. Другого нет.
+fn check(model: &Model, seen: &[(u64, u64)]) {
+    let heights: Vec<u64> = seen.iter().map(|(_, height)| *height).collect();
+    model.log(|log| {
+        let extra = (0..=log.trying.len()).find(|extra| {
+            let all: Vec<_> = log.sent.iter().chain(&log.trying[..*extra]).collect();
+            (0..=log.dropped).any(|from| {
+                let want: Vec<u64> = all[from..].iter().copied().flatten().copied().collect();
+                want == heights
+            })
+        });
+        let Some(extra) = extra else {
+            panic!(
+                "принятое потеряно: видно {heights:?}, обещано {:?}, шло {:?}",
+                log.sent, log.trying
+            )
+        };
+        // После запуска ответ на эти группы повторяют.
+        log.sent.extend(log.trying.drain(..).take(extra));
+    });
+}
+
+/// Записать группу высот. Журнал возвращается вместе с ответом.
+macro_rules! commit {
+    ($model:expr, $opened:expr, $make:expr, $group:expr, $opening:expr) => {{
+        let (model, group, opening): (&Model, Vec<u64>, Vec<u64>) = ($model, $group, $opening);
+        let Opened { journal, mut seen } = $opened;
+        let before = journal.part();
+        model.log(|log| log.trying = vec![group.clone()]);
+        let data = group.iter().map(|height| $make(*height)).collect();
+        let journal = journal.commit(data, || {
+            if !opening.is_empty() {
+                model.log(|log| log.trying.insert(0, opening.clone()));
+            }
+            opening.iter().map(|height| $make(*height)).collect()
+        })?;
+        model.log(|log| log.sent.append(&mut log.trying));
+        let part = journal.part();
+        if part != before {
+            seen.extend(opening.iter().map(|height| (part, *height)));
+        }
+        seen.extend(group.iter().map(|height| (part, *height)));
+        Opened { journal, seen }
+    }};
+}
+
+fn created() -> State {
+    let model = Model::new(State::default(), "");
+    Journal::<NodeData, _>::create_sized(model.clone(), NUMBER, SIZE).unwrap();
+    Journal::<VoteData, _>::create_sized(model.other("votes"), NUMBER, SIZE).unwrap();
+    model.run.take().state
+}
+
+/// Высоты группы. Число записей зависит от запуска: новая группа длиннее или короче забытой.
+fn heights(life: u64, group: u64, plan: &[u64]) -> Vec<u64> {
+    let count = plan[((group + life) % plan.len() as u64) as usize];
+    (0..count)
+        .map(|i| life * 10_000 + group * 1_000 + i + 1)
+        .collect()
+}
+
+/// Узел: группы разной длины, новая часть с первой группой, снимок и удаление.
+fn long_life(model: &Model, groups: u64) -> Result<(), Error> {
+    let life = model.run.borrow().state.life;
+    let mut opened = open!(model, node_height);
+    loop {
+        let snapshot = opened
+            .seen
+            .iter()
+            .rev()
+            .find(|(_, height)| *height >= SNAPSHOT)
+            .copied();
+        if let Some((part, height)) = snapshot {
+            let bytes = opened.journal.snapshot(height)?;
+            // Байты снимка сверяет вызывающий. Без порчи перебор такую утрату не простит.
+            if bytes != height.to_be_bytes() {
+                return Err(Error::Lost("снимок не тот"));
+            }
+            if opened.seen[0].0 < part {
+                let first = opened
+                    .seen
+                    .iter()
+                    .find(|(other, _)| *other == part)
+                    .unwrap()
+                    .1;
+                model.log(|log| {
+                    log.dropped = log.sent.iter().position(|group| group[0] == first).unwrap();
+                });
+                opened.journal = opened.journal.drop_before(part)?;
+                opened.seen.retain(|(other, _)| *other >= part);
+            }
+            opened.journal = opened.journal.keep_snapshot(height)?;
+        }
+        let done = model.log(|log| log.sent.len() as u64);
+        if done >= groups {
+            return Ok(());
+        }
+        let opening = vec![life * 10_000 + done * 1_000 + 999];
+        let mut group = heights(life, done, &[1, 40, 80]);
+        if opened.journal.part() == 2 && snapshot.is_none() {
+            let height = SNAPSHOT + life;
+            opened.journal = opened
+                .journal
+                .save_snapshot(height, &height.to_be_bytes())?;
+            group = vec![height];
+        }
+        opened = commit!(model, opened, node, group, opening);
+    }
+}
+
+fn short_life(model: &Model, groups: u64) -> Result<(), Error> {
+    let life = model.run.borrow().state.life;
+    let mut opened = open!(model, node_height);
+    for group in model.log(|log| log.sent.len() as u64)..groups {
+        opened = commit!(model, opened, node, heights(life, group, &[1, 40]), vec![]);
+    }
+    Ok(())
+}
+
+/// Сколько сбоев подряд перебирать. Полный перебор запускают отдельно, его число в отчёте задачи.
+fn faults(usual: usize) -> usize {
+    env::var("STORE_FAULTS").map_or(usual, |count| count.parse().unwrap())
+}
+
+const SETS: [(&str, Extra); 4] = [
+    (
+        "процесс и питание",
+        Extra {
+            error: false,
+            corrupt: false,
+        },
+    ),
+    (
+        "то же и порча",
+        Extra {
+            error: false,
+            corrupt: true,
+        },
+    ),
+    (
+        "то же и ошибки",
+        Extra {
+            error: true,
+            corrupt: false,
+        },
+    ),
+    (
+        "всё вместе",
+        Extra {
+            error: true,
+            corrupt: true,
+        },
+    ),
+];
+
+fn all_sets(name: &str, faults: usize, life: impl Fn(&Model) -> Result<(), Error>) {
+    for (kinds, extra) in SETS {
+        let count = explore(&life, created(), faults, extra);
+        println!(
+            "{name}, {kinds}, сбоев {faults}: запусков {}, утрат {}",
+            count.starts, count.lost
+        );
+        assert!(count.starts > 50);
+    }
+}
+
+#[test]
+fn answered_groups_survive_repeated_faults() {
+    all_sets("две группы", faults(2), |model| {
+        short_life(model, 2)
+    });
+}
+
+#[test]
+fn new_part_snapshot_and_removal_survive_faults() {
+    all_sets("части и снимок", faults(1), |model| {
+        long_life(model, 7)
+    });
+}
+
+/// Высоту h + 1 начинают после границы журнала комитета с высотой h.
+#[test]
+fn two_journals_of_one_node_survive_faults() {
+    all_sets("два журнала", faults(1), |model| {
+        let life = model.run.borrow().state.life;
+        let votes_model = model.other("votes");
+        let mut votes = open!(&votes_model, vote_height);
+        let mut node_ = open!(model, node_height);
+        for height in 0..2 {
+            let count = |model: &Model| model.log(|log| log.sent.len() as u64);
+            assert!(
+                count(&votes_model) >= count(model),
+                "блок принят раньше голоса"
+            );
+            if count(&votes_model) == height {
+                let group = heights(life, height, &[1, 80]);
+                votes = commit!(&votes_model, votes, vote, group, vec![]);
+            }
+            if count(model) == height {
+                node_ = commit!(model, node_, node, heights(life, height, &[1]), vec![]);
+            }
+        }
+        Ok(())
+    });
+}
+
+type Opening = Result<(Journal<NodeData, Model>, Vec<u64>), Error>;
+
+fn open_node(model: &Model) -> Opening {
+    let mut seen = Vec::new();
+    let journal = Journal::open_sized(model.clone(), Some(NUMBER), SIZE, |_, data| {
+        seen.push(node_height(&data));
+    })?;
+    Ok((journal, seen))
+}
+
+/// Журнал с группами такой длины. Высоты идут подряд с единицы.
+fn with_groups(groups: &[u64]) -> Model {
+    let model = Model::new(created(), "");
+    let mut journal = open_node(&model).unwrap().0;
+    let mut next = 1;
+    for count in groups {
+        let group = (next..next + count).map(node).collect();
+        journal = journal.commit(group, Vec::new).unwrap();
+        next += count;
+    }
+    model
+}
+
+fn lost(opening: Opening) -> &'static str {
+    match opening {
+        Err(Error::Lost(reason)) => reason,
+        Err(other) => panic!("не утрата, а {other:?}"),
+        Ok((_, seen)) => panic!("порча не замечена, видно {seen:?}"),
+    }
+}
+
+/// Начать группу и остановить процесс раньше границы: в журнале остаётся её хвост.
+fn forget(model: &Model, group: Vec<NodeData>) {
+    let journal = open_node(model).unwrap().0;
+    let layout = journal.lay(&group).unwrap();
+    let at = journal.free() as u64;
+    model
+        .clone()
+        .write(&part_name(journal.part()), at, &layout.bytes)
+        .unwrap();
+}
+
+/// Хвост в три блока, затем новая группа в один. Без нулей после неё остались бы чужие записи,
+/// а следующая часть началась бы с номера, который они уже заняли.
+#[test]
+fn forgotten_tail_is_not_read_after_a_shorter_group() {
+    let model = with_groups(&[1]);
+    forget(&model, (100..180).map(node).collect());
+    let (journal, seen) = open_node(&model).unwrap();
+    assert_eq!(seen, [1]);
+    let journal = journal.commit(vec![node(2)], Vec::new).unwrap();
+    let journal = journal
+        .commit((3..83).map(node).collect(), Vec::new)
+        .unwrap();
+    assert_eq!(journal.part(), 2);
+    assert_eq!(open_node(&model).unwrap().1, (1..83).collect::<Vec<_>>());
+}
+
+/// Хвост продолжает цепочку принятых записей, а новая группа ушла в следующую часть.
+#[test]
+fn forgotten_tail_is_not_read_before_a_new_part() {
+    let model = with_groups(&[40]);
+    forget(&model, vec![node(100)]);
+    let journal = open_node(&model).unwrap().0;
+    let journal = journal
+        .commit((41..121).map(node).collect(), Vec::new)
+        .unwrap();
+    assert_eq!(journal.part(), 2);
+    assert_eq!(open_node(&model).unwrap().1, (1..121).collect::<Vec<_>>());
+}
+
+/// Случай ADR: убить между шагами 5 и 6, запустить, ответить, начать новую группу, потерять питание.
+#[test]
+fn kill_before_the_last_sync_then_power_loss() {
+    let model = with_groups(&[1]);
+    let journal = open_node(&model).unwrap().0;
+    model.run.borrow_mut().keep_trace = true;
+    journal.commit(vec![node(2)], Vec::new).unwrap();
+    // Последняя остановка записи — перед фиксацией копии B.
+    let killed = model.run.borrow_mut().trace.pop().unwrap();
+    assert!(killed.power().len() > 1, "копия B уже на диске");
+    let model = Model::new(killed, "");
+    let (journal, seen) = open_node(&model).unwrap();
+    assert_eq!(seen, [1, 2]);
+    model.run.borrow_mut().keep_trace = true;
+    journal.commit(vec![node(3)], Vec::new).unwrap();
+    let trace = model.run.take().trace;
+    let disks: Vec<State> = trace.iter().flat_map(State::power).collect();
+    assert!(disks.len() > 20);
+    for disk in disks {
+        let seen = open_node(&Model::new(disk, "")).unwrap().1;
+        assert!(
+            seen == [1, 2] || seen == [1, 2, 3],
+            "ответ потерян: {seen:?}"
+        );
+    }
+}
+
+/// Каждый байт обеих частей и копий границы, по одному.
+#[test]
+fn every_damaged_byte_is_noticed_or_harmless() {
+    let whole = with_groups(&[1, 80, 40]);
+    let state = whole.run.borrow().state.clone();
+    let boundary = copy_of(&whole, COPIES[0]);
+    let accepted = (boundary.end_place.get() as usize).next_multiple_of(BLOCK);
+    assert_eq!((boundary.end_file.get(), accepted), (2, 2 * BLOCK));
+    let all: Vec<u64> = (1..122).collect();
+    for part in [1, 2] {
+        for at in 0..SIZE {
+            let model = Model::new(state.clone(), "");
+            model.poke(&part_name(part), at, 1 << (at % 8));
+            if part == 1 || at < accepted {
+                lost(open_node(&model));
+            } else {
+                assert_eq!(
+                    open_node(&model).unwrap().1,
+                    all,
+                    "байт {at} после принятого"
+                );
+            }
+        }
+    }
+    for at in 0..BOUNDARY {
+        for name in COPIES {
+            let model = Model::new(state.clone(), "");
+            model.poke(name, at, 1 << (at % 8));
+            assert_eq!(open_node(&model).unwrap().1, all, "байт {at} копии {name}");
+            for name in COPIES {
+                assert_eq!(
+                    copy_of(&model, name),
+                    boundary,
+                    "копия {name} не восстановлена"
+                );
+            }
+        }
+        let model = Model::new(state.clone(), "");
+        for name in COPIES {
+            model.poke(name, at, 1);
+        }
+        assert_eq!(lost(open_node(&model)), "обе копии границы не читаются");
+    }
+}
+
+fn copy_of(model: &Model, name: &str) -> Boundary {
+    read(&model.read(name).unwrap()).unwrap()
+}
+
+fn replace(model: &Model, name: &str, bytes: &[u8]) {
+    let mut disk = model.clone();
+    disk.remove(name).unwrap();
+    disk.create(name, bytes).unwrap();
+}
+
+/// Таблица запуска ADR 0003: разность номеров, другое содержимое, другой журнал.
+#[test]
+fn copies_follow_the_start_table() {
+    // Первое число — какая копия новее, второе — насколько.
+    for (newer, ahead, fits) in [(0, 1, true), (0, 2, false), (1, 1, false), (0, 0, false)] {
+        let model = with_groups(&[1, 1, 1]);
+        let mut old = copy_of(&model, COPIES[0]);
+        if ahead == 0 {
+            old.end_place = Num::new(1).unwrap();
+        } else {
+            old = copy_of(&with_groups(&[1; 2][..3 - ahead]), COPIES[0]);
+        }
+        old.hash = old.expected_hash();
+        replace(&model, COPIES[1 - newer], &write(&old));
+        if fits {
+            assert_eq!(open_node(&model).unwrap().1, [1, 2, 3]);
+            assert_eq!(copy_of(&model, COPIES[0]), copy_of(&model, COPIES[1]));
+        } else {
+            assert_eq!(
+                lost(open_node(&model)),
+                "копии границы противоречат друг другу"
+            );
+        }
+    }
+    let model = with_groups(&[1]);
+    let other: Option<Hash> = Some([8; 32]);
+    let opened = Journal::<NodeData, _>::open_sized(model.clone(), other, SIZE, |_, _| {});
+    assert!(matches!(opened, Err(Error::Lost("номер журнала не тот"))));
+    let mut alien = copy_of(&model, COPIES[1]);
+    alien.journal = [8; 32];
+    alien.group = Num::new(0).unwrap();
+    alien.hash = alien.expected_hash();
+    replace(&model, COPIES[1], &write(&alien));
+    assert_eq!(
+        lost(open_node(&model)),
+        "копии границы противоречат друг другу"
+    );
+}
+
+/// Копии нет, она короче или длиннее. Лишние файлы убирают, недостающая часть — утрата.
+#[test]
+fn missing_and_extra_files() {
+    for name in COPIES {
+        for bytes in [None, Some(vec![1; 5]), Some(vec![1; 200])] {
+            let model = with_groups(&[1]);
+            let good = model.read(name).unwrap();
+            match bytes {
+                None => model.clone().remove(name).unwrap(),
+                Some(bytes) => replace(&model, name, &bytes),
+            }
+            assert_eq!(open_node(&model).unwrap().1, [1]);
+            assert_eq!(model.read(name).unwrap(), good);
+        }
+    }
+    let model = with_groups(&[1]);
+    let before = model.list().unwrap();
+    for name in [part_name(2), TEMPORARY.into()] {
+        model.clone().create(&name, &[1; 9]).unwrap();
+    }
+    open_node(&model).unwrap();
+    assert_eq!(model.list().unwrap(), before);
+    replace(&model, &part_name(1), &vec![0; SIZE + BLOCK]);
+    assert_eq!(lost(open_node(&model)), "длина части не та");
+    model.clone().remove(&part_name(1)).unwrap();
+    assert_eq!(lost(open_node(&model)), "нет части журнала");
+}
+
+/// Диск не ответил на чтение. Это не утрата, и файлы не тронуты.
+#[test]
+fn read_errors_are_not_a_loss() {
+    let part: &'static str = part_name(1).leak();
+    for (unreadable, opens) in [
+        (vec![COPIES[0]], true),
+        (vec![COPIES[1]], true),
+        (COPIES.to_vec(), false),
+        (vec![part], false),
+    ] {
+        let model = with_groups(&[1]);
+        model.run.borrow_mut().unreadable = unreadable;
+        let before = model.run.borrow().state.clone();
+        match open_node(&model) {
+            Ok((_, seen)) => assert!(opens && seen == [1]),
+            Err(error) => {
+                assert!(!opens && matches!(error, Error::Disk(_)));
+                assert!(model.run.borrow().state == before);
+            }
+        }
+    }
+}
+
+#[test]
+fn wrong_calls_write_nothing() {
+    let model = with_groups(&[1]);
+    let before = model.run.borrow().state.clone();
+    // Починка пишет то же самое, поэтому сравнивают после неё.
+    let open = || open_node(&model).unwrap().0;
+    open();
+    assert!(Journal::<NodeData, _>::create_sized(model.clone(), NUMBER, SIZE).is_err());
+    let refused =
+        |result: Result<Journal<NodeData, Model>, Error>| matches!(result, Err(Error::Refused(_)));
+    assert!(refused(open().commit(vec![], Vec::new)));
+    assert!(refused(
+        open().commit((1..200).map(node).collect(), Vec::new)
+    ));
+    assert!(refused(open().drop_before(2)));
+    assert!(model.run.borrow().state == before);
+    // Первая группа новой части и сама группа вместе больше части.
+    let big = || (2..82).map(node).collect::<Vec<_>>();
+    let journal = open().commit(big(), Vec::new).unwrap();
+    let before = model.run.borrow().state.clone();
+    assert!(refused(journal.commit(big(), big)));
+    assert!(model.run.borrow().state == before);
+}
+
+/// До конца блока осталось меньше четырёх байт: запись начинают со следующего блока.
+#[test]
+fn record_does_not_start_where_its_length_does_not_fit() {
+    let value = |valid_round| {
+        VoteData::ValueInput(ProposedValue {
+            height: Num::new(1).unwrap(),
+            round: Num::new(1).unwrap(),
+            valid_round,
+            proposer: Num::new(0).unwrap(),
+            block: [3; 32],
+            validity: Validity::Valid,
+        })
+    };
+    let (timer, short, long) = (FRAME + 13, FRAME + 48, FRAME + 52);
+    for rest in 0..6 {
+        let (timers, shorts, longs) = (0..44 * 3)
+            .flat_map(|pair| (1..80).map(move |timers| (timers, pair % 44, pair / 44)))
+            .find(|(a, b, c)| a * timer + b * short + c * long == BLOCK - rest)
+            .unwrap();
+        let mut group: Vec<VoteData> = (0..timers as u64).map(|i| vote(i + 1)).collect();
+        group.extend((0..shorts).map(|_| value(None)));
+        group.extend((0..longs).map(|_| value(Some(Num::new(0).unwrap()))));
+        group.push(vote(1_000));
+        let model = Model::new(created(), "votes");
+        let open = |seen: &mut Vec<VoteData>| {
+            Journal::open_sized(model.clone(), None, SIZE, |_, data| seen.push(data)).unwrap()
+        };
+        let journal = open(&mut Vec::new())
+            .commit(group.clone(), Vec::new)
+            .unwrap();
+        let start = if rest < 4 { BLOCK } else { BLOCK - rest };
+        assert_eq!(journal.boundary.end_place.get() as usize, start + timer);
+        let mut seen = Vec::new();
+        open(&mut seen);
+        assert_eq!(seen, group, "осталось {rest}");
+    }
+}
+
+fn folder(name: &str) -> PathBuf {
+    let path = env::temp_dir().join(format!("orvion-store-{}-{name}", process::id()));
+    let _ = fs::remove_dir_all(&path);
+    path
+}
+
+/// Настоящие файлы дают те же байты, что модель. Второй писатель получает отказ.
+#[test]
+fn real_files_match_the_model() {
+    let path = folder("files");
+    let scenario = |journal: Journal<NodeData, Dir>| {
+        let journal = journal.commit((1..81).map(node).collect(), Vec::new)?;
+        let journal = journal.save_snapshot(7, b"old")?.save_snapshot(9, b"new")?;
+        let journal = journal.commit((81..121).map(node).collect(), || vec![node(500)])?;
+        journal.drop_before(2)?.keep_snapshot(9)
+    };
+    let journal = Journal::create_sized(Dir::create(&path).unwrap(), NUMBER, SIZE).unwrap();
+    assert_eq!(
+        Dir::create(&path).err().unwrap().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    assert_eq!(
+        Dir::open(&path).err().unwrap().kind(),
+        io::ErrorKind::WouldBlock
+    );
+    drop(scenario(journal).unwrap());
+
+    let model = Model::new(State::default(), "");
+    let journal = Journal::create_sized(model.clone(), NUMBER, SIZE).unwrap();
+    let journal = journal
+        .commit((1..81).map(node).collect(), Vec::new)
+        .unwrap();
+    let journal = journal
+        .commit((81..121).map(node).collect(), || vec![node(500)])
+        .unwrap();
+    journal
+        .drop_before(2)
+        .unwrap()
+        .save_snapshot(9, b"new")
+        .unwrap();
+
+    let mut seen = Vec::new();
+    let journal = Journal::open_sized(
+        Dir::open(&path).unwrap(),
+        Some(NUMBER),
+        SIZE,
+        |part, data| {
+            seen.push((part, node_height(&data)));
+        },
+    )
+    .unwrap();
+    assert_eq!(journal.snapshot(9).unwrap(), b"new");
+    let want: Vec<_> = [500]
+        .into_iter()
+        .chain(81..121)
+        .map(|height| (2, height))
+        .collect();
+    assert_eq!(seen, want);
+    let mut names = journal.disk.list().unwrap();
+    names.sort();
+    assert_eq!(names, model.list().unwrap());
+    for name in names {
+        assert!(
+            journal.disk.read(&name).unwrap() == model.read(&name).unwrap(),
+            "{name}"
+        );
+    }
+    drop(journal);
+    fs::remove_dir_all(&path).unwrap();
+}
+
+/// Части обычной длины, 64 МиБ.
+#[test]
+fn full_size_part_on_real_files() {
+    let path = folder("part");
+    let journal = Journal::create(Dir::create(&path).unwrap(), NUMBER).unwrap();
+    drop(journal.commit(vec![vote(1)], Vec::new).unwrap());
+    let length = fs::metadata(path.join(part_name(1))).unwrap().len();
+    assert_eq!(length, 67_108_864);
+    let mut seen = Vec::new();
+    let opened = Journal::open(
+        Dir::open(&path).unwrap(),
+        Some(NUMBER),
+        |_, data: VoteData| seen.push(data),
+    );
+    drop(opened.unwrap());
+    assert_eq!(seen, [vote(1)]);
+    fs::remove_dir_all(&path).unwrap();
+}

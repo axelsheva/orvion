@@ -141,6 +141,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "store"
+version = "0.1.0"
+dependencies = [
+ "format",
+]
+
+[[package]]
 name = "types"
 version = "0.1.0"
 
