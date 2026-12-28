@@ -2,6 +2,7 @@
 
 python3 stand.py host    — на диске хоста: порядок вызовов, остановки, ошибки по заказу, порча
 python3 stand.py measure — на диске хоста: три серии по 1 000 групп
+python3 stand.py trace   — на диске хоста: какие вызовы замедляют новую часть
 python3 stand.py vm      — в машине: полный диск, ошибки устройства, случаи ADR
 python3 stand.py resets [число] — сбросы машины во время записи; python3 stand.py control — то же без фиксаций
 Вывод каждой части лежит в out/<часть>.txt. Код выхода 0 — всё совпало с ожиданием.
@@ -209,6 +210,19 @@ def measure():
     shutil.rmtree(WORK)
 
 
+def trace():
+    """Куда уходит время группы с новой частью: вызовы дольше 5 мс."""
+    WORK.mkdir(exist_ok=True)
+    shutil.rmtree(WORK / "m", ignore_errors=True)
+    journal("measure", WORK / "m", 130, prefix=["strace", "-qq", "-y", "-T", "-e", "trace=write,fsync,fdatasync", "-o", WORK / "trace"])
+    for line in (WORK / "trace").read_text(errors="replace").splitlines():
+        call, seconds = line.partition("(")[0], float(line.rpartition("<")[2].rstrip(">"))
+        if "/part-" in line and seconds > 0.005:
+            size = line.rpartition(" = ")[2].split()[0]
+            say(f"  {call} {re.search(r'part-0*([0-9]+)', line)[0]}, вернул {size}: {seconds * 1000:.1f} мс")
+    shutil.rmtree(WORK)
+
+
 # --- В машине
 
 def guest(command, check=True, timeout=600):
@@ -282,6 +296,8 @@ def writer(path, life, given, seconds, env="", least=1):
                     if line.startswith("open"):
                         # Группу без ответа запуск принял. Теперь её тоже нельзя потерять.
                         last = int(line.split()[2])
+                        if last < told:
+                            raise RuntimeError(f"ОТВЕТ ПОТЕРЯН: запуск видит до {last}, обещано до {told}")
                         line = f"answer {told + 1} {last} {life - 1}" if last > told else ""
                     if line:
                         file.write(line + "\n")
@@ -322,7 +338,7 @@ def resets(count=100, env="", name="resets"):
         with open(given, "a") as file:
             file.write(extra)
     unfinished = sum(n for state, n in states.items() if state != "unfinished=no")
-    say(f"сбросов {life}, ответов {answers}, застали незаконченную запись {unfinished}, из них принятая группа без ответа {extras}, провалов {lost}")
+    say(f"сбросов {life}, ответов {answers}, застали незаконченную запись {unfinished}, принятую группу без ответа {extras}, провалов {lost}")
     say("что застали:", states)
     return unfinished, lost
 
@@ -334,28 +350,34 @@ def control():
 
 
 def vm():
-    boot = boot_id()
+    boot, traces = boot_id(), 0
     for turn in range(1, 11):
         # Остановка между шагами 5 и 6, запуск, ответ, новая группа, сброс.
         given = OUT / "case-answers.txt"
         guest("rm -rf /mnt/j/case; QUIET=1 journal write /mnt/j/case 1 5 > /tmp/a; sync")
         given.write_text(answers_of(guest("cat /tmp/a")))
-        text = guest("ulimit -c 0; QUIET=1 KILL=9 journal write /mnt/j/case 2 1 2> /dev/null", check=False)
+        text = guest("ulimit -c 0; QUIET=1 KILL=9 journal write /mnt/j/case 2 1 2> /dev/null; echo code $?", check=False)
+        expect(text.split()[-1] == "134" and "answer" not in text, "остановка между шагами 5 и 6 не сработала", turn, text)
         given.write_text(given.read_text() + answers_of(text))
         extra = remote_check("/mnt/j/case", given)[1] if turn % 2 else ""
         with open(given, "a") as file:
             file.write(answers_of(extra))
-        writer("/mnt/j/case", 3, given, 0 if turn % 2 else random.uniform(0, 0.05))
+        # Группа после ответа начинается через доли миллисекунды: сеть до машины местная.
+        writer("/mnt/j/case", 3, given, 0.002 if turn % 2 else random.uniform(0.002, 0.05))
         boot = wait_boot(boot)
         state, text = remote_check("/mnt/j/case", given)
         expect(text.strip().splitlines()[-1].startswith("ok"), "шаги 5 и 6", turn, text)
+        traces += state != "unfinished=no" or "extra=0" not in text
         say(f"между шагами 5 и 6, раз {turn}: {state}, {text.strip().splitlines()[-1]}")
+
+    say("новая группа оставила след на диске, раз:", traces)
+    expect(traces, "ни один сброс не застал новую группу")
 
     for name in ("boundary-a", "boundary-b"):
         guest("rm -rf /mnt/j/case; QUIET=1 journal write /mnt/j/case 1 5 > /tmp/a")
         given.write_text(answers_of(guest("cat /tmp/a")))
         guest(f"rm /mnt/j/case/{name}; sync; ulimit -c 0; QUIET=1 KILL_DIR=2 journal write /mnt/j/case 2 1 2> /dev/null; ls /mnt/j/case/{name}")
-        writer("/mnt/j/case", 3, given, 0)
+        writer("/mnt/j/case", 3, given, 0.002)
         boot = wait_boot(boot)
         text = remote_check("/mnt/j/case", given)[1]
         expect(text.strip().splitlines()[-1].startswith("ok"), "копии нет", name, text)
@@ -375,6 +397,8 @@ def vm():
     text = guest("QUIET=1 journal write /mnt/small/j 3 400", check=False)
     given.write_text(given.read_text() + answers_of(checked) + answers_of(text))
     expect("part 2" in text, "полный диск, место освободили", text[-200:])
+    checked = remote_check("/mnt/small/j", given)[1]
+    expect(checked.strip().splitlines()[-1].startswith("ok"), "полный диск, сверка после освобождения", checked)
     say(f"полный диск: внутри готовой части принято групп {inside}, затем «{last}», запуск {state}; место освободили — часть 2 создана")
     guest("sudo umount /mnt/small; rm /mnt/j/small.img")
 
@@ -390,6 +414,13 @@ def vm():
     state, checked = remote_check("/mnt/small/j", given)
     expect(state.endswith("snapshot") and checked.strip().splitlines()[-1].startswith("ok"), "полный диск при снимке, запуск", state, checked)
     say(f"полный диск при снимке: «{last}», запуск: {state}, {checked.strip().splitlines()[-1]}")
+    left = guest("ls /mnt/small/j; rm /mnt/small/fill")
+    expect("snapshot.tmp" not in left, "недописанный снимок остался", left)
+    text = guest("QUIET=1 journal write /mnt/small/j 2 3", check=False)
+    given.write_text(given.read_text() + answers_of(checked) + answers_of(text))
+    checked = remote_check("/mnt/small/j", given)[1]
+    expect("done" in text and checked.strip().splitlines()[-1].startswith("ok"), "полный диск при снимке, место освободили", text, checked)
+    say("  недописанный снимок удалён, место освободили:", checked.strip().splitlines()[-1])
     guest("sudo umount /mnt/small; rm /mnt/j/small.img")
 
     # Ошибка устройства: линейное устройство поверх файла меняют на «error», не сбрасывая кэш.
@@ -403,14 +434,15 @@ def vm():
         for line in process.stdout:
             if line.startswith("paused"):
                 break
-        guest("sudo dmsetup suspend --noflush --nolockfs bad; echo 0 $(sudo blockdev --getsz /dev/loop7) error | sudo dmsetup load bad; sudo dmsetup resume bad")
+        guest("sudo dmesg -C; sudo dmsetup suspend --noflush --nolockfs bad; echo 0 $(sudo blockdev --getsz /dev/loop7) error | sudo dmsetup load bad; sudo dmsetup resume bad")
         if case == "background":
             # Пусть ОС сама попробует записать кэш и получит ошибку раньше программы.
             guest("echo 1 | sudo tee /proc/sys/vm/dirty_expire_centisecs /proc/sys/vm/dirty_writeback_centisecs > /dev/null; sleep 3;"
                   " echo 3000 | sudo tee /proc/sys/vm/dirty_expire_centisecs > /dev/null; echo 500 | sudo tee /proc/sys/vm/dirty_writeback_centisecs > /dev/null")
-            errors = guest("sudo dmesg | grep -c 'dm-0.*error\\|error.*dm-0\\|lost async page write'", check=False).strip()
-            say("  ошибок фоновой записи в журнале ядра до фиксации:", errors)
-            expect(errors not in ("", "0"), "фоновой записи не было")
+        # Только ошибки записи данных файла после замены устройства. В случае sync их до фиксации быть не должно.
+        errors = guest("sudo dmesg | grep -c 'ext4_end_bio.*writing to inode'", check=False).strip()
+        say(f"  {case}: ошибок записи в журнале ядра до фиксации: {errors}")
+        expect(errors.isdigit() and (int(errors) > 0) == (case == "background"), "фоновая запись", case, errors)
         guest("touch /dev/shm/go")
         text = line + process.stdout.read()
         process.wait()
@@ -430,7 +462,7 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     log = open(OUT / f"{part}.txt", "w")
     say("начало:", time.strftime("%FT%TZ", time.gmtime()))
-    {"host": host, "measure": measure, "vm": vm, "control": control,
+    {"host": host, "measure": measure, "trace": trace, "vm": vm, "control": control,
      "resets": lambda: expect(resets(int(sys.argv[2]) if len(sys.argv) > 2 else 100)[0] >= 10, "мало сбросов застали запись")}[part]()
     say("конец:", time.strftime("%FT%TZ", time.gmtime()))
     say(f"НЕ СОВПАЛО: {len(failures)}" if failures else "ВСЁ СОВПАЛО")
