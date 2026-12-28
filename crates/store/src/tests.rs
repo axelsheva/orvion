@@ -163,7 +163,7 @@ fn long_life(model: &Model, groups: u64) -> Result<(), Error> {
             return Ok(());
         }
         let opening = vec![life * 10_000 + done * 1_000 + 999];
-        let mut group = heights(life, done, &[1, 40, 80]);
+        let mut group = heights(life, done, &[1, 80, 40]);
         if opened.journal.part() == 2 && snapshot.is_none() {
             let height = SNAPSHOT + life;
             opened.journal = opened
@@ -463,6 +463,73 @@ fn copies_follow_the_start_table() {
     );
 }
 
+/// Граница и записи по отдельности верны, но друг другу не подходят. Так диск выдаёт старые данные за новые.
+#[test]
+fn records_must_match_the_boundary() {
+    let good = with_groups(&[1, 1]);
+    // Другая вторая группа той же длины.
+    let model = with_groups(&[1]);
+    drop(open_node(&model).unwrap().0.commit(vec![node(9)], Vec::new));
+    replace(&model, &part_name(1), &good.read(&part_name(1)).unwrap());
+    assert_eq!(lost(open_node(&model)), "последняя запись не та");
+
+    let forged = |change: fn(&mut Boundary)| {
+        let model = with_groups(&[1, 1]);
+        let mut boundary = copy_of(&model, COPIES[0]);
+        change(&mut boundary);
+        boundary.hash = boundary.expected_hash();
+        for name in COPIES {
+            replace(&model, name, &write(&boundary));
+        }
+        lost(open_node(&model))
+    };
+    let number = forged(|boundary| boundary.last = Num::new(3).unwrap());
+    assert_eq!(number, "последняя запись не та");
+    let place = forged(|boundary| boundary.end_place = Num::new(3 * BLOCK as u64 - 9).unwrap());
+    assert_eq!(place, "место конца не то");
+
+    // Хеш верен, но запись 2 названа третьей.
+    let model = with_groups(&[1]);
+    let mut journal = open_node(&model).unwrap().0;
+    journal.boundary.last = Num::new(2).unwrap();
+    drop(journal.commit(vec![node(9)], Vec::new).unwrap());
+    assert_eq!(lost(open_node(&model)), "цепочка записей не сошлась");
+}
+
+/// Фиксация копии A не удалась: в кэше новая граница, на диске обрывок. Опора — только копия B,
+/// поэтому починка обязана начать с A.
+#[test]
+fn repair_starts_with_the_copy_that_can_be_torn() {
+    let before = with_groups(&[1]);
+    drop(open_node(&before).unwrap());
+    let state = before.run.borrow().state.clone();
+    let mut torn = 0;
+    for (step, outcome) in (0..8).flat_map(|step| (0..8).map(move |outcome| (step, outcome))) {
+        let model = Model::new(state.clone(), "");
+        let journal = open_node(&model).unwrap().0;
+        let step = step + model.run.borrow().step;
+        model.run.borrow_mut().fail = Some((step, outcome));
+        let failed = journal.commit(vec![node(2)], Vec::new).is_err();
+        let failed_state = model.run.borrow().state.clone();
+        if !failed || model.run.borrow().exhausted {
+            continue;
+        }
+        let model = Model::new(failed_state, "");
+        model.run.borrow_mut().keep_trace = true;
+        let (_, seen) = open_node(&model).unwrap();
+        if seen != [1, 2] {
+            continue;
+        }
+        torn += 1;
+        let records_on_disk = |state: &&State| state.is_synced(&part_name(1));
+        let trace = model.run.take().trace;
+        for disk in trace.iter().filter(records_on_disk).flat_map(State::power) {
+            open_node(&Model::new(disk, "")).unwrap();
+        }
+    }
+    assert!(torn > 0);
+}
+
 /// Копии нет, она короче или длиннее. Лишние файлы убирают, недостающая часть — утрата.
 #[test]
 fn missing_and_extra_files() {
@@ -637,6 +704,15 @@ fn real_files_match_the_model() {
     let mut names = journal.disk.list().unwrap();
     names.sort();
     assert_eq!(names, model.list().unwrap());
+    assert_eq!(
+        names,
+        [
+            "boundary-a",
+            "boundary-b",
+            "part-000000000002",
+            "snapshot-000000000009"
+        ]
+    );
     for name in names {
         assert!(
             journal.disk.read(&name).unwrap() == model.read(&name).unwrap(),

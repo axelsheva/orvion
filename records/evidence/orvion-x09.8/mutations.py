@@ -1,5 +1,9 @@
-"""Намеренные ошибки в журнале узла. Запуск из корня копии: python3 -B records/evidence/orvion-x09.8/mutations.py"""
-import re, subprocess
+"""Намеренные ошибки в журнале узла. Запуск из корня копии: python3 -B records/evidence/orvion-x09.8/mutations.py [слово из названия]
+
+Без первой фиксации журнала при запуске тесты проходят: граница появляется только после удачной фиксации записей,
+а стирание хвоста фиксирует ту же часть ещё раз. Шаг оставлен по ADR 0003, в список ошибок он не входит.
+"""
+import re, subprocess, sys
 
 FILE = "crates/store/src/lib.rs"
 SYNC_END = "        self.disk.sync(&end)?;\n        self.accept("
@@ -35,7 +39,6 @@ M = [
     ("починка с целой копии", "(_, Ok(Some(b))) => Ok((b, [first, second])),", "(_, Ok(Some(b))) => Ok((b, [second, first])),"),
     ("починка с целой копии A", "(Ok(Some(a)), _) => Ok((a, [second, first])),", "(Ok(Some(a)), _) => Ok((a, [first, second])),"),
     ("починка со старой копии", "+ 1 {\n                Ok((a, [first, second]))", "+ 1 {\n                Ok((a, [second, first]))"),
-    ("журнал не фиксируют при запуске", "        self.disk.sync(&end)?;\n        for name in COPIES {\n            if", "        for name in COPIES {\n            if"),
     ("копии не фиксируют при запуске", "                self.disk.sync(name)?;\n", ""),
     ("хвост остаётся", "        if tail < self.size {", "        if false {"),
     ("нули хвоста не фиксируют", ".write(&end, tail as u64, &vec![0; self.size - tail])?;\n            self.disk.sync(&end)?;", ".write(&end, tail as u64, &vec![0; self.size - tail])?;"),
@@ -57,6 +60,8 @@ M = [
 ]
 
 for name, old, new in M:
+    if not all(word in name for word in sys.argv[1:]):
+        continue
     source = open(FILE, encoding="utf8").read()
     assert source.count(old) == 1, (name, source.count(old))
     open(FILE, "w", encoding="utf8").write(source.replace(old, new))

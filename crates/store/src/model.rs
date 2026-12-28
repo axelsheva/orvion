@@ -178,6 +178,12 @@ impl State {
         self
     }
 
+    /// На диске то же, что в кэше.
+    pub fn is_synced(&self, name: &str) -> bool {
+        let file = &self.inodes[self.cache[&format!("/{name}")]];
+        file.cache == file.disk
+    }
+
     /// Каталог на диске после любой части незаконченных действий.
     fn directories(&self) -> Vec<Names> {
         let count = self.pending.len().min(5);
@@ -256,12 +262,12 @@ pub struct Run {
     /// Состояния, в которых программу могли остановить.
     pub trace: Vec<State>,
     pub keep_trace: bool,
-    step: usize,
+    pub step: usize,
     /// На каком действии вернуть ошибку и с каким исходом.
-    fail: Option<(usize, usize)>,
+    pub fail: Option<(usize, usize)>,
     failed: bool,
     /// Исхода с таким номером у действия нет.
-    exhausted: bool,
+    pub exhausted: bool,
     /// Файлы, на чтение которых диск отвечает ошибкой.
     pub unreadable: Vec<&'static str>,
 }
