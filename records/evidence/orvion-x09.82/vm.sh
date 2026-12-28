@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Машина опыта orvion-x09.82. Хост: Linux x86-64 с KVM, ext4 на местном диске. Прав администратора не нужно.
 # vm.sh up <commit>  — поднять машину и собрать программу; vm.sh ssh <команда>; vm.sh down
+# Вторая машина рядом: своя папка и свой ORVION_PORT.
 # Рядом лежат ci-vm.sh (это ci/vm.sh ревизии) и orvion.bundle. Образ и пакеты берут из ci/vm.sh.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -21,7 +22,7 @@ up)
   qemu-img create -q -f qcow2 -b "$image" -F qcow2 disk.qcow2 20G
   # Диск журнала — отдельный файл без сжатия и без кэша хоста. Место занято заранее.
   fallocate -l 12G data.img
-  setsid -f systemd-run --user --scope --quiet --collect --unit=orvion-x0982 \
+  setsid -f systemd-run --user --scope --quiet --collect --unit=orvion-x0982-$port \
     qemu-system-x86_64 -machine q35 -accel kvm -cpu host -smp 4 -m 4G -display none \
     -drive file=disk.qcow2,if=virtio,format=qcow2,cache=none -drive file=data.img,if=virtio,format=raw,cache=none \
     -drive file=seed.iso,if=virtio,format=raw,readonly=on -qmp unix:qmp.sock,server=on,wait=off \
@@ -44,6 +45,6 @@ up)
     echo "машина: $(guest 'uname -srm; findmnt -no FSTYPE,OPTIONS /mnt/j; cat /sys/block/vdb/queue/write_cache' < /dev/null | paste -sd' ')"
     echo "диск машины: raw на диске хоста, cache=none"; } | tee passport.txt ;;
 ssh) shift; guest "$@" ;;
-down) systemctl --user stop orvion-x0982.scope ;;
-*) sed -n 2,4p "$0" ;;
+down) systemctl --user stop "orvion-x0982-$port.scope" ;;
+*) sed -n 2,5p "$0" ;;
 esac
