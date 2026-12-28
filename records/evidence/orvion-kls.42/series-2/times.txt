@@ -1,0 +1,17 @@
+2026-12-28T16:14:43Z I3 начало
+2026-12-28T16:14:43Z I3 series window=1/3
+2026-12-28T16:19:43Z I3 warmup cycles=132061 failed=0
+2026-12-28T16:34:43Z I3 torn seed=1366128 verdict=passed exit=0 code=- steps=160 facts=1/1
+2026-12-28T16:34:43Z I3 exit=0 Окно действительно.
+2026-12-28T16:34:43Z I3 series window=2/3
+2026-12-28T16:39:43Z I3 warmup cycles=129274 failed=0
+2026-12-28T16:54:43Z I3 torn seed=1387255 verdict=passed exit=0 code=- steps=130 facts=1/1
+2026-12-28T16:54:43Z I3 exit=0 Окно действительно.
+2026-12-28T16:54:43Z I3 series window=3/3
+2026-12-28T16:59:43Z I3 warmup cycles=137514 failed=0
+2026-12-28T17:14:43Z I3 torn seed=1398923 verdict=passed exit=0 code=- steps=154 facts=1/1
+2026-12-28T17:14:43Z I3 exit=0 Окно действительно.
+2026-12-28T17:14:43Z I3 common cycles=366000 tail=127
+2026-12-28T17:14:43Z I3 exit=0 Серия действительна.
+2026-12-28T17:14:43Z I3 код 0
+2026-12-28T17:14:43Z конец

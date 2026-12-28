@@ -1,0 +1,19 @@
+хост: Linux 7.0.0-48-generic x86_64, QEMU emulator version 10.2.1 
+процессор: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics, потоков 16
+память хоста: 28381 МиБ; диск: nvme 0 (0 — без вращения)
+часы хоста: tsc
+System time     : 0.001093698 seconds fast of NTP time
+Leap status     : Normal
+образ: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+commit: 22317c57c8b91fd06a80534d4469bc1a2177b1e6, строк в git status: 0
+машина: Linux 6.8.0-155-generic x86_64, ядер 4, память 15993 МиБ, диск 100G
+образ: serial: 20261213
+часы: kvm-clock
+NTPSynchronized=yes
+rustup 1.29.4 (373310ae7 2026-12-15)
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+программа: 8b69d01da71a80b741f8ba97906c7722c186646bedf7c9e20f094c514d557ed7
+службы обновления: masked masked masked masked
