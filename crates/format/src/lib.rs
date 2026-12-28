@@ -34,6 +34,9 @@ kinds! {
     record::Binding,
     record::Permit,
     record::Record,
+    // Подписанные байты: их пишут отдельно от подписи.
+    block::ProposalMessage,
+    block::VoteMessage,
     block::Proposal,
     block::Vote,
     block::Quorum,
