@@ -1,0 +1,300 @@
+//! Хеши, подписанные байты и проверки, которым хватает самих записей.
+//! Назначения: docs/d2/format.md#purposes, проверки: docs/d2/format.md#proofs.
+
+use crate::block::{
+    Body, Header, Quorum, RecordPath, RoundCertificate, RoundVote, Source, VoteMessage,
+};
+use crate::hash;
+use crate::record::{
+    Algorithm, Content, Funds, Hash, Intent, OpId, Position, Positive, PublicKey, Record,
+    RequestKey, Right,
+};
+use crate::root::{End, Key, KeyProof, Roots, Row, SpentEnd, SumEnd};
+use crate::votes::Stop;
+use crate::wire::{Valid, Wire, write};
+use types::Label;
+
+const EMPTY: Hash = [0; 32];
+
+/// Назначение подписи — первый байт подписанных байтов и седьмой байт `ctx`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Purpose {
+    Proposal = 0x80,
+    Prevote = 0x81,
+    Precommit = 0x82,
+    Ready = 0x83,
+    /// Действие клиента.
+    Action = 0x84,
+    /// Обращение клиента.
+    Appeal = 0x85,
+}
+
+/// Поле `ctx` подписи ML-DSA.
+pub fn context(purpose: Purpose) -> [u8; 8] {
+    let mut out = *b"ORVION\0\x01";
+    out[6] = purpose as u8;
+    out
+}
+
+pub fn right(key: &PublicKey) -> Right {
+    let mut bytes = write(&Algorithm);
+    key.put(&mut bytes);
+    hash(0x02, &bytes)
+}
+
+pub fn op_id(genesis_id: &Hash, intent: &Intent) -> OpId {
+    let mut bytes = genesis_id.to_vec();
+    intent.put(&mut bytes);
+    OpId {
+        position: Position {
+            code: Funds,
+            right: intent.source,
+        },
+        link: hash(0x03, &bytes),
+    }
+}
+
+/// Подписанные байты действия.
+pub fn action(genesis_id: &Hash, intent: &Intent) -> Vec<u8> {
+    let mut bytes = vec![Purpose::Action as u8];
+    Algorithm.put(&mut bytes);
+    genesis_id.put(&mut bytes);
+    intent.put(&mut bytes);
+    bytes
+}
+
+/// Подписанные байты обращения.
+pub fn appeal(genesis_id: &Hash, request: &RequestKey, op_id: &OpId, expiry: Positive) -> Vec<u8> {
+    let mut bytes = vec![Purpose::Appeal as u8];
+    Algorithm.put(&mut bytes);
+    genesis_id.put(&mut bytes);
+    request.put(&mut bytes);
+    op_id.put(&mut bytes);
+    expiry.put(&mut bytes);
+    bytes
+}
+
+impl Quorum {
+    /// Что подписал каждый участник набора.
+    pub fn message(&self) -> VoteMessage {
+        VoteMessage {
+            kind: self.kind,
+            algorithm: self.algorithm,
+            place: self.place.clone(),
+            round: self.round,
+            target: Some(self.block),
+        }
+    }
+}
+
+impl RoundCertificate {
+    /// Что подписал участник `vote`.
+    pub fn message(&self, vote: &RoundVote) -> VoteMessage {
+        VoteMessage {
+            kind: vote.kind,
+            algorithm: self.algorithm,
+            place: self.place.clone(),
+            round: self.round,
+            target: vote.target,
+        }
+    }
+}
+
+pub fn block_id(header: &Header) -> Hash {
+    hash(0x30, &write(header))
+}
+
+pub fn body_hash(body: &Body) -> Hash {
+    hash(0x31, &write(body))
+}
+
+pub fn stop_id(stop: &Stop) -> Hash {
+    hash(0x42, &write(stop))
+}
+
+pub fn committee_root(roots: &Roots) -> Hash {
+    hash(0x14, &write(roots))
+}
+
+fn pair(purpose: u8, left: &Hash, right: &Hash) -> Hash {
+    hash(purpose, &[*left, *right].concat())
+}
+
+pub fn record_leaf(record: &Record) -> Hash {
+    hash(0x20, &write(record))
+}
+
+/// Сколько листов слева: наибольшая степень двойки меньше `count`. Листов не меньше двух.
+fn left_leaves(count: usize) -> usize {
+    count.next_power_of_two() / 2
+}
+
+/// Корень дерева записей по хешам листов.
+pub fn record_root(leaves: &[Hash]) -> Hash {
+    match leaves {
+        [] => EMPTY,
+        [leaf] => *leaf,
+        _ => {
+            let (left, right) = leaves.split_at(left_leaves(leaves.len()));
+            pair(0x21, &record_root(left), &record_root(right))
+        }
+    }
+}
+
+pub fn journal_hash(before: &Hash, count: u32, record_root: &Hash) -> Hash {
+    let mut bytes = before.to_vec();
+    bytes.extend_from_slice(&count.to_be_bytes());
+    bytes.extend_from_slice(record_root);
+    hash(0x22, &bytes)
+}
+
+/// Корень дерева из `count` листов, если `leaf` стоит на месте `place`. Соседей обязано быть ровно столько, сколько нужно.
+pub(crate) fn climb(leaf: Hash, place: usize, count: usize, siblings: &[Hash]) -> Option<Hash> {
+    match siblings {
+        [] => (count == 1).then_some(leaf),
+        _ if count == 1 => None,
+        [near, rest @ ..] => {
+            let left = left_leaves(count);
+            Some(if place < left {
+                pair(0x21, &climb(leaf, place, left, rest)?, near)
+            } else {
+                pair(0x21, near, &climb(leaf, place - left, count - left, rest)?)
+            })
+        }
+    }
+}
+
+/// Первый неверный шаг проверки: docs/d2/format.md#confirm. Шаг 3, подписи и вес, здесь не проверяют.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PathFault {
+    /// Другая сеть.
+    Network = 1,
+    /// Сертификат другого блока или места.
+    Certificate = 2,
+    Place = 4,
+    /// Соседей больше или меньше, чем нужно.
+    Siblings = 5,
+    Journal = 6,
+    /// Запись другого комитета или не та, о которой спрашивали.
+    Record = 7,
+}
+
+/// Чему верит спрашивающий. Из самого подтверждения этого не берут.
+#[derive(Clone, Debug)]
+pub struct Trusted {
+    pub genesis_id: Hash,
+    pub chain_id: Label,
+    pub committee: Label,
+}
+
+/// Проверить путь от заголовка до записи. `wanted` говорит, та ли это запись, о которой спрашивали.
+/// Успех ничего не говорит о подписях сертификата.
+pub fn check_path(
+    source: &Valid<Source>,
+    path: &RecordPath,
+    trusted: &Trusted,
+    wanted: impl FnOnce(&Content) -> bool,
+) -> Result<(), PathFault> {
+    let need = |holds: bool, fault| if holds { Ok(()) } else { Err(fault) };
+    let (header, certificate) = (&source.header, &source.certificate);
+    let place = &header.place;
+    need(
+        place.genesis_id == trusted.genesis_id && place.chain_id == trusted.chain_id,
+        PathFault::Network,
+    )?;
+    need(
+        certificate.block == block_id(header) && certificate.place == *place,
+        PathFault::Certificate,
+    )?;
+    let count = header.records.get();
+    need(path.place.get() < count, PathFault::Place)?;
+    let root = climb(
+        record_leaf(&path.record),
+        path.place.get() as usize,
+        count as usize,
+        path.siblings.as_slice(),
+    )
+    .ok_or(PathFault::Siblings)?;
+    need(
+        journal_hash(&path.before, count as u32, &root) == header.journal,
+        PathFault::Journal,
+    )?;
+    need(
+        path.record.owner == place.committee
+            && place.committee == trusted.committee
+            && wanted(&path.record.content),
+        PathFault::Record,
+    )
+}
+
+/// Первый неверный шаг проверки доказательства: docs/adr/0003-node-journal-root.md#root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyFault {
+    /// Ключ не лежит ни в одном диапазоне.
+    Range = 1,
+    /// Доказан не тот ключ, о котором спрашивали. Или показан не чужой лист, или у него другое начало пути.
+    Path = 2,
+    /// Корень другой. Шаг 3 считает его, шаг 4 сравнивает.
+    Root = 4,
+}
+
+fn bit(way: &Hash, depth: usize) -> bool {
+    way[depth / 8] >> (7 - depth % 8) & 1 == 1
+}
+
+/// Проверить доказательство ключа `wanted` по корню комитета из проверенного блока.
+/// Есть ли ключ и какое у него значение, говорит [`KeyProof::end`].
+pub fn check_key(proof: &KeyProof, wanted: &Key, root: &Hash) -> Result<(), KeyFault> {
+    let head = proof.head();
+    let row = |position: &Position| {
+        let at = write(position);
+        let holds = |row: &&Valid<Row>| row.start[..] <= at[..] && at[..] < row.end[..];
+        head.roots
+            .rows
+            .as_slice()
+            .iter()
+            .find(holds)
+            .map(|row| row.root)
+    };
+    let tree = match wanted {
+        Key::Burned(_) => Some(head.roots.service),
+        Key::Balance(key) => row(&key.position),
+        Key::Spent(key) => row(&key.position),
+    }
+    .ok_or(KeyFault::Range)?;
+
+    if head.key != *wanted {
+        return Err(KeyFault::Path);
+    }
+    let (way, siblings) = (hash(0x10, &write(wanted)), head.siblings.as_slice());
+    let own = |value: Vec<u8>| pair(0x12, &way, &hash(0x11, &value));
+    let leaf = match proof.end() {
+        End::Sum(SumEnd::Value(sum)) => own(write(sum)),
+        End::Spent(SpentEnd::Value(op_id)) => own(write(op_id)),
+        End::Sum(SumEnd::Empty(_)) | End::Spent(SpentEnd::Empty(_)) => EMPTY,
+        End::Sum(SumEnd::Other(other)) | End::Spent(SpentEnd::Other(other)) => {
+            let near = (0..siblings.len()).all(|depth| bit(&other.path, depth) == bit(&way, depth));
+            if other.path == way || !near {
+                return Err(KeyFault::Path);
+            }
+            pair(0x12, &other.path, &other.value)
+        }
+    };
+    // Сторону соседа задаёт путь искомого ключа, а не чужого листа.
+    let climbed = siblings
+        .iter()
+        .enumerate()
+        .rev()
+        .fold(leaf, |node, (depth, near)| {
+            if bit(&way, depth) {
+                pair(0x13, near, &node)
+            } else {
+                pair(0x13, &node, near)
+            }
+        });
+    if climbed == tree && committee_root(&head.roots) == *root {
+        Ok(())
+    } else {
+        Err(KeyFault::Root)
+    }
+}

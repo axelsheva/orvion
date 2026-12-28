@@ -1,4 +1,4 @@
-//! Сверка с образцами docs/d2/format-samples.json и docs/d2/format-refusals.json.
+//! Сверка с образцами docs/d2/format-samples.json, docs/d2/format-votes-samples.json и с правками к ним.
 //! Ожидаемые ответы в них дала программа автора описания, а не этот код.
 
 use crate::block::{
@@ -6,9 +6,10 @@ use crate::block::{
     Signed, Vote,
 };
 use crate::json::Json;
-use crate::node::{Boundary, Frame};
+use crate::node::{Boundary, NodeFrame};
 use crate::record::{self, Binding, Intent, Members, OpId, Permit, Record, RequestId, RequestKey};
 use crate::root::{End, Key, KeyProof, Roots, SumEnd};
+use crate::votes::{self, VoteData, VoteFrame};
 use crate::wire::{self, Wire};
 use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
 use types::Label;
@@ -38,18 +39,23 @@ fn reader(kind: &str) -> fn(&[u8]) -> Reading {
         "ключ корня" => attempt::<Key>,
         "корни комитета" => attempt::<Roots>,
         "доказательство ключа" => attempt::<KeyProof>,
-        "запись журнала узла" => attempt::<Frame>,
+        "запись журнала узла" => attempt::<NodeFrame>,
         "граница" => attempt::<Boundary>,
+        "запись журнала" => attempt::<VoteFrame>,
         _ => panic!("неизвестный вид: {kind}"),
     }
 }
 
-fn samples() -> Json {
+pub fn samples() -> Json {
     Json::read(include_str!("../../../docs/d2/format-samples.json"))
 }
 
-fn sample<T: Kind>(name: &str) -> T {
+pub fn sample<T: Kind>(name: &str) -> T {
     read(&samples().at("образцы").at(name).at("hex").hex()).unwrap()
+}
+
+pub fn vote_samples() -> Json {
+    Json::read(include_str!("../../../docs/d2/format-votes-samples.json"))
 }
 
 fn answer(reading: &Reading) -> &'static str {
@@ -68,24 +74,21 @@ fn answer(reading: &Reading) -> &'static str {
 
 #[test]
 fn every_sample_has_its_length_fields_and_bytes() {
-    let file = samples();
-    let samples = file.at("образцы").map();
-    assert_eq!(samples.len(), 59);
-    for (name, sample) in samples {
-        let bytes = sample.at("hex").hex();
-        assert_eq!(bytes.len(), sample.at("длина").number(), "{name}");
-        let (fields, again) = reader(sample.at("вид").text())(&bytes).expect(name);
-        assert_eq!(&fields, sample.at("поля"), "{name}");
-        assert_eq!(again, bytes, "{name}");
+    for (file, count) in [(samples(), 59), (vote_samples(), 49)] {
+        let samples = file.at("образцы").map();
+        assert_eq!(samples.len(), count);
+        for (name, sample) in samples {
+            let bytes = sample.at("hex").hex();
+            assert_eq!(bytes.len(), sample.at("длина").number(), "{name}");
+            let (fields, again) = reader(sample.at("вид").text())(&bytes).expect(name);
+            assert_eq!(&fields, sample.at("поля"), "{name}");
+            assert_eq!(again, bytes, "{name}");
+        }
     }
 }
 
-#[test]
-fn every_damaged_sample_gets_the_expected_answer() {
-    let (file, samples) = (
-        Json::read(include_str!("../../../docs/d2/format-refusals.json")),
-        samples(),
-    );
+/// Правки к образцам: вид отказа или «принято» с теми же байтами при записи.
+fn compare_edits(samples: &Json, file: &Json, expected_count: usize) {
     assert_eq!(file.at("редакция"), &Json::Number(1));
     let mut count = 0;
     for (name, edits) in file.at("правки").map() {
@@ -107,13 +110,27 @@ fn every_damaged_sample_gets_the_expected_answer() {
             count += 1;
         }
     }
-    assert_eq!(count, 2_257);
+    assert_eq!(count, expected_count);
+}
+
+#[test]
+fn every_damaged_sample_gets_the_expected_answer() {
+    let core = Json::read(include_str!("../../../docs/d2/format-refusals.json"));
+    compare_edits(&samples(), &core, 2_257);
+    let votes = Json::read(include_str!("../../../docs/d2/format-votes-refusals.json"));
+    compare_edits(&vote_samples(), &votes, 1_546);
 }
 
 /// Обрыв в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.
 #[test]
 fn no_byte_is_ignored_and_no_value_has_a_second_form() {
-    for (name, sample) in samples().at("образцы").map() {
+    let (core, votes) = (samples(), vote_samples());
+    let both = core
+        .at("образцы")
+        .map()
+        .iter()
+        .chain(votes.at("образцы").map());
+    for (name, sample) in both {
         let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
         // Внутри ключей и подписей разбора нет: у длинных записей берут каждый 17-й байт.
         let step = if good.len() < 1_000 { 1 } else { 17 };
@@ -216,6 +233,45 @@ fn a_broken_rule_cannot_be_built() {
     assert!(KeyProof::new(spent.head().clone(), spent.end().clone()).is_ok());
 }
 
+fn vote(name: &str) -> VoteData {
+    let bytes = vote_samples().at("образцы").at(name).at("hex").hex();
+    read::<VoteFrame>(&bytes).unwrap().data
+}
+
+/// Вид записи журнала голосов назван в коде так же, как в описании.
+#[test]
+fn every_vote_record_has_the_variant_of_the_description() {
+    use VoteData::*;
+    use votes::{AlienMessage, Stop as Why};
+    macro_rules! variants {
+        ($($name:literal $case:pat,)*) => { $(assert!(matches!(vote($name), $case), $name);)* };
+    }
+    variants! {
+        "5 подпись" Signed(_),
+        "20 готовность" Ready(_),
+        "22 остановка" Stop(Why::InvalidDecided(_)),
+        "34 остановка" Stop(Why::AlienSignature(AlienMessage::Vote(_))),
+        "остановка: чужое предложение" Stop(Why::AlienSignature(AlienMessage::Proposal(_))),
+        "остановка: чужая готовность" Stop(Why::AlienSignature(AlienMessage::Ready(_))),
+        "остановка: противоречие" Stop(Why::SplitHistory(_)),
+        "остановка: вторая подпись" Stop(Why::SecondMessage(_)),
+        "остановка: вторая готовность" Stop(Why::SecondReady(_)),
+        "остановка: повтор не сошёлся" Stop(Why::ReplayMismatch(_)),
+        "23 выход" Exit(_),
+        "1 сводка" Summary(_),
+        "3 тело блока" Block(_),
+        "9 кворум предголосов" Polka(_),
+        "13 сертификат раунда" RoundCertificate(_),
+        "25 принятый блок" Decided(_),
+        "6 вход «голос»" VoteInput(_),
+        "2 вход «предложение»" ProposalInput(_),
+        "8 вход «кворум»" PolkaInput(_),
+        "12 вход «таймер»" TimerInput(_),
+        "17 вход «отказ»" AbstainedInput(_),
+        "4 вход «значение»" ValueInput(_),
+    }
+}
+
 /// Поля одного типа легко перепутать, а образцы видят только имя из описания.
 /// Здесь имя в коде сверено с именем в описании, значения полей различны.
 macro_rules! named {
@@ -312,15 +368,39 @@ fn every_field_has_the_name_of_the_description() {
         panic!("не подача")
     };
     named!(submit.as_ref(); permit "разрешение", appeal "обращение",);
+    let point = |round, block| {
+        Some(votes::Point {
+            round: Num::new(round).unwrap(),
+            block: tag(block),
+        })
+    };
+    let VoteData::Signed(signed) = vote("5 подпись") else {
+        panic!("не подпись")
+    };
+    named!(votes::Signed { locked: point(1, 1), candidate: point(2, 2), ..(**signed).clone() };
+        locked "блокировка", candidate "возможное решение",);
+    let VoteData::Ready(ready) = vote("20 готовность") else {
+        panic!("не готовность")
+    };
+    named!(ready.message; block "блок", snapshot "снимок",);
+    let VoteData::Stop(votes::Stop::SplitHistory(history)) = vote("остановка: противоречие")
+    else {
+        panic!("не противоречие")
+    };
+    named!(history.as_ref(); first "первый", second "второй",);
+    let VoteData::Summary(summary) = vote("1 сводка") else {
+        panic!("не сводка")
+    };
+    named!(summary.as_ref(); chain_id "chain_id", committee "комитет", genesis_id "genesis_id",);
 }
 
 /// Коды выписаны из таблиц описания. Перепутанный вариант иначе виден только в `ledger`.
 #[test]
 fn every_code_has_the_byte_of_the_description() {
     use crate::block::{ProposalKind, RoundKind, VoteKind};
-    use crate::node::FrameKind;
     use crate::record::*;
     use crate::root::BalanceName;
+    use crate::votes::{ExitGround, MessageKind, ReadyKind, Timer, Validity};
     macro_rules! codes {
         ($($name:ident: $($byte:literal $case:ident)*;)*) => {
             $($(assert_eq!(wire::write(&$name::$case), [$byte], stringify!($name $case));)*)*
@@ -338,8 +418,12 @@ fn every_code_has_the_byte_of_the_description() {
         VoteKind: 0x81 Prevote 0x82 Precommit;
         ProposalKind: 0x80 Proposal;
         RoundKind: 1 Skip 2 Precommits;
+        ReadyKind: 0x83 Ready;
+        MessageKind: 0x80 Proposal 0x81 Prevote 0x82 Precommit;
+        ExitGround: 1 Recovered 2 BlockValid;
+        Timer: 1 Propose 2 Prevote 3 Precommit;
+        Validity: 1 Valid 2 Invalid;
         BalanceName: 1 Free 2 Reserved 3 OrderReserved 4 Pledged 5 AccruedFee;
-        FrameKind: 1 Block 2 Snapshot;
     }
     let moved = || Moved {
         amount: Num::new(1).unwrap(),
@@ -353,10 +437,25 @@ fn every_code_has_the_byte_of_the_description() {
 /// Коды других описаний этот читатель не принимает: журнал голосов, реестр, перенос.
 #[test]
 fn codes_of_other_formats_are_refused() {
-    let mut frame = write(&sample::<Frame>("запись журнала: снимок"));
+    let mut frame = write(&sample::<NodeFrame>("запись журнала: снимок"));
     for kind in 3..=255 {
         frame[12] = kind;
-        assert_eq!(read::<Frame>(&frame), Err(Refusal::Code), "рамка {kind}");
+        assert_eq!(
+            read::<NodeFrame>(&frame),
+            Err(Refusal::Code),
+            "рамка {kind}"
+        );
+    }
+    let votes = vote_samples();
+    let summary = votes.at("образцы").at("1 сводка").at("hex").hex();
+    for kind in (0..=255).filter(|kind| !matches!(kind, 16..=24 | 32..=37)) {
+        let mut frame = summary.clone();
+        frame[12] = kind;
+        assert_eq!(
+            read::<VoteFrame>(&frame),
+            Err(Refusal::Code),
+            "журнал голосов {kind}"
+        );
     }
     let mut record = write(&sample::<Record>("запись KA 101 HEIGHT"));
     for kind in 11..=255 {
@@ -367,8 +466,8 @@ fn codes_of_other_formats_are_refused() {
 
 #[test]
 fn journal_hashes_match_the_samples() {
-    let first: Frame = sample("запись журнала: блок");
-    let second: Frame = sample("запись журнала: снимок");
+    let first: NodeFrame = sample("запись журнала: блок");
+    let second: NodeFrame = sample("запись журнала: снимок");
     let boundary: Boundary = sample("граница");
     assert_eq!(first.expected_hash(&boundary.journal), first.hash);
     assert_eq!(second.expected_hash(&first.hash), second.hash);
@@ -376,7 +475,7 @@ fn journal_hashes_match_the_samples() {
     assert_eq!(boundary.expected_hash(), boundary.hash);
     // Чужой журнал, другой номер и другая прежняя запись дают другой хеш.
     assert_ne!(first.expected_hash(&second.hash), first.hash);
-    let moved = Frame {
+    let moved = NodeFrame {
         number: second.number,
         ..first.clone()
     };

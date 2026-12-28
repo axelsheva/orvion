@@ -3,15 +3,10 @@
 use crate::block::{Block, Quorum, certified};
 use crate::hash;
 use crate::record::{Hash, Number, Positive, Version};
-use crate::wire::{Input, Num, Refusal, Rule, Valid, Wire, code, read, record, write};
+use crate::wire::{Coded, Input, Num, Refusal, Rule, Valid, Wire, read, record, variant, write};
 
 /// Наибольшая длина данных одной записи. Блок с сертификатом меньше: до 1 314 300 байт.
 pub const DATA_MAX: u32 = 2_097_152;
-
-code! {
-    /// Коды 16–37 заняты журналом голосов.
-    FrameKind { 1 Block "блок", 2 Snapshot "снимок", }
-}
 
 record! {
     /// Принятый блок и его сертификат высоты.
@@ -54,87 +49,71 @@ impl Boundary {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FrameData {
-    Block(Box<Valid<Decided>>),
-    Snapshot(Snapshot),
+variant! {
+    /// Данные записи журнала узла. Остальные коды заняты журналом голосов.
+    NodeData {
+        1 Block(Box<Valid<Decided>>) "блок",
+        2 Snapshot(Snapshot) "снимок",
+    }
 }
 
-/// Запись журнала узла. Верен ли `hash`, чтение не проверяет: нужен хеш прежней записи.
+/// Запись журнала: узла или голосов. Верен ли `hash`, чтение не проверяет: нужен хеш прежней записи.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Frame {
+pub struct Frame<D> {
     pub number: Positive,
-    pub data: FrameData,
+    pub data: D,
     pub hash: Hash,
 }
 
-impl Frame {
+pub type NodeFrame = Frame<NodeData>;
+
+impl<D: Coded> Frame<D> {
     /// Каким обязан быть `hash` после записи с хешем `before`. У первой записи это номер журнала.
     pub fn expected_hash(&self, before: &Hash) -> Hash {
         let mut bytes = before.to_vec();
         self.number.put(&mut bytes);
-        self.data.kind().put(&mut bytes);
         self.data.put(&mut bytes);
         hash(0x40, &bytes)
     }
 }
 
-impl FrameData {
-    fn kind(&self) -> FrameKind {
-        match self {
-            Self::Block(_) => FrameKind::Block,
-            Self::Snapshot(_) => FrameKind::Snapshot,
-        }
-    }
-
-    fn put(&self, out: &mut Vec<u8>) {
-        match self {
-            Self::Block(decided) => decided.put(out),
-            Self::Snapshot(snapshot) => snapshot.put(out),
-        }
-    }
-}
-
-impl Wire for Frame {
+impl<D: Coded> Wire for Frame<D> {
     fn get(input: &mut Input<'_>) -> Result<Self, Refusal> {
         let length = u32::from_be_bytes(input.array()?);
         if !(1..=DATA_MAX).contains(&length) {
             return Err(Refusal::Limit);
         }
         let number = Wire::get(input)?;
-        let kind = FrameKind::get(input)?;
-        let data = input.take(length as usize)?;
+        // Код стоит перед данными, поэтому чужой код называют раньше обрыва данных.
+        if input.first().is_some_and(|code| !D::CODES.contains(&code)) {
+            return Err(Refusal::Code);
+        }
         Ok(Self {
             number,
-            data: match kind {
-                FrameKind::Block => FrameData::Block(read(data)?),
-                FrameKind::Snapshot => FrameData::Snapshot(read(data)?),
-            },
+            data: read(input.take(1 + length as usize)?)?,
             hash: Wire::get(input)?,
         })
     }
 
     fn put(&self, out: &mut Vec<u8>) {
-        let mut data = Vec::new();
-        self.data.put(&mut data);
-        // Пределы блока и сертификата держат данные ниже `DATA_MAX`.
-        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let data = write(&self.data);
+        // Код в длину не входит. Пределы блока и сертификата держат данные ниже `DATA_MAX`.
+        out.extend_from_slice(&(data.len() as u32 - 1).to_be_bytes());
         self.number.put(out);
-        self.data.kind().put(out);
         out.extend_from_slice(&data);
         self.hash.put(out);
     }
 
     #[cfg(test)]
     fn show(&self) -> crate::json::Json {
-        let data = match &self.data {
-            FrameData::Block(decided) => decided.show(),
-            FrameData::Snapshot(snapshot) => snapshot.show(),
+        let data = self.data.show();
+        let [kind, data] = data.list() else {
+            panic!("не вариант")
         };
         crate::json::Json::record([
             ("номер", self.number.show()),
-            ("вид", self.data.kind().show()),
-            ("данные", data),
+            ("вид", kind.clone()),
+            ("данные", data.clone()),
             ("хеш", self.hash.show()),
         ])
     }

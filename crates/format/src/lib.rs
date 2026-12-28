@@ -4,12 +4,16 @@
 
 pub mod block;
 pub mod node;
+pub mod proof;
 pub mod record;
 pub mod root;
+pub mod votes;
 mod wire;
 
 #[cfg(test)]
 mod json;
+#[cfg(test)]
+mod proof_samples;
 #[cfg(test)]
 mod samples;
 
@@ -48,8 +52,10 @@ kinds! {
     root::Key,
     root::Roots,
     root::KeyProof,
-    node::Frame,
+    node::NodeFrame,
     node::Boundary,
+    votes::ReadyMessage,
+    votes::VoteFrame,
 }
 
 /// Прочитать ровно одну запись. Её вид знает вызывающий.

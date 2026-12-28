@@ -31,11 +31,22 @@ M=[('swap fields epoch/bound_map','record.rs','        "epoch" epoch: Number,\n 
 ('header root','block.rs','"корень" root: Hash,\n        "хеш журнала" journal: Hash,','"корень" journal: Hash,\n        "хеш журнала" root: Hash,'),
 ('list max','root.rs','siblings: List<Hash, 0, 256>','siblings: List<Hash, 0, 257>'),
 ]
-for n,f,a,b in M:
-    p=F+f; s=open(p,encoding='utf8').read(); assert s.count(a)==1,(n,s.count(a))
-    open(p,'w',encoding='utf8').write(s.replace(a,b))
-    try:
-        r=subprocess.run('AWS_LC_SYS_USE_SYSTEM=0 cargo test -q -p format',shell=True,capture_output=True,text=True)
-        o=r.stdout+r.stderr; bad=re.findall(r'^    (samples::\w+)$',o,re.M)
-        print('caught' if r.returncode and bad else 'BUILD' if r.returncode else 'MISSED',n,sorted(set(bad))[:3], '' if bad else re.findall(r'^error.*',o,re.M)[:2])
-    finally: open(p,'w',encoding='utf8').write(s)
+
+
+def run(errors):
+    for n, f, a, b in errors:
+        p = F + f
+        s = open(p, encoding="utf8").read()
+        assert s.count(a) == 1, (n, s.count(a))
+        open(p, "w", encoding="utf8").write(s.replace(a, b))
+        try:
+            r = subprocess.run("AWS_LC_SYS_USE_SYSTEM=0 cargo test -q -p format", shell=True, capture_output=True, text=True)
+            o = r.stdout + r.stderr
+            bad = re.findall(r"^    (\w*samples::\w+)$", o, re.M)
+            print("caught" if r.returncode and bad else "BUILD" if r.returncode else "MISSED", n, sorted(set(bad))[:3], "" if bad else re.findall(r"^error.*", o, re.M)[:2])
+        finally:
+            open(p, "w", encoding="utf8").write(s)
+
+
+if __name__ == "__main__":
+    run(M)

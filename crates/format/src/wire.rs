@@ -25,6 +25,11 @@ pub enum Refusal {
 pub struct Input<'a>(&'a [u8]);
 
 impl<'a> Input<'a> {
+    /// Следующий байт. Он остаётся во входе.
+    pub(crate) fn first(&self) -> Option<u8> {
+        self.0.first().copied()
+    }
+
     pub(crate) fn take(&mut self, count: usize) -> Result<&'a [u8], Refusal> {
         let (taken, rest) = self.0.split_at_checked(count).ok_or(Refusal::Cut)?;
         self.0 = rest;
@@ -45,6 +50,11 @@ pub trait Wire: Sized {
     /// Поля с именами из описания: их сверяют с образцами.
     #[cfg(test)]
     fn show(&self) -> crate::json::Json;
+}
+
+/// Вариант, код которого стоит первым.
+pub trait Coded: Wire {
+    const CODES: &[u8];
 }
 
 /// Прочитать `bytes` до конца.
@@ -321,6 +331,10 @@ macro_rules! variant {
         #[derive(Clone, Debug, PartialEq, Eq)]
         pub enum $name {
             $($case($kind),)*
+        }
+
+        impl $crate::wire::Coded for $name {
+            const CODES: &[u8] = &[$($byte),*];
         }
 
         impl $crate::wire::Wire for $name {

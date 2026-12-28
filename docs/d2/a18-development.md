@@ -177,7 +177,7 @@
 <a id="built-docs"></a>
 
 **Четыре документа входят в сборку тестов:** `docs/d3/a10-ledger.md`, `docs/d3/a10-examples.md`, `docs/d4/a19-verification.md` и `docs/d4/a19-verification-examples.md`. Программы читают из них таблицы и ответы. Их правка — это изменение кода: нужен зелёный [`ci/vm.sh`](../../ci/vm.sh), а прогоны приёмки на прежней ревизии для новой не годятся.
-Тесты пакета `format` так же читают `docs/d2/format-samples.json` и `docs/d2/format-refusals.json`. Приёмки P0 они не касаются.
+Тесты пакета `format` так же читают пять файлов из `docs/d2`: `format-samples.json`, `format-refusals.json`, `format-votes-samples.json`, `format-votes-refusals.json` и `format-proofs.json`. Приёмки P0 они не касаются.
 
 <a id="commands"></a>
 
