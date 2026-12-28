@@ -68,6 +68,7 @@ name = "format"
 version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
+ "types",
 ]
 
 [[package]]

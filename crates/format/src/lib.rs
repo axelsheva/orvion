@@ -1,4 +1,19 @@
-//! Байты записей ядра P1: docs/d2/format.md. Чтение и запись добавляет orvion-x09.6.
+//! Байты записей ядра P1: docs/d2/format.md. Чтение и запись — функции [`read`] и [`write`].
+//!
+//! Чтение проверяет только сами байты. Чего оно не проверяет: docs/d2/format.md#not-read.
+
+pub mod block;
+pub mod node;
+pub mod record;
+pub mod root;
+mod wire;
+
+#[cfg(test)]
+mod json;
+#[cfg(test)]
+mod samples;
+
+pub use wire::{List, Num, Refusal, Rule, Valid, Wire, read, write};
 
 use aws_lc_rs::digest::{Context, SHA256};
 
@@ -10,22 +25,4 @@ pub fn hash(purpose: u8, data: &[u8]) -> [u8; 32] {
     let mut out = [0; 32];
     out.copy_from_slice(context.finish().as_ref());
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Стандартный пример SHA-256 для «abc»: назначение — первая буква.
-    #[test]
-    fn known_hash() {
-        let hex: String = hash(b'a', b"bc")
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(
-            hex,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-    }
 }
