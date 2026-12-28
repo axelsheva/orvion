@@ -105,9 +105,9 @@ def scan_crates(folder):
     files = sorted(pathlib.Path(folder).glob("*.crate"))
     assert files, "no .crate files"
     for path in files:
-        with tarfile.open(path, "r:gz") as crate:
+        with tarfile.open(path, "r:gz", ignore_zeros=True) as crate:
             for member in crate:
-                look(member.name, " ".join([member.name, member.linkname, member.uname, member.gname]))
+                look(member.name, " ".join([member.name, member.linkname, member.uname, member.gname, *map(str, member.pax_headers.values())]))
                 if member.isfile():
                     look(member.name, crate.extractfile(member).read().decode(errors="replace"))
     print("  crates", len(files))
