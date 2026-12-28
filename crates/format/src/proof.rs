@@ -9,9 +9,9 @@ use crate::record::{
     Algorithm, Content, Funds, Hash, Intent, OpId, Position, Positive, PublicKey, Record,
     RequestKey, Right,
 };
-use crate::root::{End, Key, KeyProof, Roots, SpentEnd, SumEnd};
+use crate::root::{End, Key, KeyProof, Roots, Row, SpentEnd, SumEnd};
 use crate::votes::Stop;
-use crate::wire::{Wire, write};
+use crate::wire::{Valid, Wire, write};
 use types::Label;
 
 const EMPTY: Hash = [0; 32];
@@ -190,7 +190,7 @@ pub struct Trusted {
 /// Проверить путь от заголовка до записи. `wanted` говорит, та ли это запись, о которой спрашивали.
 /// Успех ничего не говорит о подписях сертификата.
 pub fn check_path(
-    source: &Source,
+    source: &Valid<Source>,
     path: &RecordPath,
     trusted: &Trusted,
     wanted: impl FnOnce(&Content) -> bool,
@@ -232,8 +232,8 @@ pub fn check_path(
 pub enum KeyFault {
     /// Ключ не лежит ни в одном диапазоне.
     Range = 1,
-    /// Показан не чужой лист или лист с другим началом пути.
-    Leaf = 2,
+    /// Доказан не тот ключ, о котором спрашивали. Или показан не чужой лист, или у него другое начало пути.
+    Path = 2,
     /// Корень другой. Шаг 3 считает его, шаг 4 сравнивает.
     Root = 4,
 }
@@ -242,13 +242,13 @@ fn bit(way: &Hash, depth: usize) -> bool {
     way[depth / 8] >> (7 - depth % 8) & 1 == 1
 }
 
-/// Проверить доказательство по корню комитета из проверенного блока. Что доказано, говорит [`KeyProof::end`].
-pub fn check_key(proof: &KeyProof, root: &Hash) -> Result<(), KeyFault> {
+/// Проверить доказательство ключа `wanted` по корню комитета из проверенного блока.
+/// Есть ли ключ и какое у него значение, говорит [`KeyProof::end`].
+pub fn check_key(proof: &KeyProof, wanted: &Key, root: &Hash) -> Result<(), KeyFault> {
     let head = proof.head();
     let row = |position: &Position| {
         let at = write(position);
-        let holds =
-            |row: &&crate::Valid<crate::root::Row>| row.start[..] <= at[..] && at[..] < row.end[..];
+        let holds = |row: &&Valid<Row>| row.start[..] <= at[..] && at[..] < row.end[..];
         head.roots
             .rows
             .as_slice()
@@ -256,14 +256,17 @@ pub fn check_key(proof: &KeyProof, root: &Hash) -> Result<(), KeyFault> {
             .find(holds)
             .map(|row| row.root)
     };
-    let tree = match &head.key {
+    let tree = match wanted {
         Key::Burned(_) => Some(head.roots.service),
         Key::Balance(key) => row(&key.position),
         Key::Spent(key) => row(&key.position),
     }
     .ok_or(KeyFault::Range)?;
 
-    let (way, siblings) = (hash(0x10, &write(&head.key)), head.siblings.as_slice());
+    if head.key != *wanted {
+        return Err(KeyFault::Path);
+    }
+    let (way, siblings) = (hash(0x10, &write(wanted)), head.siblings.as_slice());
     let own = |value: Vec<u8>| pair(0x12, &way, &hash(0x11, &value));
     let leaf = match proof.end() {
         End::Sum(SumEnd::Value(sum)) => own(write(sum)),
@@ -272,7 +275,7 @@ pub fn check_key(proof: &KeyProof, root: &Hash) -> Result<(), KeyFault> {
         End::Sum(SumEnd::Other(other)) | End::Spent(SpentEnd::Other(other)) => {
             let near = (0..siblings.len()).all(|depth| bit(&other.path, depth) == bit(&way, depth));
             if other.path == way || !near {
-                return Err(KeyFault::Leaf);
+                return Err(KeyFault::Path);
             }
             pair(0x12, &other.path, &other.value)
         }

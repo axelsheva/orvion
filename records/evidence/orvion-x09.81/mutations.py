@@ -21,6 +21,10 @@ M = [
     ("вид набора", V, "self.quorum.kind == VoteKind::Prevote", "self.quorum.kind != VoteKind::Prevote || true"),
     ("таймеры", V, '2 Prevote "предголоса", 3 Precommit "голоса"', '2 Precommit "предголоса", 3 Prevote "голоса"'),
     ("блокировка и решение", V, '"блокировка" locked: Option<Point>,\n        "возможное решение" candidate: Option<Point>,', '"блокировка" candidate: Option<Point>,\n        "возможное решение" locked: Option<Point>,'),
+    ("раунд у предложения", V, "Message::Proposal(message) => (message.round, None)", "Message::Proposal(_) => (crate::Num::new(u32::MAX.into()).unwrap(), None)"),
+    ("раунд у предголоса", V, "== VoteKind::Prevote => (message.round, None)", "== VoteKind::Prevote => (crate::Num::new(u32::MAX.into()).unwrap(), None)"),
+    ("одна сеть у двух историй", V, "first.place.height == second.place.height", "first.place.height == second.place.height && first.place.genesis_id == second.place.genesis_id"),
+    ("одно имя сети у двух историй", V, "first.place.height == second.place.height", "first.place.height == second.place.height && first.place.chain_id == second.place.chain_id"),
     # Рамка
     ("код после обрыва", N, "!D::CODES.contains(&code)", "false && !D::CODES.contains(&code)"),
     # Хеши и подписанные байты
@@ -31,6 +35,7 @@ M = [
     ("набор подписал пустой голос", P, "target: Some(self.block)", "target: None"),
     ("вид подписи сертификата", P, "kind: vote.kind", "kind: crate::block::VoteKind::Precommit"),
     ("цель подписи сертификата", P, "target: vote.target", "target: None"),
+    ("число записей в одном байте", P, "&count.to_be_bytes()", "&u32::from(count as u8).to_be_bytes()"),
     # Дерево записей
     ("деление пополам", P, "count.next_power_of_two() / 2", "count / 2"),
     ("деление в другую сторону", P, "count.next_power_of_two() / 2", "count - count.next_power_of_two() / 2"),
@@ -45,9 +50,17 @@ M = [
     ("место записи", P, "path.place.get() < count", "path.place.get() <= count"),
     ("хеш журнала", P, "&root) == header.journal", "&root) != [0; 32]"),
     drop("комитет записи", P, "path.record.owner == place.committee"),
+    ("комитет заголовка", P, "path.record.owner == place.committee\n            && place.committee == trusted.committee", "path.record.owner == trusted.committee"),
     drop("ожидаемый комитет", P, "place.committee == trusted.committee"),
     drop("ожидаемая запись", P, "wanted(&path.record.content)"),
+    ("шаг 2 раньше шага 1", P, "    need(\n        place.genesis_id", "    need(certificate.block == block_id(header), PathFault::Certificate)?;\n    need(\n        place.genesis_id"),
+    ("шаг 4 раньше шага 2", P, "    need(\n        certificate.block", "    need(path.place.get() < header.records.get(), PathFault::Place)?;\n    need(\n        certificate.block"),
     # Доказательство ключа
+    ("ключ не тот, что спрашивали", P, "if head.key != *wanted", "if false"),
+    ("диапазон по ключу доказательства", P, "match wanted {", "match &head.key {"),
+    ("только первый бит чужого пути", P, "(0..siblings.len()).all(", "(0..siblings.len().min(1)).all("),
+    ("без последнего бита чужого пути", P, "(0..siblings.len()).all(", "(0..siblings.len().saturating_sub(1)).all("),
+    ("пустое дерево вместо любого", P, "if climbed == tree &&", "if (climbed == tree || climbed == EMPTY) &&"),
     ("начало диапазона не входит", P, "row.start[..] <= at[..]", "row.start[..] < at[..]"),
     ("конец диапазона входит", P, "at[..] < row.end[..]", "at[..] <= row.end[..]"),
     ("свой лист назван чужим", P, "other.path == way || !near", "!near"),

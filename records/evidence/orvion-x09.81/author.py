@@ -3,7 +3,7 @@
 Пишет docs/d2/format-votes-refusals.json и docs/d2/format-proofs.json.
 Байты и чтение берёт из программ автора описания: orvion-x09.5, orvion-x09.12 и orvion-x09.79. Правки — как в orvion-x09.6.
 Номер шага проверки считают функции path_step и key_step ниже: verify_path и verify_key автора шагов не различают,
-поэтому здесь сверено только «принять или отказать». Код Rust здесь не участвует.
+поэтому здесь сверено только «принять или отказать», а у пути — ещё и без шагов 1 и 7. Код Rust здесь не участвует.
 """
 import copy, hashlib, importlib.util, json, pathlib
 
@@ -83,11 +83,19 @@ def links(name, b, found):
         yield put("блокировка", блокировка=spot(1, "11" * 32))
         yield put("блокировка", блокировка=spot(2, "11" * 32))
         yield put("возможное решение", возможное_решение=spot(2, "11" * 32))
+    if name == "16 подпись":                          # предголос, раунд 1
+        yield put("блокировка", блокировка=spot(2, "11" * 32))
+        yield put("возможное решение", возможное_решение=spot(2, "11" * 32))
+    if name == "подпись предложения":                 # раунд 2
+        yield put("блокировка", блокировка=spot(3, "11" * 32))
+        yield put("возможное решение", возможное_решение=spot(3, "11" * 32))
     if name == "остановка: противоречие":
         _, d = core.read(votes.frame, b)["данные"]
         one, two = d["первый"], d["второй"]
         other = lambda **new: {**two, "заголовок": {**two["заголовок"], **new}}
-        for pair in ((two, one), (one, one), (one, other(h=61)), (one, other(комитет="KB"))):
+        # Сеть у двух источников читатель не сравнивает: такая запись верна, если ID идут по порядку.
+        foreign = next(x for x in (other(genesis_id=f"{n:02x}" * 32, chain_id="OTHERNET") for n in range(256)) if core.block_id(one["заголовок"]) < core.block_id(x["заголовок"]))
+        for pair in ((two, one), (one, one), (one, other(h=61)), (one, other(комитет="KB")), (one, foreign)):
             def change(v, pair=pair):
                 v["данные"] = [v["данные"][0], dict(zip(("первый", "второй"), pair))]
             yield "второй", bend(votes.frame, b, change)
@@ -114,9 +122,9 @@ def path_step(v, genesis, chain, committee, x):
     return 0 if p["запись"]["owner"] == h["комитет"] == committee and kind == "RESULT" and d["op_id"] == x else 7
 
 
-def key_step(v, root):
+def key_step(v, wanted, root):
     """docs/adr/0003-node-journal-root.md#root: номер первого неверного шага, 0 — верно. Шаги 3 и 4 дают один ответ, 4."""
-    kind, f = v["ключ"]
+    kind, f = wanted
     if kind == "сжигание":
         tree = v["корни"]["служебное дерево"]
     else:
@@ -124,7 +132,9 @@ def key_step(v, root):
         tree = next((x["корень"] for x in v["корни"]["строки"] if x["начало"] <= at < x["конец"]), None)
         if tree is None:
             return 1
-    way, near, (end, x) = core.H("ключ", core.pair_key.put(v["ключ"])), v["соседи"], v["конец"]
+    if v["ключ"] != wanted:
+        return 2
+    way, near, (end, x) = core.H("ключ", core.pair_key.put(wanted)), v["соседи"], v["конец"]
     if end == "чужой лист":
         alien = bytes.fromhex(x["путь"])
         if alien == way or any(core.bit(alien, d) != core.bit(way, d) for d in range(len(near))):
@@ -148,6 +158,11 @@ def confirmations():
     way = lambda **n: lambda v: v["путь"].update({k.replace("_", " "): y for k, y in n.items()})
     def record(**n):
         return lambda v: v["путь"]["запись"].update(n)
+    def both(one, two):
+        def change(v):
+            one(v)
+            two(v)
+        return change
     def alien_record(v):
         """Хеши сходятся, но в блоке стоит запись другого комитета."""
         h, p = v["источник"]["заголовок"], v["путь"]
@@ -155,7 +170,9 @@ def confirmations():
         top = core.climb(core.leaf_of(p["запись"]), p["место"], h["записей"], p["соседи"])
         h["хеш журнала"] = core.H("журнал", bytes.fromhex(p["прежний хеш журнала"]), h["записей"].to_bytes(4, "big"), top).hex()
         v["источник"]["сертификат"]["блок"] = core.block_id(h)
-    cases = [("верно", None, {}), ("запись другого комитета, хеши верны", alien_record, {}), ("чужая genesis", None, dict(genesis="00" * 32)), ("чужая сеть", None, dict(chain="OTHERNET")),
+    cases = [("верно", None, {}), ("запись другого комитета, хеши верны", alien_record, {}), ("запись другого комитета, его и ждали", alien_record, dict(committee="KB")),
+             ("чужая genesis и чужой сертификат", cert(блок="00" * 32), dict(genesis="00" * 32)), ("чужой сертификат и место за концом", both(cert(блок="00" * 32), way(место=4)), {}),
+             ("место за концом и нет соседа", way(место=4, соседи=near[1:]), {}), ("чужая genesis", None, dict(genesis="00" * 32)), ("чужая сеть", None, dict(chain="OTHERNET")),
              ("сертификат другого блока", cert(блок="00" * 32), {}), ("заголовок изменён", head(время=1), {}),
              *((f"место сертификата: {n}", cert(**{n: y}), {}) for n, y in (("genesis_id", "00" * 32), ("chain_id", "OTHERNET"), ("комитет", "KB"), ("epoch", 3), ("h", 42))),
              ("место за концом", way(место=4), {}), ("место другое, 3", way(место=3), {}), ("место другое, 0", way(место=0), {}),
@@ -168,7 +185,8 @@ def confirmations():
         at, cut, put = bend(t, b, change) if change else (0, 0, b"")
         v, know = core.read(t, b[:at] + put + b[at + cut:]), {**trust, **other}
         step = path_step(v, **know)
-        assert (step in (0, 1, 7)) == (not core.refused(core.verify_path, v["источник"], v["путь"])), name
+        # Шаги 1 и 7 программа автора не проверяет.
+        assert step == 1 or (step in (0, 7)) == (not core.refused(core.verify_path, v["источник"], v["путь"])), name
         rows.append([name, at, cut, put.hex(), know["genesis"], know["chain"], know["committee"], core.op_id.put(know["x"]).hex(), step])
     assert {r[-1] for r in rows} == {0, 1, 2, 4, 5, 6, 7}
     return rows
@@ -209,11 +227,15 @@ def key_proofs():
     have, none = good["остаток"], good["нет ключа, чужой лист"]
     own = core.pair(*crowd[7])
     alien = lambda way, value: ["чужой лист", {"путь": way.hex(), "хеш значения": value.hex()}]
+    last_bit = len(have["соседи"]) - 1
+    beside = next(p for p in (core.pair(*p) for p in crowd) if core.bit(p[0], last_bit) != core.bit(own[0], last_bit) and all(core.bit(p[0], d) == core.bit(own[0], d) for d in range(last_bit)))
+    assert last_bit > 0
     far = next(core.pair(*p) for p in crowd if core.bit(core.pair(*p)[0], 0) != core.bit(own[0], 0))
     leaf = core.pair(*burned[0])
     bad = {"позиция в разрыве": {**have, "ключ": ["остаток", {"позиция": where(0x95), "имя": "free"}]},
            "позиция на конце диапазона": {**have, "ключ": ["остаток", {"позиция": where(0x90), "имя": "free"}]},
-           "свой лист назван чужим": {**have, "конец": alien(*own)}, "честный путь к другому листу": {**have, "конец": alien(*far)},
+           "свой лист назван чужим": {**have, "конец": alien(*own)}, "честный путь к другому листу": {**have, "конец": alien(*far)}, "лист соседней ветви": {**have, "конец": alien(*beside)},
+           "«пусто» без соседей": {**have, "соседи": [], "конец": ["пусто", {}]},
            "ключ есть, сказано «пусто»": {**have, "конец": ["пусто", {}]}, "значение другое": {**have, "конец": ["значение", 999]},
            "значение другого ключа": {**have, "ключ": crowd[6][0]}, "нет первого соседа": {**have, "соседи": have["соседи"][1:]},
            "нет последнего соседа": {**have, "соседи": have["соседи"][:-1]}, "лишний сосед": {**have, "соседи": have["соседи"] + ["00" * 32]},
@@ -222,13 +244,16 @@ def key_proofs():
            "корень диапазона другой": {**have, "корни": {**roots, "строки": [{**r, "корень": tree(last)} for r in roots["строки"]]}},
            "дерево верно, корень комитета другой": {**have, "корни": {**roots, "служебное дерево": "00" * 32}}}
     rows = []
-    for name, v, expected in [*((n, v, CORE["общее"]["корень KA 41"]) for n, v in samples.items()), *((n, v, root) for n, v in {**good, **bad}.items()), ("ждали другой корень", have, "00" * 32)]:
-        step = key_step(v, expected)
-        assert (step == 0) == (not core.refused(core.verify_key, v, expected)), name
+    asked = [("ждали другой корень", have, have["ключ"], "00" * 32), ("ждали другой ключ", have, crowd[6][0], root), ("ждали ключ из разрыва", have, ["остаток", {"позиция": where(0x95), "имя": "free"}], root),
+             ("ждали сжигание", have, burned[0][0], root), ("нет другого ключа", none, spent(many, 99), root)]
+    for name, v, wanted, expected in [*((n, v, v["ключ"], CORE["общее"]["корень KA 41"]) for n, v in samples.items()), *((n, v, v["ключ"], root) for n, v in {**good, **bad}.items()), *asked]:
+        step = key_step(v, wanted, expected)
+        # Программа автора не знает, о каком ключе спрашивали.
+        assert wanted != v["ключ"] or (step == 0) == (not core.refused(core.verify_key, v, expected)), name
         assert (step == 0) == (name in good or name in samples), name
         b = core.key_proof.put(v)
         assert core.read(core.key_proof, b) == v
-        rows.append([name, b.hex(), expected, step])
+        rows.append([name, b.hex(), core.pair_key.put(wanted).hex(), expected, step])
     assert {r[-1] for r in rows} == {0, 1, 2, 4}
     return rows
 
@@ -257,6 +282,12 @@ def trees():
     return out
 
 
+def journals():
+    """Хеш журнала: прежний хеш, число записей, корень дерева записей."""
+    before, top = hashlib.sha256(b"before").hexdigest(), hashlib.sha256(b"root").hexdigest()
+    return [[before, n, top, core.H("журнал", bytes.fromhex(before), n.to_bytes(4, "big"), bytes.fromhex(top)).hex()] for n in (1, 256, 65_535)]
+
+
 def main():
     edits.build(votes.SAMPLES, {"запись журнала": votes.frame}, DOCS / "format-votes-refusals.json",
                 "Испорченные записи журнала голосов, TEST. Правка: поле, место, сколько байт убрать, что вставить, длина после правки, ответ чтения. Описание: docs/d2/format-votes.md#samples.",
@@ -266,7 +297,7 @@ def main():
              "ctx": {n: core.ctx(n).hex() for n in ("предложение", "предголос", "голос", "готовность", "действие", "обращение")},
              "подписанные байты": signed(),
              "ID остановок": {n: votes.stop_id(core.read(votes.frame, bytes.fromhex(s["hex"]))["данные"]) for n, s in VOTES["образцы"].items() if s["поля"]["вид"] == "остановка"},
-             "деревья записей": trees(), "путь": confirmations(), "ключ": key_proofs()}
+             "деревья записей": trees(), "хеш журнала": journals(), "путь": confirmations(), "ключ": key_proofs()}
     line = lambda v: json.dumps(v, ensure_ascii=False)
     def block(v):
         if isinstance(v, dict):

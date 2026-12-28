@@ -118,7 +118,7 @@ fn every_damaged_sample_gets_the_expected_answer() {
     let core = Json::read(include_str!("../../../docs/d2/format-refusals.json"));
     compare_edits(&samples(), &core, 2_257);
     let votes = Json::read(include_str!("../../../docs/d2/format-votes-refusals.json"));
-    compare_edits(&vote_samples(), &votes, 1_541);
+    compare_edits(&vote_samples(), &votes, 1_546);
 }
 
 /// Обрыв в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.

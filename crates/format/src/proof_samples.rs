@@ -5,7 +5,7 @@ use crate::block::{Body, Confirmation, Header, Quorum, RoundCertificate};
 use crate::json::Json;
 use crate::proof::*;
 use crate::record::{Content, Hash, Intent, OpId, Record, RequestKey};
-use crate::root::{End, KeyProof, Roots, SpentEnd, SumEnd};
+use crate::root::{Key, KeyProof, Roots};
 use crate::samples::{sample, samples, vote_samples};
 use crate::votes::{VoteData, VoteFrame};
 use crate::{Num, Valid, read, write};
@@ -60,6 +60,14 @@ fn hashes_match_the_samples() {
         journal_hash(&before, count, &record_root(&leaves)),
         header.journal
     );
+    for row in proofs().at("хеш журнала").list() {
+        let [before, count, root, expected] = row.list() else {
+            panic!("четыре поля у хеша журнала")
+        };
+        let count = count.number() as u32;
+        let got = journal_hash(&hash_of(before), count, &hash_of(root));
+        assert_eq!(got, hash_of(expected), "{count}");
+    }
 }
 
 #[test]
@@ -164,7 +172,7 @@ fn every_path_gets_the_expected_step() {
         .at("hex")
         .hex();
     let rows = file.at("путь").list();
-    assert_eq!(rows.len(), 23);
+    assert_eq!(rows.len(), 27);
     for row in rows {
         let [name, at, cut, put, genesis, chain, committee, x, step] = row.list() else {
             panic!("девять полей у проверки")
@@ -212,33 +220,28 @@ fn every_byte_of_a_path_matters() {
 fn every_key_proof_gets_the_expected_step() {
     let file = proofs();
     let rows = file.at("ключ").list();
-    assert_eq!(rows.len(), 31);
+    assert_eq!(rows.len(), 37);
     for row in rows {
-        let [name, bytes, root, step] = row.list() else {
-            panic!("четыре поля у проверки")
+        let [name, bytes, wanted, root, step] = row.list() else {
+            panic!("пять полей у проверки")
         };
         let (bytes, root) = (bytes.hex(), hash_of(root));
-        let proof: KeyProof = read(&bytes).unwrap();
-        let got = check_key(&proof, &root).map_or_else(|fault| fault as usize, |()| 0);
+        let (proof, wanted): (KeyProof, Key) =
+            (read(&bytes).unwrap(), read(&wanted.hex()).unwrap());
+        let got = check_key(&proof, &wanted, &root).map_or_else(|fault| fault as usize, |()| 0);
         assert_eq!(got, step.number(), "{}", name.text());
         if got != 0 {
             continue;
         }
-        // Каждый байт верного доказательства держит проверку. Исключение — искомый ключ в ответе «ключа нет»:
-        // тем же листом доказано отсутствие и других ключей.
-        let absent = !matches!(
-            proof.end(),
-            End::Sum(SumEnd::Value(_)) | End::Spent(SpentEnd::Value(_))
-        );
+        // Каждый байт верного доказательства держит проверку.
         for at in 0..bytes.len() {
             let mut bad = bytes.clone();
             bad[at] ^= 1;
             if let Ok(bad) = read::<KeyProof>(&bad) {
-                let other_key = absent && bad.head().key != proof.head().key;
+                let name = name.text();
                 assert!(
-                    other_key || check_key(&bad, &root).is_err(),
-                    "{}: байт {at}",
-                    name.text()
+                    check_key(&bad, &wanted, &root).is_err(),
+                    "{name}: байт {at}"
                 );
             }
         }
