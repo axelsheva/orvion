@@ -98,7 +98,7 @@ def edits(b, at, t):
         return [(at, 1, b"\2")]
     if isinstance(t, a.List):
         return [(at, 4, x.to_bytes(4, "big")) for x in sorted({t.low - 1, t.low, t.high, t.high + 1, 2 ** 32 - 1}) if x >= 0]
-    return [(at, 4, x.to_bytes(4, "big")) for x in (0, 1, 2_097_152, 2_097_153, 2 ** 32 - 1)]                                # длина данных в рамке
+    return [(at, 4, x.to_bytes(4, "big")) for x in (0, 1, 2_097_152, 2_097_153, 2 ** 32 - 1)]
 
 
 def rules(name, b, found):
@@ -130,30 +130,35 @@ def answer(t, b):
     return "принято"
 
 
-out, seen, count = {}, set(), {}
-for name, v in json.load(open(a.SAMPLES))["образцы"].items():
-    t, b = a.TYPES[v["вид"]], bytes.fromhex(v["hex"])
-    marks.clear()
-    a.read(t, b)
-    found = list(marks)
-    todo = [("", (0, len(b), b"")), ("", (len(b), 0, b"\0"))] if v["вид"] not in seen else []
-    seen.add(v["вид"])
-    for at, field, path in found:
-        if (v["вид"], path) not in seen:
-            seen.add((v["вид"], path))
-            todo += [(path, e) for e in edits(b, at, field)]
-    todo += rules(name, b, found)
-    rows = []
-    for path, (at, cut, put) in todo:
-        bad = b[:at] + put + b[at + cut:]
-        if bad != b:
-            rows.append([path, at, cut, put.hex(), len(bad), answer(t, bad)])
-            count[rows[-1][-1]] = count.get(rows[-1][-1], 0) + 1
-    if rows:
-        out[name] = rows
-line = lambda v: json.dumps(v, ensure_ascii=False)
-note = "Испорченные образцы, TEST. Правка: поле, место, сколько байт убрать, что вставить, длина после правки, ответ чтения. Описание: docs/d2/format.md#samples."
-with open(OUT, "w", encoding="utf-8") as f:
-    f.write('{"о файле": ' + line(note) + ',\n"редакция": 1,\n"правки": {\n')
-    f.write(",\n".join(line(n) + ": [\n" + ",\n".join(map(line, r)) + "]" for n, r in out.items()) + "\n}}\n")
-print("образцов", len(out), "правок", sum(map(len, out.values())), count, "полей", len(seen))
+def build(source, types, file, note, kind=lambda v: v["вид"], rules=rules):
+    """Набор правок к образцам source. kind — вид записи, у каждого вида свои поля."""
+    out, seen, count = {}, set(), {}
+    for name, v in json.load(open(source))["образцы"].items():
+        t, b, k = types[v["вид"]], bytes.fromhex(v["hex"]), kind(v)
+        marks.clear()
+        a.read(t, b)
+        found = list(marks)
+        todo = [("", (0, len(b), b"")), ("", (len(b), 0, b"\0"))] if k not in seen else []
+        seen.add(k)
+        for at, field, path in found:
+            if (k, path) not in seen:
+                seen.add((k, path))
+                todo += [(path, e) for e in edits(b, at, field)]
+        todo += rules(name, b, found)
+        rows = []
+        for path, (at, cut, put) in todo:
+            bad = b[:at] + put + b[at + cut:]
+            if bad != b:
+                rows.append([path, at, cut, put.hex(), len(bad), answer(t, bad)])
+                count[rows[-1][-1]] = count.get(rows[-1][-1], 0) + 1
+        if rows:
+            out[name] = rows
+    line = lambda v: json.dumps(v, ensure_ascii=False)
+    with open(file, "w", encoding="utf-8") as f:
+        f.write('{"о файле": ' + line(note) + ',\n"редакция": 1,\n"правки": {\n')
+        f.write(",\n".join(line(n) + ": [\n" + ",\n".join(map(line, r)) + "]" for n, r in out.items()) + "\n}}\n")
+    print("образцов", len(out), "правок", sum(map(len, out.values())), count, "полей", len(seen))
+
+
+if __name__ == "__main__":
+    build(a.SAMPLES, a.TYPES, OUT, "Испорченные образцы, TEST. Правка: поле, место, сколько байт убрать, что вставить, длина после правки, ответ чтения. Описание: docs/d2/format.md#samples.")
