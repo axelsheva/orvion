@@ -6,7 +6,7 @@ python3 stand.py vm      — в машине: полный диск, ошибк�
 python3 stand.py resets [число] — сбросы машины во время записи; python3 stand.py control — то же без фиксаций
 Вывод каждой части лежит в out/<часть>.txt. Код выхода 0 — всё совпало с ожиданием.
 """
-import json, os, pathlib, random, re, shutil, socket, subprocess, sys, time
+import json, os, pathlib, random, re, select, shutil, socket, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 JOURNAL = HERE / "journal"
@@ -181,7 +181,8 @@ def host():
 
     shutil.rmtree(WORK)
     WORK.mkdir()
-    code, text = journal("write", WORK / "small", 1, 2)
+    # У запуска 5 группы малы: 40 и 3 записи. На каждый байт журнал открывают заново.
+    code, text = journal("write", WORK / "small", 5, 2)
     code, text = journal("damage", WORK / "small")
     expect(code == 0, "порча", text)
     say(text.strip())
@@ -258,31 +259,35 @@ def remote_check(path, given, **env):
 
 def writer(path, life, given, seconds, env="", least=1):
     """Писать в машине и подтверждать каждый ответ после записи на диск хоста. Сбросить машину через `seconds` после первого ответа."""
-    process = subprocess.Popen([*SSH, f"{env} journal write {path} {life} 1000000 2>&1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
-    os.set_blocking(process.stdout.fileno(), False)
+    process = subprocess.Popen([*SSH, f"{env} journal write {path} {life} 1000000 2>&1"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
     count, deadline, rest = 0, None, ""
+    told = max([int(line.split()[2]) for line in given.read_text().splitlines() if line.startswith("answer")], default=0)
     start = time.time()
     with open(given, "a") as file:
         while deadline is None or time.time() < deadline:
-            expect_alive = process.poll() is None
-            if not expect_alive or time.time() - start > 60:
-                raise RuntimeError(f"программа остановилась сама: {rest}")
-            chunk = process.stdout.read()
-            if not chunk:
-                time.sleep(0.0002)
+            if time.time() - start > 60:
+                raise RuntimeError(f"нет ответа 60 секунд: {rest}")
+            left = 1 if deadline is None else max(0, deadline - time.time())
+            if not select.select([process.stdout], [], [], left)[0]:
                 continue
+            chunk = os.read(process.stdout.fileno(), 65536).decode()
+            if not chunk:
+                raise RuntimeError(f"программа остановилась сама: {rest}")
             *lines, rest = (rest + chunk).split("\n")
             for line in lines:
                 if line.startswith("error"):
                     raise RuntimeError(line)
                 if line.startswith(("answer", "drop", "open")):
-                    if not line.startswith("open"):
+                    count += line.startswith("answer")
+                    if line.startswith("open"):
+                        # Группу без ответа запуск принял. Теперь её тоже нельзя потерять.
+                        last = int(line.split()[2])
+                        line = f"answer {told + 1} {last} {life - 1}" if last > told else ""
+                    if line:
                         file.write(line + "\n")
                         file.flush()
                         os.fsync(file.fileno())
-                        count += line.startswith("answer")
-                    process.stdin.write("ok\n")
-                    process.stdin.flush()
+                    process.stdin.write(b"ok\n")
                 if count >= least and deadline is None:
                     deadline = time.time() + seconds
         reset()
