@@ -1,18 +1,39 @@
-"""Сверка `cargo metadata --locked --format-version 1` с A06.2: пакеты, прямые связи, внешние пакеты и цели. Вход — stdin."""
-import json, sys
+"""Сверка `cargo metadata --locked --format-version 1` с A06.2: пакеты, прямые связи, внешние пакеты и цели. Вход — stdin.
+
+Внешние пакеты сверяют с ci/external.txt: источник, имя, версия, функции, лицензия, сумма. Файлы ci/crates — с Cargo.lock.
+"""
+import hashlib, json, pathlib, sys, tomllib
 
 ALLOWED = {
     "types": set(),
     "ledger": {"types"},
     "simulator": {"types", "ledger"},
     "integration-tests": {"types", "ledger", "simulator"},
+    "format": {"aws-lc-rs"},
 }
 # Новую цель добавляют сюда тем же коммитом.
 TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"]}
 
 meta = json.load(sys.stdin)
 members = set(meta["workspace_members"])
-errors = [f"внешний пакет {p['name']}" for p in meta["packages"] if p["id"] not in members]
+here = pathlib.Path(__file__).resolve().parent
+listed = [tuple(x.strip() for x in line.split("|")) for line in (here / "external.txt").read_text(encoding="utf-8").splitlines() if line and line[0] != "#"]
+features = {n["id"]: " ".join(sorted(n["features"])) or "-" for n in meta["resolve"]["nodes"]}
+used = {(p["name"], p["version"], features[p["id"]], p["license"]) for p in meta["packages"] if p["id"] not in members}
+errors = [f"внешний пакет не из списка: {' | '.join(map(str, p))}" for p in sorted(used - {x[:4] for x in listed})]
+errors += [f"в списке, но не в сборке: {' | '.join(x[:4])}" for x in listed if x[:4] not in used]
+errors += [f"нет причины: {x[0]}" for x in listed if len(x) != 6 or not x[5]]
+errors += [f"чужой источник: {p['name']}" for p in meta["packages"]
+           if p["id"] not in members and p["source"] != "registry+https://github.com/rust-lang/crates.io-index"]
+locked = {f"{p['name']}-{p['version']}.crate": p["checksum"]
+          for p in tomllib.loads((here.parent / "Cargo.lock").read_text(encoding="utf-8"))["package"] if "source" in p}
+errors += [f"сумма не из списка: {x[0]}" for x in listed if locked.get(f"{x[0]}-{x[1]}.crate") != x[4]]
+crates = here / "crates"
+files = [f.relative_to(crates).as_posix() for f in crates.rglob("*") if not f.is_dir()]
+saved = {f: hashlib.sha256((crates / f).read_bytes()).hexdigest() for f in files if not f.startswith("index/")}
+index = {f.rsplit("/", 1)[1] for f in files if f.startswith("index/")}
+errors += [f"лишнее в индексе: {n}" for n in sorted(index - {x[0] for x in listed})]
+errors += [f"ci/crates и Cargo.lock расходятся: {n}" for n in sorted(locked.keys() | saved.keys()) if locked.get(n) != saved.get(n)]
 found = {p["name"]: p for p in meta["packages"] if p["id"] in members}
 if set(found) != set(ALLOWED):
     errors.append(f"пакеты {sorted(found)}")

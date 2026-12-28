@@ -6,6 +6,7 @@
 """
 import collections, json, os, pathlib, re, subprocess, sys, tempfile
 
+P0 = ("types", "ledger", "simulator", "integration-tests")
 PARTICIPANT = "crates/ledger/src/participant.rs"
 STATE = "crates/ledger/src/state.rs"
 DECISION = "crates/ledger/src/decision.rs"
@@ -91,12 +92,14 @@ DEFECTS = {
 
 
 def sealed(copy):
-    """Чем обычная сборка могла бы включить дефект. Пустой список — ничем."""
+    """Чем обычная сборка P0 могла бы включить дефект. Пустой список — ничем. Пакеты P1 в программы P0 не входят: ci/graph.py."""
     meta = json.loads(run(copy, "cargo", "metadata", "--locked", "--no-deps", "--format-version", "1").stdout)
-    found = [f"features у {p['name']}" for p in meta["packages"] if p["features"]]
-    found += [f"build.rs у {p['name']}" for p in meta["packages"] for t in p["targets"] if "custom-build" in t["kind"]]
+    packages = [p for p in meta["packages"] if p["name"] in P0]
+    found = [f"нет пакета P0: {name}" for name in P0 if name not in {p["name"] for p in packages}]
+    found += [f"features у {p['name']}" for p in packages if p["features"]]
+    found += [f"build.rs у {p['name']}" for p in packages for t in p["targets"] if "custom-build" in t["kind"]]
     found += [str(path.relative_to(copy)) for path in copy.rglob(".cargo")]
-    for path in sorted(copy.glob("crates/*/src/**/*.rs")):
+    for path in sorted(p for name in P0 for p in copy.glob(f"crates/{name}/src/**/*.rs")):
         code = path.read_text(encoding="utf-8").split("#[cfg(test)]\nmod tests {")[0].replace("#[cfg(test)]", "")
         words = re.findall(r"\bcfg(?:_attr)?\b!?|\benv::(?!args_os\b|current_exe\b)|\b(?:option_)?env!", code)
         found += [f"{path.relative_to(copy)}: {word}" for word in words]

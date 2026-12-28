@@ -5,6 +5,7 @@ members = [
     "crates/ledger",
     "crates/simulator",
     "crates/integration-tests",
+    "crates/format",
 ]
 
 [workspace.package]

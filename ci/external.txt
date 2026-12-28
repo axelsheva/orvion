@@ -1,0 +1,16 @@
+# Внешние пакеты СБ2, для ci/graph.py. Меняют только новой редакцией сборки: docs/d2/a18-development.md#toolchain.
+# пакет | версия | функции | лицензия | SHA-256 файла .crate | зачем
+aws-lc-rs | 1.20.0 | alloc aws-lc-sys unstable | ISC AND (Apache-2.0 OR ISC) | 2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8 | SHA-256, подпись и случайность узла: docs/adr/0004-crypto-session.md
+aws-lc-sys | 0.48.0 | unstable | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | 82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563 | код AWS-LC на C для aws-lc-rs
+zeroize | 1.9.2 | alloc default | Apache-2.0 OR MIT | 85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa | aws-lc-rs стирает им секреты из памяти
+cc | 1.16.0 | parallel | MIT OR Apache-2.0 | 7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4 | сборка: aws-lc-sys вызывает им компилятор C
+jobserver | 0.1.36 | - | MIT OR Apache-2.0 | a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2 | сборка: cc делит с Cargo число потоков
+libc | 0.2.192 | default std | MIT OR Apache-2.0 | 8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308 | сборка: вызовы ОС для cc и jobserver
+getrandom | 0.4.4 | std | MIT OR Apache-2.0 | 5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f | сборка: jobserver именует им канал в Windows
+cfg-if | 1.0.5 | - | MIT OR Apache-2.0 | 4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600 | сборка: выбор системы в getrandom
+r-efi | 7.2.0 | - | MIT OR Apache-2.0 OR LGPL-2.1-or-later | 985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4 | только UEFI: есть в Cargo.lock, в Linux не собирается
+find-msvc-tools | 0.1.18 | - | MIT OR Apache-2.0 | 4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1 | сборка: cc ищет им компилятор в Windows
+shlex | 2.0.1 | default std | MIT OR Apache-2.0 | f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba | сборка: cc разбирает им флаги
+cmake | 0.1.58 | - | MIT OR Apache-2.0 | c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678 | сборка: запасной путь aws-lc-sys, в Linux x86-64 не вызывается
+dunce | 1.0.5 | - | CC0-1.0 OR MIT-0 OR Apache-2.0 | 92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813 | сборка: пути Windows в aws-lc-sys
+pkg-config | 0.3.34 | - | MIT OR Apache-2.0 | f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548 | сборка: поиск системного AWS-LC, он выключен
