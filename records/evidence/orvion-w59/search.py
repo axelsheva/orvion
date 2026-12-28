@@ -1,8 +1,9 @@
-"""Search of orvion-w59. Usage: search.py git <label> <mirror> | search.py dolt <label> <db> | search.py range <label> <repo> <base>..<head>
+"""Search of orvion-w59. Usage: search.py git <label> <mirror> | search.py dolt <label> <db> | search.py range <label> <repo> <base>..<head> | search.py crates <label> <folder of .crate files>
 Reads local copies only. Prints kind, count and place. Values go only to hits-<label>.tsv in a new private temporary folder: delete it after use.
 The patterns lie outside Git (D15): without that file the script stops.
-The range mode reads commits only: check tag messages and ref names by hand."""
-import collections, json, pathlib, re, subprocess, sys, tempfile
+The range mode reads commits only: check tag messages and ref names by hand.
+The other modes do not open .crate files: use the crates mode for them (D22)."""
+import collections, json, pathlib, re, subprocess, sys, tarfile, tempfile
 
 HERE = pathlib.Path(tempfile.mkdtemp(prefix="orvion-search-"))
 KINDS = {k: (v["pattern"], v["control"]) for k, v in json.loads((pathlib.Path.home() / ".config/orvion/search-patterns.json").read_text()).items()}
@@ -100,8 +101,20 @@ def scan_range(repo):
     print("  commits", len(commits))
 
 
+def scan_crates(folder):
+    files = sorted(pathlib.Path(folder).glob("*.crate"))
+    assert files, "no .crate files"
+    for path in files:
+        with tarfile.open(path, "r:gz") as crate:
+            for member in crate:
+                look(member.name, " ".join([member.name, member.linkname, member.uname, member.gname]))
+                if member.isfile():
+                    look(member.name, crate.extractfile(member).read().decode(errors="replace"))
+    print("  crates", len(files))
+
+
 mode, label, src = sys.argv[1:4]
-{"dolt": scan_dolt, "git": scan_git, "range": scan_range}[mode](src)
+{"dolt": scan_dolt, "git": scan_git, "range": scan_range, "crates": scan_crates}[mode](src)
 with open(HERE / f"hits-{label}.tsv", "w") as f:
     for kind in hits:
         for place in sorted(hits[kind]):
