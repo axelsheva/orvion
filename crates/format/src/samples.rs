@@ -1,0 +1,391 @@
+//! Сверка с образцами docs/d2/format-samples.json и docs/d2/format-refusals.json.
+//! Ожидаемые ответы в них дала программа автора описания, а не этот код.
+
+use crate::block::{
+    BLOCK_MAX, Block, Body, Confirmation, Header, Index, Proposal, Quorum, RoundCertificate,
+    Signed, Vote,
+};
+use crate::json::Json;
+use crate::node::{Boundary, Frame};
+use crate::record::{self, Binding, Intent, Members, OpId, Permit, Record, RequestId, RequestKey};
+use crate::root::{End, Key, KeyProof, Roots, SumEnd};
+use crate::wire::{self, Wire};
+use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
+use types::Label;
+
+type Reading = Result<(Json, Vec<u8>), Refusal>;
+
+fn attempt<T: Kind>(bytes: &[u8]) -> Reading {
+    read::<T>(bytes).map(|value| (value.show(), write(&value)))
+}
+
+fn reader(kind: &str) -> fn(&[u8]) -> Reading {
+    match kind {
+        "намерение" => attempt::<Intent>,
+        "op_id" => attempt::<OpId>,
+        "request_id" => attempt::<RequestId>,
+        "ключ запроса" => attempt::<RequestKey>,
+        "привязка" => attempt::<Binding>,
+        "разрешение" => attempt::<Permit>,
+        "запись роли" => attempt::<Record>,
+        "предложение" => attempt::<Proposal>,
+        "голос" => attempt::<Vote>,
+        "набор подписей" => attempt::<Quorum>,
+        "сертификат раунда" => attempt::<Valid<RoundCertificate>>,
+        "заголовок блока" => attempt::<Header>,
+        "тело блока" => attempt::<Body>,
+        "подтверждение по X" => attempt::<Confirmation>,
+        "ключ корня" => attempt::<Key>,
+        "корни комитета" => attempt::<Roots>,
+        "доказательство ключа" => attempt::<KeyProof>,
+        "запись журнала узла" => attempt::<Frame>,
+        "граница" => attempt::<Boundary>,
+        _ => panic!("неизвестный вид: {kind}"),
+    }
+}
+
+fn samples() -> Json {
+    Json::read(include_str!("../../../docs/d2/format-samples.json"))
+}
+
+fn sample<T: Kind>(name: &str) -> T {
+    read(&samples().at("образцы").at(name).at("hex").hex()).unwrap()
+}
+
+fn answer(reading: &Reading) -> &'static str {
+    match reading {
+        Ok(_) => "принято",
+        Err(Refusal::Cut) => "обрыв",
+        Err(Refusal::Extra) => "лишнее",
+        Err(Refusal::Limit) => "предел",
+        Err(Refusal::Code) => "код",
+        Err(Refusal::Label) => "метка",
+        Err(Refusal::Version) => "версия",
+        Err(Refusal::Order) => "порядок",
+        Err(Refusal::Link) => "связь",
+    }
+}
+
+#[test]
+fn every_sample_has_its_length_fields_and_bytes() {
+    let file = samples();
+    let samples = file.at("образцы").map();
+    assert_eq!(samples.len(), 59);
+    for (name, sample) in samples {
+        let bytes = sample.at("hex").hex();
+        assert_eq!(bytes.len(), sample.at("длина").number(), "{name}");
+        let (fields, again) = reader(sample.at("вид").text())(&bytes).expect(name);
+        assert_eq!(&fields, sample.at("поля"), "{name}");
+        assert_eq!(again, bytes, "{name}");
+    }
+}
+
+#[test]
+fn every_damaged_sample_gets_the_expected_answer() {
+    let (file, samples) = (
+        Json::read(include_str!("../../../docs/d2/format-refusals.json")),
+        samples(),
+    );
+    assert_eq!(file.at("редакция"), &Json::Number(1));
+    let mut count = 0;
+    for (name, edits) in file.at("правки").map() {
+        let sample = samples.at("образцы").at(name);
+        let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
+        for edit in edits.list() {
+            let [field, at, cut, put, length, expected] = edit.list() else {
+                panic!("{name}: шесть полей у правки")
+            };
+            let (at, mut bad) = (at.number(), good.clone());
+            bad.splice(at..at + cut.number(), put.hex());
+            assert_eq!(bad.len(), length.number(), "{name}");
+            let reading = read(&bad);
+            let place = format!("{name}: {} {at} {}", field.text(), put.text());
+            assert_eq!(answer(&reading), expected.text(), "{place}");
+            if let Ok((_, again)) = reading {
+                assert_eq!(again, bad, "{place}");
+            }
+            count += 1;
+        }
+    }
+    assert_eq!(count, 2_257);
+}
+
+/// Обрыв в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.
+#[test]
+fn no_byte_is_ignored_and_no_value_has_a_second_form() {
+    for (name, sample) in samples().at("образцы").map() {
+        let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
+        // Внутри ключей и подписей разбора нет: у длинных записей берут каждый 17-й байт.
+        let step = if good.len() < 1_000 { 1 } else { 17 };
+        for at in (0..good.len()).step_by(step) {
+            assert!(read(&good[..at]).is_err(), "{name}: обрыв {at}");
+            let mut bad = good.clone();
+            bad[at] ^= 1;
+            if let Ok((fields, again)) = read(&bad) {
+                assert_eq!(again, bad, "{name}: байт {at}");
+                assert_ne!(&fields, sample.at("поля"), "{name}: байт {at}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_block_ends_at_its_limit() {
+    let header: Header = sample("заголовок KA 41");
+    let tick: Record = sample("запись KA 105 HEIGHT");
+    let block = |size: usize| {
+        // 38 байт — запись HEIGHT с меткой из двух букв, длина метки добирает остаток.
+        let (mut left, mut records) = (size - 203 - 14, Vec::new());
+        while left > 0 {
+            let part = if left >= 38 + 69 { 38 } else { left.min(68) };
+            let part = if left - part > 0 && left - part < 37 {
+                left - 37
+            } else {
+                part
+            };
+            let owner = Label::new(&"K".repeat(part - 36)).unwrap();
+            records.push(Record {
+                owner,
+                ..tick.clone()
+            });
+            left -= part;
+        }
+        let body = Body {
+            version: record::Version,
+            sources: List::new(vec![]).unwrap(),
+            entries: List::new(vec![]).unwrap(),
+            records: List::new(records).unwrap(),
+        };
+        Block {
+            header: header.clone(),
+            body,
+        }
+    };
+    let (fit, over) = (block(BLOCK_MAX), block(BLOCK_MAX + 1));
+    let (long, longer) = (wire::write(&fit), wire::write(&over));
+    assert_eq!((long.len(), longer.len()), (BLOCK_MAX, BLOCK_MAX + 1));
+    assert_eq!(read::<Valid<Block>>(&long).as_deref(), Ok(&fit));
+    assert_eq!(read::<Valid<Block>>(&longer), Err(Refusal::Limit));
+    assert_eq!(Valid::new(over), Err(Refusal::Limit));
+}
+
+#[test]
+fn a_certificate_holds_at_most_one_hundred_signatures() {
+    let quorum: Quorum = sample("сертификат высоты KA 41");
+    let signature = &quorum.signatures.as_slice()[0].signature;
+    let signed = |count: u64| -> Vec<Signed> {
+        let one = |n: u64| Signed {
+            index: Index::new(n % 100).unwrap(),
+            signature: signature.clone(),
+        };
+        (0..count).map(one).collect()
+    };
+    let full = Quorum {
+        signatures: Valid::new(List::new(signed(100)).unwrap()).unwrap(),
+        ..quorum.clone()
+    };
+    assert_eq!(read::<Quorum>(&write(&full)), Ok(full));
+    assert_eq!(
+        List::<Signed, 1, 100>::new(signed(101)),
+        Err(Refusal::Limit)
+    );
+    assert_eq!(List::<Signed, 1, 100>::new(vec![]), Err(Refusal::Limit));
+}
+
+/// Нарушение правила нельзя и собрать, поэтому записать его нечем.
+#[test]
+fn a_broken_rule_cannot_be_built() {
+    let label = |text| Label::new(text).unwrap();
+    let members = Members::new(vec![label("KA"), label("KA")]).unwrap();
+    assert_eq!(Valid::new(members), Err(Refusal::Order));
+    assert_eq!(Num::<2, 0, 99>::new(100), Err(Refusal::Limit));
+
+    let quorum: Quorum = sample("сертификат высоты KA 41");
+    let mut signed = quorum.signatures.as_slice().to_vec();
+    signed.reverse();
+    assert_eq!(Valid::new(List::new(signed).unwrap()), Err(Refusal::Order));
+    let source = crate::block::Source {
+        header: sample("заголовок KA 41"),
+        certificate: sample("кворум предголосов KA 41"),
+    };
+    assert_eq!(Valid::new(source), Err(Refusal::Link));
+
+    let spent: KeyProof = sample("доказательство: израсходован K1");
+    let sum = End::Sum(SumEnd::Value(Num::new(1).unwrap()));
+    assert_eq!(KeyProof::new(spent.head().clone(), sum), Err(Refusal::Link));
+    assert!(KeyProof::new(spent.head().clone(), spent.end().clone()).is_ok());
+}
+
+/// Поля одного типа легко перепутать, а образцы видят только имя из описания.
+/// Здесь имя в коде сверено с именем в описании, значения полей различны.
+macro_rules! named {
+    ($value:expr; $($field:ident $label:literal,)*) => {{
+        let value = $value;
+        let shown = value.show();
+        let fields = [$(value.$field.show()),*];
+        for (i, one) in fields.iter().enumerate() {
+            assert!(!fields[..i].contains(one), "равные значения");
+        }
+        $(assert_eq!(shown.at($label), &value.$field.show(), $label);)*
+    }};
+}
+
+#[test]
+fn every_field_has_the_name_of_the_description() {
+    fn n<const LOW: u64>(value: u64) -> Num<8, LOW, { types::MAX }> {
+        Num::new(value).unwrap()
+    }
+    let tag = |byte: u8| [byte; 32];
+    let intent = Intent {
+        source: tag(1),
+        recipient: tag(2),
+        amount: n(3),
+        expiry: n(4),
+        fee_limit: n(5),
+        ..sample("намерение C1")
+    };
+    named!(intent; source "source", recipient "recipient", amount "amount", expiry "expiry", fee_limit "fee_limit",);
+    let binding = Binding {
+        epoch: n(1),
+        bound_map: n(2),
+        fee: n(3),
+        fee_base: n(4),
+        ..sample("привязка X")
+    };
+    named!(binding; epoch "epoch", bound_map "bound_map", fee "fee", fee_base "fee_base",);
+    named!(record::Balances {
+        free: n(1),
+        reserved: n(2),
+        order_reserved: n(3),
+        pledged: n(4),
+        accrued_fee: n(5),
+        pending_credit: n(6),
+    }; free "free", reserved "reserved", order_reserved "order_reserved", pledged "pledged",
+        accrued_fee "accrued_fee", pending_credit "pending_credit",);
+    named!(record::Debit { released: n(1), accrued: n(2), burned: n(3) };
+        released "released", accrued "accrued", burned "burned",);
+    named!(record::Height { before: n(1), after: n(2), epoch: n(3) };
+        before "прежняя", after "новая", epoch "epoch",);
+    let Record {
+        content: record::Content::Read(read),
+        ..
+    } = sample("запись READ")
+    else {
+        panic!("не READ")
+    };
+    named!(record::Read { expiry: n(1), position: n(2), height: n(3), ..*read };
+        expiry "expiry", position "position", height "height",);
+    let Record {
+        content: record::Content::Deny(deny),
+        ..
+    } = sample("запись DENY")
+    else {
+        panic!("не DENY")
+    };
+    named!(record::Deny { height: n(1), fee: n(2), ..*deny }; height "height", fee "fee",);
+    named!(Header { parent: tag(1), root: tag(2), journal: tag(3), body: tag(4), ..sample("заголовок KA 41") };
+        parent "прежний", root "корень", journal "хеш журнала", body "хеш тела",);
+    let place = sample::<Header>("заголовок KA 41").place;
+    named!(crate::block::Place { epoch: n(1), height: n(2), chain_id: Label::new("A").unwrap(), committee: Label::new("B").unwrap(), ..place };
+        epoch "epoch", height "h", chain_id "chain_id", committee "комитет",);
+    named!(crate::root::Row { start: [1; 33], end: [2; 33], root: tag(3) };
+        start "начало", end "конец", root "корень",);
+    named!(crate::root::OtherLeaf { path: tag(1), value: tag(2) }; path "путь", value "хеш значения",);
+    named!(crate::node::Snapshot { version: record::Version, height: n(1), snapshot: tag(1), root: tag(2) };
+        height "h", snapshot "хеш снимка", root "корень",);
+    named!(Boundary {
+        journal: tag(1),
+        group: n(1),
+        last: n(2),
+        last_hash: tag(2),
+        end_file: n(3),
+        end_place: Num::new(4).unwrap(),
+        first_file: n(5),
+        before_first: tag(3),
+        hash: tag(4),
+        ..sample("граница")
+    }; journal "номер журнала", group "группа", last "последняя запись", last_hash "хеш последней записи",
+        end_file "файл конца", end_place "место конца", first_file "первый нужный файл",
+        before_first "хеш перед ним", hash "хеш границы",);
+    let body: Body = sample("тело KA 40");
+    let [crate::block::Entry::Submit(submit)] = body.entries.as_slice() else {
+        panic!("не подача")
+    };
+    named!(submit.as_ref(); permit "разрешение", appeal "обращение",);
+}
+
+/// Коды выписаны из таблиц описания. Перепутанный вариант иначе виден только в `ledger`.
+#[test]
+fn every_code_has_the_byte_of_the_description() {
+    use crate::block::{ProposalKind, RoundKind, VoteKind};
+    use crate::node::FrameKind;
+    use crate::record::*;
+    use crate::root::BalanceName;
+    macro_rules! codes {
+        ($($name:ident: $($byte:literal $case:ident)*;)*) => {
+            $($(assert_eq!(wire::write(&$name::$case), [$byte], stringify!($name $case));)*)*
+        };
+    }
+    codes! {
+        Priority: 1 Economy 2 Standard 3 Priority;
+        Method: 1 Submit 2 Status;
+        Side: 1 Sender 2 Recipient;
+        Reason: 1 Replay 2 Conflict 3 Insufficient 4 Recipient 5 Limit;
+        Verdict: 0 Prepared 1 Replay 2 Conflict 3 Insufficient 4 Recipient 5 Limit;
+        DenyAnswer: 1 Expired 2 FeeLimit;
+        ReadAnswer: 1 Pending 2 Commit 3 Abort 4 Unbound;
+        Basis: 1 Complete 2 SenderRefused 3 RecipientRefused 4 Expired;
+        VoteKind: 0x81 Prevote 0x82 Precommit;
+        ProposalKind: 0x80 Proposal;
+        RoundKind: 1 Skip 2 Precommits;
+        BalanceName: 1 Free 2 Reserved 3 OrderReserved 4 Pledged 5 AccruedFee;
+        FrameKind: 1 Block 2 Snapshot;
+    }
+    let moved = || Moved {
+        amount: Num::new(1).unwrap(),
+    };
+    let first = |posting: Posting| wire::write(&posting)[0];
+    assert_eq!(first(Posting::Credit(moved())), 2);
+    assert_eq!(first(Posting::Return(moved())), 3);
+    assert_eq!(first(Posting::Cancel(moved())), 4);
+}
+
+/// Коды других описаний этот читатель не принимает: журнал голосов, реестр, перенос.
+#[test]
+fn codes_of_other_formats_are_refused() {
+    let mut frame = write(&sample::<Frame>("запись журнала: снимок"));
+    for kind in 3..=255 {
+        frame[12] = kind;
+        assert_eq!(read::<Frame>(&frame), Err(Refusal::Code), "рамка {kind}");
+    }
+    let mut record = write(&sample::<Record>("запись KA 101 HEIGHT"));
+    for kind in 11..=255 {
+        record[13] = kind;
+        assert_eq!(read::<Record>(&record), Err(Refusal::Code), "запись {kind}");
+    }
+}
+
+#[test]
+fn journal_hashes_match_the_samples() {
+    let first: Frame = sample("запись журнала: блок");
+    let second: Frame = sample("запись журнала: снимок");
+    let boundary: Boundary = sample("граница");
+    assert_eq!(first.expected_hash(&boundary.journal), first.hash);
+    assert_eq!(second.expected_hash(&first.hash), second.hash);
+    assert_eq!(boundary.last_hash, second.hash);
+    assert_eq!(boundary.expected_hash(), boundary.hash);
+    // Чужой журнал, другой номер и другая прежняя запись дают другой хеш.
+    assert_ne!(first.expected_hash(&second.hash), first.hash);
+    let moved = Frame {
+        number: second.number,
+        ..first.clone()
+    };
+    assert_ne!(moved.expected_hash(&boundary.journal), first.hash);
+}
+
+/// Стандартный пример SHA-256 для «abc»: назначение — первая буква.
+#[test]
+fn known_hash() {
+    let expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    assert_eq!(hash(b'a', b"bc").show(), Json::Text(expected.into()));
+}

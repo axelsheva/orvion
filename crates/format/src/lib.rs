@@ -1,6 +1,65 @@
-//! Байты записей ядра P1: docs/d2/format.md. Чтение и запись добавляет orvion-x09.6.
+//! Байты записей ядра P1: docs/d2/format.md. Чтение и запись — функции [`read`] и [`write`].
+//!
+//! Чтение проверяет только сами байты. Чего оно не проверяет: docs/d2/format.md#not-read.
+
+pub mod block;
+pub mod node;
+pub mod record;
+pub mod root;
+mod wire;
+
+#[cfg(test)]
+mod json;
+#[cfg(test)]
+mod samples;
+
+pub use wire::{List, Num, Refusal, Rule, Valid};
 
 use aws_lc_rs::digest::{Context, SHA256};
+use wire::Wire;
+
+/// Вид записи, который читают и пишут целиком. Полей без проверенного правила здесь нет:
+/// у [`Valid`] правило выполнено, а сам [`Wire`] снаружи не виден.
+pub trait Kind: Wire {}
+
+macro_rules! kinds {
+    ($($kind:ty,)*) => { $(impl Kind for $kind {})* };
+}
+
+kinds! {
+    record::Intent,
+    record::OpId,
+    record::RequestId,
+    record::RequestKey,
+    record::Binding,
+    record::Permit,
+    record::Record,
+    // Подписанные байты: их пишут отдельно от подписи.
+    block::ProposalMessage,
+    block::VoteMessage,
+    block::Proposal,
+    block::Vote,
+    block::Quorum,
+    Valid<block::RoundCertificate>,
+    block::Header,
+    block::Body,
+    Valid<block::Block>,
+    block::Confirmation,
+    root::Key,
+    root::Roots,
+    root::KeyProof,
+    node::Frame,
+    node::Boundary,
+}
+
+/// Прочитать ровно одну запись. Её вид знает вызывающий.
+pub fn read<T: Kind>(bytes: &[u8]) -> Result<T, Refusal> {
+    wire::read(bytes)
+}
+
+pub fn write<T: Kind>(value: &T) -> Vec<u8> {
+    wire::write(value)
+}
 
 /// SHA-256 от байта назначения и данных: docs/d2/format.md#purposes.
 pub fn hash(purpose: u8, data: &[u8]) -> [u8; 32] {
@@ -10,22 +69,4 @@ pub fn hash(purpose: u8, data: &[u8]) -> [u8; 32] {
     let mut out = [0; 32];
     out.copy_from_slice(context.finish().as_ref());
     out
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// Стандартный пример SHA-256 для «abc»: назначение — первая буква.
-    #[test]
-    fn known_hash() {
-        let hex: String = hash(b'a', b"bc")
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
-        assert_eq!(
-            hex,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-    }
 }
