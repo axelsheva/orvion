@@ -1,0 +1,35 @@
+2026-12-27T01:58:21Z I1 начало
+2026-12-27T01:58:21Z I1 series window=1/4
+2026-12-27T02:03:21Z I1 warmup cycles=130486 failed=0
+2026-12-27T02:18:21Z I1 torn seed=1466778 verdict=passed exit=0 code=- steps=118 facts=1/1
+2026-12-27T02:18:21Z I1 exit=0 Окно действительно.
+2026-12-27T02:18:21Z I1 series window=2/4
+2026-12-27T02:23:21Z I1 warmup cycles=178542 failed=0
+2026-12-27T02:38:21Z I1 torn seed=1519042 verdict=passed exit=0 code=- steps=128 facts=1/1
+2026-12-27T02:38:21Z I1 exit=0 Окно действительно.
+2026-12-27T02:38:21Z I1 series window=3/4
+2026-12-27T02:43:21Z I1 warmup cycles=152345 failed=0
+2026-12-27T02:58:21Z I1 torn seed=1487392 verdict=passed exit=0 code=- steps=110 facts=1/1
+2026-12-27T02:58:21Z I1 exit=0 Окно действительно.
+2026-12-27T02:58:21Z I1 series window=4/4
+2026-12-27T03:03:21Z I1 warmup cycles=166221 failed=0
+2026-12-28T03:03:21Z I1 torn seed=46883443 verdict=passed exit=0 code=- steps=135 facts=1/1
+2026-12-28T03:03:21Z I1 exit=0 Окно действительно.
+2026-12-28T03:03:21Z I1 common cycles=466000 tail=777
+2026-12-28T03:03:21Z I1 exit=0 Серия действительна.
+2026-12-28T03:03:21Z I1 код 0
+2026-12-28T03:03:21Z I2 начало
+2026-12-28T03:03:21Z I2 series window=1/4
+2026-12-28T03:08:21Z I2 warmup cycles=160647 failed=0
+2026-12-28T03:23:21Z I2 torn seed=1449526 verdict=passed exit=0 code=- steps=116 facts=1/1
+2026-12-28T03:23:21Z I2 exit=0 Окно действительно.
+2026-12-28T03:23:21Z I2 series window=2/4
+2026-12-28T03:28:21Z I2 warmup cycles=156117 failed=0
+2026-12-28T03:43:21Z I2 torn seed=1408982 verdict=passed exit=0 code=- steps=140 facts=1/1
+2026-12-28T03:43:21Z I2 exit=0 Окно действительно.
+2026-12-28T03:43:21Z I2 series window=3/4
+2026-12-28T03:48:21Z I2 warmup cycles=158592 failed=0
+2026-12-28T04:03:21Z I2 torn seed=1460119 verdict=passed exit=0 code=- steps=146 facts=1/1
+2026-12-28T04:03:21Z I2 exit=0 Окно действительно.
+2026-12-28T04:03:21Z I2 series window=4/4
+2026-12-28T04:08:21Z I2 warmup cycles=155880 failed=0
