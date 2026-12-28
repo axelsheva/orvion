@@ -47,7 +47,7 @@ pub trait Wire: Sized {
     fn show(&self) -> crate::json::Json;
 }
 
-/// Прочитать ровно одну запись. Её вид знает вызывающий.
+/// Прочитать `bytes` до конца.
 pub fn read<T: Wire>(bytes: &[u8]) -> Result<T, Refusal> {
     let mut input = Input(bytes);
     let value = T::get(&mut input)?;

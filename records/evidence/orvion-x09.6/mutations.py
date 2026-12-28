@@ -21,6 +21,14 @@ M=[('swap fields epoch/bound_map','record.rs','        "epoch" epoch: Number,\n 
 ('list max lower','root.rs','siblings: List<Hash, 0, 256>','siblings: List<Hash, 0, 255>'),
 ('frame max lower','node.rs','(1..=DATA_MAX)','(1..DATA_MAX)'),
 ('label max lower','wire.rs','(1..=32).contains(&length)','(1..=31).contains(&length)'),
+('source and recipient','record.rs','"source" source: Right,\n        "recipient" recipient: Right,','"source" recipient: Right,\n        "recipient" source: Right,'),
+('fee and fee_base','record.rs','"fee" fee: Number,\n        "fee_base" fee_base: Number,','"fee" fee_base: Number,\n        "fee_base" fee: Number,'),
+('sides','record.rs','1 Sender "отправитель", 2 Recipient "получатель"','1 Recipient "отправитель", 2 Sender "получатель"'),
+('verdicts','record.rs','0 Prepared "PREPARED",\n        1 Replay "REPLAY",\n        2 Conflict "CONFLICT",\n        3 Insufficient','0 Prepared "PREPARED",\n        1 Replay "REPLAY",\n        2 Insufficient "CONFLICT",\n        3 Conflict'),
+('read answers','record.rs','1 Pending "PENDING", 2 Commit "COMMIT", 3 Abort','1 Abort "PENDING", 2 Commit "COMMIT", 3 Pending'),
+('permit and appeal','block.rs','"разрешение" permit: Permit,\n        "обращение" appeal: Permit,','"разрешение" appeal: Permit,\n        "обращение" permit: Permit,'),
+('postings','record.rs','2 Credit(Moved) "зачисление",\n        3 Return(Moved) "возврат"','2 Return(Moved) "зачисление",\n        3 Credit(Moved) "возврат"'),
+('header root','block.rs','"корень" root: Hash,\n        "хеш журнала" journal: Hash,','"корень" journal: Hash,\n        "хеш журнала" root: Hash,'),
 ('list max','root.rs','siblings: List<Hash, 0, 256>','siblings: List<Hash, 0, 257>'),
 ]
 for n,f,a,b in M:
