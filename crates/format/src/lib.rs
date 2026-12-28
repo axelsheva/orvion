@@ -17,7 +17,7 @@ mod proof_samples;
 #[cfg(test)]
 mod samples;
 
-pub use wire::{List, Num, Refusal, Rule, Valid};
+pub use wire::{Coded, List, Num, Refusal, Rule, Valid};
 
 use aws_lc_rs::digest::{Context, SHA256};
 use wire::Wire;

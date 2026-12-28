@@ -13,3 +13,5 @@ format src/lib.rs 19
 format doc 0
 types src/lib.rs 24
 types doc 1
+store src/lib.rs 17
+store doc 0
