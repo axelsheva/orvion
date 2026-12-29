@@ -97,6 +97,20 @@ impl<J: Disk, K: Disk> VoteLog<J, K> {
         Self::begin(keys, number, summary, || Journal::create(disk, number))
     }
 
+    /// Другая длина части нужна только тестам и опытам: новая часть должна наступать быстро.
+    #[doc(hidden)]
+    pub fn create_sized(
+        disk: J,
+        keys: K,
+        number: Hash,
+        summary: Summary,
+        size: usize,
+    ) -> Result<Self, Error> {
+        Self::begin(keys, number, summary, || {
+            Journal::create_sized(disk, number, size)
+        })
+    }
+
     fn begin(
         mut keys: K,
         number: Hash,
@@ -123,6 +137,13 @@ impl<J: Disk, K: Disk> VoteLog<J, K> {
     /// Открыть журнал после любой остановки.
     pub fn open(disk: J, keys: K) -> Result<Self, Error> {
         Self::resume(keys, |number, each| Journal::open(disk, Some(number), each))
+    }
+
+    #[doc(hidden)]
+    pub fn open_sized(disk: J, keys: K, size: usize) -> Result<Self, Error> {
+        Self::resume(keys, |number, each| {
+            Journal::open_sized(disk, Some(number), size, each)
+        })
     }
 
     fn resume(
