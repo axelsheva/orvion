@@ -672,5 +672,5 @@ pub fn table(bug: Bug) -> usize {
 fn weak_pkcs8() -> Vec<u8> {
     use ::aws_lc_rs::signature::{ML_DSA_44_SIGNING, PqdsaKeyPair};
     let pair = PqdsaKeyPair::from_seed(&ML_DSA_44_SIGNING, &[9; 32]).expect("затравка TEST");
-    pair.to_pkcs8().expect("PKCS#8").as_ref().to_vec()
+    pair.to_pkcs8v1().expect("PKCS#8").as_ref().to_vec()
 }

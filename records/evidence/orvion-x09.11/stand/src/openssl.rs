@@ -153,6 +153,7 @@ fn as_client(
     while !line.starts_with("ACCEPT") {
         line.clear();
         if out.read_line(&mut line).expect("вывод") == 0 {
+            let _ = child.wait();
             return ("OpenSSL не начал слушать".into(), String::new());
         }
     }

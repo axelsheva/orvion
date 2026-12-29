@@ -10,4 +10,5 @@ publish = false
 aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "unstable"] }
 rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
 
+# Две программы: стенд и ответы на образцы.
 [workspace]

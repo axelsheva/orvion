@@ -56,7 +56,7 @@ pub struct Node {
 pub fn pkcs8(number: u8) -> Vec<u8> {
     use ::aws_lc_rs::signature::{ML_DSA_65_SIGNING, PqdsaKeyPair};
     let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, &[number; 32]).expect("затравка TEST");
-    pair.to_pkcs8().expect("PKCS#8").as_ref().to_vec()
+    pair.to_pkcs8v1().expect("PKCS#8").as_ref().to_vec()
 }
 
 pub fn signer(pkcs8: Vec<u8>) -> Arc<dyn SigningKey> {
