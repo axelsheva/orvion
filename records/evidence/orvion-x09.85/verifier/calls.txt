@@ -1,0 +1,60 @@
+начало: 2026-12-29T12:25:11Z
+SHA-256 journal 67e6683d83287ae3c21d3047674812541170a4e8c928b40dbfaca5cf49d5012a
+SHA-256 calls.dylib 26f188f44879a605f73ab093308a44ec41877ee7237effa99197b596d7a76476
+   fullfsync part-2
+   fullfsync boundary-a
+   fullfsync boundary-b
+   fullfsync j
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write part-2
+   fullfsync part-2
+   fullfsync j
+   create part-3
+   write part-3
+   fullfsync part-3
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   create snapshot.tmp
+   write snapshot.tmp
+   fullfsync snapshot.tmp
+   rename SNAPSHOT
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   unlink part-1
+   fullfsync j
+   fullfsync j
+порядок: 45 действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC: True
+намеренная ошибка «нет фиксации записей»: поймана
+намеренная ошибка «нет фиксации каталога»: поймана
+намеренная ошибка «fsync вместо F_FULLFSYNC»: поймана
+новый журнал, первой фиксируют папку над ним: True
+вызовов: {'create': 3, 'fullfsync': 25, 'write': 16, 'rename': 1, 'unlink': 1}
+остановок процесса: 46 что застали: {'unfinished=no': 23, 'unfinished=part': 6, 'unfinished=copies': 6, 'unfinished=tail': 4, 'unfinished=snapshot': 3, 'unfinished=copies+removal': 2, 'unfinished=removal': 2}
+рваных записей: 16
+ошибок по заказу, после каждой ни ответа, ни вызова: {'create ENOSPC': 3, 'write EIO': 16, 'write ENOSPC': 16, 'fullfsync EIO': 25, 'rename EIO': 1, 'unlink EIO': 1}
+damage: байтов записей 12288, байтов границы 170, записей 43
+конец: 2026-12-29T12:27:18Z
+ВСЁ СОВПАЛО
