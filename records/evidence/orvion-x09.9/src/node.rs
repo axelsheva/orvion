@@ -50,6 +50,8 @@ pub enum Bug {
     LateCheck,
     /// Предголоса раунда `vr` не запрашивают.
     NoPolkaRequest,
+    /// После остановки историю блоков не откатывают к её точке: ошибка модели, а не узла.
+    KeepHistory,
 }
 
 impl Bug {
@@ -97,6 +99,8 @@ pub struct Outside {
     /// Когда блок попал в историю: высота и точка события. Остановка раньше этой точки его убирает.
     pub added: BTreeMap<u64, usize>,
     pub deny_until: Option<u64>,
+    /// В какой точке этого события пропал допуск.
+    pub denied: Option<usize>,
     /// Сообщения, которые слой попытался отправить во время повтора.
     pub sent_in_replay: usize,
     /// Подписи, которые узел получил от модуля подписи.
@@ -440,6 +444,7 @@ impl Layer {
             && message_kind(message) == deny.kind
         {
             outside.deny_until = Some(self.now + deny.time);
+            outside.denied = Some(self.tap.points());
         }
         outside.deny_until.is_none_or(|until| self.now >= until)
     }
@@ -896,9 +901,11 @@ impl Node {
             if let VoteData::Decided(decided) = record {
                 let at = decided.block.header.place.height.get();
                 // Остановка между записью в журнал и записью в историю: историю дополняют из журнала.
-                (outside.borrow_mut().history)
-                    .entry(at)
-                    .or_insert_with(|| (**decided).clone());
+                let outside = &mut *outside.borrow_mut();
+                outside.history.entry(at).or_insert_with(|| {
+                    outside.added.insert(at, tap.points());
+                    (**decided).clone()
+                });
                 if at + 1 == height {
                     parent = id(&decided.block);
                 }

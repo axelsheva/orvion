@@ -114,6 +114,8 @@ pub fn losses() -> bool {
 /// узел обязан остановиться без подписи. Что пришло, считает модель сети, а не узел.
 pub fn old_copies(bug: Bug) -> bool {
     let (mut known, mut late, mut same, mut double, mut faults) = (0, 0, 0, 0, 0);
+    // Из тех, к кому прежнее сообщение до допуска не пришло: остановлены позже, из них без единой новой подписи.
+    let (mut stopped, mut silent, mut stopped_double) = (0, 0, 0);
     for history in [
         History::Simple,
         History::AllLocked,
@@ -152,12 +154,17 @@ pub fn old_copies(bug: Bug) -> bool {
                 } else {
                     late += 1;
                     double += usize::from(world.has_double());
+                    if is_known {
+                        stopped += 1;
+                        silent += usize::from(world.signed(VICTIM) == signed);
+                        stopped_double += usize::from(world.has_double());
+                    }
                 }
             }
         }
     }
     println!(
-        "старая копия, {bug:?}: прежнее сообщение пришло до допуска {known}, не пришло {late}, из них два разных сообщения {double}; копия равна журналу {same}; сбоев {faults}"
+        "старая копия, {bug:?}: прежнее сообщение пришло до допуска {known}, не пришло {late}, из них остановлены позже {stopped}, без новой подписи {silent}, два разных сообщения {double}, и потом остановлены {stopped_double}; копия равна журналу {same}; сбоев {faults}"
     );
     known > 0 && late > 0 && (faults == 0) == (bug == Bug::None)
 }
@@ -165,17 +172,21 @@ pub fn old_copies(bug: Bug) -> bool {
 /// Рассылка кворума раунда 0 пропала. С запросом предголосов высоту решает раунд 1, без запроса — нет.
 pub fn requests() -> bool {
     let round = |bug| {
-        let outcome = World::new(Scenario {
+        let mut world = World::new(Scenario {
             bug,
             ..scenario(History::Asked(2), 32)
         })
-        .prepare()
-        .run(vec![], None);
-        (outcome.round, outcome.fault)
+        .prepare();
+        let mut events = 0;
+        while world.decided(VICTIM) < 1 && events < crate::world::EVENTS {
+            world.walk(1);
+            events += 1;
+        }
+        (world.decided_round(VICTIM, 1), world.halt(VICTIM))
     };
     let (asked, silent) = (round(Bug::None), round(Bug::NoPolkaRequest));
-    println!("запрос предголосов: раунд решения {asked:?}, без запроса {silent:?}");
-    asked == (1, None) && silent.0 > 1 && silent.1.is_none()
+    println!("запрос предголосов: раунд решения высоты 1 {asked:?}, без запроса {silent:?}");
+    asked == (Some(1), None) && silent.0.is_some_and(|round| round > 1) && silent.1.is_none()
 }
 
 fn records(disk: &Disk) -> usize {

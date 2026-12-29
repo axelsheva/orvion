@@ -22,11 +22,12 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use tap::{Kind, Spot};
 use world::{History, Scenario};
 
-const HISTORIES: [History; 13] = [
+const HISTORIES: [History; 14] = [
     History::Simple,
     History::SilentLeader,
     History::Locked(2),
     History::Locked(0),
+    History::Asked(2),
     History::AllLocked,
     History::Late,
     History::Denied(Kind::Proposal),
@@ -98,7 +99,7 @@ fn explore(scenarios: &[Scenario], shards: usize, threads: usize, second: bool) 
 }
 
 /// Намеренная ошибка, история, где её обязаны поймать, и признак.
-const BUGS: [(Bug, History, &str); 5] = [
+const BUGS: [(Bug, History, &str); 6] = [
     (
         Bug::SendEarly,
         History::Simple,
@@ -116,6 +117,7 @@ const BUGS: [(Bug, History, &str); 5] = [
         History::Simple,
         "отправка во время повтора",
     ),
+    (Bug::KeepHistory, History::Simple, "на диске его нет"),
 ];
 
 /// Контроли и условия дефекта #1625: что обязано получиться.

@@ -34,7 +34,8 @@ pub enum History {
     SilentLeader,
     /// В раунде 0 блокировку ставит только этот узел, остальные голосуют пусто.
     Locked(u8),
-    /// Как `Locked`, но рассылка кворума раунда 0 пропала совсем. Доходит только ответ на запрос.
+    /// Как `Locked`, но рассылка кворума раунда 0 не доходит до времени 2000, доходит только ответ на запрос.
+    /// Навсегда терять её нельзя: A08 обещает решение, только если кворум доходит до всех.
     Asked(u8),
     /// Все поставили блокировку, но голоса раунда 0 до времени 200 не доходят.
     AllLocked,
@@ -95,7 +96,7 @@ impl Scenario {
         match self.history {
             History::SilentLeader => Some((1, 0)),
             // Он нужен в раунде 0: без пустого голоса раунд не кончился бы без решения.
-            History::Locked(_) => Some((3, 165)),
+            History::Locked(_) | History::Asked(_) => Some((3, 165)),
             History::Byzantine | History::LooseBodies => None,
             _ => Some((3, 0)),
         }
@@ -333,7 +334,11 @@ impl World {
                 let is_owners = from == owner && to != owner;
                 let is_prevote = matches!(vote, Some((VoteKind::Prevote, 0, Some(_)))) && is_owners;
                 let is_polka = matches!(msg, Msg::Polka(q) if first(&q.place) && q.round.get() == 0)
-                    && if is_asked { !is_answer } else { self.now < 300 };
+                    && if is_asked {
+                        !is_answer && self.now < 2_000
+                    } else {
+                        self.now < 300
+                    };
                 let is_late = proposal == Some(0) && to == 3;
                 is_prevote || is_polka || is_late
             }
@@ -576,11 +581,9 @@ impl World {
             let opening = matches!(item.event, Event::Open(node) if node == victim);
             let before = self.height(victim);
             if is_stop {
-                self.places[victim as usize]
-                    .outside
-                    .borrow_mut()
-                    .added
-                    .clear();
+                let mut outside = self.places[victim as usize].outside.borrow_mut();
+                outside.added.clear();
+                outside.denied = None;
             }
             // Точки нужны и внутри открытия, а узла ещё нет: диск с записью точек готовят заранее.
             let shared = if opening && is_traced {
@@ -613,8 +616,18 @@ impl World {
                     let added = std::mem::take(&mut outside.added);
                     let is_kept =
                         |height: &u64| added.get(height).is_none_or(|at| *at <= stop.point);
-                    outside.history.retain(|height, _| is_kept(height));
+                    if self.scenario.bug != Bug::KeepHistory {
+                        outside.history.retain(|height, _| is_kept(height));
+                    }
+                    if outside.denied.take().is_some_and(|at| at > stop.point) {
+                        outside.deny_until = None;
+                    }
+                    let known: Vec<u64> = outside.history.keys().copied().collect();
                     drop(outside);
+                    if let Some(height) = self.unwritten(&known, &stop.disk) {
+                        let text = format!("в истории блок высоты {height}, на диске его нет");
+                        return self.outcome(Some(text), since);
+                    }
                     self.finish(node, stop.point);
                     if self.scenario.all {
                         self.stop_all(stop.disk);
@@ -656,6 +669,25 @@ impl World {
             }
         }
         self.outcome(Some("событий больше нет".into()), since)
+    }
+
+    /// Высота из `known`, решения которой на диске нет.
+    fn unwritten(&self, known: &[u64], disk: &Disk) -> Option<u64> {
+        let records = read_journal(&Tap::new(disk.clone()), self.scenario.size).ok()?;
+        let written: BTreeSet<u64> = (records.iter())
+            .filter_map(|(_, record)| match record {
+                VoteData::Decided(decided) => Some(decided.block.header.place.height.get()),
+                _ => None,
+            })
+            .collect();
+        known.iter().copied().find(|h| !written.contains(h))
+    }
+
+    /// Раунд, в котором узел решил высоту.
+    pub fn decided_round(&self, node: u8, height: u64) -> Option<u64> {
+        let outside = self.places[node as usize].outside.borrow();
+        let decided = outside.history.get(&height)?;
+        Some(decided.certificate.round.get())
     }
 
     fn height(&self, node: u8) -> Option<u64> {
@@ -819,7 +851,11 @@ impl World {
     }
 
     fn needs_victim(&self) -> bool {
-        self.scenario.three && !matches!(self.scenario.history, History::Locked(_))
+        self.scenario.three
+            && !matches!(
+                self.scenario.history,
+                History::Locked(_) | History::Asked(_)
+            )
     }
 
     /// Нарушитель: тем, кто проголосовал, он отдаёт такой же голос, а в своём раунде шлёт четыре блока.
