@@ -1,0 +1,74 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+== Пакеты и Rust
+== Паспорт среды, снимок архива 20261213T000000Z
+сверено: пакет gcc: 4:13.2.0-7ubuntu1
+сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
+сверено: пакет binutils: 2.42-4ubuntu2.11
+сверено: пакет libc6-dev: 2.39-0ubuntu8.13
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
+сверено: commit: 4fd2a78410668bb604e85d90fdfa3eb72a4e7263
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+== Команда 1: rustc -Vv
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+== Команда 1: cargo --version
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+== Команда 1: rustfmt --version
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+== Команда 1: cargo clippy --version
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+== Команда 2: cargo fetch --locked
+код 0
+сверено: дерево и Cargo.lock не изменились
+== Команда 3: cargo metadata --locked --format-version 1
+код 0
+пакетов 5, прямых связей 7, внешних пакетов 14, ошибок 0
+== Команда 4: cargo fmt --all -- --check
+код 0
+== Команда 5: cargo build --workspace --locked
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+код 0
+сверено: предупреждений нет
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+код 0
+сверено: предупреждений нет
+сверено: T02, функций в списке: 16
+== Команда 8: cargo test --locked -p integration-tests --test t02 -- --show-output
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.55s
+код 0
+сверено: предупреждений нет
+сверено: T02, итог: test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+сверено: T02, матрица: T02: случаев матрицы 240
+сверено: T02, процесс: T02: остановок процесса 122
+== Команда 9: cargo test --workspace --locked
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 180 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.62s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.11s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.50s
+test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 225 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.71s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+код 0
+сверено: предупреждений нет
+== Команда 9: cargo test --locked -p integration-tests compare -- --show-output
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 177 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 19 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.00s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+ВСЁ СОВПАЛО
