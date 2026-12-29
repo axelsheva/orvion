@@ -1,5 +1,6 @@
 //! Операция, запрос и запись роли: docs/d2/format.md#operation, docs/d2/format.md#record.
 
+use crate::registry::{Cancel, Checkpoint, Close, Freeze, Handover, Plan, ReadyRecord};
 use crate::wire::{List, Num, Refusal, Rule, Valid, code, only, record, variant};
 use types::{Label, MAX};
 
@@ -202,7 +203,7 @@ record! {
 }
 
 variant! {
-    /// Вид записи. Коды 11–30 заняты записями из других описаний.
+    /// Вид записи. Коды 13–19 описаны в docs/d2/format-net.md#registry, коды 11, 12 и 20–30 дают отказ.
     Content {
         1 Bind(Box<Bind>) "BIND",
         2 Link(Box<Link>) "LINK",
@@ -214,6 +215,13 @@ variant! {
         8 Height(Height) "HEIGHT",
         9 Outcome(Box<Outcome>) "RESULT",
         10 Apply(Box<Apply>) "APPLY",
+        13 Plan(Box<Plan>) "PLAN",
+        14 Close(Box<Close>) "CLOSE",
+        15 Ready(Box<ReadyRecord>) "READY",
+        16 Handover(Box<Handover>) "HANDOVER",
+        17 Checkpoint(Box<Checkpoint>) "POINT",
+        18 Freeze(Freeze) "FREEZE",
+        19 Cancel(Cancel) "CANCEL",
     }
     /// Ссылка на запись.
     Ground {
