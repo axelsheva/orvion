@@ -97,6 +97,7 @@ fn t07_gives_the_catalog_numbers() {
     assert_eq!(only(&out, "member"), members);
     assert_eq!(only(&out, "members"), ["members 5 5000"]);
     assert_eq!(only(&out, "price"), ["price 170"]);
+    assert_eq!(only(&out, "capture"), ["capture skipped"]);
     let years = only(&out, "year");
     assert_eq!(years.len(), 40);
     assert_eq!(years[0], "year 1 1/20 4999999999999 104999999999998");
@@ -467,6 +468,59 @@ fn state_from_the_launch() {
     );
 }
 
+/// Входы у самого края: каждый верен, хотя похож на отказ.
+#[test]
+fn accepted_at_the_edge() {
+    // Раздача есть, а состава нет: годам этого достаточно.
+    let out = run(&(five("", ALL) + "years launch 0\nquota launch 366 367\n"));
+    assert_eq!(only(&out, "year").len(), 20);
+    assert_eq!(only(&out, "quota"), ["quota 2 1 2 24452054794"]);
+    // `accrued` идёт и за `state launch`.
+    let launch = five(STAKES, ALL);
+    assert!(run(&format!("{launch}state launch\naccrued c1 0 0\n")).ends_with(" 0 0 0 0\n"));
+    assert_eq!(
+        run(&format!("{launch}state launch\naccrued c1 1 0\n")),
+        "refused 29 SUM state\n"
+    );
+    // Один ключ — и валидатор, и исполнитель. Порядок ответа — по именам.
+    let close = "close 1000 0 2\nvalidator b 1\nvalidator a 1\nworker b 1\nworker a 1\n";
+    let out = run(&format!("state 0 0 0 0 0 0 0 0 0\n{close}"));
+    let paid = [
+        "validator a 350 0",
+        "validator b 350 0",
+        "worker a 150 0",
+        "worker b 150 0",
+    ];
+    assert_eq!(only(&out, "paid"), paid.map(|line| format!("paid {line}")));
+    // Реестр начисляет и сам себе.
+    let out = run("state 100 0 100 0 0 0 0 0 0\ncharge registry 11 3\n");
+    assert_eq!(last(&out), "state 100 5 86 0 0 0 0 9 0 0");
+    assert_eq!(run("share 0 5 0\n"), "share 0/1\n");
+    assert_eq!(run("burned 7 7\n"), "burned 0\n");
+    // По emission.py: от 101 при сжигании 6 к концу года 20 остаётся ровно 0, а от 100 уже не хватает.
+    assert_eq!(last(&run("years 101 6\n")), "year 20 1/100 0 0");
+    assert_eq!(run("years 100 6\n"), "refused 12 STATE years\n");
+    // S с выпуском 1050 больше MAX 1000, но после сжигания — ровно 1000.
+    let out = with(&SMALL, "years 1000 50\n");
+    assert_eq!(out.lines().next(), Some("year 1 1/20 50 1000"));
+    // Баллы снятого ключа в сумму не входят.
+    let caught = "launch\nclass cpu 999999999999999999\nreceipt A cpu 1 3,57 3\n";
+    assert_eq!(run(caught), "points A 0\nlaunch none\n");
+    // Нулевой пул и нулевая заявка верны.
+    assert_eq!(
+        only(&with(&SMALL[1..], &launch), "supply"),
+        ["supply 0 rest 0"]
+    );
+    let zero = STAKES.replace("P5 1000000000", "P5 0");
+    assert_eq!(only(&run(&five(&zero, ALL)), "members"), ["members none"]);
+}
+
+/// MAX = 1000. Пул тогда тоже мал.
+const SMALL: [(&str, &str); 2] = [
+    ("max 999999999999999999", "max 1000"),
+    ("pool 100000000000000", "pool 0"),
+];
+
 /// Каждый вид отказа: тело после профиля и ответ. Первая строка тела — двенадцатая.
 #[test]
 fn refusals() {
@@ -506,6 +560,12 @@ fn refusals() {
         ("charge c1 1 0\n", "12 ORDER charge"),
         ("launch\nsynced A\nstake A 1 O\n", "14 ORDER stake"),
         ("launch\nclass cpu 0\n", "13 RANGE class"),
+        (
+            "launch\nclass cpu 1\nreceipt A cpu 1 3,57 -\nclass gpu 1\n",
+            "15 ORDER class",
+        ),
+        ("launch\nsynced a+b\n", "13 FORM synced"),
+        ("points P1 1\n", "12 FORM ?"),
         (
             "launch\nclass cpu 1\nreceipt A cpu 0 3,57 -\n",
             "14 RANGE receipt",
@@ -579,6 +639,7 @@ fn refusals() {
             "close 0 0 1\nworker e1 1\nvalidator v1 1\n",
             "15 ORDER validator",
         ),
+        ("close 0 0 9\nworker e1 0\n", "14 RANGE worker"),
         ("collect registry\n", "13 REFERENCE collect"),
         ("collected registry\n", "13 REFERENCE collected"),
         ("returned registry\n", "13 REFERENCE returned"),
@@ -641,6 +702,18 @@ fn refusals_of_the_head() {
         );
     }
     assert_eq!(with(&[("price 170", "price 0")], ""), "");
+    // Числа дроби тоже не больше MAX. Чужое место важнее большого числа.
+    let fraction = [SMALL[0], SMALL[1], ("alpha 7/10", "alpha 7/1001")];
+    assert_eq!(with(&fraction, ""), "refused 7 RANGE profile\n");
+    assert_eq!(
+        with(&SMALL, "charge c1 1001 0\n"),
+        "refused 12 ORDER charge\n"
+    );
+    // Сумма остатков больше MAX — это нарушенное равенство, а не переполнение.
+    assert_eq!(
+        with(&SMALL, "state 1000 0 1000 1 0 0 0 0 0\n"),
+        "refused 12 SUM state\n"
+    );
 }
 
 /// MAX действует на баллы, но не на промежуточное произведение E × b.

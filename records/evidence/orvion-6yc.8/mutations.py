@@ -86,6 +86,28 @@ M = [
     ("квота разных лет", "input.rs", "known && first.div_ceil(DAYS) == last.div_ceil(DAYS)", "known"),
     ("баллов больше C", "input.rs", "done + points <= close.works", "done + points <= close.works + 1"),
     ("сбор у реестра", "input.rs", "                check(name != REGISTRY, Code::Reference)?;\n", "                check(!name.is_empty(), Code::Reference)?;\n"),
+    # ошибки независимого читателя
+    ("нет строки capture", "launch.rs", "capture skipped\\nprice {}", "price {}"),
+    ("paid в порядке строк", "books.rs", "let paid: BTreeMap<_, _> = list", "let paid: Vec<_> = list"),
+    ("годам нужен состав", "lib.rs", ".or(started.as_ref()", ".or(started.as_ref().filter(|r| !r.members.is_empty())"),
+    ("accrued после state launch запрещён", "input.rs", '["state", "launch"] => (READY, REQUEST, STATE, Line::State(None))', '["state", "launch"] => (READY, REQUEST, EVENT, Line::State(None))'),
+    ("class после receipt", "input.rs", "            LAUNCH,\n            CLASS,\n            CLASS,", "            LAUNCH,\n            RECEIPT,\n            CLASS,"),
+    ("MAX раньше места", "input.rs", "    if !(from..=to).contains(stage) {", "    if *stage >= place::READY && f.numbers.iter().any(|n| *n > input.profile.max) {\n        return Err(Code::Range);\n    }\n    if !(from..=to).contains(stage) {"),
+    ("один ключ в двух видах запрещён", "input.rs", "            let worker = matches!(line, Line::Worker(..));\n", "            let worker = matches!(line, Line::Worker(..));\n            check(!worker || close.validators.iter().all(|(known, _)| *known != key), Code::Repeat)?;\n"),
+    ("исполнитель с 0 баллов", "input.rs", "points > 0 && (!worker", "(points > 0 || worker) && (!worker"),
+    ("списание у реестра запрещено", "books.rs", "        take(&mut self.free, base + extra)?;\n", "        if committee == REGISTRY {\n            return Err(Code::State);\n        }\n        take(&mut self.free, base + extra)?;\n"),
+    ("нулевая доля — none", "years.rs", "    if all == 0 {", "    if all == 0 || orders == 0 {"),
+    ("сжечь ровно всё нельзя", "years.rs", "        .checked_sub(burn)\n", "        .checked_sub(burn)\n        .filter(|end| *end > 0 || burn == 0)\n"),
+    ("burned без остатка", "input.rs", "rest <= supply", "rest < supply"),
+    ("S с выпуском сверен до сжигания", "years.rs", "let end = (supply + issue(supply, year))", "let end = within(supply + issue(supply, year), profile.max)?"),
+    ("MAX не действует на дроби", "input.rs", "Line::Profile(0 | 1, _)", "Line::Profile(0 | 1 | 5 | 6, _)"),
+    ("переполнение у снятого ключа", "launch.rs", "        let mut sum = 0;\n", "        let mut sum = 0;\n        within(own.iter().sum(), profile.max)?;\n"),
+    ("пул 0 отклонён", "input.rs", '"unit" | "max" | "batch" | "weight" => value > 0', '"unit" | "max" | "pool" | "batch" | "weight" => value > 0'),
+    ("заявка 0 отклонена", "input.rs", "launch.stakes.push((key, amount, operator)),", "{\n            check(amount > 0, Code::Range)?;\n            launch.stakes.push((key, amount, operator));\n        }"),
+    ("слово synced скрыто", "input.rs", '    "synced",\n', '    "synced?",\n'),
+    ("сумма остатков больше MAX — OVERFLOW", "books.rs", "    books.check().map_err(first)?;\n", "    within(books.free + books.bound, profile.max).map_err(first)?;\n    books.check().map_err(first)?;\n"),
+    ("quota launch берёт пул", "lib.rs", "supply(given).and_then(|s| years::quota(", "Ok(given.unwrap_or(profile.pool)).and_then(|s| years::quota("),
+    ("названо слово вывода", "input.rs", '    "end",\n', '    "points",\n'),
 ]
 
 
