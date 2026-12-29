@@ -108,6 +108,14 @@ def rules(name, b, found):
     u32 = lambda x: x.to_bytes(4, "big")
     kind = fields_of(name).get("содержание", [""])[0]
     low, high = bytes(33), b"\xff" * 33
+    # Правка одного поля ставит чужим кодом только 0 и 255. Здесь все соседние и пропущенные коды, один раз на поле
+    for at, field, path in found:
+        if isinstance(field, core.Code) and "/запись/" not in path:
+            top = max(field.by)
+            for x in range(1 if top < 64 else top - 1, top + 3):
+                if x not in field.by and (path, x) not in codes:
+                    codes.add((path, x))
+                    yield path.split("/")[-1], swap(at, bytes([x]))
     # Правки связи — один раз на каждый вид с тем же набором полей
     shape = (SAMPLES[name]["вид"], kind, fields_of(name).get("метод"), tuple(x[2] for x in found if "/запись/" not in x[2]))
     if shape in done:
@@ -188,6 +196,13 @@ def rules(name, b, found):
         half = total // 2
         for one, two in (((a, half), (z, total - half)), ((z, half), (a, total - half)), ((a, half), (a, total - half)), ((a, busy), (z, 0)), ((a, busy), (z, 1)), ((a, core.MAX), (z, core.MAX)), ((a, core.MAX), (a, core.MAX))):
             yield "вклады", (at, 4 + 41 * len(shares), u32(2) + one[0] + u64(one[1]) + two[0] + u64(two[1]))
+        # Порядок вкладов называют раньше поля за ними, правило итогов — раньше поля за итогами
+        after = spot("контракт")[0]
+        assert after == at + 4 + 41 * len(shares)
+        yield "вклады", (at, after + 1 - at, u32(2) + z + u64(half) + a + u64(half) + b"\1")
+        if kind == "WINDOW":
+            source = spot("источник")[0]
+            yield "занято", (used, source + 1 - used, u64(space + 1) + b[used + 8:source] + b"\3")
     if spot("горячий ключ/вес"):
         weight, used = spot("горячий ключ/вес")[0], spot("горячий ключ/занято")[0]
         for x, y in ((5, 5), (6, 5), (1, core.MAX), (core.MAX, 1)):
@@ -292,7 +307,7 @@ def repeats(name, b, found):
         yield "часть/данные", at, m.PART + 1, at + 4, size - 1, m.PART // 64, 4, [bytes(60), b""], []
 
 
-done = set()
+done, codes = set(), set()
 
 
 def long_lists():
