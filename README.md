@@ -31,7 +31,7 @@ python3 emission.py --annual-burn 1000000000000 > burn.csv
 
 | Что | Лицензия |
 |---|---|
-| Код: `emission.py`, файлы `.py`, `.sh` и `sb1/user-data` в `records/`, пакеты Orvion в `crates/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `mise.toml` и `mise.lock` в корне, проверки в `ci/` и `scripts/` | [Apache-2.0](LICENSE), [D12](docs/d1/decisions.md#d12) |
+| Код: `emission.py`, программы в `records/` — файлы `.py`, `.sh`, `.rs`, `.go`, `.c`, `Cargo.toml`, `Cargo.lock`, `go.mod`, `rust-toolchain.toml` и `sb1/user-data`, пакеты Orvion в `crates/`, `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `mise.toml` и `mise.lock` в корне, проверки в `ci/` и `scripts/` | [Apache-2.0](LICENSE), [D12](docs/d1/decisions.md#d12) |
 | `ci/crates/` — чужие пакеты Rust без изменений | У каждого своя: [список](ci/external.txt). Тексты лежат внутри файлов `.crate` |
 | `Orvion_SRS_RU_v0.1.md` и вся папка `docs/`, вместе с таблицами CSV | [CC BY 4.0](LICENSE-docs.txt), [D14](docs/d1/decisions.md#d14). Укажите автора и ссылку на этот репозиторий |
 | `LICENSE`, `LICENSE-docs.txt` и `.beads/LICENSE-beads.txt` | Тексты самих лицензий, их не меняют |
@@ -41,6 +41,6 @@ python3 emission.py --annual-burn 1000000000000 > burn.csv
 ## Как идёт работа
 
 - Код, документы и задачи лежат в этом репозитории. Задачи ведут в Beads, их выгрузка — `.beads/issues.jsonl`.
-- Репозиторий открыт с 23 декабря 2026 года, поэтому код P0 открыт с первого коммита. Этап P0 закрыт 28 декабря 2026 года, [сводка](records/reports/2026-12-28-orvion-kls.48.md) называет и то, чего он не доказал. Пока это workspace из четырёх пакетов: в `types` есть значения, намерение и чтение учебных строк, в `integration-tests` — вторая программа чтения и последовательный эталон, в `ledger` — записи журнала, свёртка состояния роли и правила участников и D, в `simulator` — вход прогона, часы, генератор, отправитель K, судьба сообщений, носитель и ведущий. Наблюдатель и [цель T02](docs/d4/a19-verification.md#t02) лежат в `integration-tests`. Основание — [D10](docs/d1/decisions.md#d10) и [D15](docs/d1/decisions.md#d15).
+- Репозиторий открыт с 23 декабря 2026 года, поэтому код P0 открыт с первого коммита. Этап P0 закрыт 28 декабря 2026 года, [сводка](records/reports/2026-12-28-orvion-kls.48.md) называет и то, чего он не доказал. Сейчас это workspace из восьми пакетов. Четыре из них — код P0: в `types` есть значения, намерение и чтение учебных строк, в `integration-tests` — вторая программа чтения и последовательный эталон, в `ledger` — записи журнала, свёртка состояния роли и правила участников и D, в `simulator` — вход прогона, часы, генератор, отправитель K, судьба сообщений, носитель и ведущий. Наблюдатель и [цель T02](docs/d4/a19-verification.md#t02) лежат в `integration-tests`. Четыре пакета P1: `format` читает и пишет байты записей, `store` ведёт журнал узла, `votes` — журнал голосов, `time` считает точное время валидатора. [Их устройство](docs/d2/a06-architecture.md#packages). Основание — [D10](docs/d1/decisions.md#d10) и [D15](docs/d1/decisions.md#d15).
 - Изменения в `main` отправляют владелец и агент владельца. Агент отправляет только проверенную работу и выгрузки трекера, без force, в границах [D15](docs/d1/decisions.md#d15). В `main` на Forgejo изменение попадает через запрос на слияние по [D20](docs/d1/decisions.md#d20).
 - Порядок чужих изменений ещё не решён.
