@@ -551,7 +551,7 @@ fn stops_and_exits_survive_a_restart_at_once() {
         // Вторая остановка той же причины места не занимает.
         log.stop(stop.clone()).unwrap();
         let mut log = open(&model).unwrap();
-        assert_eq!(log.state().stops(), [stop.clone()]);
+        assert_eq!(log.state().stops(), std::slice::from_ref(&stop));
         assert_eq!(sign(&mut log, vote(60, 0, 0, 1), 1).unwrap(), None);
 
         let ground = if matches!(stop, Stop::InvalidDecided(_)) {

@@ -5,7 +5,7 @@
 [D2](README.md) · [Первая сборка](#a18-1) · [Проверки](#a18-2) · [Исходники и выпуск](#a18-3) · [Сообщение о дефекте](#disclosure)
 
 **Старт для нового разработчика.** Первое задание — ORV-01, первый пакет — `types`. Первый проверяемый результат — обе ветви T02 с восстановлением.
-Сейчас есть workspace Rust из шести пакетов: четыре пакета P0, `format` для [байтов P1](format.md) и `store` для [журнала узла](../adr/0003-node-journal-root.md). В `types` лежат значения, намерение, запрос и чтение учебных строк, в `integration-tests` — вторая программа чтения от другого автора и сверка обеих по [ДП-07](../d4/a19-verification.md#p0-pairs). В `ledger` лежат записи журнала и свёртка состояния роли, в `simulator` — вход прогона, часы, генератор и отправитель K. Прогон по seed, набор seed и повтор трассы запускает [программа `p0`](../d4/a19-verification.md#commands). Девять команд выполняет [сервер CI](#ci) на каждом изменении, кроме выгрузки трекера `.beads/`. Для изменения кода их выполняет ещё и `ci/vm.sh`. Цель [T02](../d4/a19-verification.md#t02) лежит в `integration-tests`, в ней 14 именованных случаев, матрица остановок и остановки процесса.
+Сейчас есть workspace Rust из семи пакетов: четыре пакета P0, `format` для [байтов P1](format.md), `store` для [журнала узла](../adr/0003-node-journal-root.md) и `votes` для [правила подписи](../adr/0002-bft-votes.md#rule). В `types` лежат значения, намерение, запрос и чтение учебных строк, в `integration-tests` — вторая программа чтения от другого автора и сверка обеих по [ДП-07](../d4/a19-verification.md#p0-pairs). В `ledger` лежат записи журнала и свёртка состояния роли, в `simulator` — вход прогона, часы, генератор и отправитель K. Прогон по seed, набор seed и повтор трассы запускает [программа `p0`](../d4/a19-verification.md#commands). Девять команд выполняет [сервер CI](#ci) на каждом изменении, кроме выгрузки трекера `.beads/`. Для изменения кода их выполняет ещё и `ci/vm.sh`. Цель [T02](../d4/a19-verification.md#t02) лежит в `integration-tests`, в ней 14 именованных случаев, матрица остановок и остановки процесса.
 
 <a id="a18-1"></a>
 
@@ -189,7 +189,7 @@
 <a id="built-docs"></a>
 
 **Четыре документа входят в сборку тестов:** `docs/d3/a10-ledger.md`, `docs/d3/a10-examples.md`, `docs/d4/a19-verification.md` и `docs/d4/a19-verification-examples.md`. Программы читают из них таблицы и ответы. Их правка — это изменение кода: нужен зелёный [`ci/vm.sh`](../../ci/vm.sh), а прогоны приёмки на прежней ревизии для новой не годятся.
-Тесты пакета `format` так же читают пять файлов из `docs/d2`: `format-samples.json`, `format-refusals.json`, `format-votes-samples.json`, `format-votes-refusals.json` и `format-proofs.json`. Приёмки P0 они не касаются.
+Тесты пакета `format` так же читают пять файлов из `docs/d2`: `format-samples.json`, `format-refusals.json`, `format-votes-samples.json`, `format-votes-refusals.json` и `format-proofs.json`. Тесты пакета `votes` читают `format-votes-samples.json`. Приёмки P0 они не касаются.
 Перебор сбоев в тестах `store` обычно идёт на два сбоя подряд или на один. Глубже: `STORE_FAULTS=3 cargo test --release -p store -- --nocapture`.
 
 <a id="commands"></a>
