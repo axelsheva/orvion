@@ -124,16 +124,12 @@ fn sign_ready(log: &mut Log, message: ReadyMessage, tag: u8) -> Result<Option<u8
 
 fn begin(model: &Model) -> Result<Log, Error> {
     let disk = model.clone();
-    VoteLog::begin(model.other("keys"), ID, summary(), || {
-        Journal::create_sized(disk, ID, SIZE)
-    })
+    VoteLog::create_sized(disk, model.other("keys"), ID, summary(), SIZE)
 }
 
 fn open(model: &Model) -> Result<Log, Error> {
     let disk = model.clone();
-    VoteLog::resume(model.other("keys"), |number, each| {
-        Journal::open_sized(disk, Some(number), SIZE, each)
-    })
+    VoteLog::open_sized(disk, model.other("keys"), SIZE)
 }
 
 /// Новый журнал и диск под ним.
