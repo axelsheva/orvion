@@ -424,7 +424,12 @@ impl Table {
         // Знакомый ключ подпись не заменяет: открытый ключ члена комитета знают все.
         let liar = Peer::liar(friend.clone(), signer(pkcs8(STRANGER)), None);
         let honest = Peer::honest(FRIEND);
-        for (is_client, role) in [(true, "клиент"), (false, "сервер")] {
+        let expected = Some(friend.clone());
+        for (is_client, role, expected) in [
+            (true, "клиент", None),
+            (true, "клиент с ожидаемым ключом", expected),
+            (false, "сервер", None),
+        ] {
             let own = node(self.bug);
             let end = |peer: &Peer| {
                 if is_client {
@@ -437,7 +442,7 @@ impl Table {
             let got = outcome(&own, is_client, None, end(&honest));
             self.check(&format!("{title}, знакомство"), got, "открыт");
             let before = own.traces();
-            let got = outcome(&own, is_client, None, end(&liar));
+            let got = outcome(&own, is_client, expected, end(&liar));
             self.check(&title, got, "BadSignature");
             self.after(&title, &own, is_client, &before, HONEST);
         }
