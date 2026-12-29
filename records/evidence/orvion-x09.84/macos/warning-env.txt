@@ -1,0 +1,166 @@
+== Паспорт среды, macOS ARM64
+2026-12-29T02:05:37Z
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+Darwin 27.3.0 arm64
+Apple M4
+10
+25769803776
+сверено: система: Darwin arm64
+сверено: виртуальная машина: 0
+Apple clang version 21.0.0 (clang-2100.3.34.2)
+@(#)PROGRAM:ld PROJECT:ld-27037.1
+OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+Python 3.11.18
+сверено: commit: c31bc014fd0fa4e4de6420b6249fc992d277a6f5
+намеренная ошибка: warning
+намеренная ошибка: warning
+
+ crates/types/src/lib.rs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+diff --git a/crates/types/src/lib.rs b/crates/types/src/lib.rs
+index 2b29328..e076215 100644
+--- a/crates/types/src/lib.rs
++++ b/crates/types/src/lib.rs
+@@ -17,0 +18,8 @@ pub use value::{
++
++#[cfg(test)]
++mod defect {
++    #[test]
++    fn defect() {
++        let unused = 1;
++    }
++}
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+сверено: хост rustc: aarch64-apple-darwin
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking getrandom v0.4.4 (registry `orvion/ci/crates`)
+   Unpacking r-efi v7.2.0 (registry `orvion/ci/crates`)
+   Unpacking cfg-if v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking cfg-if v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+   Unpacking getrandom v0.4.4 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking r-efi v7.2.0 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+код 0
+пакетов 6, прямых связей 9, внешних пакетов 14, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+   Compiling libc v0.2.192
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling pkg-config v0.3.34
+   Compiling dunce v1.0.5
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling aws-lc-rs v1.20.0
+   Compiling zeroize v1.9.2
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling jobserver v0.1.36
+   Compiling cc v1.16.0
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+   Compiling cmake v0.1.58
+   Compiling aws-lc-sys v0.48.0
+   Compiling format v0.1.0 (orvion/crates/format)
+   Compiling store v0.1.0 (orvion/crates/store)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.50s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking zeroize v1.9.2
+    Checking aws-lc-sys v0.48.0
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+error: unused variable: `unused`
+  --> crates/types/src/lib.rs:23:13
+   |
+23 |         let unused = 1;
+   |             ^^^^^^ help: if this is intentional, prefix it with an underscore: `_unused`
+   |
+   = note: `-D unused-variables` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[allow(unused_variables)]`
+
+error: could not compile `types` (lib test) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...
+код 101
+СТОП: команда 6: код 101
