@@ -7,6 +7,7 @@
 ```bash
 python3 half1.py half1.jsonl                # первая половина входов: только байты, около 54 МБ, в git не кладут
 bash answer.sh half1.jsonl half1.out.jsonl  # собрать адаптер без сети и ответить
+DEFECT=field bash answer.sh half1.jsonl d.jsonl  # намеренная ошибка (AC-4), ещё DEFECT=refusal
 python3 new_pairs.py                        # пересобрать new-pairs.jsonl (нужен openssl 3.5 или новее)
 ```
 
@@ -21,7 +22,7 @@ python3 new_pairs.py                        # пересобрать new-pairs.j
 | `proof-path` | `proof::check_path`: шаги 1, 2, 4–7 | Шаг 3 (подписи, номера, вес), сравнение вида записи и X |
 | `proof-key` | `proof::check_key` | — |
 | `certificate` | Чтение набора, `Quorum::message`, `proof::context` | Шаг 3: ML-DSA-65 из `aws-lc-rs` с `ctx`, вес |
-| `two-votes` | Чтение голосов, подписанные байты | Проверка подписей, правило «нарушение» по A08 |
+| `two-votes` | Чтение голосов, подписанные байты | Проверка подписей, правило «нарушение» по [format-net.md#k1](../../../../docs/d2/format-net.md#k1): вид, всё место, h, r, номер |
 | `journal` | `store::Journal::open`, для журнала голосов `votes::VoteLog::open` | Каталог в памяти, выбор вида журнала, номер из границы |
 | `signature` | `proof::action`, `proof::appeal`, `proof::context`, `proof::right`, чтение | `valid`: подпись ML-DSA-65 и право ключа |
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # bash answer.sh INPUT.jsonl OUTPUT.jsonl — собрать адаптер без сети и ответить на каждую строку.
 # FIRST_WORK — папка сборки (CARGO_HOME и target). Без неё — временная папка системы.
+# DEFECT=field или DEFECT=refusal — намеренная ошибка (AC-4): сборка из копии в FIRST_WORK с одной изменённой строкой.
 set -euo pipefail
 [ $# = 2 ] || { echo "нужно: bash answer.sh INPUT.jsonl OUTPUT.jsonl" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -12,7 +13,26 @@ printf '[source.crates-io]\nreplace-with = "saved"\n[source.saved]\nlocal-regist
 # rust-toolchain.toml проекта берётся по текущей папке.
 input=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 output=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
-cd "$here/adapter"
+adapter=$here/adapter
+if [ -n "${DEFECT:-}" ]; then
+  case $DEFECT in
+    field) old='Json::Number(self.0)' new='Json::Number(self.0 + u64::from(self.0 == 25))' ;;
+    refusal) old='Err(Refusal::Extra)' new='Err(Refusal::Cut)' ;;
+    *) echo "неизвестный DEFECT: $DEFECT" >&2; exit 2 ;;
+  esac
+  copy=$work/defect-$DEFECT
+  export CARGO_TARGET_DIR=$work/target-$DEFECT
+  adapter=$copy/records/evidence/orvion-x09.7/first/adapter
+  rm -rf "$copy"
+  mkdir -p "$(dirname "$adapter")"
+  cp -R "$root/crates" "$root/Cargo.toml" "$root/Cargo.lock" "$root/rust-toolchain.toml" "$copy/"
+  cp -R "$here/adapter" "$adapter"
+  file=$copy/crates/format/src/wire.rs
+  [ "$(grep -cF "$old" "$file")" = 1 ] || { echo "DEFECT=$DEFECT: строка не найдена ровно один раз" >&2; exit 1; }
+  sed "s|$old|$new|" "$file" > "$file.new"
+  mv "$file.new" "$file"
+fi
+cd "$adapter"
 # --cfg test получает только сам бинарник: с ним у типов `format` есть имена полей образцов.
 cargo rustc --quiet --release --locked --bin answer -- --cfg test -A explicit_builtin_cfgs_in_flags >&2
-"$work/target/release/answer" "$input" "$output"
+"$CARGO_TARGET_DIR/release/answer" "$input" "$output"

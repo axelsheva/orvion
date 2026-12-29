@@ -326,24 +326,17 @@ fn two_votes(task: &Json) -> Result<bool, Fail> {
             purpose(vote.message.kind),
             &vote.signature[..],
         )
-        .then_some(key)
+        .then_some(())
     };
+    // docs/d2/format-net.md#k1: один вид, всё место с h, r и номер, а содержание разное.
     let slot = |vote: &Vote| {
         let m = &vote.message;
-        (
-            m.place.genesis_id,
-            m.place.chain_id.clone(),
-            m.place.committee.clone(),
-            m.place.height,
-            m.round,
-            m.kind as u8,
-        )
+        (m.place.clone(), m.round, m.kind, vote.index)
     };
-    Ok(
-        matches!((author(&a), author(&b)), (Some(x), Some(y)) if x == y)
-            && slot(&a) == slot(&b)
-            && a.message != b.message,
-    )
+    Ok(author(&a).is_some()
+        && author(&b).is_some()
+        && slot(&a) == slot(&b)
+        && a.message != b.message)
 }
 
 /// Ответ без «id»: поля объекта JSON.
