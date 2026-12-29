@@ -30,6 +30,10 @@ M = [
     ("элемент 36 принят", "moves.rs", '    35 Service(', '    36 Other(RangeKey, RangeEnd) "другой",\n    35 Service('),
     ("чужой вид в методе 19 принят", "moves.rs", '0x89 Checked "снимок сверен", }', '0x89 Checked "снимок сверен", 0x8a Other "другое", }'),
     ("порядок вкладов после всех полей", "moves.rs", TEXT, TEXT.replace("Valid<List<Share, 0, 1_024>>", "List<Share, 0, 1_024>").replace("        let used = self.used.get();\n        link(", "        let used = self.used.get();\n        self.shares.check()?;\n        link(")),
+    ("ответ 91 с кодом 3", "moves.rs", '1 Head(Box<Valid<SnapshotHead>>) "голова",', '1 Head(Box<Valid<SnapshotHead>>) "голова",\n        3 Other(Nothing) "другое",'),
+    ("ответ 93 с кодом 3", "moves.rs", '1 Part(Part) "часть",', '1 Part(Part) "часть",\n        3 Other(Nothing) "другое",'),
+    ("без вкладов предел не сверен", "moves.rs", "used <= self.available.get()", "(used <= self.available.get() || self.shares.as_slice().is_empty())"),
+    ("записи операции: достаточно роста h", "moves.rs", "order(self.as_slice().is_sorted_by(|a, b| key(a) < key(b)))\n    }\n}\n\n/// Запись роли", "order(self.as_slice().is_sorted_by(|a, b| key(a) < key(b) || a.height < b.height))\n    }\n}\n\n/// Запись роли"),
     # правила записей
     ("пустой диапазон в четырёх записях", "moves.rs", "                link(self.start < self.end)\n", "                link(self.start <= self.end)\n"),
     *((f"{name}: диапазон не сверен", file, old, new) for name, file, old, new in (

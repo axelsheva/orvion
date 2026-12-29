@@ -113,8 +113,9 @@ def rules(name, b, found):
         if isinstance(field, core.Code) and "/запись/" not in path:
             top = max(field.by)
             for x in range(1 if top < 64 else top - 1, top + 3):
-                if x not in field.by and (path, x) not in codes:
-                    codes.add((path, x))
+                key = (name not in LENGTH and fields_of(name).get("метод"), path, x)       # у разных методов тело на одном пути
+                if x not in field.by and key not in codes:
+                    codes.add(key)
                     yield path.split("/")[-1], swap(at, bytes([x]))
     # Правки связи — один раз на каждый вид с тем же набором полей
     shape = (SAMPLES[name]["вид"], kind, fields_of(name).get("метод"), tuple(x[2] for x in found if "/запись/" not in x[2]))
@@ -200,6 +201,7 @@ def rules(name, b, found):
         after = spot("контракт")[0]
         assert after == at + 4 + 41 * len(shares)
         yield "вклады", (at, after + 1 - at, u32(2) + z + u64(half) + a + u64(half) + b"\1")
+        yield "занято", (used, after - used, u64(space + 1) + u64(space) + u32(0))     # вкладов нет, предел остаётся
         if kind == "WINDOW":
             source = spot("источник")[0]
             yield "занято", (used, source + 1 - used, u64(space + 1) + b[used + 8:source] + b"\3")
@@ -247,6 +249,8 @@ def rules(name, b, found):
         write = lambda owner, seq: body[:own] + bytes([len(owner)]) + owner + u64(seq) + tail
         for x, y in (((b"KA", 1), (b"KA", 2)), ((b"KA", 2), (b"KA", 1)), ((b"KA", 1), (b"KA", 1)), ((b"KA", 9), (b"KB", 1)), ((b"KB", 1), (b"KA", 9)), ((b"Z", 9), (b"KA", 1)), ((b"KA", 1), (b"Z", 9))):
             yield "значение/записи", (count, len(b) - count, u32(2) + write(*x) + write(*y))
+        # Высота растёт, а пары нет
+        yield "значение/записи", (count, len(b) - count, u32(2) + u64(1) + write(b"KB", 1)[8:] + u64(2) + write(b"KA", 1)[8:])
     if method == "диапазон":
         end = spot("значение/конец")[0]
         yield "значение/конец", swap(end, b[1:34])
