@@ -1,0 +1,83 @@
+// Перехват вызовов журнала на macOS: strace там нет, а dtrace нужны права администратора.
+// cc -dynamiclib -o calls.dylib calls.c; DYLD_INSERT_LIBRARIES=calls.dylib CALLS=<файл трассы> <программа>
+// Видит только пути внутри каталога CALLS_IN. KILL_AT=вызов:N — прервать процесс перед N-м вызовом этого вида.
+// FAIL_AT=вызов:N:errno — вернуть ошибку вместо N-го вызова. WEAK=1 — подменить F_FULLFSYNC на fsync, намеренная ошибка.
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/param.h>
+#include <unistd.h>
+
+static int out = -1;
+static const char *inside;
+static char counted[8][16];
+static int counts[8];
+
+__attribute__((constructor)) static void start(void) {
+  inside = getenv("CALLS_IN");
+  const char *path = getenv("CALLS");
+  if (path && inside) out = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_APPEND | O_CLOEXEC, 0600);
+}
+
+static int is_at(const char *name, const char *call, int n, int *code) {
+  const char *text = getenv(name);
+  char want[16]; int number, value = 0;
+  if (!text || sscanf(text, "%15[^:]:%d:%d", want, &number, &value) < 2) return 0;
+  if (code) *code = value;
+  return !strcmp(want, call) && number == n;
+}
+
+// 1 — вызов делать нельзя, errno уже стоит.
+static int seen(const char *call, const char *path, const char *more) {
+  if (out < 0 || !path || strncmp(path, inside, strlen(inside))) return 0;
+  int i = 0, code = 0;
+  while (counted[i][0] && strcmp(counted[i], call)) i++;
+  strlcpy(counted[i], call, sizeof counted[i]);
+  int n = ++counts[i], fails = is_at("FAIL_AT", call, n, &code);
+  char line[MAXPATHLEN + 128];
+  int size = snprintf(line, sizeof line, "%s\t%s\t%s%s\n", call, path, more, fails ? "\tINJECTED" : "");
+  write(out, line, size);
+  if (is_at("KILL_AT", call, n, NULL)) kill(getpid(), SIGKILL);
+  if (fails) errno = code;
+  return fails;
+}
+
+static const char *path_of(int fd, char *buffer) { return fcntl(fd, F_GETPATH, buffer) == -1 ? NULL : buffer; }
+
+static int my_open(const char *path, int flags, ...) {
+  va_list list; va_start(list, flags); int mode = flags & O_CREAT ? va_arg(list, int) : 0; va_end(list);
+  if (flags & O_CREAT && seen("create", path, "")) return -1;
+  return open(path, flags, mode);
+}
+static ssize_t my_write(int fd, const void *bytes, size_t size) {
+  char path[MAXPATHLEN], more[32]; snprintf(more, sizeof more, "%zu", size);
+  return seen("write", path_of(fd, path), more) ? -1 : write(fd, bytes, size);
+}
+static int my_fsync(int fd) {
+  char path[MAXPATHLEN];
+  return seen("fsync", path_of(fd, path), "") ? -1 : fsync(fd);
+}
+static int my_fcntl(int fd, int command, ...) {
+  va_list list; va_start(list, command); void *value = va_arg(list, void *); va_end(list);
+  if (command == F_FULLFSYNC) {
+    char path[MAXPATHLEN];
+    if (getenv("WEAK")) return my_fsync(fd);
+    if (seen("fullfsync", path_of(fd, path), "")) return -1;
+  }
+  return fcntl(fd, command, value);
+}
+static int my_rename(const char *from, const char *to) { return seen("rename", from, to) ? -1 : rename(from, to); }
+static int my_unlink(const char *path) { return seen("unlink", path, "") ? -1 : unlink(path); }
+
+#define REPLACE(mine, theirs) \
+  __attribute__((used, section("__DATA,__interpose"))) static const struct { const void *a, *b; } pair_##theirs = {(const void *)mine, (const void *)theirs}
+REPLACE(my_open, open);
+REPLACE(my_write, write);
+REPLACE(my_fsync, fsync);
+REPLACE(my_fcntl, fcntl);
+REPLACE(my_rename, rename);
+REPLACE(my_unlink, unlink);

@@ -191,13 +191,19 @@ def host():
     shutil.rmtree(WORK)
 
 
+def busy():
+    """Нагрузка хоста. На macOS нет /proc, там только средняя нагрузка."""
+    files = [pathlib.Path(p) for p in ("/proc/loadavg", "/proc/pressure/io")]
+    return [p.read_text().split("\n")[0] for p in files if p.exists()] or [" ".join(f"{x:.2f}" for x in os.getloadavg())]
+
+
 def measure():
     WORK.mkdir(exist_ok=True)
     for series in (1, 2, 3):
         shutil.rmtree(WORK / "m", ignore_errors=True)
-        load = [pathlib.Path(p).read_text().split("\n")[0] for p in ("/proc/loadavg", "/proc/pressure/io")]
+        load = busy()
         code, text = journal("measure", WORK / "m", 1000)
-        after = [pathlib.Path(p).read_text().split("\n")[0] for p in ("/proc/loadavg", "/proc/pressure/io")]
+        after = busy()
         (OUT / f"measure-{series}.txt").write_text(text)
         rows = [line.split() for line in text.splitlines()]
         times = sorted(int(time) for time, _ in rows)
@@ -224,15 +230,14 @@ def paced():
     """Одна группа раз в 300 мс, как у работающего узла: три группы на высоту в секунду."""
     WORK.mkdir(exist_ok=True)
     shutil.rmtree(WORK / "m", ignore_errors=True)
-    pressure = lambda: pathlib.Path("/proc/pressure/io").read_text().split("\n")[0]
-    before = pressure()
+    before = busy()[-1]
     code, text = journal("measure", WORK / "m", 500, PERIOD=300)
     (OUT / "paced-times.txt").write_text(text)
     times = sorted(int(line.split()[0]) for line in text.splitlines())
     parts = sorted(int(line.split()[0]) for line in text.splitlines() if line.endswith("part"))
     say(f"с паузами: групп {len(times)}, p50 {times[249] / 1000:.1f}, p99 {times[494] / 1000:.1f}, наибольшее {times[-1] / 1000:.1f} мс;"
         f" новых частей {len(parts)}, до {parts[-1] / 1000:.1f} мс")
-    say("  до:", before, "| после:", pressure())
+    say("  до:", before, "| после:", busy()[-1])
     expect(code == 0 and len(times) == 500 and times[494] < 100_000, "порог 100 мс с паузами")
     expect(parts[-1] < 100_000, "новая часть дольше 100 мс, с паузами")
     shutil.rmtree(WORK)
