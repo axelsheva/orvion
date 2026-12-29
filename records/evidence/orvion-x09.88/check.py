@@ -10,6 +10,12 @@ COUNT = 1000  # подписей от каждой реализации
 SEEDS = [hashlib.sha256(b"orvion-x09.88/key/%d" % i).digest() for i in range(16)]
 SPKI = bytes.fromhex("308207b2300b0609608648016503040312038207a100")
 PKCS8 = bytes.fromhex("3034020100300b060960864801650304031204228020")  # ключ в виде затравки, RFC 9881
+def spki(key):
+    """DER открытого ключа любой длины: неверную длину обязана отвергнуть сама реализация."""
+    bits = b"\x03\x82" + (len(key) + 1).to_bytes(2, "big") + b"\0" + key
+    return b"\x30\x82" + (len(bits) + 13).to_bytes(2, "big") + SPKI[4:17] + bits
+
+
 failed = []
 quiet = False
 
@@ -51,11 +57,13 @@ class OpenSSL:
             path = lambda name, data: (pathlib.Path(folder, name).write_bytes(data), f"{folder}/{name}")[1]
             if task == "verify":
                 key, context, text, signature = fields
-                command = ["pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey", path("k", SPKI + key),
+                command = ["pkeyutl", "-verify", "-rawin", "-pubin", "-keyform", "DER", "-inkey", path("k", spki(key)),
                            "-in", path("m", text), "-sigfile", path("s", signature), "-pkeyopt", "hexcontext-string:" + context.hex()]
                 run = subprocess.run([self.program] + command, capture_output=True, timeout=60)
                 good = run.returncode == 0 and b"Verified Successfully" in run.stdout
-                assert good or b"Verification Failure" in run.stdout + run.stderr, run.stderr
+                # Отказ бывает и до проверки: ключ неверной длины или `ctx` длиннее 255 байт.
+                early = len(key) != 1952 or len(context) > 255
+                assert good or early or b"Verification Failure" in run.stdout + run.stderr, run.stderr
                 return "верно" if good else "неверно"
             key = path("k", PKCS8 + fields[0])
             if task == "key":
@@ -126,17 +134,67 @@ def controls(sides):
 
 
 def samples(folder, sides):
-    raise SystemExit("образцы: ещё не написано")
+    """Файлы скачивают отдельно: имя, commit и сумма стоят в samples.sha256. Ответ образца сверяют у каждой реализации."""
+    for line in pathlib.Path(__file__).with_name("samples.sha256").read_text().splitlines():
+        digest, name = line.split()
+        assert hashlib.sha256((folder / name).read_bytes()).hexdigest() == digest, "другой файл: " + name
+    load = lambda name: json.loads((folder / name).read_text())["testGroups"]
+    data = bytes.fromhex
+    lists = {}
+    # ACVP, ключи: открытый ключ из затравки.
+    groups = load("acvp/ML-DSA-keyGen-FIPS204.json")
+    ours = [t for g in groups if g["parameterSet"] == "ML-DSA-65" for t in g["tests"]]
+    lists["ACVP keyGen"] = ([("key", data(t["seed"])) for t in ours], [t["pk"].lower() for t in ours])
+    print(f"ACVP keyGen: всего {sum(len(g['tests']) for g in groups)}, пропущены другие наборы параметров")
+    # ACVP, проверка: внешний интерфейс, чистый режим. Остальное в узле не используют.
+    groups = load("acvp/ML-DSA-sigVer-FIPS204.json")
+    skipped = collections.Counter()
+    tasks, expected = [], []
+    for g in groups:
+        reason = ("другой набор параметров" if g["parameterSet"] != "ML-DSA-65" else "внутренний интерфейс" if g["signatureInterface"] != "external"
+                  else "режим с предварительным хешем" if g["preHash"] != "pure" else None)
+        if reason:
+            skipped[reason] += len(g["tests"])
+            continue
+        tasks += [("verify", data(t["pk"]), data(t["context"]), data(t["message"]), data(t["signature"])) for t in g["tests"]]
+        expected += ["верно" if t["testPassed"] else "неверно" for t in g["tests"]]
+    lists["ACVP sigVer"] = tasks, expected
+    print(f"ACVP sigVer: всего {sum(len(g['tests']) for g in groups)}, пропущены {dict(skipped)}")
+    # Wycheproof: испорченные длины, подсказки, пределы норм и `ctx`.
+    tests = [(g, t) for g in load("wycheproof/mldsa_65_verify_test.json") for t in g["tests"]]
+    assert {t["result"] for _, t in tests} == {"valid", "invalid"} and all(set(t) <= {"tcId", "comment", "msg", "ctx", "sig", "result", "flags"} for _, t in tests)
+    lists["Wycheproof verify"] = ([("verify", data(g["publicKey"]), data(t.get("ctx", "")), data(t["msg"]), data(t["sig"])) for g, t in tests],
+                                  ["верно" if t["result"] == "valid" else "неверно" for _, t in tests])
+    for title, (tasks, expected) in lists.items():
+        if "верно" in expected:
+            print(f"{title}: ждут «верно» {expected.count('верно')}, «неверно» {expected.count('неверно')}")
+        for name, side in sides.items():
+            # Командная строка OpenSSL не читает пустой файл сообщения.
+            chosen = [i for i, task in enumerate(tasks) if name != "OpenSSL" or task[0] == "key" or task[3]]
+            if len(chosen) < len(tasks):
+                print(f"{title}, {name}: пропущено {len(tasks) - len(chosen)}, пустое сообщение")
+            pairs = list(zip(chosen, side([tasks[i] for i in chosen]), [expected[i] for i in chosen]))
+            note(f"{title}, {name}", sum(a == b for _, a, b in pairs), len(pairs))
+            for i, a, b in pairs:
+                if a != b:
+                    print(f"  случай {i}: ответ {a[:16]}, ждали {b[:16]}")
+        # Намеренная ошибка: бит меняют в образце, где ждут ключ или «верно».
+        at = next(i for i, answer in enumerate(expected) if answer != "неверно")
+        task, *fields = tasks[at]
+        spoiled = (task, *fields[:-1], flip(fields[-1], 0))
+        note(f"{title}: испорченный образец пойман", int(sides["aws-lc-rs"]([spoiled])[0] != expected[at]), 1)
 
 
 def main():
     build, openssl = sys.argv[1:3]
     print(subprocess.run([openssl, "version"], capture_output=True, text=True, check=True).stdout.strip())
     sides = {"aws-lc-rs": lambda lines: ask(f"{build}/rust", lines), "Go": lambda lines: ask(f"{build}/go", lines), "OpenSSL": OpenSSL(openssl)}
-    cross(sides)
-    controls(sides)
     if len(sys.argv) > 3:
         samples(pathlib.Path(sys.argv[3]), sides)
+    else:
+        print("образцов нет: это не полная проверка")
+    cross(sides)
+    controls(sides)
     print("ВСЁ СОВПАЛО" if not failed else f"РАСХОЖДЕНИЙ {len(failed)}")
     return bool(failed)
 
