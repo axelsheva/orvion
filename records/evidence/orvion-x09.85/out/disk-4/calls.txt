@@ -1,4 +1,4 @@
-начало: 2026-12-29T12:09:58Z
+начало: 2026-12-29T12:20:57Z
 SHA-256 journal 55b8d73576e736316ceebc2760f2b69cbe48150e76779fed15433fc36d45d705
 SHA-256 calls.dylib 4f6125c4659b6d42044c38bd87ab2426c3119f13de6d6da4b75a64b61de04a89
    fullfsync part-2
@@ -50,11 +50,11 @@ SHA-256 calls.dylib 4f6125c4659b6d42044c38bd87ab2426c3119f13de6d6da4b75a64b61de0
 намеренная ошибка «нет фиксации записей»: поймана
 намеренная ошибка «нет фиксации каталога»: поймана
 намеренная ошибка «fsync вместо F_FULLFSYNC»: поймана
-новый журнал: первой фиксируют папку над ним
+новый журнал, первой фиксируют папку над ним: True
 вызовов: {'create': 3, 'fullfsync': 25, 'write': 16, 'rename': 1, 'unlink': 1}
 остановок процесса: 46 что застали: {'unfinished=no': 23, 'unfinished=part': 6, 'unfinished=copies': 6, 'unfinished=tail': 4, 'unfinished=snapshot': 3, 'unfinished=copies+removal': 2, 'unfinished=removal': 2}
 рваных записей: 16
 ошибок по заказу, после каждой ни ответа, ни вызова: {'create ENOSPC': 3, 'write EIO': 16, 'write ENOSPC': 16, 'fullfsync EIO': 25, 'rename EIO': 1, 'unlink EIO': 1}
 damage: байтов записей 12288, байтов границы 170, записей 43
-конец: 2026-12-29T12:12:07Z
+конец: 2026-12-29T12:23:11Z
 ВСЁ СОВПАЛО
