@@ -3,13 +3,13 @@
 use crate::core::*;
 use crate::model::State as Disk;
 use crate::node::{
-    Bug, Clock, Config, Deny, Halt, Msg, Node, Out, Outside, Slot, create_journal, read_journal,
-    slot,
+    Bug, Clock, Config, Deny, Halt, Msg, Node, Out, Outside, Slot, author, contents,
+    create_journal, is_signed, read_journal, slot,
 };
 use crate::tap::{Kind, Point, Tap};
 use format::block::{Proposal, ProposalMessage, Vote, VoteKind};
 use format::record::Hash;
-use format::votes::{Message, VoteData};
+use format::votes::{AlienMessage, Message, VoteData};
 use format::write;
 use std::cell::RefCell;
 use std::cmp::Reverse;
@@ -34,6 +34,8 @@ pub enum History {
     SilentLeader,
     /// В раунде 0 блокировку ставит только этот узел, остальные голосуют пусто.
     Locked(u8),
+    /// Как `Locked`, но рассылка кворума раунда 0 пропала совсем. Доходит только ответ на запрос.
+    Asked(u8),
     /// Все поставили блокировку, но голоса раунда 0 до времени 200 не доходят.
     AllLocked,
     /// Предложение раунда 0 приходит после таймера.
@@ -196,6 +198,8 @@ pub struct World {
     parents: BTreeMap<u64, Hash>,
     /// Блок, за который голоса уже стоят в трёх журналах остановленного комитета: высота и ID.
     locked: Option<(u64, Hash)>,
+    /// Старая копия: какие сообщения она держит и сколько раз до допуска пришло другое под тем же ключом.
+    watch: Option<(BTreeSet<Vec<u8>>, usize)>,
 }
 
 thread_local! {
@@ -212,6 +216,13 @@ fn fresh(me: u8, size: usize) -> Disk {
         };
         disks.entry((me, size)).or_insert_with(make).clone()
     })
+}
+
+fn signed_bytes(message: &Message) -> Vec<u8> {
+    match message {
+        Message::Vote(message) => write(message),
+        Message::Proposal(message) => write(message),
+    }
 }
 
 impl World {
@@ -248,6 +259,7 @@ impl World {
             echoed: HashSet::new(),
             parents: BTreeMap::from([(1, [0; 32])]),
             locked: None,
+            watch: None,
         };
         for me in 0..COUNT {
             if !world.is_byzantine(me) {
@@ -294,7 +306,7 @@ impl World {
     }
 
     /// Правила истории: что сеть теряет и что задерживает. `None` — сообщение пропало.
-    fn route(&self, from: u8, to: u8, msg: &Msg) -> Option<u64> {
+    fn route(&self, from: u8, to: u8, msg: &Msg, is_answer: bool) -> Option<u64> {
         if self.is_off(from) || self.is_off(to) {
             return None;
         }
@@ -316,11 +328,12 @@ impl World {
         };
         let is_lost = match self.scenario.history {
             History::SilentLeader => proposal == Some(0),
-            History::Locked(owner) => {
+            History::Locked(owner) | History::Asked(owner) => {
+                let is_asked = matches!(self.scenario.history, History::Asked(_));
                 let is_owners = from == owner && to != owner;
                 let is_prevote = matches!(vote, Some((VoteKind::Prevote, 0, Some(_)))) && is_owners;
                 let is_polka = matches!(msg, Msg::Polka(q) if first(&q.place) && q.round.get() == 0)
-                    && self.now < 300;
+                    && if is_asked { !is_answer } else { self.now < 300 };
                 let is_late = proposal == Some(0) && to == 3;
                 is_prevote || is_polka || is_late
             }
@@ -338,11 +351,11 @@ impl World {
         (!is_lost).then_some(if late { 75 } else { 0 })
     }
 
-    fn deliver(&mut self, from: u8, to: u8, msg: &Rc<Msg>) {
+    fn deliver(&mut self, from: u8, to: u8, msg: &Rc<Msg>, is_answer: bool) {
         if from == to {
             return;
         }
-        if let Some(extra) = self.route(from, to, msg) {
+        if let Some(extra) = self.route(from, to, msg, is_answer) {
             let delay = self.delay() + extra;
             let msg = msg.clone();
             self.push(delay, Event::Deliver { to, from, msg });
@@ -359,10 +372,7 @@ impl World {
             }
             _ => return,
         };
-        let bytes = match &message {
-            Message::Vote(message) => write(message),
-            Message::Proposal(message) => write(message),
-        };
+        let bytes = signed_bytes(&message);
         let kept = self
             .sent
             .entry((from, slot(&message)))
@@ -379,8 +389,8 @@ impl World {
                 Out::Send { to, msg } => {
                     self.note(node, &msg);
                     match to {
-                        Some(to) => self.deliver(node, to, &msg),
-                        None => (0..COUNT).for_each(|to| self.deliver(node, to, &msg)),
+                        Some(to) => self.deliver(node, to, &msg, true),
+                        None => (0..COUNT).for_each(|to| self.deliver(node, to, &msg, false)),
                     }
                 }
                 Out::Timer { clock, number } => {
@@ -427,6 +437,22 @@ impl World {
                 self.attack(*from, msg);
             }
             return None;
+        }
+        if let (Event::Deliver { msg, .. }, Some((own, strangers))) = (&event, &mut self.watch)
+            && node == self.scenario.victim
+            && (self.places[node as usize].node.as_ref()).is_some_and(|node| node.observing)
+        {
+            let (_, inside) = contents(msg);
+            if inside.iter().all(is_signed) {
+                *strangers += (inside.iter())
+                    .filter(|message| author(message) == Some(node))
+                    .filter(|message| match message {
+                        AlienMessage::Vote(vote) => !own.contains(&write(&vote.message)),
+                        AlienMessage::Proposal(p) => !own.contains(&write(&p.message)),
+                        AlienMessage::Ready(_) => false,
+                    })
+                    .count();
+            }
         }
         let place = &mut self.places[node as usize];
         match event {
@@ -518,6 +544,23 @@ impl World {
         self.crash(node, disk);
     }
 
+    /// Вернуть узел со старой копией журнала и следить, что придёт под его ключом до допуска.
+    pub fn replace_with_old(&mut self, node: u8, disk: Disk) {
+        let records =
+            read_journal(&Tap::new(disk.clone()), self.scenario.size).expect("копия цела");
+        let own = records.iter().filter_map(|(_, record)| match record {
+            VoteData::Signed(signed) => Some(signed_bytes(&signed.message)),
+            _ => None,
+        });
+        self.watch = Some((own.collect(), 0));
+        self.replace(node, disk);
+    }
+
+    /// Сколько сообщений, которых нет в старой копии, пришло до допуска.
+    pub fn strangers(&self) -> usize {
+        self.watch.as_ref().map_or(0, |(_, count)| *count)
+    }
+
     /// Прогнать историю с остановками `stops`. Точки остановки пишут в `trace`, когда все `stops` позади.
     pub fn run(mut self, stops: Vec<Stop>, mut trace: Option<&mut Vec<Trace>>) -> Outcome {
         let victim = self.scenario.victim;
@@ -531,6 +574,14 @@ impl World {
             let is_stop = stops.peek().is_some_and(|stop| stop.event == events);
             let is_traced = is_stop || trace.is_some() && stops.peek().is_none();
             let opening = matches!(item.event, Event::Open(node) if node == victim);
+            let before = self.height(victim);
+            if is_stop {
+                self.places[victim as usize]
+                    .outside
+                    .borrow_mut()
+                    .added
+                    .clear();
+            }
             // Точки нужны и внутри открытия, а узла ещё нет: диск с записью точек готовят заранее.
             let shared = if opening && is_traced {
                 let tap = Tap::new(self.places[victim as usize].disk.clone());
@@ -558,6 +609,12 @@ impl World {
                 let points = shared.borrow_mut().trace.take().unwrap_or_default();
                 if is_stop {
                     let stop = stops.next().expect("остановка есть");
+                    let mut outside = self.places[victim as usize].outside.borrow_mut();
+                    let added = std::mem::take(&mut outside.added);
+                    let is_kept =
+                        |height: &u64| added.get(height).is_none_or(|at| *at <= stop.point);
+                    outside.history.retain(|height, _| is_kept(height));
+                    drop(outside);
                     self.finish(node, stop.point);
                     if self.scenario.all {
                         self.stop_all(stop.disk);
@@ -569,7 +626,8 @@ impl World {
                     if let Some(trace) = &mut trace
                         && stops.peek().is_none()
                         && !points.is_empty()
-                        && self.height(victim).is_none_or(|height| height < STOP_BELOW)
+                        // Высота до события: решение высоты 2 входит. Открытие журнала входит всегда.
+                        && (opening || before.is_none_or(|height| height < STOP_BELOW))
                     {
                         let out = self.out_before(victim, points.len());
                         trace.push(Trace {
@@ -791,7 +849,7 @@ impl World {
         };
         let key = [&[from], &write(&echo)[..]].concat();
         if self.echoed.insert(key) {
-            self.deliver(1, from, &Rc::new(Msg::Vote(echo)));
+            self.deliver(1, from, &Rc::new(Msg::Vote(echo)), false);
         }
     }
 

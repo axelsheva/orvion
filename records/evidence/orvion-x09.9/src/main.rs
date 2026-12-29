@@ -223,19 +223,25 @@ impl Runner {
                     format!(", признак «{sign}» — {caught}")
                 }
             );
-            self.check(sign.is_empty() || caught > 0, text);
+            if sign.is_empty() {
+                println!("наблюдение, не проверка: {text}");
+            } else {
+                self.check(caught > 0, text);
+            }
         }
     }
 
     fn special(&mut self) {
         let results = [
             special::losses(),
-            special::old_copies(),
+            special::old_copies(Bug::None),
+            special::old_copies(Bug::LateCheck),
+            special::requests(),
             special::compaction(),
             special::full_size(),
         ];
-        let text = "утрата, старая копия, сжатие, часть 16 МиБ";
-        self.check(results == [true; 4], text.into());
+        let text = "утрата, старая копия, запрос предголосов, сжатие, часть 16 МиБ";
+        self.check(results == [true; 6], text.into());
     }
 
     /// Весь комитет останавливают сразу.

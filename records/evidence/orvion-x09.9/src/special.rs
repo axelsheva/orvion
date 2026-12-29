@@ -110,8 +110,9 @@ pub fn losses() -> bool {
     is_right
 }
 
-/// Старая копия журнала с верным номером. Узел узнаёт её по своему прежнему сообщению от других до допуска.
-pub fn old_copies() -> bool {
+/// Старая копия журнала с верным номером. Если до допуска пришло прежнее сообщение, которого в копии нет,
+/// узел обязан остановиться без подписи. Что пришло, считает модель сети, а не узел.
+pub fn old_copies(bug: Bug) -> bool {
     let (mut known, mut late, mut same, mut double, mut faults) = (0, 0, 0, 0, 0);
     for history in [
         History::Simple,
@@ -121,21 +122,30 @@ pub fn old_copies() -> bool {
     ] {
         for old in (5..80).step_by(5) {
             for now in (old + 5..160).step_by(5) {
-                let mut world = World::new(scenario(history, 32)).prepare();
+                let mut world = World::new(Scenario {
+                    bug,
+                    ..scenario(history, 32)
+                })
+                .prepare();
                 world.walk(old);
                 let copy = world.disk(VICTIM);
                 world.walk(now - old);
                 let signed = world.signed(VICTIM);
                 let is_same = records(&copy) == records(&world.disk(VICTIM));
-                world.replace(VICTIM, copy);
+                world.replace_with_old(VICTIM, copy);
                 world.walk(600);
                 let halted = world.halt(VICTIM);
                 let is_known = matches!(&halted, Some(Halt::Stopped(_)));
                 if is_same {
                     same += 1;
                     faults += usize::from(halted.is_some() || world.has_double());
-                } else if is_known && world.signed(VICTIM) == signed {
+                    faults += usize::from(world.strangers() > 0);
+                } else if world.strangers() > 0 {
                     known += 1;
+                    if !is_known || world.signed(VICTIM) != signed {
+                        faults += 1;
+                        continue;
+                    }
                     // Остановка записана: следующий запуск её помнит.
                     let disk = world.disk(VICTIM);
                     faults += usize::from(stays_stopped(&mut world, disk).is_err());
@@ -147,9 +157,25 @@ pub fn old_copies() -> bool {
         }
     }
     println!(
-        "старая копия: узнал до первой подписи {known}, не узнал до неё {late}, из них два разных сообщения {double}; копия равна журналу {same}; сбоев {faults}"
+        "старая копия, {bug:?}: прежнее сообщение пришло до допуска {known}, не пришло {late}, из них два разных сообщения {double}; копия равна журналу {same}; сбоев {faults}"
     );
-    known > 0 && faults == 0
+    known > 0 && late > 0 && (faults == 0) == (bug == Bug::None)
+}
+
+/// Рассылка кворума раунда 0 пропала. С запросом предголосов высоту решает раунд 1, без запроса — нет.
+pub fn requests() -> bool {
+    let round = |bug| {
+        let outcome = World::new(Scenario {
+            bug,
+            ..scenario(History::Asked(2), 32)
+        })
+        .prepare()
+        .run(vec![], None);
+        (outcome.round, outcome.fault)
+    };
+    let (asked, silent) = (round(Bug::None), round(Bug::NoPolkaRequest));
+    println!("запрос предголосов: раунд решения {asked:?}, без запроса {silent:?}");
+    asked == (1, None) && silent.0 > 1 && silent.1.is_none()
 }
 
 fn records(disk: &Disk) -> usize {

@@ -46,6 +46,10 @@ pub enum Bug {
     Issue1625,
     /// Условия #1625 и журнал из одних входов.
     Issue1625InputsOnly,
+    /// При наблюдении свои прежние сообщения не сверяют с журналом.
+    LateCheck,
+    /// Предголоса раунда `vr` не запрашивают.
+    NoPolkaRequest,
 }
 
 impl Bug {
@@ -90,6 +94,8 @@ pub struct Config {
 #[derive(Default)]
 pub struct Outside {
     pub history: BTreeMap<u64, Valid<Decided>>,
+    /// Когда блок попал в историю: высота и точка события. Остановка раньше этой точки его убирает.
+    pub added: BTreeMap<u64, usize>,
     pub deny_until: Option<u64>,
     /// Сообщения, которые слой попытался отправить во время повтора.
     pub sent_in_replay: usize,
@@ -108,6 +114,8 @@ pub enum Msg {
     Round(Valid<RoundCertificate>),
     Decided(Box<Valid<Decided>>),
     NeedBody(Hash),
+    /// Предголоса раунда `vr` за блок: высота, раунд, ID. Строка 7 расхождений ADR 0002.
+    NeedPolka(u64, u64, Hash),
     NeedHeight(u64),
 }
 
@@ -265,7 +273,7 @@ fn message_kind(message: &Message) -> Kind {
 }
 
 /// Высота сообщения и все подписанные сообщения внутри него.
-fn contents(msg: &Msg) -> (Option<u64>, Vec<AlienMessage>) {
+pub fn contents(msg: &Msg) -> (Option<u64>, Vec<AlienMessage>) {
     let votes = |votes: Vec<Vote>| votes.into_iter().map(|v| AlienMessage::Vote(Box::new(v)));
     match msg {
         Msg::Vote(vote) => (
@@ -289,11 +297,11 @@ fn contents(msg: &Msg) -> (Option<u64>, Vec<AlienMessage>) {
             votes(quorum_votes(&decided.certificate)).collect(),
         ),
         Msg::Body(block) => (Some(block.header.place.height.get()), vec![]),
-        Msg::NeedBody(_) | Msg::NeedHeight(_) => (None, vec![]),
+        Msg::NeedBody(_) | Msg::NeedPolka(..) | Msg::NeedHeight(_) => (None, vec![]),
     }
 }
 
-fn is_signed(message: &AlienMessage) -> bool {
+pub fn is_signed(message: &AlienMessage) -> bool {
     match message {
         AlienMessage::Vote(vote) => is_signed_vote(vote),
         AlienMessage::Proposal(proposal) => is_signed_proposal(proposal),
@@ -301,7 +309,7 @@ fn is_signed(message: &AlienMessage) -> bool {
     }
 }
 
-fn author(message: &AlienMessage) -> Option<u8> {
+pub fn author(message: &AlienMessage) -> Option<u8> {
     match message {
         AlienMessage::Vote(vote) => Some(vote.index.get() as u8),
         AlienMessage::Proposal(proposal) => Some(proposal.index.get() as u8),
@@ -559,6 +567,18 @@ impl Layer {
                 self.send(Msg::NeedBody(id));
             }
         }
+        for (id, _, valid_round, _) in self.wanted.clone() {
+            self.ask_polka(None, valid_round, id);
+        }
+    }
+
+    /// Запросить предголоса раунда `vr`, на который ссылается повторное предложение.
+    fn ask_polka(&mut self, to: Option<u8>, valid_round: Option<u64>, id: Hash) {
+        let Some(round) = valid_round else { return };
+        self.collect(round, id);
+        if !self.polkas.contains_key(&(round, id)) && self.config.bug != Bug::NoPolkaRequest {
+            self.send_to(to, Msg::NeedPolka(self.height, round, id));
+        }
     }
 
     fn start_timer(&mut self, timeout: Timeout) {
@@ -589,10 +609,11 @@ impl Layer {
         self.add(VoteData::Decided(Box::new(decided.clone())), Kind::Decided);
         self.commit();
         if self.halt.is_none() {
-            self.outside
-                .borrow_mut()
-                .history
-                .insert(self.height, decided);
+            let at = self.tap.points();
+            let mut outside = self.outside.borrow_mut();
+            outside.history.insert(self.height, decided);
+            outside.added.insert(self.height, at);
+            drop(outside);
             self.parent = id;
         }
     }
@@ -872,10 +893,15 @@ impl Node {
         let records: Vec<_> = records.into_iter().map(|(_, data)| data).collect();
         let mut parent = [0; 32];
         for record in &records {
-            if let VoteData::Decided(decided) = record
-                && decided.block.header.place.height.get() + 1 == height
-            {
-                parent = id(&decided.block);
+            if let VoteData::Decided(decided) = record {
+                let at = decided.block.header.place.height.get();
+                // Остановка между записью в журнал и записью в историю: историю дополняют из журнала.
+                (outside.borrow_mut().history)
+                    .entry(at)
+                    .or_insert_with(|| (**decided).clone());
+                if at + 1 == height {
+                    parent = id(&decided.block);
+                }
             }
         }
         Ok(Self {
@@ -1299,7 +1325,9 @@ impl Node {
         }
         // Копия ключа: каждое сообщение под своим ключом сверяют с журналом, пока ядро его не видело.
         for message in &inside {
-            if author(message) != Some(self.layer.me) || self.layer.config.bug.forgets() {
+            let bug = self.layer.config.bug;
+            let is_skipped = bug.forgets() || self.observing && bug == Bug::LateCheck;
+            if author(message) != Some(self.layer.me) || is_skipped {
                 continue;
             }
             let log = self.layer.log.as_mut().expect("журнал открыт");
@@ -1360,6 +1388,13 @@ impl Node {
                     self.layer.send_to(Some(from), Msg::Body(body));
                 }
             }
+            Msg::NeedPolka(height, round, id) if *height == self.layer.height => {
+                self.layer.collect(*round, *id);
+                if let Some(quorum) = self.layer.polkas.get(&(*round, *id)).cloned() {
+                    self.layer.send_to(Some(from), Msg::Polka(quorum));
+                }
+            }
+            Msg::NeedPolka(..) => {}
             Msg::NeedHeight(height) => self.send_history(from, *height),
         }
         self.drain();
@@ -1409,6 +1444,7 @@ impl Node {
         if !self.layer.bodies.contains_key(&message.block) {
             self.layer.send_to(Some(from), Msg::NeedBody(message.block));
         }
+        self.layer.ask_polka(Some(from), valid_round, message.block);
     }
 
     fn on_body(&mut self, from: u8, block: &Valid<Block>) {
