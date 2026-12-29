@@ -116,7 +116,7 @@ fn every_damaged_element_gets_the_expected_answer() {
             compare_edits_of(name.text(), &good, read, edits)
         })
         .sum();
-    assert_eq!((rows.len(), count), (14, 398));
+    assert_eq!((rows.len(), count), (14, 436));
 }
 
 /// Обрыв элемента в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.

@@ -1,0 +1,109 @@
+поймана | ставка округлена до 0,01 % | accepted_at_the_edge, k04_years_and_days, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | остаток раздачи отдан | k01_distribution, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | выплата вверх | k01_distribution, objections, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | из двух квитанций действует последняя | first_receipt_of_a_batch_wins error: test failed, to rerun pass `-p economy --lib`
+поймана | засчитаны обе квитанции | first_receipt_of_a_batch_wins error: test failed, to rerun pass `-p economy --lib`
+поймана | P6 начислено | accepted_in_the_journal, objections, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | выборку не смотрят | accepted_at_the_edge, example_from_the_document, first_receipt_of_a_batch_wins error: test failed, to rerun pass `-p economy --lib`
+поймана | неверна любая единица, не только выборка | accepted_in_the_journal, objections error: test failed, to rerun pass `-p economy --lib`
+поймана | возражает и пойманный | objections error: test failed, to rerun pass `-p economy --lib`
+поймана | возражений без предела | accepted_in_the_journal, objections error: test failed, to rerun pass `-p economy --lib`
+поймана | возражений на одно меньше | accepted_in_the_journal, objections error: test failed, to rerun pass `-p economy --lib`
+поймана | ошибка возражения бесплатна | objections error: test failed, to rerun pass `-p economy --lib`
+поймана | снята первая партия, а не последняя | objections error: test failed, to rerun pass `-p economy --lib`
+поймана | заявка без синхронизации принята | first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | предел 1/5 снят | accepted_at_the_edge, first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | ровно 1/5 отклонено | accepted_at_the_edge, accepted_in_the_journal, first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | действует последняя заявка | accepted_in_the_journal, first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | заявка больше выплаты | first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | заявка меньше минимума | minimum_is_not_the_weight error: test failed, to rerun pass `-p economy --lib`
+поймана | равна минимуму — отклонена | accepted_at_the_edge, accepted_in_the_journal, first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | вес округлён вверх | first_members error: test failed, to rerun pass `-p economy --lib`
+поймана | переполнение дало число | points_over_the_limit, refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | MAX ровно отклонён | accepted_at_the_edge, close_takes_the_named_burn error: test failed, to rerun pass `-p economy --lib`
+поймана | ставка без нижнего предела | accepted_at_the_edge, k04_years_and_days, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | сжигание до выпуска | accepted_at_the_edge, k04_years_and_days, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | год 366 суток | accepted_at_the_edge, example_from_the_document, k04_years_and_days error: test failed, to rerun pass `-p economy --lib`
+поймана | квота без разности | k04_years_and_days error: test failed, to rerun pass `-p economy --lib`
+поймана | квота от S₀ в любом году | accepted_at_the_edge, k04_years_and_days error: test failed, to rerun pass `-p economy --lib`
+поймана | доля заказов без комиссий | example_from_the_document, k13_and_k14 error: test failed, to rerun pass `-p economy --lib`
+поймана | сжигание вверх | accepted_at_the_edge, every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | надбавка сгорает с базой | accepted_at_the_edge, accepted_events, every_term_of_the_sum error: test failed, to rerun pass `-p economy --lib`
+поймана | остаток кошелька отдан | example_from_the_document, k06_day_rewards, profile_comes_from_the_input error: test failed, to rerun pass `-p economy --lib`
+поймана | C только по сделанным работам | example_from_the_document, k06_day_rewards error: test failed, to rerun pass `-p economy --lib`
+поймана | комиссия реестра после раздачи | every_term_of_the_sum, k06_day_rewards, profile_comes_from_the_input error: test failed, to rerun pass `-p economy --lib`
+поймана | надбавка в кошелёк работы | every_term_of_the_sum, example_from_the_document, k06_day_rewards error: test failed, to rerun pass `-p economy --lib`
+поймана | остаток доли базы — валидаторам | every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | V вверх | example_from_the_document, k06_day_rewards, profile_comes_from_the_input error: test failed, to rerun pass `-p economy --lib`
+поймана | выпущена вся квота | accepted_events, every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | сжигание не уменьшило S | close_takes_the_named_burn, every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | закрытие учло всё сжигание | close_takes_the_named_burn error: test failed, to rerun pass `-p economy --lib`
+поймана | второй сбор при открытом | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | пустой сбор | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | ABORT сбора без надбавки | every_term_of_the_sum error: test failed, to rerun pass `-p economy --lib`
+поймана | изъятое пропало | accepted_events, every_term_of_the_sum error: test failed, to rerun pass `-p economy --lib`
+поймана | изъятие из свободного | accepted_events, every_term_of_the_sum, refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | заявки остались свободными | accepted_at_the_edge, state_from_the_launch, t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | состояние без состава | state_from_the_launch error: test failed, to rerun pass `-p economy --lib`
+поймана | сумма не сверена | accepted_at_the_edge, every_term_of_the_sum, refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.free | accepted_at_the_edge, accepted_events, close_takes_the_named_burn error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.bound | accepted_events, every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.stake | accepted_at_the_edge, accepted_events, every_term_of_the_sum error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.vote | every_term_of_the_sum error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.seized | accepted_events, every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.accrued() | accepted_at_the_edge, accepted_events, every_term_of_the_sum error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.validators | every_term_of_the_sum, example_from_the_document, k06_day_rewards error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.work | every_term_of_the_sum, example_from_the_document, k06_day_rewards error: test failed, to rerun pass `-p economy --lib`
+поймана | из равенства выпало: self.burned | accepted_at_the_edge, accepted_events, close_takes_the_named_burn error: test failed, to rerun pass `-p economy --lib`
+поймана | нет LF в конце | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | не ASCII в заметке | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | ноль впереди | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | 19 цифр | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | имя длиннее | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | повтор в списке | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | число больше MAX | refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | файл без профиля | refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | место строки не сверено | k01_distribution, refusals, refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | единица больше партии | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | единица 0 | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | длина выборки | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | другая выборка у повтора | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | возражение себе | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | квота разных лет | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | баллов больше C | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | сбор у реестра | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | нет строки capture | t07_gives_the_catalog_numbers error: test failed, to rerun pass `-p economy --lib`
+поймана | paid в порядке строк | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | годам нужен состав | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | accrued после state launch запрещён | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | class после receipt | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | MAX раньше места | refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | один ключ в двух видах запрещён | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | исполнитель с 0 баллов | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | списание у реестра запрещено | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | нулевая доля — none | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | сжечь ровно всё нельзя | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | burned без остатка | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | S с выпуском сверен до сжигания | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | MAX не действует на дроби | refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | переполнение у снятого ключа | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | пул 0 отклонён | accepted_at_the_edge, refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | заявка 0 отклонена | accepted_at_the_edge error: test failed, to rerun pass `-p economy --lib`
+поймана | слово synced скрыто | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | сумма остатков больше MAX — OVERFLOW | refusals_of_the_head error: test failed, to rerun pass `-p economy --lib`
+поймана | quota launch берёт пул | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | названо слово вывода | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | повтор synced отменяет запись | accepted_in_the_journal error: test failed, to rerun pass `-p economy --lib`
+поймана | оператор из последней заявки | accepted_in_the_journal error: test failed, to rerun pass `-p economy --lib`
+поймана | верное возражение предел не тратит | accepted_in_the_journal error: test failed, to rerun pass `-p economy --lib`
+поймана | выборка в целую партию отклонена | accepted_in_the_journal error: test failed, to rerun pass `-p economy --lib`
+поймана | сбор одной надбавки отклонён | accepted_events error: test failed, to rerun pass `-p economy --lib`
+поймана | нулевое списание отклонено | accepted_events error: test failed, to rerun pass `-p economy --lib`
+поймана | весь остаток взять нельзя | accepted_events, every_term_of_the_sum, example_from_the_document error: test failed, to rerun pass `-p economy --lib`
+поймана | имя в 32 знака отклонено | accepted_in_the_journal error: test failed, to rerun pass `-p economy --lib`
+поймана | заметка обрывает список закрытия | accepted_events error: test failed, to rerun pass `-p economy --lib`
+поймана | REPEAT раньше RANGE у класса | refusals error: test failed, to rerun pass `-p economy --lib`
+поймана | REFERENCE раньше RANGE у возражения | refusals error: test failed, to rerun pass `-p economy --lib`
+поймано 106 из 106
+потеря единицы, со сверкой | код 1 | refused 51 SUM charge
+потеря единицы, без сверки | код 0 | state 99999999999999 12 94999999999970 0 5000000000000 0 0 15 0 0

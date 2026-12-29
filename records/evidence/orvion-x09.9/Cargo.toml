@@ -1,0 +1,21 @@
+# Опыт orvion-x09.9: ядро Malachite 0.9.0 с пакетами votes и store. В пакеты crates/ ядро не входит.
+[package]
+name = "bft-recovery"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+arc-malachitebft-core-consensus = { version = "=0.9.0", default-features = false, features = ["std"] }
+arc-malachitebft-core-types = "=0.9.0"
+format = { path = "../../../crates/format" }
+store = { path = "../../../crates/store" }
+types = { path = "../../../crates/types" }
+votes = { path = "../../../crates/votes" }
+
+[profile.release]
+debug-assertions = true
+overflow-checks = true
+
+[workspace]

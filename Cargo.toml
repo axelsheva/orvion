@@ -9,6 +9,7 @@ members = [
     "crates/store",
     "crates/votes",
     "crates/time",
+    "crates/economy",
 ]
 
 [workspace.package]
