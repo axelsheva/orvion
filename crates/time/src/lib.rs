@@ -42,7 +42,7 @@ pub struct Answer {
 /// Точное время.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Time {
-    /// Миллисекунды от 1970 года без високосных секунд, как время блока.
+    /// Миллисекунды от 1970 года без високосных секунд, как время блока. Доли отброшены.
     pub unix_ms: u64,
     /// Предел ошибки.
     pub error: Duration,
@@ -113,7 +113,7 @@ impl Clock {
             return Err(NoTime::Month);
         }
         Ok(Time {
-            unix_ms: utc.as_millis() as u64,
+            unix_ms: u64::try_from(utc.as_millis()).map_err(|_| NoTime::SourceError)?,
             error: checked.error + passed / DRIFT,
         })
     }

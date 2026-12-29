@@ -60,17 +60,28 @@ pub fn read() -> Reading {
         })
         .min()
         .unwrap_or_default();
+    // Счётчик и системные часы из самой тесной из трёх пар чтений: от разрыва между ними
+    // зависят поправка источника и проверка сдвига часов.
+    let (_, count, system) = (0..3)
+        .map(|_| {
+            let before = counter(count);
+            let system = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default();
+            (counter(count).saturating_sub(before), before, system)
+        })
+        .min()
+        .unwrap_or_default();
     Reading {
-        count: counter(count),
+        count,
         slept,
-        system: SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap_or_default(),
+        system,
     }
 }
 
 /// Опрашивает все источники и записывает проверку. `chronyd` — программа и её первые аргументы,
-/// `extra` — ещё строки настроек клиента.
+/// `extra` — ещё строки настроек клиента, например свои корневые сертификаты. Им и адресам доверяют:
+/// это настройки оператора.
 pub fn check(
     clock: &mut Clock,
     chronyd: &[&str],
@@ -93,9 +104,10 @@ fn poll(chronyd: &[&str], server: &str, extra: &[&str]) -> Option<Answer> {
     let output = Command::new(program)
         .args(first)
         .args(["-Q", "-t", "10"])
+        // Чужие строки первыми: из двух одинаковых настроек chrony берёт последнюю.
+        .args(extra)
         .arg(format!("server {server} iburst nts maxsamples 4"))
         .arg(DISTANCE)
-        .args(extra)
         .output()
         .ok()?;
     let after = read();

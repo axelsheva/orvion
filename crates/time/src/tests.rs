@@ -1,4 +1,4 @@
-//! Поддельные источники и логическое время. Настоящие часы читает только последняя часть.
+//! Поддельные источники и логическое время. Настоящие часы читают тесты опроса и последний тест.
 
 use crate::machine::{self, Source};
 use crate::{Answer, Clock, NoTime, Reading};
@@ -70,6 +70,23 @@ fn time_is_the_midpoint_and_the_bound_adds_error_and_spread() {
     clock.check(at(ms(0)), &answers).unwrap();
     let time = clock.time(at(ms(0))).unwrap();
     assert_eq!((time.unix_ms, time.error), (START * 1000 + 30, ms(160)));
+}
+
+#[test]
+fn three_answers_give_the_middle_of_the_extreme_ones() {
+    let mut clock = Clock::default();
+    let zero = answer(ms(0), ms(10));
+    let answers = [("a", zero), ("b", zero), ("c", answer(ms(90), ms(10)))];
+    clock.check(at(ms(0)), &answers).unwrap();
+    assert_eq!(clock.time(at(ms(0))).unwrap().unix_ms, START * 1000 + 45);
+}
+
+#[test]
+fn a_time_outside_the_block_field_is_refused() {
+    let mut clock = Clock::default();
+    let far = answer(secs(u64::MAX / 2), ms(10));
+    clock.check(at(ms(0)), &[("a", far), ("b", far)]).unwrap();
+    assert_eq!(clock.time(at(ms(0))), Err(NoTime::SourceError));
 }
 
 #[test]
@@ -178,15 +195,16 @@ fn month_ends_follow_the_calendar() {
 
 // Опрос клиента. Вместо chronyd — оболочка, которая видит те же аргументы.
 
-/// Отвечает, только если опрос идёт с NTS и пределом расстояния.
+/// Отвечает, только если опрос идёт с NTS, а предел расстояния стоит после чужих строк настроек.
+/// Знак поправки берёт из переменной `sign`, которую test ставит перед телом.
 const CLIENT: &str = r#"
 case "$*" in
-"-Q -t 10 server a.test iburst nts maxsamples 4 maxdistance 0.09 extra line") fix=0.020000 ;;
-"-Q -t 10 server b.test iburst nts maxsamples 4 maxdistance 0.09 extra line") fix=0.060000 ;;
+"-Q -t 10 extra line server a.test iburst nts maxsamples 4 maxdistance 0.09") fix=3600.020000 ;;
+"-Q -t 10 extra line server b.test iburst nts maxsamples 4 maxdistance 0.09") fix=3600.060000 ;;
 *) echo "No suitable source for synchronisation" >&2; exit 1 ;;
 esac
 echo "2027-01-15T12:00:00Z chronyd version 4.9 starting" >&2
-echo "2027-01-15T12:00:03Z System clock wrong by $fix seconds (ignored)" >&2
+echo "2027-01-15T12:00:03Z System clock wrong by $sign$fix seconds (ignored)" >&2
 "#;
 
 const SOURCES: [Source; 2] = [
@@ -206,14 +224,42 @@ fn system() -> Duration {
 
 #[test]
 fn client_corrections_give_the_time() {
+    // Плюс — системные часы отстают на час, минус — спешат на час.
+    for (sign, shift) in [("", 3_600_040_i64), ("-", -3_600_040)] {
+        let mut clock = Clock::default();
+        let script = format!("sign={sign}\n{CLIENT}");
+        let chronyd = ["/bin/sh", "-c", &script, "chronyd"];
+        machine::check(&mut clock, &chronyd, &SOURCES, &["extra line"]).unwrap();
+        let time = clock.time(machine::read()).unwrap();
+        let expected = (system().as_millis() as u64)
+            .checked_add_signed(shift)
+            .unwrap();
+        assert!(time.unix_ms.abs_diff(expected) < 1_000, "{sign}{time:?}");
+        // Расхождение 40 мс держится с точностью до неодновременного чтения часов.
+        assert!(time.error.abs_diff(ms(140)) < ms(10), "{time:?}");
+    }
+}
+
+#[test]
+fn the_age_of_a_check_starts_before_the_first_poll() {
+    let slow = "sleep 0.3; echo 'System clock wrong by 0.000000 seconds (ignored)' >&2";
     let mut clock = Clock::default();
-    let chronyd = ["/bin/sh", "-c", CLIENT, "chronyd"];
-    machine::check(&mut clock, &chronyd, &SOURCES, &["extra line"]).unwrap();
-    let time = clock.time(machine::read()).unwrap();
-    let expected = (system() + ms(40)).as_millis() as u64;
-    assert!(time.unix_ms.abs_diff(expected) < 1_000, "{time:?}");
-    // Расхождение 40 мс держится с точностью до неодновременного чтения часов.
-    assert!(time.error.abs_diff(ms(140)) < ms(10), "{time:?}");
+    let before = machine::read();
+    machine::check(
+        &mut clock,
+        &["/bin/sh", "-c", slow, "chronyd"],
+        &SOURCES,
+        &[],
+    )
+    .unwrap();
+    // Два опроса заняли не меньше 0,6 с: от их конца срок ещё не вышел бы.
+    let passed = secs(600) + ms(200);
+    let later = Reading {
+        count: before.count + passed,
+        slept: before.slept,
+        system: before.system + passed,
+    };
+    assert_eq!(clock.time(later), Err(NoTime::Stale));
 }
 
 #[test]
