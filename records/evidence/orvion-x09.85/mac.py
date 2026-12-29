@@ -6,7 +6,7 @@ python3 mac.py full    — полный диск на образе APFS
 python3 mac.py measure — три серии по 1 000 групп и серия с первой группой; python3 mac.py paced — 500 групп с паузами
 Вывод каждой части лежит в out/<часть>.txt. Код выхода 0 — всё совпало с ожиданием.
 """
-import collections, os, pathlib, re, shutil, subprocess, sys, time
+import collections, hashlib, os, pathlib, re, shutil, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "orvion-x09.82")]
@@ -24,7 +24,7 @@ ORDER = [re.sub(r"^(fdatasync|fsync) ", "fullfsync ", step).replace("openat ", "
 
 def traced(*args, **env):
     """Запуск с перехватом вызовов. Ответ — код, вывод и строки трассы: вызов, файл, подробность."""
-    code, text = journal(*args, DYLD_INSERT_LIBRARIES=HERE / "calls.dylib", CALLS=WORK / "trace", CALLS_IN=f"{WORK}/", **env)
+    code, text = journal(*args, **{"DYLD_INSERT_LIBRARIES": HERE / "calls.dylib", "CALLS": WORK / "trace", "CALLS_IN": f"{WORK}/", **env})
     return code, text, [line.split("\t") for line in (WORK / "trace").read_text().splitlines()]
 
 
@@ -55,6 +55,10 @@ def calls():
         caught = order(**env)[0] != ORDER
         expect(caught, "сверка не заметила намеренную ошибку:", name)
         say(f"намеренная ошибка «{name}»:", "поймана" if caught else "ПРОПУЩЕНА")
+    # Новый журнал: каталог фиксируют в папке над ним раньше, чем в нём появятся файлы.
+    code, text, trace = traced("write", WORK / "new", 1, 1, CALLS_IN=WORK)
+    expect(code == 0 and trace[0][:2] == ["fullfsync", str(WORK)], "папка над новым журналом не зафиксирована", trace[:2])
+    say("новый журнал: первой фиксируют папку над ним")
     say("вызовов:", dict(counts))
     for call in ("create", "write", "fullfsync", "rename", "unlink"):
         expect(counts[call], "стенд не видит вызов", call)
@@ -112,23 +116,31 @@ def full():
         state = journal("peek", small / "j")[1].strip()
         return state, journal("check", small / "j", answers)[1].strip().splitlines()[-1]
 
-    # Часть с копией (clone): APFS пишет в неё на новое место. Так же действует снимок Time Machine.
+    # Часть с копией (clone): APFS пишет в неё на новое место. Снимок Time Machine не проверен, от него ждём того же.
     # Поэтому запас внутри готовой части пропадает, и на полном диске журнал не запускается, пока место не освободят.
-    for case, copied in (("обычная часть", False), ("часть с копией", True)):
+    # Снимок журнала: место кончается ровно перед созданием его файла, когда часть 3 уже есть.
+    stand.base()
+    for case, copied in (("обычная часть", False), ("часть с копией", True), ("снимок журнала", False)):
         subprocess.run(["hdiutil", "create", "-quiet", "-size", "400m", "-fs", "APFS", "-volname", "orvion-x0985", WORK / "small.dmg"], check=True)
         subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", small, WORK / "small.dmg"], check=True)
         try:
-            given = answers_of(journal("write", small / "j", 1, 3)[1])
-            if copied:
-                subprocess.run(["cp", "-c", small / "j/part-000000000001", small / "copy"], check=True)
-            with open(small / "fill", "wb", buffering=0) as file:
-                for size in (1 << 20, 4096):
-                    try:
-                        while True:
-                            file.write(b"\1" * size)
-                    except OSError as error:
-                        assert error.errno == 28, error
-            text = journal("write", small / "j", 2, 1000)[1]
+            if case == "снимок журнала":
+                subprocess.run(["cp", "-R", WORK / "base", small / "j"], check=True)
+                given = (WORK / "base.txt").read_text()
+                text, trace = traced("write", small / "j", 1, 1, FULL_AT="create:3", FULL_FILE=small / "fill")[1:]
+                expect(trace[-1][1].endswith("/snapshot.tmp") and "part 3" in text, case, "не та точка", trace[-1])
+            else:
+                given = answers_of(journal("write", small / "j", 1, 3)[1])
+                if copied:
+                    subprocess.run(["cp", "-c", small / "j/part-000000000001", small / "copy"], check=True)
+                with open(small / "fill", "wb", buffering=0) as file:
+                    for size in (1 << 20, 4096):
+                        try:
+                            while True:
+                                file.write(b"\1" * size)
+                        except OSError as error:
+                            assert error.errno == 28, error
+                text = journal("write", small / "j", 2, 1000)[1]
             given += answers_of(text)
             inside, last = text.count("answer"), text.strip().splitlines()[-1]
             expect(last.startswith("error Disk") and "StorageFull" in last and (inside == 0) == copied, case, inside, last)
@@ -142,6 +154,7 @@ def full():
             text = journal("write", small / "j", 3, 60)[1]
             state, after = check(given + answers_of(text))
             expect("done" in text and after.startswith("ok"), case, "место освободили", text[-200:], after)
+            expect(not (small / "j/snapshot.tmp").exists(), case, "недописанный снимок остался")
             say(f"  место освободили: запуск «{checked}», журнал пишет дальше: «{after}»")
         finally:
             subprocess.run(["hdiutil", "detach", "-quiet", "-force", small], check=True)
@@ -154,6 +167,8 @@ if __name__ == "__main__":
     stand.OUT.mkdir(exist_ok=True)
     stand.log = open(stand.OUT / f"{part}.txt", "w")
     say("начало:", time.strftime("%FT%TZ", time.gmtime()))
+    for name in ("journal", "calls.dylib"):
+        say("SHA-256", name, hashlib.sha256((HERE / name).read_bytes()).hexdigest())
     {"calls": calls, "full": full, "measure": stand.measure, "paced": stand.paced}[part]()
     say("конец:", time.strftime("%FT%TZ", time.gmtime()))
     say(f"НЕ СОВПАЛО: {len(stand.failures)}" if stand.failures else "ВСЁ СОВПАЛО")

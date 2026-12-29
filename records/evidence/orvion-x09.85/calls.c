@@ -1,7 +1,7 @@
 // Перехват вызовов журнала на macOS: strace там нет, а dtrace нужны права администратора.
 // cc -dynamiclib -o calls.dylib calls.c; DYLD_INSERT_LIBRARIES=calls.dylib CALLS=<файл трассы> <программа>
 // Видит только пути внутри каталога CALLS_IN. KILL_AT=вызов:N — прервать процесс перед N-м вызовом этого вида.
-// FAIL_AT=вызов:N:errno — вернуть ошибку вместо N-го вызова. WEAK=1 — подменить F_FULLFSYNC на fsync, намеренная ошибка.
+// FAIL_AT=вызов:N:errno — вернуть ошибку вместо N-го вызова. FULL_AT=вызов:N — перед ним занять весь диск файлом FULL_FILE. WEAK=1 — подменить F_FULLFSYNC на fsync, намеренная ошибка.
 #include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
@@ -31,6 +31,18 @@ static int is_at(const char *name, const char *call, int n, int *code) {
   return !strcmp(want, call) && number == n;
 }
 
+static void fill_disk(void) {
+  static char bytes[1 << 20];
+  int fd = open(getenv("FULL_FILE"), O_WRONLY | O_CREAT, 0600);
+  if (fd < 0) abort();
+  memset(bytes, 1, sizeof bytes);
+  for (size_t size = sizeof bytes; size >= 4096; size /= 256)
+    while (write(fd, bytes, size) > 0) {}
+  if (errno != ENOSPC) abort();
+  fcntl(fd, F_FULLFSYNC);
+  close(fd);
+}
+
 // 1 — вызов делать нельзя, errno уже стоит.
 static int seen(const char *call, const char *path, const char *more) {
   if (out < 0 || !path || strncmp(path, inside, strlen(inside))) return 0;
@@ -42,6 +54,7 @@ static int seen(const char *call, const char *path, const char *more) {
   int size = snprintf(line, sizeof line, "%s\t%s\t%s%s\n", call, path, more, fails ? "\tINJECTED" : "");
   write(out, line, size);
   if (is_at("KILL_AT", call, n, NULL)) kill(getpid(), SIGKILL);
+  if (is_at("FULL_AT", call, n, NULL)) fill_disk();
   if (fails) errno = code;
   return fails;
 }
