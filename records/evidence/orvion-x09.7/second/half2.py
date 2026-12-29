@@ -599,6 +599,25 @@ def journal_checks():
     both = mark(2, 3, hash_two, len(two), last_file=2)
     yield case("две части", 3, a=both, b=both, parts={"1": one.hex(), "2": two.hex()})
 
+    # Добавлены после замечаний проверяющего: журнал комитета и журнал голосов не смешиваются.
+    kinds = {**s.NODE_LOG, **s.VOTE_LOG}
+    summary = (20, {"genesis_id": GENESIS, "chain_id": "HALF2", "комитет": "QB", "ключ": VOTERS[0].public.hex(),
+                    "первая": 41})
+    timer = (35, {"h": 41, "r": 1, "таймер": 2})
+    for name, last, records in (
+        ("запись голосов в журнале комитета", None, [(2, RECORD_2["данные"]), timer]),
+        ("журнал голосов без сводки", None, [timer]),
+        ("журнал голосов со сводкой", 2, [summary, timer]),
+    ):
+        out, digest = b"", bytes.fromhex(journal)
+        for n, (kind, value) in enumerate(records, 1):
+            body = s.encode(kinds[kind][1], value)
+            head = len(body).to_bytes(4, "big") + n.to_bytes(8, "big") + bytes([kind]) + body
+            digest = s.H(0x40, digest + head[4:])
+            out += head + digest
+        taken = mark(1, len(records), digest, len(out))
+        yield case(name, last, a=taken, b=taken, parts={"1": out.hex()})
+
 
 def signature_checks():
     def case(name, q, expected):
@@ -663,6 +682,14 @@ def late_checks():
             {"task": "signature", "of": name, "genesis_id": GENESIS, "permission": s.encode(s.permission, other).hex(),
              **extra},
             {"signed": signed.hex(), "ctx": s.ctx(purpose).hex(), "valid": False},
+        )
+    for name, expiry in (("срок 0", 0), ("срок за пределом", s.MAX + 1)):
+        yield (
+            f"подпись обращения, {name}",
+            {"task": "signature", "of": "обращение", "genesis_id": GENESIS,
+             "request_key": s.encode(s.request_key, REQUEST_KEY).hex(), "op_id": s.encode(s.op_id, X).hex(),
+             "expiry": expiry, "permission": s.encode(s.permission, APPEAL).hex()},
+            {"refusal": "предел"},
         )
     later = signed_vote(1, vote_message(0x82, BQ, place={**PLACE, "epoch": 4}))
     yield (

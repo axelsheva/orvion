@@ -14,3 +14,6 @@ cbda9741bb9a838959faa1bd4c96c6283281da48b83fb50d8cd36f3c639785b8  half2-first.js
 6df0813bc2260886e905409c47ef4a74bf47caad3300494109a9e37cf9d59d80  half2.jsonl
 2528082dfd7973e7b93251b134784e7568b6f149b5e27afc028bd5c1df7ef477  half2-first.jsonl
 230efb12e7619dc13cd31de4575f20f4d9a9fd5780faae9ad9ac372c18389a0d  half2-second.jsonl
+# Второе пополнение половины 2 (пары после замечаний проверяющего).
+5580ea65b89ebd5fd746421875f2dbb3b2b6588021640d3284dee58af6b372a4  half2.jsonl
+fab2f5604161a0d682a62ff2170f6137d8734e38ac32f683c1099c9bc72670a6  half2-first.jsonl
