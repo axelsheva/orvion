@@ -1,17 +1,21 @@
-//! Байты записей ядра P1: docs/d2/format.md. Чтение и запись — функции [`read`] и [`write`].
+//! Байты записей ядра P1: docs/d2/format.md, сети и реестра: docs/d2/format-net.md. Чтение и запись — функции [`read`] и [`write`].
 //!
 //! Чтение проверяет только сами байты. Чего оно не проверяет: docs/d2/format.md#not-read.
 
 pub mod block;
+pub mod net;
 pub mod node;
 pub mod proof;
 pub mod record;
+pub mod registry;
 pub mod root;
 pub mod votes;
 mod wire;
 
 #[cfg(test)]
 mod json;
+#[cfg(test)]
+mod net_samples;
 #[cfg(test)]
 mod proof_samples;
 #[cfg(test)]
@@ -24,7 +28,23 @@ use wire::Wire;
 
 /// Вид записи, который читают и пишут целиком. Полей без проверенного правила здесь нет:
 /// у [`Valid`] правило выполнено, а сам [`Wire`] снаружи не виден.
-pub trait Kind: Wire {}
+pub trait Kind: Wire {
+    /// Предел длины. Его сверяют до разбора полей.
+    const MAX: usize = usize::MAX;
+}
+
+// Приветствие и подтверждение пары — единственные сообщения класса 0.
+impl Kind for net::Hello {
+    const MAX: usize = net::Class::Hello.limit();
+}
+
+impl Kind for net::Agree {
+    const MAX: usize = net::Class::Hello.limit();
+}
+
+impl Kind for Valid<registry::Genesis> {
+    const MAX: usize = registry::GENESIS_MAX;
+}
 
 macro_rules! kinds {
     ($($kind:ty,)*) => { $(impl Kind for $kind {})* };
@@ -56,10 +76,16 @@ kinds! {
     node::Boundary,
     votes::ReadyMessage,
     votes::VoteFrame,
+    net::AddressMessage,
+    net::SourceMessage,
+    net::SliceQuestion,
 }
 
 /// Прочитать ровно одну запись. Её вид знает вызывающий.
 pub fn read<T: Kind>(bytes: &[u8]) -> Result<T, Refusal> {
+    if bytes.len() > T::MAX {
+        return Err(Refusal::Limit);
+    }
     wire::read(bytes)
 }
 

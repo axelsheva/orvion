@@ -7,7 +7,7 @@ use crate::block::{
 use crate::node::{Decided, Frame};
 use crate::proof::block_id;
 use crate::record::{Algorithm, Hash, Positive, PublicKey, Signature};
-use crate::wire::{Input, Refusal, Rule, Valid, Wire, code, record, variant};
+use crate::wire::{Input, Refusal, Rule, Valid, Wire, code, link, record, variant};
 use types::Label;
 
 code! {
@@ -155,10 +155,6 @@ impl Wire for Message {
             Self::Vote(message) => message.show(),
         }
     }
-}
-
-fn link(holds: bool) -> Result<(), Refusal> {
-    if holds { Ok(()) } else { Err(Refusal::Link) }
 }
 
 /// Голос за блок сам становится блокировкой. Раунд обоих полей не больше раунда сообщения.

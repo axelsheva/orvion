@@ -1,0 +1,14 @@
+# Стенд orvion-x09.11: сеанс узлов на rustls. Свой workspace, в сборку проекта не входит.
+[package]
+name = "session-stand"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "unstable"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std"] }
+
+# Две программы: стенд и ответы на образцы.
+[workspace]

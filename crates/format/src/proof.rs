@@ -9,7 +9,7 @@ use crate::record::{
     Algorithm, Content, Funds, Hash, Intent, OpId, Position, Positive, PublicKey, Record,
     RequestKey, Right,
 };
-use crate::root::{End, Key, KeyProof, Roots, Row, SpentEnd, SumEnd};
+use crate::root::{Key, KeyProof, Roots, Row, Tail};
 use crate::votes::Stop;
 use crate::wire::{Valid, Wire, write};
 use types::Label;
@@ -27,6 +27,11 @@ pub enum Purpose {
     Action = 0x84,
     /// Обращение клиента.
     Appeal = 0x85,
+    Address = 0x86,
+    /// Ответ источника точки.
+    Source = 0x87,
+    /// Чтение среза.
+    Slice = 0x88,
 }
 
 /// Поле `ctx` подписи ML-DSA.
@@ -257,7 +262,10 @@ pub fn check_key(proof: &KeyProof, wanted: &Key, root: &Hash) -> Result<(), KeyF
             .map(|row| row.root)
     };
     let tree = match wanted {
-        Key::Burned(_) => Some(head.roots.service),
+        // Ключи реестра лежат там же, где «сжигание».
+        Key::Burned(_) | Key::Committee(_) | Key::Plan(_) | Key::Registry(_) | Key::Map(_) => {
+            Some(head.roots.service)
+        }
         Key::Balance(key) => row(&key.position),
         Key::Spent(key) => row(&key.position),
     }
@@ -267,12 +275,10 @@ pub fn check_key(proof: &KeyProof, wanted: &Key, root: &Hash) -> Result<(), KeyF
         return Err(KeyFault::Path);
     }
     let (way, siblings) = (hash(0x10, &write(wanted)), head.siblings.as_slice());
-    let own = |value: Vec<u8>| pair(0x12, &way, &hash(0x11, &value));
-    let leaf = match proof.end() {
-        End::Sum(SumEnd::Value(sum)) => own(write(sum)),
-        End::Spent(SpentEnd::Value(op_id)) => own(write(op_id)),
-        End::Sum(SumEnd::Empty(_)) | End::Spent(SpentEnd::Empty(_)) => EMPTY,
-        End::Sum(SumEnd::Other(other)) | End::Spent(SpentEnd::Other(other)) => {
+    let leaf = match proof.end().bytes() {
+        Tail::Value(value) => pair(0x12, &way, &hash(0x11, &value)),
+        Tail::Empty => EMPTY,
+        Tail::Other(other) => {
             let near = (0..siblings.len()).all(|depth| bit(&other.path, depth) == bit(&way, depth));
             if other.path == way || !near {
                 return Err(KeyFault::Path);
