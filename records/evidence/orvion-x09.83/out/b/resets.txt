@@ -1,0 +1,56 @@
+начало: 2026-12-29T00:26:44Z
+случайное число: 1909232484
+  сброс 1: ответов 67, unfinished=no, ok first=1 last=164493 extra=2000
+  сброс 2: ответов 135, unfinished=no, ok first=138406 last=421607 extra=0
+  сброс 3: ответов 297, unfinished=no, ok first=955276 last=1103959 extra=3
+  сброс 4: ответов 55, unfinished=no, ok first=955276 last=1230554 extra=0
+  сброс 5: ответов 31, unfinished=no, ok first=955276 last=1304697 extra=0
+  сброс 6: ответов 345, unfinished=no, ok first=1770337 last=2013204 extra=2000
+  сброс 7: ответов 46, unfinished=no, ok first=1906820 last=2093601 extra=0
+  сброс 8: ответов 310, unfinished=no, ok first=2437118 last=2713961 extra=0
+  сброс 9: ответов 67, unfinished=tail, ok first=2711961 last=2858303 extra=0
+  сброс 10: ответов 74, unfinished=no, ok first=2711961 last=2988964 extra=0
+  сброс 11: ответов 211, unfinished=no, ok first=3259974 last=3480754 extra=0
+  сброс 12: ответов 215, unfinished=tail, ok first=3803850 last=3976371 extra=0
+  сброс 13: ответов 23, unfinished=no, ok first=3803850 last=4044548 extra=1
+  сброс 14: ответов 32, unfinished=copies, ok first=3942364 last=4112812 extra=8000
+  сброс 15: ответов 116, unfinished=tail, ok first=4076723 last=4345942 extra=0
+  сброс 16: ответов 370, unfinished=no, ok first=4882430 last=5087352 extra=40
+  сброс 17: ответов 143, unfinished=no, ok first=5157697 last=5352938 extra=40
+  сброс 18: ответов 186, unfinished=tail, ok first=5559702 last=5762247 extra=0
+  сброс 19: ответов 70, unfinished=no, ok first=5692123 last=5912787 extra=0
+  сброс 20: ответов 115, unfinished=tail, ok first=5965130 last=6119799 extra=0
+  сброс 21: ответов 33, unfinished=copies, ok first=5965130 last=6192066 extra=1
+  сброс 22: ответов 388, unfinished=tail, ok first=6780079 last=7006791 extra=0
+  сброс 23: ответов 412, unfinished=no, ok first=7597386 last=7826471 extra=8000
+  сброс 24: ответов 19, unfinished=tail, ok first=7732117 last=7874637 extra=0
+  сброс 25: ответов 143, unfinished=no, ok first=7866637 last=8138089 extra=0
+  сброс 26: ответов 77, unfinished=no, ok first=8138090 last=8284598 extra=2000
+  сброс 27: ответов 141, unfinished=copies, ok first=8272511 last=8546167 extra=2000
+  сброс 28: ответов 17, unfinished=no, ok first=8409537 last=8558416 extra=0
+  сброс 29: ответов 259, unfinished=copies, ok first=8821397 last=9094862 extra=0
+  сброс 30: ответов 238, unfinished=no, ok first=9367573 last=9632436 extra=8000
+  сброс 31: ответов 187, unfinished=no, ok first=9775388 last=9998130 extra=3
+  сброс 32: ответов 179, unfinished=no, ok first=10046362 last=10313805 extra=8000
+  сброс 33: ответов 370, unfinished=no, ok first=10864203 last=11034686 extra=0
+  сброс 34: ответов 326, unfinished=tail, ok first=11546771 last=11691829 extra=0
+  сброс 35: ответов 342, unfinished=no, ok first=12080573 last=12251485 extra=3
+  сброс 36: ответов 135, unfinished=no, ok first=12219333 last=12486903 extra=1
+  сброс 37: ответов 251, unfinished=no, ok first=12766123 last=12985206 extra=8000
+  сброс 38: ответов 281, unfinished=no, ok first=13171958 last=13433894 extra=0
+  сброс 39: ответов 195, unfinished=tail, ok first=13572562 last=13747537 extra=0
+  сброс 40: ответов 365, unfinished=no, ok first=14247983 last=14391295 extra=1
+  сброс 41: ответов 416, unfinished=no, ok first=14787917 last=15060907 extra=40
+  сброс 42: ответов 337, unfinished=tail, ok first=15466760 last=15729975 extra=0
+  сброс 43: ответов 215, unfinished=no, ok first=15882854 last=16096107 extra=3
+  сброс 44: ответов 228, unfinished=tail, ok first=16286932 last=16496214 extra=0
+  сброс 45: ответов 346, unfinished=no, ok first=17092520 last=17239385 extra=3
+  сброс 46: ответов 385, unfinished=copies, ok first=17771867 last=17981343 extra=1
+  сброс 47: ответов 48, unfinished=no, ok first=17905039 last=18059973 extra=40
+  сброс 48: ответов 200, unfinished=no, ok first=18174651 last=18413636 extra=0
+  сброс 49: ответов 384, unfinished=copies, ok first=18985978 last=19184772 extra=1
+  сброс 50: ответов 318, unfinished=no, ok first=19528395 last=19787490 extra=0
+сбросов 50, ответов 10143, застали незаконченную запись 17, принятую группу без ответа 24, провалов 0
+что застали: {'unfinished=no': 33, 'unfinished=tail': 11, 'unfinished=copies': 6}
+конец: 2026-12-29T00:39:25Z
+ВСЁ СОВПАЛО
