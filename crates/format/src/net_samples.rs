@@ -3,12 +3,14 @@
 
 use crate::block::{Entry, Header, Index, Place, Proposal, Vote};
 use crate::json::Json;
+use crate::move_samples::{move_refusals, move_samples};
+use crate::moves::PlanRecord;
 use crate::net::*;
 use crate::proof::{KeyFault, Purpose, block_id, check_key, context};
 use crate::record::{Content, Ground, Hash, Own, Record, Version};
 use crate::registry::*;
 use crate::root::{BalanceKey, BalanceName, End, Key, KeyProof, ProofHead, Tail};
-use crate::samples::{answer, codes, named, reader, samples};
+use crate::samples::{Good, answer, codes, named, reader, samples};
 use crate::wire::{self, Wire};
 use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
 use aws_lc_rs::signature::{ML_DSA_65, ParsedPublicKey, PqdsaVerifier};
@@ -154,6 +156,13 @@ fn every_list_ends_at_its_limits() {
     let (file, good) = (refusals(), net_samples());
     let rows = file.at("списки").list();
     assert_eq!(rows.len(), 56);
+    compare_lists(rows, |name| {
+        let sample = good.at("образцы").at(name);
+        (sample.at("hex").hex(), reader(sample.at("вид").text()))
+    });
+}
+
+pub fn compare_lists(rows: &[Json], good: impl Fn(&str) -> Good) {
     for row in rows {
         let [
             name,
@@ -167,12 +176,12 @@ fn every_list_ends_at_its_limits() {
             parts,
             length,
             expected,
+            more @ ..,
         ] = row.list()
         else {
             panic!("одиннадцать полей у списка")
         };
-        let sample = good.at("образцы").at(name.text());
-        let mut bad = sample.at("hex").hex();
+        let (mut bad, read) = good(name.text());
         let parts: Vec<_> = parts.list().iter().map(Json::hex).collect();
         let element = |n: usize| {
             let count = match width.number() {
@@ -185,8 +194,13 @@ fn every_list_ends_at_its_limits() {
         bad.splice(place.number()..place.number() + cut.number(), added);
         let number = number.number() as u32;
         bad.splice(at.number()..at.number() + 4, number.to_be_bytes());
+        // Ещё одно поле, которое обязано сойтись с числом элементов.
+        if let [at, put] = more {
+            let put = put.hex();
+            bad.splice(at.number()..at.number() + put.len(), put);
+        }
         assert_eq!(bad.len(), length.number());
-        let reading = reader(sample.at("вид").text())(&bad);
+        let reading = read(&bad);
         let place = format!("{}: {} {number}", name.text(), field.text());
         assert_eq!(answer(&reading), expected.text(), "{place}");
         if let Ok((_, again)) = reading {
@@ -268,9 +282,10 @@ fn envelope(reply_to: bool) -> Envelope {
 /// Все коды во всех классах, с ответом и без. Тела нет: у верной пары класса и кода дальше обрыв.
 #[test]
 fn every_method_has_its_classes_and_reply() {
-    let file = refusals();
-    let rows = file.at("конверты").list();
-    assert_eq!(rows.len(), 444);
+    let (net, moves) = (refusals(), move_refusals());
+    let (net, moves) = (net.at("конверты").list(), moves.at("конверты").list());
+    assert_eq!((net.len(), moves.len()), (444, 108));
+    let rows = [net, moves].concat();
     let expected = |class: Class, code: u8, reply: bool| {
         let same = |row: &&Json| {
             let [c, k, r, _] = row.list() else {
@@ -412,7 +427,7 @@ fn an_honest_validator_is_not_accused() {
 fn every_proof_carries_its_records() {
     let prepared = body!("К2 подготовка", Method::Prepare(prepared) => prepared);
     let mut codes = Vec::new();
-    for file in [samples(), net_samples()] {
+    for file in [samples(), net_samples(), move_samples()] {
         for (name, sample) in file.at("образцы").map() {
             if sample.at("вид").text() != "запись роли" {
                 continue;
@@ -428,7 +443,8 @@ fn every_proof_carries_its_records() {
                     assert_eq!(Valid::new(proof).map(drop), expected, "{} {name}", stringify!($proof));
                 )*};
             }
-            // Коды: 1 BIND, 2 LINK, 3 DENY, 4 READ, 5 PREPARE, 6 REFUSE, 9 RESULT, 10 APPLY, 17 POINT.
+            // Коды: 1 BIND, 2 LINK, 3 DENY, 4 READ, 5 PREPARE, 6 REFUSE, 9 RESULT, 10 APPLY, 17 POINT,
+            // 13 PLAN любого вида, 20 MAP, 21 MOVE_CANCEL, 26 BORDER, 27 MOVED, 29 WINDOW_END.
             carries! {
                 BindProof 1,
                 TestimonyProof 5 | 6,
@@ -436,13 +452,14 @@ fn every_proof_carries_its_records() {
                 ApplyProof 10,
                 AnswerProof 1..=4,
                 CheckpointProof 17,
+                MoveProof 13 | 20 | 21 | 26 | 27 | 29,
             }
             codes.push(code);
         }
     }
     codes.sort_unstable();
     codes.dedup();
-    let every: Vec<u8> = (1..=10).chain(13..=19).collect();
+    let every: Vec<u8> = (1..=10).chain(13..=30).collect();
     assert_eq!(codes, every, "образец есть у каждой записи");
 }
 
@@ -550,7 +567,7 @@ fn registry_header() -> Header {
 }
 
 /// Назначение, ключ, сообщение и подпись.
-type Signed = (Purpose, Vec<u8>, Vec<u8>, Vec<u8>);
+pub type Signed = (Purpose, Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// Подпись сходится только на собранных байтах и только со своим назначением.
 #[test]
@@ -626,7 +643,11 @@ fn signed_bytes_have_valid_signatures() {
         ));
     }
     assert_eq!(signed.len(), 11);
+    compare_signatures(&signed);
+}
 
+/// Подпись сходится только на своих байтах и только со своим назначением.
+pub fn compare_signatures(signed: &[Signed]) {
     for (at, (purpose, key, message, signature)) in signed.iter().enumerate() {
         let key = ParsedPublicKey::new(&ML_DSA_65, key).unwrap();
         let verifier = PqdsaVerifier::new(&key).unwrap();
@@ -643,6 +664,9 @@ fn signed_bytes_have_valid_signatures() {
             Purpose::Address,
             Purpose::Source,
             Purpose::Slice,
+            Purpose::Checked,
+            Purpose::Moving,
+            Purpose::Copy,
             Purpose::Precommit,
         ] {
             let is_own = other as u8 == *purpose as u8;
@@ -903,7 +927,10 @@ fn every_network_field_has_the_name_of_the_description() {
     let Content::Plan(plan) = sample::<Record>("запись PLAN").content else {
         panic!("не PLAN")
     };
-    named!(Plan { epoch: n(1), number: n(2), ..*plan }; epoch "epoch", number "номер",);
+    let PlanRecord::Change(plan) = *plan else {
+        panic!("не смена состава")
+    };
+    named!(Plan { epoch: n(1), number: n(2), ..plan }; epoch "epoch", number "номер",);
     let ground = |seq| Ground::Own(Own { seq: n(seq) });
     named!(Handover { committee: label("A"), plan: ground(1), closing: ground(2), ready: ground(3), height: n(1), snapshot: tag(1) };
         plan "план", closing "закрытие", ready "готовность", height "h", snapshot "снимок",);

@@ -189,7 +189,7 @@
 <a id="built-docs"></a>
 
 **Четыре документа входят в сборку тестов:** `docs/d3/a10-ledger.md`, `docs/d3/a10-examples.md`, `docs/d4/a19-verification.md` и `docs/d4/a19-verification-examples.md`. Программы читают из них таблицы и ответы. Их правка — это изменение кода: нужен зелёный [`ci/vm.sh`](../../ci/vm.sh), а прогоны приёмки на прежней ревизии для новой не годятся.
-Тесты пакета `format` так же читают семь файлов из `docs/d2`: `format-samples.json`, `format-refusals.json`, `format-votes-samples.json`, `format-votes-refusals.json`, `format-net-samples.json`, `format-net-refusals.json` и `format-proofs.json`. Тесты пакета `votes` читают `format-votes-samples.json`. Приёмки P0 они не касаются.
+Тесты пакета `format` так же читают девять файлов из `docs/d2`: `format-samples.json`, `format-refusals.json`, `format-votes-samples.json`, `format-votes-refusals.json`, `format-net-samples.json`, `format-net-refusals.json`, `format-move-samples.json`, `format-move-refusals.json` и `format-proofs.json`. Тесты пакета `votes` читают `format-votes-samples.json`. Приёмки P0 они не касаются.
 Перебор сбоев в тестах `store` обычно идёт на два сбоя подряд или на один. Глубже: `STORE_FAULTS=3 cargo test --release -p store -- --nocapture`.
 
 <a id="commands"></a>

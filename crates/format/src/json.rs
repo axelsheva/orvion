@@ -96,7 +96,11 @@ impl Json {
         usize::try_from(*number).unwrap()
     }
 
+    /// Длинные байты лежат списком кусков.
     pub fn hex(&self) -> Vec<u8> {
+        if let Self::List(pieces) = self {
+            return pieces.iter().flat_map(Self::hex).collect();
+        }
         let digits = self.text().as_bytes();
         assert_eq!(digits.len() % 2, 0);
         let digit = |b: u8| char::from(b).to_digit(16).unwrap() as u8;

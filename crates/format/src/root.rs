@@ -159,6 +159,39 @@ macro_rules! ends {
                 }
             }
         }
+
+        /// Значение ключа корня без кода: так оно лежит в снимке.
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub enum Value {
+            $($end($value),)*
+        }
+
+        impl Value {
+            pub(crate) fn fits(&self, key: &Key) -> bool {
+                match self {
+                    $(Self::$end(_) => matches!(key, $(Key::$key(_))|+),)*
+                }
+            }
+
+            pub(crate) fn get(key: &Key, input: &mut Input<'_>) -> Result<Self, Refusal> {
+                match key {
+                    $($(Key::$key(_))|+ => Wire::get(input).map(Self::$end),)*
+                }
+            }
+
+            pub(crate) fn put(&self, out: &mut Vec<u8>) {
+                match self {
+                    $(Self::$end(value) => value.put(out),)*
+                }
+            }
+
+            #[cfg(test)]
+            pub(crate) fn show(&self) -> crate::json::Json {
+                match self {
+                    $(Self::$end(value) => value.show(),)*
+                }
+            }
+        }
     };
 }
 
