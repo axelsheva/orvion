@@ -13,9 +13,10 @@ ALLOWED = {
     "store": {"format"},
     "votes": {"format", "store"},
     "time": set(),
+    "economy": set(),
 }
 # Новую цель добавляют сюда тем же коммитом.
-TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"]}
+TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"], "economy": ["bin", "lib"]}
 
 meta = json.load(sys.stdin)
 members = set(meta["workspace_members"])
