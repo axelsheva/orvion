@@ -11,11 +11,13 @@ SEEDS = [hashlib.sha256(b"orvion-x09.88/key/%d" % i).digest() for i in range(16)
 SPKI = bytes.fromhex("308207b2300b0609608648016503040312038207a100")
 PKCS8 = bytes.fromhex("3034020100300b060960864801650304031204228020")  # ключ в виде затравки, RFC 9881
 failed = []
+quiet = False
 
 
 def note(name, right, total):
     ok = right == total and total > 0
-    print(f"{'совпало' if ok else 'РАСХОЖДЕНИЕ'}: {name}: {right} из {total}")
+    if not quiet:
+        print(f"{'совпало' if ok else 'РАСХОЖДЕНИЕ'}: {name}: {right} из {total}")
     if not ok:
         failed.append(name)
 
@@ -73,15 +75,15 @@ def flip(data, at):
     return data[:at] + bytes([data[at] ^ 1]) + data[at + 1:]
 
 
-def cross(sides):
+def cross(sides, count=COUNT):
     keys = {name: side([("key", seed) for seed in SEEDS]) for name, side in sides.items()}
     first = [bytes.fromhex(k) for k in keys["aws-lc-rs"]]
     for name in sides:
         note(f"открытый ключ из затравки, {name}", sum(bytes.fromhex(a) == b for a, b in zip(keys[name], first)), len(SEEDS))
-    jobs = [(i % 16, purpose, message(purpose, i)) for i in range(COUNT) for purpose in [0x80 + i % 4]]
+    jobs = [(i % 16, purpose, message(purpose, i)) for i in range(count) for purpose in [0x80 + i % 4]]
     for signer, sign in sides.items():
         signatures = [bytes.fromhex(s) for s in sign([("sign", SEEDS[k], ctx(p), m) for k, p, m in jobs])]
-        note(f"подписи {signer} разные", len(set(signatures)), COUNT)
+        note(f"подписи {signer} разные", len(set(signatures)), count)
         cases = {"верная": [(first[k], ctx(p), m, s) for (k, p, m), s in zip(jobs, signatures)]}
         some = [(k, p, m, s) for (k, p, m), s in zip(jobs, signatures)][:80]
         cases["другое назначение"] = [(first[k], ctx(q), m, s) for k, p, m, s in some for q in PURPOSES if q != p]
@@ -97,17 +99,42 @@ def cross(sides):
                 note(f"подписал {signer}, проверил {name}, {case}", sum(next(answers) == expected for _ in group), len(group))
 
 
+def without_ctx(side):
+    """Ошибка: `ctx` забыли при подписи и при проверке."""
+    return lambda lines: side([(task, *(b"" if task != "key" and i == 1 else f for i, f in enumerate(fields))) for task, *fields in lines])
+
+
+def controls(sides):
+    """Намеренные ошибки: сверка обязана назвать каждую."""
+    global failed, quiet
+    real, right = sides["aws-lc-rs"], sides["Go"]
+    spoiled = {
+        "принимает любую подпись": lambda lines: ["верно" if line[0] == "verify" else a for line, a in zip(lines, real(lines))],
+        "отвергает любую подпись": lambda lines: ["неверно" if line[0] == "verify" else a for line, a in zip(lines, real(lines))],
+        "забыли ctx": without_ctx(real),
+        "одна подпись на все сообщения": lambda lines: [real(lines[:1])[0] if line[0] == "sign" else a for line, a in zip(lines, real(lines))],
+        "ключ из другой затравки": lambda lines: real([("key", flip(line[1], 0)) if line[0] == "key" else line for line in lines]),
+    }
+    kept, caught = failed, {}
+    for name, side in spoiled.items():
+        failed, quiet = [], True
+        cross({"aws-lc-rs": side, "Go": right}, 96)
+        caught[name] = len(failed)
+    failed, quiet = kept, False
+    for name, count in caught.items():
+        note(f"намеренная ошибка поймана: {name}, строк с расхождением {count}", int(count > 0), 1)
+
+
 def samples(folder, sides):
     raise SystemExit("образцы: ещё не написано")
 
 
 def main():
     build, openssl = sys.argv[1:3]
-    for program in ([f"{build}/go", "-version"],):
-        pass
     print(subprocess.run([openssl, "version"], capture_output=True, text=True, check=True).stdout.strip())
     sides = {"aws-lc-rs": lambda lines: ask(f"{build}/rust", lines), "Go": lambda lines: ask(f"{build}/go", lines), "OpenSSL": OpenSSL(openssl)}
     cross(sides)
+    controls(sides)
     if len(sys.argv) > 3:
         samples(pathlib.Path(sys.argv[3]), sides)
     print("ВСЁ СОВПАЛО" if not failed else f"РАСХОЖДЕНИЙ {len(failed)}")
