@@ -1,0 +1,23 @@
+начало: 2026-12-29T00:26:28Z
+между шагами 5 и 6, раз 1: unfinished=tail, ok first=1 last=16004 extra=0
+между шагами 5 и 6, раз 2: unfinished=no, ok first=1 last=26087 extra=0
+между шагами 5 и 6, раз 3: unfinished=tail, ok first=1 last=16004 extra=0
+между шагами 5 и 6, раз 4: unfinished=no, ok first=1 last=26084 extra=40
+между шагами 5 и 6, раз 5: unfinished=copies, ok first=1 last=18004 extra=2000
+между шагами 5 и 6, раз 6: unfinished=tail, ok first=1 last=18004 extra=0
+между шагами 5 и 6, раз 7: unfinished=copies, ok first=1 last=18004 extra=2000
+между шагами 5 и 6, раз 8: unfinished=no, ok first=1 last=28087 extra=2000
+между шагами 5 и 6, раз 9: unfinished=tail, ok first=1 last=16004 extra=0
+между шагами 5 и 6, раз 10: unfinished=tail, ok first=1 last=26084 extra=0
+новая группа оставила след на диске, раз: 9
+не было boundary-a, остановка до фиксации каталога, ответ, сброс: ok first=1 last=22004 extra=1
+не было boundary-b, остановка до фиксации каталога, ответ, сброс: ok first=1 last=22004 extra=1
+полный диск: внутри готовой части принято групп 67, затем «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })», запуск unfinished=part; место освободили — часть 2 создана
+полный диск при снимке: «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })», запуск: unfinished=snapshot, ok first=1 last=285025 extra=0
+  недописанный снимок удалён, место освободили: ok first=1 last=293029 extra=0
+  sync: ошибок записи в журнале ядра до фиксации: 0
+ошибка устройства, sync: «error Disk(Os { code: 5, kind: InputOutputError, message: "Input/output error" })», ответа нет; устройство вернули: unfinished=no, ok first=1 last=12000 extra=0
+  background: ошибок записи в журнале ядра до фиксации: 1
+ошибка устройства, background: «error Disk(Os { code: 5, kind: InputOutputError, message: "Input/output error" })», ответа нет; устройство вернули: unfinished=no, ok first=1 last=12000 extra=0
+конец: 2026-12-29T00:29:47Z
+ВСЁ СОВПАЛО

@@ -1,0 +1,56 @@
+начало: 2026-12-29T00:26:28Z
+   fdatasync part-2
+   fdatasync boundary-a
+   fdatasync boundary-b
+   fsync j
+   write boundary-b
+   fdatasync boundary-b
+   write boundary-a
+   fdatasync boundary-a
+   write part-2
+   fdatasync part-2
+   fsync j
+   openat part-3
+   write part-3
+   fsync part-3
+   fsync j
+   write part-3
+   fdatasync part-3
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   write part-3
+   fdatasync part-3
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   openat snapshot.tmp
+   write snapshot.tmp
+   fsync snapshot.tmp
+   rename SNAPSHOT
+   fsync j
+   write part-3
+   fdatasync part-3
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   unlink part-1
+   fsync j
+   fsync j
+порядок: 45 действий, как в ADR 0003: True
+намеренная ошибка «нет фиксации: records» — сверка порядка: поймана
+намеренная ошибка «нет фиксации: dir» — сверка порядка: поймана
+вызовов: {'openat': 21, 'fdatasync': 17, 'fsync': 8, 'write': 22, 'rename': 1, 'unlink': 1}
+остановок процесса: 70 что застали: {'unfinished=no': 46, 'unfinished=removal': 3, 'unfinished=part': 6, 'unfinished=copies': 6, 'unfinished=tail': 4, 'unfinished=copies+removal': 2, 'unfinished=snapshot': 3}
+рваных записей: 16
+ошибок по заказу, после каждой ни ответа, ни записи: {'write EIO': 16, 'write ENOSPC': 16, 'fdatasync EIO': 17, 'fsync EIO': 8, 'rename EIO': 1, 'unlink EIO': 1}
+damage: байтов записей 12288, байтов границы 170, записей 43
+конец: 2026-12-29T00:29:19Z
+ВСЁ СОВПАЛО

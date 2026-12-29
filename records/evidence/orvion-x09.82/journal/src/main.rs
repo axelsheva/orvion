@@ -325,11 +325,19 @@ fn damage(path: &Path) -> Res<()> {
 /// Время `commit` группы из одного блока наибольшего размера. Печатает микросекунды и пометку новой части.
 fn measure(path: &Path, count: usize) -> Res<()> {
     let data = block::decided();
+    // OPENING=1 — новая часть начинается со своей первой группы.
+    // PERIOD=300 — пауза между группами в миллисекундах, как у работающего узла. Без неё группы идут подряд.
+    let pause = env::var("PERIOD").map_or(Ok(0), |text| text.parse())?;
+    let pause = std::time::Duration::from_millis(pause);
+    let opening = match env::var_os("OPENING") {
+        Some(_) => vec![record(OPENING, 1, 1, [0; 32])],
+        None => Vec::new(),
+    };
     let mut journal: Node = Journal::create(Faulty::new(Dir::create(path)?, path), NUMBER)?;
     for _ in 0..count {
         let (group, before) = (vec![data.clone()], journal.part());
         let start = Instant::now();
-        journal = journal.commit(group, Vec::new)?;
+        journal = journal.commit(group, || opening.clone())?;
         let time = start.elapsed().as_micros();
         println!(
             "{time} {}",
@@ -339,6 +347,7 @@ fn measure(path: &Path, count: usize) -> Res<()> {
                 "part"
             }
         );
+        std::thread::sleep(pause);
     }
     Ok(())
 }

@@ -21,7 +21,7 @@ use std::marker::PhantomData;
 /// Каждая группа начинается с нового блока.
 const BLOCK: usize = 4_096;
 /// Часть журнала.
-const PART: usize = 67_108_864;
+const PART: usize = 16_777_216;
 /// Рамка записи без данных: длина, номер, код и хеш.
 const FRAME: usize = 4 + 8 + 1 + 32;
 const COPIES: [&str; 2] = ["boundary-a", "boundary-b"];

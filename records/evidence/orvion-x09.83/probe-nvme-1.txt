@@ -1,0 +1,9 @@
+load ['1.25', '1.57', '1.79'] some avg10=0.00 avg60=0.00 avg300=0.00 total=289548236
+create zeros 64 MiB: p50 69.1 max 91.9
+create zeros 32 MiB: p50 37.3 max 43.9
+create zeros 16 MiB: p50 20.7 max 23.9
+create zeros 8 MiB: p50 11.8 max 14.7
+create fallocate 64 MiB: p50 2.6 max 2.9
+zeros create 67.8 | group 1.2 MB p50 1.7 max 4.6 | 4 KiB p50 0.7 max 1.1
+fallocate create 2.8 | group 1.2 MB p50 3.9 max 6.6 | 4 KiB p50 2.6 max 5.9
+load ['1.39', '1.60', '1.79']
