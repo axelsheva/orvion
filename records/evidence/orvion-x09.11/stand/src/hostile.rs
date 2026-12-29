@@ -421,6 +421,27 @@ impl Table {
             HONEST,
         );
 
+        // Знакомый ключ подпись не заменяет: открытый ключ члена комитета знают все.
+        let liar = Peer::liar(friend.clone(), signer(pkcs8(STRANGER)), None);
+        let honest = Peer::honest(FRIEND);
+        for (is_client, role) in [(true, "клиент"), (false, "сервер")] {
+            let own = node(self.bug);
+            let end = |peer: &Peer| {
+                if is_client {
+                    peer.server()
+                } else {
+                    peer.client()
+                }
+            };
+            let title = format!("1. неверная подпись знакомого ключа, стенд — {role}");
+            let got = outcome(&own, is_client, None, end(&honest));
+            self.check(&format!("{title}, знакомство"), got, "открыт");
+            let before = own.traces();
+            let got = outcome(&own, is_client, None, end(&liar));
+            self.check(&title, got, "BadSignature");
+            self.after(&title, &own, is_client, &before, HONEST);
+        }
+
         // Смена ключа на ходу: старый работал и выдал билеты, потом реестр назвал новый, а старый отозвал.
         // Клиент старый ключ не ждёт, а запоминает: отзыв обязан действовать и на знакомый ключ.
         let new = Peer::honest(4);
@@ -552,8 +573,14 @@ impl Table {
             "клиент: ранние данные false, сервер: билетов 0, по просьбе 0, ранних данных 0",
         );
         let config = peer.server_config();
-        for number in 1..=2 {
-            let mut client = own.client(None);
+        let named = Some(peer.key.cert[0].as_ref().to_vec());
+        for (number, expected) in [(1, None), (2, None), (1, named.clone()), (2, named)] {
+            let who = if expected.is_some() {
+                ", ключ ждут"
+            } else {
+                ""
+            };
+            let mut client = own.client(expected);
             let is_offered = client.early_data().is_some();
             let mut client: Connection = client.into();
             let mut server: Connection = ServerConnection::new(config.clone()).expect("пир").into();
@@ -567,7 +594,7 @@ impl Table {
                 inner.tls13_tickets_received(),
             );
             self.check(
-                &format!("7, 8. сеанс {number} с сервером, который выдаёт билеты"),
+                &format!("7, 8. сеанс {number} с сервером, который выдаёт билеты{who}"),
                 got,
                 "Ok(()), Some(Full), билетов 2, ранние данные false",
             );

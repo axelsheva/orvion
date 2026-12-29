@@ -41,8 +41,12 @@ pub enum Bug {
     OtherPoisons,
     /// У ключа, который узел уже запомнил, отзыв не проверяют.
     KnownIsTrusted,
+    /// У ключа, который узел уже запомнил, подпись не проверяют.
+    KnownSkipsSignature,
     /// Клиент возобновляет сеансы и шлёт 0-RTT.
     ClientResumes,
+    /// То же, но только с ожидаемым ключом.
+    ExpectedResumes,
     /// Сервер выдаёт билеты и берёт 0-RTT.
     ServerResumes,
     /// Сервер берёт 0-RTT, но билетов не выдаёт.
@@ -127,6 +131,11 @@ pub const OTHER: &str = "ключ не ожидаемый";
 pub const SCHEME: &str = "схема подписи не из профиля";
 
 impl Checker {
+    fn is_known(&self, key: &[u8]) -> bool {
+        let memory = self.memory.lock().expect("память");
+        memory.known.contains(key) || memory.places.contains(key)
+    }
+
     fn is_blind(&self) -> bool {
         self.bug == Bug::FirstContact && self.is_client && self.expected.is_none()
     }
@@ -148,10 +157,7 @@ impl Checker {
         if key == self.own {
             return refuse(OWN);
         }
-        let is_trusted = self.bug == Bug::KnownIsTrusted && {
-            let memory = self.memory.lock().expect("память");
-            memory.known.contains(key) || memory.places.contains(key)
-        };
+        let is_trusted = self.bug == Bug::KnownIsTrusted && self.is_known(key);
         if !is_trusted && self.revoked.lock().expect("отзыв").contains(key) {
             return refuse(REVOKED);
         }
@@ -179,7 +185,8 @@ impl Checker {
         key: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        if self.bug == Bug::AnySignature || self.is_blind() {
+        let is_trusted = self.bug == Bug::KnownSkipsSignature && self.is_known(key.as_ref());
+        if self.bug == Bug::AnySignature || self.is_blind() || is_trusted {
             return Ok(HandshakeSignatureValid::assertion());
         }
         if signature.scheme != SignatureScheme::ML_DSA_65 {
@@ -192,7 +199,7 @@ impl Checker {
 }
 
 /// Так выглядит память узла без следов.
-pub const NOTHING: &str = "ключей 0, мест 0";
+pub const NOTHING: &str = "ключи [], места []";
 
 const NO_TLS12: &str = "TLS 1.2 запрещён";
 
@@ -297,10 +304,20 @@ impl Node {
     /// Что узел помнит о пирах.
     pub fn traces(&self) -> String {
         let memory = self.memory.lock().expect("память");
+        // Ключ называют последними байтами: начало у всех одно, это заголовок.
+        let ends = |keys: &BTreeSet<Key>| {
+            let end = |key: &Key| {
+                key[key.len() - 8..]
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect()
+            };
+            keys.iter().map(end).collect::<Vec<String>>().join(" ")
+        };
         format!(
-            "ключей {}, мест {}",
-            memory.known.len(),
-            memory.places.len()
+            "ключи [{}], места [{}]",
+            ends(&memory.known),
+            ends(&memory.places)
         )
     }
 
@@ -339,6 +356,7 @@ impl Node {
     }
 
     fn new_client_config(&self, expected: Option<Key>) -> ClientConfig {
+        let has_expected = expected.is_some();
         let own = raw(self.key(), self.signer.clone());
         let mut config = ClientConfig::builder_with_provider(Arc::new(profile()))
             .with_protocol_versions(&[&rustls::version::TLS13])
@@ -346,10 +364,12 @@ impl Node {
             .dangerous()
             .with_custom_certificate_verifier(self.checker(true, expected))
             .with_client_cert_resolver(Arc::new(AlwaysResolvesClientRawPublicKeys::new(own)));
-        if self.bug != Bug::ClientResumes {
+        let resumes =
+            self.bug == Bug::ClientResumes || self.bug == Bug::ExpectedResumes && has_expected;
+        if !resumes {
             config.resumption = Resumption::disabled();
         }
-        config.enable_early_data = self.bug == Bug::ClientResumes;
+        config.enable_early_data = resumes;
         config.enable_sni = false;
         config.key_log = self.log.clone();
         config.enable_secret_extraction = true;
@@ -458,7 +478,9 @@ fn main() {
         Bug::OtherMemory,
         Bug::OtherPoisons,
         Bug::KnownIsTrusted,
+        Bug::KnownSkipsSignature,
         Bug::ClientResumes,
+        Bug::ExpectedResumes,
         Bug::ServerResumes,
         Bug::ServerEarlyData,
         Bug::ServerTicketsOnRequest,
