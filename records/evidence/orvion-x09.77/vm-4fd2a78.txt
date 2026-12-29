@@ -1,6 +1,11 @@
 сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
 == Пакеты и Rust
 == Паспорт среды, снимок архива 20261213T000000Z
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+Linux 6.8.0-155-generic x86_64
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+GNU ld (GNU Binutils for Ubuntu) 2.42
+rustup 1.29.4 (373310ae7 2026-12-15)
 сверено: пакет gcc: 4:13.2.0-7ubuntu1
 сверено: пакет gcc-13: 13.3.0-6ubuntu2~24.04.2
 сверено: пакет binutils: 2.42-4ubuntu2.11
