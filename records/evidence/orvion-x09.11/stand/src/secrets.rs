@@ -39,8 +39,9 @@ fn bytes(secrets: &ConnectionTrafficSecrets) -> Vec<u8> {
 }
 
 /// Сеанс двух узлов: `changes` раз сменить ключи. Пир меняет свой ключ вместе со следующим сообщением, поэтому
-/// каждый обмен идёт в обе стороны. Возвращает последние ключи и векторы обоих направлений.
-fn session(a: &Node, b: &Node, changes: usize) -> Result<[Vec<u8>; 2], String> {
+/// каждый обмен идёт в обе стороны. Возвращает последние ключи и векторы обоих направлений. `is_spoiled` портит байт
+/// ключа второй стороны: сверка обязана это увидеть.
+fn session(a: &Node, b: &Node, changes: usize, is_spoiled: bool) -> Result<[Vec<u8>; 2], String> {
     let mut client: Connection = a.client(Some(b.key())).into();
     let mut server: Connection = b.server().into();
     let run = |client: &mut Connection, server: &mut Connection| {
@@ -77,20 +78,15 @@ fn session(a: &Node, b: &Node, changes: usize) -> Result<[Vec<u8>; 2], String> {
         .map_err(|error| error.to_string())?;
     let (tx, rx) = (bytes(&client.tx.1), bytes(&client.rx.1));
     let ours = [tx, rx];
-    if !is_same(&ours, &[bytes(&server.rx.1), bytes(&server.tx.1)]) {
-        return Err("у сторон разные ключи".into());
-    }
-    let mut spoiled = ours.clone();
-    spoiled[1][43] ^= 1;
-    if is_same(&ours, &spoiled) {
-        return Err("контроль: испорченный байт ключа не замечен".into());
+    let mut theirs = [bytes(&server.rx.1), bytes(&server.tx.1)];
+    theirs[1][43] ^= u8::from(is_spoiled);
+    if ours != theirs {
+        return Err(DIFFERENT.into());
     }
     Ok(ours)
 }
 
-fn is_same(ours: &[Vec<u8>; 2], theirs: &[Vec<u8>; 2]) -> bool {
-    ours == theirs
-}
+const DIFFERENT: &str = "у сторон разные ключи";
 
 /// Ключи направления от первого секрета через `changes` смен.
 fn chain(first: &[u8], changes: usize, label: &str) -> Vec<Vec<u8>> {
@@ -127,7 +123,7 @@ pub fn check() -> usize {
     for number in 0..SESSIONS {
         let changes = number % 3;
         let from = a.log.0.lock().expect("журнал").len();
-        let pair = match session(&a, &b, changes) {
+        let pair = match session(&a, &b, changes, false) {
             Ok(pair) => pair,
             Err(why) => {
                 say(false, format!("сеанс {number}: {why}"));
@@ -178,6 +174,11 @@ pub fn check() -> usize {
             "пар «ключ и вектор» {}, с учётом смен, повторов нет",
             used.len()
         ),
+    );
+    let spoiled = session(&Node::new(1), &b, 1, true);
+    say(
+        spoiled == Err(DIFFERENT.into()),
+        "контроль: испорченный байт ключа замечен".into(),
     );
     // Контроль: один повтор обязан быть виден.
     used.push(used[0].clone());

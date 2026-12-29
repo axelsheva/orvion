@@ -2,7 +2,7 @@
 
 use crate::*;
 use rustls::SignatureAlgorithm;
-use rustls::client::ResolvesClientCert;
+use rustls::client::{ResolvesClientCert, TicketRequest};
 use rustls::crypto::SupportedKxGroup;
 use rustls::sign::Signer;
 use std::cell::Cell;
@@ -214,6 +214,10 @@ impl Peer {
             }))
             .with_client_cert_resolver(resolver);
         config.enable_early_data = true;
+        config.send_ticket_request = Some(TicketRequest {
+            new_session_count: 2,
+            resumption_count: 2,
+        });
         Arc::new(config)
     }
 
@@ -286,6 +290,8 @@ fn feed(to: &mut Connection, mut bytes: &[u8]) -> Result<(), Error> {
 const OWN_NUMBER: u8 = 1;
 const FRIEND: u8 = 2;
 const STRANGER: u8 = 3;
+/// Верный пир, которого нет в комитете.
+const HONEST: u8 = 5;
 
 fn node(bug: Bug) -> Node {
     let mut node = Node::new(OWN_NUMBER);
@@ -323,28 +329,33 @@ impl Table {
         self.check(&format!("{title}, память"), got, NOTHING);
     }
 
-    /// Прогнать пира в обеих ролях стенда. После отказа память узла обязана остаться пустой.
+    /// Прогнать пира в обеих ролях стенда, клиентом — с ожидаемым ключом и без него. Первое соединение без него —
+    /// единственный путь, где клиент запоминает ключ. После отказа память пуста, а тот же узел открывает верный сеанс.
     fn both(&mut self, title: &str, peer: &Peer, wants: [&str; 2], change: fn(&mut Node)) {
-        for (is_client, want) in [(true, wants[0]), (false, wants[1])] {
-            // Клиент ждёт ключ, который пир назвал: отказ обязан прийти от самого случая.
+        // Клиент ждёт ключ, который пир назвал: отказ обязан прийти от самого случая.
+        let named = Some(peer.key.cert[0].as_ref().to_vec());
+        for (is_client, expected, role, want) in [
+            (true, named, "клиент", wants[0]),
+            (true, None, "клиент без ожидаемого ключа", wants[0]),
+            (false, None, "сервер", wants[1]),
+        ] {
             let mut node = node(self.bug);
             change(&mut node);
-            let expected = Some(peer.key.cert[0].as_ref().to_vec());
-            let other = if is_client {
-                peer.server()
-            } else {
-                peer.client()
+            let end = |peer: &Peer| {
+                if is_client {
+                    peer.server()
+                } else {
+                    peer.client()
+                }
             };
-            let got = outcome(&node, is_client, expected, other);
-            let role = if is_client {
-                "клиент"
-            } else {
-                "сервер"
-            };
-            self.check(&format!("{title}, стенд — {role}"), got, want);
-            if want != "открыт" {
-                self.empty(&format!("{title}, стенд — {role}"), &node);
-            }
+            let title = format!("{title}, стенд — {role}");
+            let got = outcome(&node, is_client, expected, end(peer));
+            self.check(&title, got, want);
+            self.empty(&title, &node);
+            let honest = Peer::honest(HONEST);
+            let key = Some(honest.key.cert[0].as_ref().to_vec());
+            let got = outcome(&node, is_client, key, end(&honest));
+            self.check(&format!("{title}, тот же узел дальше"), got, "открыт");
         }
     }
 
@@ -387,12 +398,7 @@ impl Table {
         let own = node(self.bug);
         let got = outcome(&own, false, None, stranger.client());
         self.check("2. чужой ключ, стенд — сервер", got, "открыт");
-        let places = own.memory.lock().expect("память").places.len();
-        self.check(
-            "2. чужой ключ, мест из резерва",
-            format!("мест {places}"),
-            "мест 0",
-        );
+        self.empty("2. чужой ключ, стенд — сервер", &own);
 
         // Смена ключа на ходу: старый работал и выдал билеты, потом реестр назвал новый, а старый отозвал.
         let new = Peer::honest(4);
@@ -510,13 +516,16 @@ impl Table {
         let own = node(self.bug);
         let (client, server) = (own.client_config(None), own.server_config());
         let got = format!(
-            "клиент: ранние данные {}, сервер: билетов {}, ранних данных {}",
-            client.enable_early_data, server.send_tls13_tickets, server.max_early_data_size
+            "клиент: ранние данные {}, сервер: билетов {}, по просьбе {}, ранних данных {}",
+            client.enable_early_data,
+            server.send_tls13_tickets,
+            server.max_tls13_tickets,
+            server.max_early_data_size
         );
         self.check(
             "7, 8. настройка узла",
             got,
-            "клиент: ранние данные false, сервер: билетов 0, ранних данных 0",
+            "клиент: ранние данные false, сервер: билетов 0, по просьбе 0, ранних данных 0",
         );
         let config = peer.server_config();
         for number in 1..=2 {

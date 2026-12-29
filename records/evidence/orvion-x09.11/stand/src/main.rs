@@ -43,8 +43,14 @@ pub enum Bug {
     ServerResumes,
     /// Сервер берёт 0-RTT, но билетов не выдаёт.
     ServerEarlyData,
+    /// Сервер выдаёт билеты пиру, который о них просит.
+    ServerTicketsOnRequest,
     /// Профиль после рукопожатия не сверяют.
     AnyProfile,
+    /// Клиент без ожидаемого ключа не проверяет ничего.
+    FirstContact,
+    /// Сервер запоминает ключ неизвестного пира.
+    InboundMemory,
 }
 
 /// Что узел запомнил о пирах. Список комитета и отзыв — модель реестра.
@@ -106,6 +112,7 @@ struct Checker {
     revoked: Arc<Mutex<BTreeSet<Key>>>,
     /// Ключ, который ждут в исходящем сеансе.
     expected: Option<Key>,
+    is_client: bool,
     bug: Bug,
     memory: Arc<Mutex<Memory>>,
 }
@@ -116,8 +123,15 @@ pub const OTHER: &str = "ключ не ожидаемый";
 pub const SCHEME: &str = "схема подписи не из профиля";
 
 impl Checker {
+    fn is_blind(&self) -> bool {
+        self.bug == Bug::FirstContact && self.is_client && self.expected.is_none()
+    }
+
     fn key(&self, key: &CertificateDer<'_>) -> Result<(), Error> {
         let key = key.as_ref();
+        if self.is_blind() {
+            return Ok(());
+        }
         if self.bug == Bug::EarlyMemory {
             let mut memory = self.memory.lock().expect("память");
             memory.known.insert(key.to_vec());
@@ -153,7 +167,7 @@ impl Checker {
         key: &CertificateDer<'_>,
         signature: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        if self.bug == Bug::AnySignature {
+        if self.bug == Bug::AnySignature || self.is_blind() {
             return Ok(HandshakeSignatureValid::assertion());
         }
         if signature.scheme != SignatureScheme::ML_DSA_65 {
@@ -278,11 +292,12 @@ impl Node {
         )
     }
 
-    fn checker(&self, expected: Option<Key>) -> Arc<Checker> {
+    fn checker(&self, is_client: bool, expected: Option<Key>) -> Arc<Checker> {
         Arc::new(Checker {
             own: self.key(),
             revoked: self.revoked.clone(),
             expected,
+            is_client,
             bug: self.bug,
             memory: self.memory.clone(),
         })
@@ -317,7 +332,7 @@ impl Node {
             .with_protocol_versions(&[&rustls::version::TLS13])
             .expect("профиль")
             .dangerous()
-            .with_custom_certificate_verifier(self.checker(expected))
+            .with_custom_certificate_verifier(self.checker(true, expected))
             .with_client_cert_resolver(Arc::new(AlwaysResolvesClientRawPublicKeys::new(own)));
         if self.bug != Bug::ClientResumes {
             config.resumption = Resumption::disabled();
@@ -334,11 +349,14 @@ impl Node {
         let mut config = ServerConfig::builder_with_provider(Arc::new(profile()))
             .with_protocol_versions(&[&rustls::version::TLS13])
             .expect("профиль")
-            .with_client_cert_verifier(self.checker(None))
+            .with_client_cert_verifier(self.checker(false, None))
             .with_cert_resolver(Arc::new(AlwaysResolvesServerRawPublicKeys::new(own)));
         if self.bug != Bug::ServerResumes {
             config.send_tls13_tickets = 0;
             config.max_tls13_tickets = 0;
+        }
+        if self.bug == Bug::ServerTicketsOnRequest {
+            config.max_tls13_tickets = 4;
         }
         config.max_early_data_size = match self.bug {
             Bug::ServerResumes | Bug::ServerEarlyData => 16_384,
@@ -373,6 +391,9 @@ impl Node {
             }
             Connection::Server(_) if self.members.contains(&key) => {
                 memory.places.insert(key.clone());
+            }
+            Connection::Server(_) if self.bug == Bug::InboundMemory => {
+                memory.known.insert(key.clone());
             }
             _ => {}
         }
@@ -426,7 +447,10 @@ fn main() {
         Bug::ClientResumes,
         Bug::ServerResumes,
         Bug::ServerEarlyData,
+        Bug::ServerTicketsOnRequest,
         Bug::AnyProfile,
+        Bug::FirstContact,
+        Bug::InboundMemory,
     ] {
         let caught = hostile::quiet(|| hostile::table(bug));
         println!(
