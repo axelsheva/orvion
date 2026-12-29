@@ -1,14 +1,14 @@
 //! Сверка с docs/d2/format-net-samples.json и с порчами docs/d2/format-net-refusals.json: куски, конверт, подписи, ключи.
 //! Длину, поля, байты и правки одного образца сверяет `samples`. Ожидаемые ответы дала программа автора описания.
 
-use crate::block::{Entry, Header, Index};
+use crate::block::{Entry, Header, Index, Place, Proposal, Vote};
 use crate::json::Json;
 use crate::net::*;
 use crate::proof::{KeyFault, Purpose, block_id, check_key, context};
 use crate::record::{Content, Ground, Hash, Own, Record, Version};
 use crate::registry::*;
 use crate::root::{BalanceKey, BalanceName, End, Key, KeyProof, ProofHead, Tail};
-use crate::samples::{answer, codes, named};
+use crate::samples::{answer, codes, named, samples};
 use crate::wire::{self, Wire};
 use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
 use aws_lc_rs::signature::{ML_DSA_65, ParsedPublicKey, PqdsaVerifier};
@@ -168,6 +168,11 @@ fn a_length_costs_no_memory() {
         let mut joiner = Joiner::default();
         assert_eq!(joiner.next(&mut &parts[0][..]), Ok(None));
         assert!((PIECE..=2 * PIECE).contains(&joiner.memory()), "{class:?}");
+        for (at, part) in parts.iter().enumerate().skip(1) {
+            let ready = joiner.next(&mut &part[..]).unwrap();
+            assert_eq!(ready.is_some(), at + 1 == parts.len(), "{class:?}");
+            assert!(joiner.memory() <= 2 * PIECE * (at + 1), "{class:?} {at}");
+        }
         let got = flow(&parts.concat(), usize::MAX);
         assert_eq!(got, Ok(vec![(class, message)]), "{class:?}");
         for length in [0, class.limit() + 1] {
@@ -272,6 +277,136 @@ fn a_wrong_message_cannot_be_built() {
         assert_eq!(read(class.limit() + 1), Err(Refusal::Limit), "{class:?}");
         assert_eq!(read(class.limit()), Err(Refusal::Version), "{class:?}");
     }
+}
+
+/// Приветствие и подтверждение идут без конверта, но предел класса 0 действует и на них.
+#[test]
+fn a_greeting_ends_at_its_limit() {
+    let limit = Class::Hello.limit();
+    for (length, expected) in [(limit, Refusal::Extra), (limit + 1, Refusal::Limit)] {
+        let long = |name| {
+            let mut bytes = bytes_of(name);
+            bytes.resize(length, 0);
+            bytes
+        };
+        assert_eq!(read::<Hello>(&long("приветствие P1")), Err(expected));
+        assert_eq!(read::<Agree>(&long("подтверждение пары")), Err(expected));
+    }
+}
+
+/// Нарушение — только одно место и два разных сообщения. Иначе честного обвинили бы ложно.
+#[test]
+fn an_honest_validator_is_not_accused() {
+    let votes = body!("К1 нарушение, голоса", Method::Offence(Offence::Votes(two)) => two);
+    let proposals =
+        body!("К1 нарушение, предложения", Method::Offence(Offence::Proposals(two)) => two);
+    let vote_pair = |first: &Vote, second: &Vote| {
+        let (first, second) = (first.clone(), second.clone());
+        Valid::new(TwoVotes { first, second }).map(drop)
+    };
+    let proposal_pair = |first: &Proposal, second: &Proposal| {
+        let (first, second) = (first.clone(), second.clone());
+        Valid::new(TwoProposals { first, second }).map(drop)
+    };
+    assert_eq!(vote_pair(&votes.first, &votes.second), Ok(()));
+    assert_eq!(proposal_pair(&proposals.first, &proposals.second), Ok(()));
+
+    let changes: [fn(&mut Place); 5] = [
+        |place| place.genesis_id[0] ^= 1,
+        |place| place.chain_id = label("Z"),
+        |place| place.committee = label("Z"),
+        |place| place.epoch = n(place.epoch.get() + 1),
+        |place| place.height = n(place.height.get() + 1),
+    ];
+    for (at, change) in changes.iter().enumerate() {
+        let (mut vote, mut proposal) = (votes.second.clone(), proposals.second.clone());
+        change(&mut vote.message.place);
+        change(&mut proposal.message.place);
+        // В обоих порядках: отказ даёт место, а не порядок байтов.
+        for pair in [
+            vote_pair(&votes.first, &vote),
+            vote_pair(&vote, &votes.first),
+            proposal_pair(&proposals.first, &proposal),
+            proposal_pair(&proposal, &proposals.first),
+        ] {
+            assert_eq!(pair, Err(Refusal::Link), "{at}");
+        }
+    }
+    // Одно сообщение с двумя верными подписями: ML-DSA подписывает со случайным числом.
+    let (mut vote, mut proposal) = (votes.first.clone(), proposals.first.clone());
+    vote.signature[0] ^= 1;
+    proposal.signature[0] ^= 1;
+    for pair in [
+        vote_pair(&votes.first, &vote),
+        vote_pair(&vote, &votes.first),
+        proposal_pair(&proposals.first, &proposal),
+        proposal_pair(&proposal, &proposals.first),
+    ] {
+        assert_eq!(pair, Err(Refusal::Link), "одно сообщение");
+    }
+}
+
+/// Таблицы методов описания: какие записи может нести подтверждение.
+#[test]
+fn every_proof_carries_its_records() {
+    let prepared = body!("К2 подготовка", Method::Prepare(prepared) => prepared);
+    let mut codes = Vec::new();
+    for file in [samples(), net_samples()] {
+        for (name, sample) in file.at("образцы").map() {
+            if sample.at("вид").text() != "запись роли" {
+                continue;
+            }
+            let record: Record = read(&sample.at("hex").hex()).unwrap();
+            let code = wire::write(&record.content)[0];
+            let mut confirmation = prepared.proof.confirmation.clone();
+            confirmation.path.record = record;
+            macro_rules! carries {
+                ($($proof:ident $allowed:pat,)*) => {$(
+                    let proof = $proof { confirmation: confirmation.clone() };
+                    let expected = if matches!(code, $allowed) { Ok(()) } else { Err(Refusal::Link) };
+                    assert_eq!(Valid::new(proof).map(drop), expected, "{} {name}", stringify!($proof));
+                )*};
+            }
+            // Коды: 1 BIND, 2 LINK, 3 DENY, 4 READ, 5 PREPARE, 6 REFUSE, 9 RESULT, 10 APPLY, 17 POINT.
+            carries! {
+                BindProof 1,
+                TestimonyProof 5 | 6,
+                OutcomeProof 9,
+                ApplyProof 10,
+                AnswerProof 1..=4,
+                CheckpointProof 17,
+            }
+            codes.push(code);
+        }
+    }
+    codes.sort_unstable();
+    codes.dedup();
+    let every: Vec<u8> = (1..=10).chain(13..=19).collect();
+    assert_eq!(codes, every, "образец есть у каждой записи");
+}
+
+/// Метка из плана переноса ещё не комитет: ни реестром, ни в карте её назвать нельзя.
+#[test]
+fn a_planned_committee_is_not_there_yet() {
+    let mut genesis = Genesis::clone(&sample::<Valid<Genesis>>("genesis"));
+    let mut plan = genesis.plans.as_slice()[0].clone();
+    (plan.kind, plan.committee) = (PlanKind::Move, label("KC"));
+    genesis.plans = Valid::new(List::new(vec![plan]).unwrap()).unwrap();
+    assert_eq!(Valid::new(genesis.clone()).map(drop), Ok(()));
+
+    let registry = Genesis {
+        registry: label("KC"),
+        ..genesis.clone()
+    };
+    assert_eq!(Valid::new(registry), Err(Refusal::Link));
+    let row = MapRow {
+        start: [0; 33],
+        end: [0xff; 33],
+        committee: label("KC"),
+    };
+    let rows = List::new(vec![Valid::new(row).unwrap()]).unwrap();
+    genesis.map = Valid::new(rows).unwrap();
+    assert_eq!(Valid::new(genesis), Err(Refusal::Link));
 }
 
 /// Файл genesis с планами на весь предел и на байт больше.
@@ -381,6 +516,11 @@ fn signed_bytes_have_valid_signatures() {
     };
     let built = write(&entry.message(&registry_header()));
     assert_eq!(built, message, "то же, что подписал валидатор");
+    // В образце эпоха и номер плана равны, поэтому перестановку видно только здесь.
+    let mut other = ReadyEntry::clone(&entry);
+    (other.ready.epoch, other.ready.number) = (n(5), n(6));
+    let other = other.message(&registry_header());
+    assert_eq!((other.place.epoch, other.plan), (n(5), n(6)));
     for one in entry.signatures.as_slice() {
         signed.push((
             Purpose::Ready,

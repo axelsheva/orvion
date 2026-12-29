@@ -86,8 +86,14 @@ def rules(name, b, found):
         rights, sums = spot("остатки/[]/право"), spot("остатки/[]/сумма")
         yield "остатки", swap(rights[1], b[rights[0]:rights[0] + 32])
         yield "остатки", swap(sums[0], core.MAX.to_bytes(8, "big"))
+        # Сумма больше предела и повтор права сразу: порядок сверяют раньше суммы
+        yield "остатки", swap(sums[0], core.MAX.to_bytes(8, "big") + b[rights[0]:rights[0] + 32])
+        # Метка короче, но больше по буквам: сравнивают вместе с длиной
+        yield "комитеты/[]/комитет", (names[0], 3, b"\1Z")
+        yield "комитеты/[]/комитет", (names[-1], 4, b"\1Z")
         kinds, whose, numbers = spot("планы/[]/вид"), spot("планы/[]/комитет"), spot("планы/[]/номер")
         yield "планы", swap(numbers[1], (1).to_bytes(8, "big"))
+        yield "планы/[]/комитет", (whose[0], b[whose[0]] + 1, b"\1Z")
         yield "планы/[]/комитет", (whose[2], 4, b"\2RZ")
         yield "планы/[]/комитет", (kinds[2], 5, b"\2\2KC")
         yield "планы/[]/комитет", (kinds[2], 5, b"\2\2KB")
@@ -102,7 +108,11 @@ def rules(name, b, found):
         votes, nodes, weights = spot("ключ голоса"), spot("ключи узлов/[]"), spot("вес")
         yield "состав", swap(votes[1], b[votes[0]:votes[0] + 1952])
         yield "состав", swap(nodes[1], b[nodes[0]:nodes[0] + 1952])
+        yield "состав", swap(votes[-1], b[votes[0]:votes[0] + 1952])
+        yield "состав", swap(nodes[-1], b[nodes[0]:nodes[0] + 1952])
         yield "состав", swap(weights[0], core.MAX.to_bytes(8, "big"))
+        # Сумма больше предела и повтор ключа сразу: повтор сверяют раньше суммы
+        yield "состав", swap(weights[0], core.MAX.to_bytes(8, "big") + b[weights[0] + 8:votes[1]] + b[votes[0]:votes[0] + 1952])
     if name == "вход «готовность»":
         one, two, *_ = spot("подписи/[]/номер")
         yield "подписи", swap(two, b[one:one + 2])
@@ -113,6 +123,26 @@ def rules(name, b, found):
     if name == "К6 запись адреса":
         four, six = spot("IPv4/ip")[0] - 1, spot("IPv6/ip")[0] - 1
         yield "адреса", (six, 19, b[four:four + 7])
+        yield "адреса", (six + 19, 33, b[four:four + 7])
+    if name == "доказательство: комитет KB":
+        votes, nodes = spot("ключ голоса"), spot("ключи узлов/[]")
+        spare = next(y for x, y in zip(nodes, nodes[1:]) if y == x + 1952)
+        yield "состав", swap(spare, b[(nodes[0] if nodes[0] + 1952 != spare else nodes[-1]):][:1952])
+    if name == "К2 подготовка":                                    # числа конверта сверяют раньше класса метода
+        yield "метод", swap(spot("метод")[0], b"\x0a" + bytes(8))
+        yield "метод", (spot("метод")[0], 10, b"\x0a" + (1).to_bytes(8, "big") + b"\1" + bytes(8))
+    if name == "доказательство: комитет KA":                       # в образцах снимка нет
+        at = len(b) - 1
+        assert b[at] == 0
+        for height in (0, 1, core.MAX, core.MAX + 1):
+            yield "конец/значение/снимок", (at, 1, b"\1" + height.to_bytes(8, "big") + b"\xff" * 32)
+        yield "конец/значение/снимок", (at, 1, b"\1" + (1).to_bytes(8, "big") + b"\xff" * 31)
+    if name == "доказательство: реестр":                           # и заморозки нет
+        at = len(b) - 1
+        assert b[at] == 0
+        for height in (0, 1, core.MAX, core.MAX + 1):
+            yield "конец/значение/заморозка", (at, 1, b"\1" + height.to_bytes(8, "big"))
+        yield "конец/значение/заморозка", (at, 1, b"\1" + bytes(7))
     if name == "К5 пересылаемые данные":
         at = spot("пересылка")[0] + 8
         for n in (0, 1, 6, 8, 2 ** 32 - 1):
@@ -156,9 +186,13 @@ def table():
         whole_ = (kind, method)
         todo = [("", (0, len(b), b"")), ("", (len(b), 0, b"\0")), ("", (len(b) - 1, 1, b""))] if whole_ not in seen else []
         seen.add(whole_)
-        for at, field, path in found:
-            shared = method and path in ("wire_v", "chain_id", "номер")
-            key = (kind, "" if shared else method, path)
+        ends = ""
+        for i, (at, field, path) in enumerate(found):
+            if path.endswith("ключ") and isinstance(field, core.Code):
+                ends = field.by[b[at]]                             # от вида ключа зависят поля значения
+            # Конверт стоит первым. Поле «номер» есть и в телах, а «ответ на» отмечен дважды: код и число.
+            shared = method and i < 4 and path in ("wire_v", "chain_id", "номер")
+            key = (kind, "" if shared else method, path, type(field).__name__, ends if "конец/" in path else "")
             if key in seen or method and any(x < at < y for x, y in hidden):
                 continue
             seen.add(key)

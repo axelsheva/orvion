@@ -50,7 +50,7 @@ code! {
 
 impl Class {
     /// Наибольшее сообщение вместе с конвертом, байт.
-    pub fn limit(self) -> usize {
+    pub const fn limit(self) -> usize {
         match self {
             Self::Hello | Self::Address => 65_536,
             Self::Client => 262_144,

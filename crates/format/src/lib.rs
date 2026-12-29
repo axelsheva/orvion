@@ -33,6 +33,15 @@ pub trait Kind: Wire {
     const MAX: usize = usize::MAX;
 }
 
+// Приветствие и подтверждение пары — единственные сообщения класса 0.
+impl Kind for net::Hello {
+    const MAX: usize = net::Class::Hello.limit();
+}
+
+impl Kind for net::Agree {
+    const MAX: usize = net::Class::Hello.limit();
+}
+
 impl Kind for Valid<registry::Genesis> {
     const MAX: usize = registry::GENESIS_MAX;
 }
@@ -67,8 +76,6 @@ kinds! {
     node::Boundary,
     votes::ReadyMessage,
     votes::VoteFrame,
-    net::Hello,
-    net::Agree,
     net::AddressMessage,
     net::SourceMessage,
     net::SliceQuestion,
