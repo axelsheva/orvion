@@ -2,25 +2,32 @@
 //! Ожидаемые ответы в них дала программа автора описания, а не этот код.
 
 use crate::block::{
-    BLOCK_MAX, Block, Body, Confirmation, Header, Index, Proposal, Quorum, RoundCertificate,
+    BLOCK_MAX, Block, Body, Confirmation, Entry, Header, Index, Proposal, Quorum, RoundCertificate,
     Signed, Vote,
 };
 use crate::json::Json;
+use crate::net::{Agree, Class, Hello, Message};
+use crate::net_samples::net_samples;
 use crate::node::{Boundary, NodeFrame};
 use crate::record::{self, Binding, Intent, Members, OpId, Permit, Record, RequestId, RequestKey};
-use crate::root::{End, Key, KeyProof, Roots, SumEnd};
+use crate::registry::Genesis;
+use crate::root::{End, Key, KeyProof, Roots, Tail};
 use crate::votes::{self, VoteData, VoteFrame};
 use crate::wire::{self, Wire};
 use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
 use types::Label;
 
-type Reading = Result<(Json, Vec<u8>), Refusal>;
+pub type Reading = Result<(Json, Vec<u8>), Refusal>;
 
 fn attempt<T: Kind>(bytes: &[u8]) -> Reading {
     read::<T>(bytes).map(|value| (value.show(), write(&value)))
 }
 
-fn reader(kind: &str) -> fn(&[u8]) -> Reading {
+fn message(class: Class, bytes: &[u8]) -> Reading {
+    Message::read(class, bytes).map(|message| (message.show(), message.write()))
+}
+
+pub fn reader(kind: &str) -> fn(&[u8]) -> Reading {
     match kind {
         "намерение" => attempt::<Intent>,
         "op_id" => attempt::<OpId>,
@@ -42,6 +49,18 @@ fn reader(kind: &str) -> fn(&[u8]) -> Reading {
         "запись журнала узла" => attempt::<NodeFrame>,
         "граница" => attempt::<Boundary>,
         "запись журнала" => attempt::<VoteFrame>,
+        "genesis" => attempt::<Valid<Genesis>>,
+        "вход готовности" => {
+            |bytes| wire::read::<Entry>(bytes).map(|value| (value.show(), wire::write(&value)))
+        }
+        "приветствие" => attempt::<Hello>,
+        "подтверждение пары" => attempt::<Agree>,
+        "сообщение К1" => |bytes| message(Class::Consensus, bytes),
+        "сообщение К2" => |bytes| message(Class::Settlement, bytes),
+        "сообщение К3" => |bytes| message(Class::Client, bytes),
+        "сообщение К4" => |bytes| message(Class::History, bytes),
+        "сообщение К5" => |bytes| message(Class::Bulk, bytes),
+        "сообщение К6" => |bytes| message(Class::Address, bytes),
         _ => panic!("неизвестный вид: {kind}"),
     }
 }
@@ -58,7 +77,7 @@ pub fn vote_samples() -> Json {
     Json::read(include_str!("../../../docs/d2/format-votes-samples.json"))
 }
 
-fn answer(reading: &Reading) -> &'static str {
+pub fn answer<T>(reading: &Result<T, Refusal>) -> &'static str {
     match reading {
         Ok(_) => "принято",
         Err(Refusal::Cut) => "обрыв",
@@ -74,14 +93,19 @@ fn answer(reading: &Reading) -> &'static str {
 
 #[test]
 fn every_sample_has_its_length_fields_and_bytes() {
-    for (file, count) in [(samples(), 59), (vote_samples(), 49)] {
+    for (file, count) in [(samples(), 59), (vote_samples(), 49), (net_samples(), 78)] {
         let samples = file.at("образцы").map();
         assert_eq!(samples.len(), count);
         for (name, sample) in samples {
             let bytes = sample.at("hex").hex();
             assert_eq!(bytes.len(), sample.at("длина").number(), "{name}");
             let (fields, again) = reader(sample.at("вид").text())(&bytes).expect(name);
-            assert_eq!(&fields, sample.at("поля"), "{name}");
+            if name == "К6 запись адреса" {
+                // «адреса» в файле показаны последними, а в байтах стоят сразу после ключа.
+                assert_eq!(fields.sorted(), sample.at("поля").sorted());
+            } else {
+                assert_eq!(&fields, sample.at("поля"), "{name}");
+            }
             assert_eq!(again, bytes, "{name}");
         }
     }
@@ -119,18 +143,15 @@ fn every_damaged_sample_gets_the_expected_answer() {
     compare_edits(&samples(), &core, 2_257);
     let votes = Json::read(include_str!("../../../docs/d2/format-votes-refusals.json"));
     compare_edits(&vote_samples(), &votes, 1_546);
+    let net = Json::read(include_str!("../../../docs/d2/format-net-refusals.json"));
+    compare_edits(&net_samples(), &net, 3_271);
 }
 
 /// Обрыв в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.
 #[test]
 fn no_byte_is_ignored_and_no_value_has_a_second_form() {
-    let (core, votes) = (samples(), vote_samples());
-    let both = core
-        .at("образцы")
-        .map()
-        .iter()
-        .chain(votes.at("образцы").map());
-    for (name, sample) in both {
+    let files = [samples(), vote_samples(), net_samples()];
+    for (name, sample) in files.iter().flat_map(|file| file.at("образцы").map()) {
         let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
         // Внутри ключей и подписей разбора нет: у длинных записей берут каждый 17-й байт.
         let step = if good.len() < 1_000 { 1 } else { 17 };
@@ -228,7 +249,7 @@ fn a_broken_rule_cannot_be_built() {
     assert_eq!(Valid::new(source), Err(Refusal::Link));
 
     let spent: KeyProof = sample("доказательство: израсходован K1");
-    let sum = End::Sum(SumEnd::Value(Num::new(1).unwrap()));
+    let sum = End::Sum(Tail::Value(Num::new(1).unwrap()));
     assert_eq!(KeyProof::new(spent.head().clone(), sum), Err(Refusal::Link));
     assert!(KeyProof::new(spent.head().clone(), spent.end().clone()).is_ok());
 }
@@ -394,6 +415,13 @@ fn every_field_has_the_name_of_the_description() {
     named!(summary.as_ref(); chain_id "chain_id", committee "комитет", genesis_id "genesis_id",);
 }
 
+macro_rules! codes {
+    ($($name:ident: $($byte:literal $case:ident)*;)*) => {
+        $($(assert_eq!(wire::write(&$name::$case), [$byte], stringify!($name $case));)*)*
+    };
+}
+pub(crate) use {codes, named};
+
 /// Коды выписаны из таблиц описания. Перепутанный вариант иначе виден только в `ledger`.
 #[test]
 fn every_code_has_the_byte_of_the_description() {
@@ -401,11 +429,6 @@ fn every_code_has_the_byte_of_the_description() {
     use crate::record::*;
     use crate::root::BalanceName;
     use crate::votes::{ExitGround, MessageKind, ReadyKind, Timer, Validity};
-    macro_rules! codes {
-        ($($name:ident: $($byte:literal $case:ident)*;)*) => {
-            $($(assert_eq!(wire::write(&$name::$case), [$byte], stringify!($name $case));)*)*
-        };
-    }
     codes! {
         Priority: 1 Economy 2 Standard 3 Priority;
         Method: 1 Submit 2 Status;
@@ -434,7 +457,7 @@ fn every_code_has_the_byte_of_the_description() {
     assert_eq!(first(Posting::Cancel(moved())), 4);
 }
 
-/// Коды других описаний этот читатель не принимает: журнал голосов, реестр, перенос.
+/// Коды без описания байтов этот читатель не принимает. Записи 11 и 12 и 20–30, входы 17–19 заняты, но байтов у них нет.
 #[test]
 fn codes_of_other_formats_are_refused() {
     let mut frame = write(&sample::<NodeFrame>("запись журнала: снимок"));
@@ -458,9 +481,19 @@ fn codes_of_other_formats_are_refused() {
         );
     }
     let mut record = write(&sample::<Record>("запись KA 101 HEIGHT"));
-    for kind in 11..=255 {
+    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=10 | 13..=19)) {
         record[13] = kind;
         assert_eq!(read::<Record>(&record), Err(Refusal::Code), "запись {kind}");
+    }
+    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=3 | 16)) {
+        assert_eq!(
+            wire::read::<Entry>(&[kind]),
+            Err(Refusal::Code),
+            "вход {kind}"
+        );
+    }
+    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=3 | 16..=19)) {
+        assert_eq!(read::<Key>(&[kind]), Err(Refusal::Code), "ключ {kind}");
     }
 }
 

@@ -30,6 +30,22 @@ impl Json {
         Self::Map(out)
     }
 
+    /// Те же поля по алфавиту: для образца, где они показаны не в порядке байтов.
+    pub fn sorted(&self) -> Self {
+        match self {
+            Self::List(items) => Self::List(items.iter().map(Self::sorted).collect()),
+            Self::Map(fields) => {
+                let mut fields: Vec<_> = fields
+                    .iter()
+                    .map(|(name, value)| (name.clone(), value.sorted()))
+                    .collect();
+                fields.sort_by(|a, b| a.0.cmp(&b.0));
+                Self::Map(fields)
+            }
+            other => other.clone(),
+        }
+    }
+
     /// Больше ста байт в образцах заменены длиной и SHA-256.
     pub fn bytes(bytes: &[u8]) -> Self {
         let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
