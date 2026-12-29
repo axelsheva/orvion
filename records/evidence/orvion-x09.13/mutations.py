@@ -129,6 +129,7 @@ M = [
     ("ключ без правила источника", "net.rs", 'KeyFound {\n        "источник" source: Valid<Source>', 'KeyFound {\n        "источник" source: Source'),
     ("итог и привязка: только связь", "net.rs", "a.op_id == b.binding.op_id", "a.op_id.link == b.binding.op_id.link"),
     ("предложения с одним блоком и разным vr", "net.rs", "link(place(a) == place(b) && write(&a.message) < write(&b.message))\n    }\n}\n\nimpl Rule for TwoVotes", "link(a.message.block != b.message.block && place(a) == place(b) && write(&a.message) < write(&b.message))\n    }\n}\n\nimpl Rule for TwoVotes"),
+    ("голоса за два разных блока — не нарушение", "net.rs", "link(place(a) == place(b) && write(&a.message) < write(&b.message))\n    }\n}\n\n/// Итог", "let two = a.message.target.is_some() && b.message.target.is_some();\n        link(!two && place(a) == place(b) && write(&a.message) < write(&b.message))\n    }\n}\n\n/// Итог"),
     ("один ip с другим портом — повтор", "net.rs", "!all[..at].contains(&all[at])", "!all[..at].iter().any(|a| match (a, &all[at]) {\n            (Address::V4(a), Address::V4(b)) => a.ip == b.ip,\n            (Address::V6(a), Address::V6(b)) => a.ip == b.ip,\n            (a, b) => a == b,\n        })"),
     ("повтор только у IPv4", "net.rs", "!all[..at].contains(&all[at])", "!matches!(all[at], Address::V4(_)) || !all[..at].contains(&all[at])"),
     ("повтор ретранслятора принят", "net.rs", "!all[..at].contains(&all[at])", "matches!(all[at], Address::Relay(_)) || !all[..at].contains(&all[at])"),

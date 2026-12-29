@@ -136,7 +136,7 @@ def rules(name, b, found):
         # Один ip с другим портом — другой адрес, тот же порт у другого ip — тоже
         yield "адреса", (relay, 33, b[six:six + 17] + b"\1\1")
         yield "адреса", (six, 19, b[four:four + 5] + b"\1\1")
-        yield "адреса", (six, 19, b[four:four + 4] + b"\1" + b[four + 5:four + 7])
+        yield "адреса", (six, 19, b[four:four + 4] + b"\2" + b[four + 5:four + 7])
     if name == "доказательство: комитет KB":
         votes, nodes = spot("ключ голоса"), spot("ключи узлов/[]")
         spare = next(y for x, y in zip(nodes, nodes[1:]) if y == x + 1952)
@@ -182,6 +182,8 @@ def rules(name, b, found):
         index = [m[0] for m in found if m[2].endswith("номер")][-1]
         yield "номер", swap(index, core.index.put(98))
         yield "вид", swap(two, bytes([b[two] ^ 3]))
+    if name == "К1 нарушение, голоса":                             # голоса за два разных блока, меньший первым
+        yield "за", (spot("первое/сообщение/за")[0], 1, b"\1" + bytes(32))
     if name == "К1 нарушение, предложения":                        # один блок, но разный vr — тоже два разных сообщения
         block, valid = spot("второе/сообщение/блок")[0], spot("второе/сообщение/vr")[0]
         same = b[spot("первое/сообщение/блок")[0]:][:32]
