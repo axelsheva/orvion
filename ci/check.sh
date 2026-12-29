@@ -50,7 +50,8 @@ spoil() {
     warning) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        let unused = 1;\n    }\n}\n' >> $lib ;;
     test) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        panic!();\n    }\n}\n' >> $lib ;;
     edge) printf '\n[dev-dependencies]\nledger = { path = "../ledger" }\n' >> crates/types/Cargo.toml; cargo generate-lockfile ;;
-    notest) change 's/#\[test\]/#[cfg(any())]/' $lib ;;
+    # Один тест выключен: ответ обязана дать сверка числа тестов в команде 9.
+    notest) change '1,/#\[test\]/s/#\[test\]/#[cfg(any())]/' crates/types/src/code.rs ;;
     # Число в копии уменьшают вместе с тестом: ответ обязана дать сверка здесь.
     function) change '/^    t02_refusal_b_first$/d' $t02; change '/^t02 /s/ 16$/ 15/' ci/tests.txt ;;
     case) change 's/Point::Committed => \[2, 2, 3\],/Point::Committed => [2, 2, 4],/' $t02 ;;
