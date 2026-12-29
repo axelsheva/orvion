@@ -2,3 +2,5 @@
 5322d6f315077099b9ae644422d6c7d05b00a24bb0d93f8c7bd94be7103d2a65  half1.jsonl  (вход, строит first/half1.py)
 71bd001652ecc09c0a114216bdeb3341703618404816398fc13eda0a693bdbe4  half1-second.jsonl  (вторая программа на commit 93e47a8)
 1351faaddcb6290eea9a5ecd0edb3bd212e2053b4188dbab50f3a20540b641fa  half2.jsonl  (вход, строит second/half2.py)
+51d0906dc9be55e9fd7f7aab3fbd75f05978ee0f29bff85880ae0612e6a7d708  half2-first.jsonl  (первая программа на commit fca510f)
+443adf282a77281bde8712fa3e164ee8fdc3f17916028415a2a30498f880d461  half1-first.jsonl  (первая программа на том же commit)
