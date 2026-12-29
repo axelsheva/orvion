@@ -25,6 +25,14 @@ pub enum Refusal {
 pub struct Input<'a>(&'a [u8]);
 
 impl<'a> Input<'a> {
+    pub(crate) fn new(bytes: &'a [u8]) -> Self {
+        Self(bytes)
+    }
+
+    pub(crate) fn rest(&self) -> &'a [u8] {
+        self.0
+    }
+
     /// Следующий байт. Он остаётся во входе.
     pub(crate) fn first(&self) -> Option<u8> {
         self.0.first().copied()
@@ -90,6 +98,12 @@ impl<const WIDTH: usize, const LOW: u64, const HIGH: u64> Num<WIDTH, LOW, HIGH> 
 
     pub fn get(self) -> u64 {
         self.0
+    }
+}
+
+impl<const WIDTH: usize, const HIGH: u64> From<Num<WIDTH, 1, HIGH>> for Num<WIDTH, 0, HIGH> {
+    fn from(value: Num<WIDTH, 1, HIGH>) -> Self {
+        Self(value.0)
     }
 }
 
@@ -232,6 +246,16 @@ impl<T: Wire, const LOW: u32, const HIGH: u32> Wire for List<T, LOW, HIGH> {
 /// Правило, которое связывает поля одной записи или элементы одного списка.
 pub trait Rule {
     fn check(&self) -> Result<(), Refusal>;
+}
+
+/// Поля согласованы.
+pub fn link(holds: bool) -> Result<(), Refusal> {
+    if holds { Ok(()) } else { Err(Refusal::Link) }
+}
+
+/// Элементы стоят по порядку и не повторяются.
+pub fn order(holds: bool) -> Result<(), Refusal> {
+    if holds { Ok(()) } else { Err(Refusal::Order) }
 }
 
 /// Значение, у которого правило выполнено. Изменить его нельзя, только собрать заново.

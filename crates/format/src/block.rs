@@ -4,6 +4,7 @@ use crate::record::{
     Algorithm, Hash, Intent, Number, OpId, Permit, Positive, Record, RequestKey, Signature, Spot,
     Version,
 };
+use crate::registry::ReadyEntry;
 use crate::wire::{List, Num, Refusal, Rule, Valid, code, record, variant, write};
 use types::Label;
 
@@ -143,11 +144,12 @@ record! {
 }
 
 variant! {
-    /// Вход блока. Коды 16–19 заняты входами из других описаний.
+    /// Вход блока. Код 16 описан в docs/d2/format-net.md#registry, коды 17–19 дают отказ.
     Entry {
         1 Submit(Box<Submit>) "подача",
         2 Status(Box<Status>) "статус",
         3 Confirm(Box<Confirm>) "подтверждение",
+        16 Ready(Box<ReadyEntry>) "готовность",
     }
 }
 

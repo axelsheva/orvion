@@ -1,7 +1,10 @@
 //! Ключ, корни комитета и доказательство ключа: docs/d2/format.md#root.
 
 use crate::record::{Hash, Nothing, Number, OpId, Position, Version};
-use crate::wire::{Input, List, Refusal, Rule, Valid, Wire, code, record, variant};
+use crate::registry::{CommitteeValue, MapValue, OfCommittee, PlanValue, RegistryValue};
+use crate::wire::{
+    Input, List, Refusal, Rule, Valid, Wire, code, link, order, record, variant, write,
+};
 
 code! {
     BalanceName {
@@ -46,49 +49,126 @@ record! {
 }
 
 variant! {
-    /// Ключ корня. Коды 16–19 заняты ключами реестра.
+    /// Ключ корня. Ключи реестра, 16–19: docs/d2/format-net.md#keys.
     Key {
         1 Balance(BalanceKey) "остаток",
         2 Burned(Nothing) "сжигание",
         3 Spent(SpentKey) "израсходован",
-    }
-    SumEnd {
-        1 Value(Number) "значение",
-        2 Empty(Nothing) "пусто",
-        3 Other(OtherLeaf) "чужой лист",
-    }
-    SpentEnd {
-        1 Value(OpId) "значение",
-        2 Empty(Nothing) "пусто",
-        3 Other(OtherLeaf) "чужой лист",
+        16 Committee(OfCommittee) "комитет",
+        17 Plan(OfCommittee) "план",
+        18 Registry(Nothing) "реестр",
+        19 Map(Nothing) "карта",
     }
 }
 
 impl Rule for Row {
     fn check(&self) -> Result<(), Refusal> {
-        if self.start < self.end {
-            Ok(())
-        } else {
-            Err(Refusal::Link)
-        }
+        link(self.start < self.end)
     }
 }
 
 impl Rule for List<Valid<Row>, 0, 1_024> {
     fn check(&self) -> Result<(), Refusal> {
-        if self.as_slice().is_sorted_by(|a, b| a.end <= b.start) {
-            Ok(())
-        } else {
-            Err(Refusal::Order)
-        }
+        order(self.as_slice().is_sorted_by(|a, b| a.end <= b.start))
     }
 }
 
-/// Конец доказательства: значение, пусто или чужой лист.
+/// Конец доказательства: значение ключа, пусто или чужой лист.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum End {
-    Sum(SumEnd),
-    Spent(SpentEnd),
+pub enum Tail<V> {
+    Value(V),
+    Empty,
+    Other(OtherLeaf),
+}
+
+impl<V: Wire> Wire for Tail<V> {
+    fn get(input: &mut Input<'_>) -> Result<Self, Refusal> {
+        match input.array()? {
+            [1] => V::get(input).map(Self::Value),
+            [2] => Ok(Self::Empty),
+            [3] => Wire::get(input).map(Self::Other),
+            _ => Err(Refusal::Code),
+        }
+    }
+
+    fn put(&self, out: &mut Vec<u8>) {
+        match self {
+            Self::Value(value) => {
+                out.push(1);
+                value.put(out);
+            }
+            Self::Empty => out.push(2),
+            Self::Other(leaf) => {
+                out.push(3);
+                leaf.put(out);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn show(&self) -> crate::json::Json {
+        let (name, fields) = match self {
+            Self::Value(value) => ("значение", value.show()),
+            Self::Empty => ("пусто", Nothing {}.show()),
+            Self::Other(leaf) => ("чужой лист", leaf.show()),
+        };
+        crate::json::Json::List(vec![crate::json::Json::Text(name.into()), fields])
+    }
+}
+
+/// Вид ключа задаёт вид значения в конце доказательства.
+macro_rules! ends {
+    ($($end:ident($value:ty): $($key:ident)|+;)*) => {
+        #[derive(Clone, Debug, PartialEq, Eq)]
+        pub enum End {
+            $($end(Tail<$value>),)*
+        }
+
+        impl End {
+            fn fits(&self, key: &Key) -> bool {
+                match self {
+                    $(Self::$end(_) => matches!(key, $(Key::$key(_))|+),)*
+                }
+            }
+
+            fn get(key: &Key, input: &mut Input<'_>) -> Result<Self, Refusal> {
+                match key {
+                    $($(Key::$key(_))|+ => Wire::get(input).map(Self::$end),)*
+                }
+            }
+
+            fn put(&self, out: &mut Vec<u8>) {
+                match self {
+                    $(Self::$end(tail) => tail.put(out),)*
+                }
+            }
+
+            /// То же с байтами значения: их хеш стоит в листе дерева.
+            pub(crate) fn bytes(&self) -> Tail<Vec<u8>> {
+                match self {
+                    $(Self::$end(Tail::Value(value)) => Tail::Value(write(value)),)*
+                    $(Self::$end(Tail::Empty))|* => Tail::Empty,
+                    $(Self::$end(Tail::Other(leaf)))|* => Tail::Other(leaf.clone()),
+                }
+            }
+
+            #[cfg(test)]
+            fn show(&self) -> crate::json::Json {
+                match self {
+                    $(Self::$end(tail) => tail.show(),)*
+                }
+            }
+        }
+    };
+}
+
+ends! {
+    Sum(Number): Balance | Burned;
+    Spent(OpId): Spent;
+    Committee(CommitteeValue): Committee;
+    Plan(PlanValue): Plan;
+    Registry(RegistryValue): Registry;
+    Map(MapValue): Map;
 }
 
 /// Доказательство ключа. Сходится ли оно с корнем, чтение не проверяет.
@@ -100,12 +180,8 @@ pub struct KeyProof {
 
 impl KeyProof {
     pub fn new(head: ProofHead, end: End) -> Result<Self, Refusal> {
-        match (&head.key, &end) {
-            (Key::Balance(_) | Key::Burned(_), End::Sum(_)) | (Key::Spent(_), End::Spent(_)) => {
-                Ok(Self { head, end })
-            }
-            _ => Err(Refusal::Link),
-        }
+        link(end.fits(&head.key))?;
+        Ok(Self { head, end })
     }
 
     pub fn head(&self) -> &ProofHead {
@@ -120,27 +196,17 @@ impl KeyProof {
 impl Wire for KeyProof {
     fn get(input: &mut Input<'_>) -> Result<Self, Refusal> {
         let head = ProofHead::get(input)?;
-        let end = match head.key {
-            Key::Balance(_) | Key::Burned(_) => End::Sum(Wire::get(input)?),
-            Key::Spent(_) => End::Spent(Wire::get(input)?),
-        };
+        let end = End::get(&head.key, input)?;
         Ok(Self { head, end })
     }
 
     fn put(&self, out: &mut Vec<u8>) {
         self.head.put(out);
-        match &self.end {
-            End::Sum(end) => end.put(out),
-            End::Spent(end) => end.put(out),
-        }
+        self.end.put(out);
     }
 
     #[cfg(test)]
     fn show(&self) -> crate::json::Json {
-        let end = match &self.end {
-            End::Sum(end) => end.show(),
-            End::Spent(end) => end.show(),
-        };
-        crate::json::Json::record([("", self.head.show()), ("конец", end)])
+        crate::json::Json::record([("", self.head.show()), ("конец", self.end.show())])
     }
 }
