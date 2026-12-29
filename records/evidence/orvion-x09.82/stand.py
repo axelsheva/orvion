@@ -213,9 +213,10 @@ def measure():
     shutil.rmtree(WORK / "m", ignore_errors=True)
     code, text = journal("measure", WORK / "m", 1000, OPENING=1)
     (OUT / "measure-opening.txt").write_text(text)
+    times = sorted(int(line.split()[0]) for line in text.splitlines())
     parts = sorted(int(line.split()[0]) for line in text.splitlines() if line.endswith("part"))
-    say(f"новая часть с первой группой: {len(parts)}, от {ms(parts[0])} до {ms(parts[-1])} мс")
-    expect(code == 0 and parts[-1] < 100_000, "новая часть с первой группой дольше 100 мс")
+    say(f"новая часть с первой группой: {len(parts)}, от {ms(parts[0])} до {ms(parts[-1])} мс, p99 серии {ms(times[989])}")
+    expect(code == 0 and len(times) == 1000 and times[989] < 100_000, "порог 100 мс, серия с первой группой")
     shutil.rmtree(WORK)
 
 

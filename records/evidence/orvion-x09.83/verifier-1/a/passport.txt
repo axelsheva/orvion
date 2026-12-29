@@ -1,0 +1,7 @@
+commit: 9202165109db3cfc8180c8be92981678b8b71f9c
+программа: 5fb5b0a3f7920b885abf3901f0a85dbcd960b26ee3afd8d9c7dbe16995cbd1a5
+хост: Linux 7.0.0-48-generic x86_64, QEMU emulator version 10.2.1 , strace -- version 6.19
+процессор: AMD Ryzen 9 8945HS w/ Radeon 780M Graphics, потоков 16, память 28381 МиБ
+диск хоста: EXT X200E SSD nvme, кэш записи: write back, файловая система: ext4 rw,relatime
+машина: Linux 6.8.0-155-generic x86_64 ext4   rw,relatime write back
+диск машины: raw на диске хоста, cache=none
