@@ -5,9 +5,13 @@ use crate::node::{bytes, read_journal};
 use crate::tap::{Kind, Point, Spot, Tap};
 use crate::world::{Outcome, Scenario, Stop, Trace, World};
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::hash::{Hash, Hasher};
+use std::collections::{BTreeMap, HashMap};
+use std::hash::{BuildHasherDefault, Hash, Hasher};
 use votes::VoteLog;
+
+/// Без случайного начала: повтор команды обязан дать те же числа.
+type Fixed = BuildHasherDefault<DefaultHasher>;
+type HashSet<T> = std::collections::HashSet<T, Fixed>;
 
 /// Клетка матрицы: вид записи, точка, шёл ли повтор, была ли эта остановка второй, трое ли в комитете.
 pub type Cell = (Option<Kind>, Spot, bool, bool, bool);
@@ -59,7 +63,7 @@ pub struct Explorer {
     pub report: Report,
     /// Прежние ответы: событие, сколько вышло наружу, прочитанное с диска.
     seen: HashSet<(u64, u64, usize, u64)>,
-    contents: HashMap<Disk, Result<u64, String>>,
+    contents: HashMap<Disk, Result<u64, String>, Fixed>,
 }
 
 impl Explorer {
@@ -67,8 +71,8 @@ impl Explorer {
         Self {
             scenario,
             report: Report::default(),
-            seen: HashSet::new(),
-            contents: HashMap::new(),
+            seen: HashSet::default(),
+            contents: HashMap::default(),
         }
     }
 

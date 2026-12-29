@@ -267,12 +267,6 @@ impl Runner {
     }
 }
 
-/// Клетки, которых не бывает, и почему.
-fn impossible(kind: Kind, spot: Spot, replay: bool) -> Option<&'static str> {
-    let _ = (kind, spot, replay);
-    None
-}
-
 fn matrix(runner: &mut Runner, report: &Report) {
     use Spot::*;
     const KINDS: [(Kind, &str); 7] = [
@@ -313,14 +307,10 @@ fn matrix(runner: &mut Runner, report: &Report) {
                                 .get(&(Some(kind), spot, replay, *second, three))
                         })
                         .sum();
-                    match (count, impossible(kind, spot, replay)) {
-                        (0, None) => {
-                            empty.push(format!("{name}, {when}, {who}, {title}"));
-                            "ПУСТО".to_string()
-                        }
-                        (0, Some(why)) => why.to_string(),
-                        _ => count.to_string(),
+                    if count == 0 {
+                        empty.push(format!("{name}, {when}, {who}, {title}"));
                     }
+                    count.to_string()
                 });
                 println!("| {name} | {when} | {who} | {} |", cells.join(" | "));
             }
@@ -349,7 +339,10 @@ fn main() {
     if arguments.get(1).is_some_and(|word| word == "особые") {
         return runner.special();
     }
-    // Второе слово — фильтр истории: для разбора одного случая.
+    if arguments.get(1).is_some_and(|word| word == "ошибки") {
+        return runner.bugs();
+    }
+    // Любое другое второе слово — фильтр истории: для разбора одного случая.
     if let Some(filter) = arguments.get(1) {
         let mut list = scenarios(32, 1, Bug::None);
         list.retain(|scenario| scenario.name().contains(filter.as_str()));
@@ -379,12 +372,18 @@ fn main() {
     runner.whole();
     runner.bugs();
     runner.special();
-    all.merge(runner.clean(
-        "две остановки, часть 32, seed 1",
-        &scenarios(32, 1, Bug::None),
-        true,
-        true,
-    ));
+    let mut list = scenarios(32, 1, Bug::None);
+    // При seed 1 в этих клетках пусто: предложение с кворумом и решение прямо в повторе, когда комитет — трое.
+    for (history, victim, seed) in [
+        (History::Locked(0), 2, 2),
+        (History::Simple, 1, 2),
+        (History::Locked(0), 0, 6),
+    ] {
+        let mut some = scenarios(32, seed, Bug::None);
+        some.retain(|s| s.history == history && s.victim == victim && s.three);
+        list.extend(some);
+    }
+    all.merge(runner.clean("две остановки, часть 32", &list, true, true));
     matrix(&mut runner, &all);
     println!(
         "{}",
