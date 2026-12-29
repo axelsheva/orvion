@@ -1,20 +1,23 @@
-начало: 2026-12-28T21:17:33Z
-между шагами 5 и 6, раз 1: unfinished=no, ok first=1 last=16004 extra=0
+начало: 2026-12-28T23:57:14Z
+между шагами 5 и 6, раз 1: unfinished=tail, ok first=1 last=16004 extra=0
 между шагами 5 и 6, раз 2: unfinished=no, ok first=1 last=26084 extra=40
-между шагами 5 и 6, раз 3: unfinished=no, ok first=1 last=16004 extra=0
-между шагами 5 и 6, раз 4: unfinished=no, ok first=1 last=28087 extra=0
-между шагами 5 и 6, раз 5: unfinished=no, ok first=1 last=16004 extra=0
-между шагами 5 и 6, раз 6: unfinished=tail, ok first=1 last=26084 extra=0
-между шагами 5 и 6, раз 7: unfinished=no, ok first=1 last=16004 extra=0
-между шагами 5 и 6, раз 8: unfinished=tail, ok first=1 last=18044 extra=0
-между шагами 5 и 6, раз 9: unfinished=no, ok first=1 last=16004 extra=0
+между шагами 5 и 6, раз 3: unfinished=copies, ok first=1 last=18004 extra=2000
+между шагами 5 и 6, раз 4: unfinished=no, ok first=1 last=26087 extra=3
+между шагами 5 и 6, раз 5: unfinished=tail, ok first=1 last=16004 extra=0
+между шагами 5 и 6, раз 6: unfinished=no, ok first=1 last=30087 extra=2000
+между шагами 5 и 6, раз 7: unfinished=tail, ok first=1 last=16004 extra=0
+между шагами 5 и 6, раз 8: unfinished=tail, ok first=1 last=26044 extra=0
+между шагами 5 и 6, раз 9: unfinished=tail, ok first=1 last=16004 extra=0
 между шагами 5 и 6, раз 10: unfinished=tail, ok first=1 last=30087 extra=0
-не было boundary-a, остановка до фиксации каталога, ответ, сброс: ok first=1 last=22003 extra=0
-не было boundary-b, остановка до фиксации каталога, ответ, сброс: ok first=1 last=22003 extra=0
+новая группа оставила след на диске, раз: 10
+не было boundary-a, остановка до фиксации каталога, ответ, сброс: ok first=1 last=22004 extra=1
+не было boundary-b, остановка до фиксации каталога, ответ, сброс: ok first=1 last=22004 extra=1
 полный диск: внутри готовой части принято групп 248, затем «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })», запуск unfinished=part; место освободили — часть 2 создана
 полный диск при снимке: «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })», запуск: unfinished=snapshot, ok first=1 last=1108315 extra=0
+  недописанный снимок удалён, место освободили: ok first=1 last=1108357 extra=0
+  sync: ошибок записи в журнале ядра до фиксации: 0
 ошибка устройства, sync: «error Disk(Os { code: 5, kind: InputOutputError, message: "Input/output error" })», ответа нет; устройство вернули: unfinished=no, ok first=1 last=12000 extra=0
-  ошибок фоновой записи в журнале ядра до фиксации: 14
+  background: ошибок записи в журнале ядра до фиксации: 1
 ошибка устройства, background: «error Disk(Os { code: 5, kind: InputOutputError, message: "Input/output error" })», ответа нет; устройство вернули: unfinished=no, ok first=1 last=12000 extra=0
-конец: 2026-12-28T21:21:11Z
+конец: 2026-12-29T00:00:41Z
 ВСЁ СОВПАЛО
