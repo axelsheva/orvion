@@ -133,6 +133,9 @@ impl<J: Disk, K: Disk> VoteLog<J, K> {
         }
         let number = keys.read(NUMBER).map_err(Error::Unread)?;
         let number = (number.try_into()).map_err(|_| Error::Lost("номер журнала испорчен"))?;
+        // Выпуск ключа мог оборваться до этой фиксации. Без неё номер пропал бы уже после подписи.
+        // Ошибка каталога ключа номер не отнимает: журнал цел, подписи ещё не было.
+        keys.sync_dir()?;
         let mut state: Result<Option<State>, &'static str> = Ok(None);
         let journal = open(number, &mut |part, data| {
             state = match (mem::replace(&mut state, Ok(None)), data) {

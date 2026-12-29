@@ -1,12 +1,20 @@
 """Намеренные ошибки в пакете votes и в ошибках store: каждую обязаны поймать тесты.
 
-Запуск из корня копии: python3 -B records/evidence/orvion-x09.86/mutations.py [слово из названия]
+Запуск из корня копии: python3 -B records/evidence/orvion-x09.86/mutations.py [слова из названий]
 Правит временную копию файлов из git, рабочую копию не трогает. Код 0 — пойманы все."""
 import os, re, shutil, subprocess, sys, tempfile
 
 L, S, D = "crates/votes/src/lib.rs", "crates/votes/src/state.rs", "crates/store/src/lib.rs"
 COMMIT = "            self.commit()?;\n"
 PLACE = "|| !self.state.is_our_place(state::place(&message))"
+BEGIN = """        let journal = create()?.commit(vec![first], Vec::new)?;
+        keys.create(NUMBER, &number)?;
+        keys.sync_dir()?;
+"""
+NUMBER_FIRST = """        keys.create(NUMBER, &number)?;
+        keys.sync_dir()?;
+        let journal = create()?.commit(vec![first], Vec::new)?;
+"""
 M = [
     ("подпись раньше границы", L, "Signed(Box::new(signed)));\n" + COMMIT, "Signed(Box::new(signed)));\n"),
     ("готовность раньше границы", L, "Ready(Box::new(ready)));\n" + COMMIT, "Ready(Box::new(ready)));\n"),
@@ -51,13 +59,28 @@ M = [
     ("журнал: основание выхода", S, "if ground == ExitGround::BlockValid &&", "if false &&"),
     ("журнал: младший кворум", S, "kept.round < round", "kept.round > round"),
     ("журнал: решение не меняет высоту", S, "self.reach(self.height.saturating_add(1));", ""),
+    ("журнал: первая высота против первой сводки", S, "        self.latest = first;\n", ""),
+    ("номер при запуске не фиксируют", L, "        keys.sync_dir()?;\n        let mut state", "        let mut state"),
+    ("номер раньше первой сводки", L, BEGIN, NUMBER_FIRST),
+    ("сжатие за концом ничего не удаляет", S, ".or(self.parts.last_key_value())", ".or(self.parts.first_key_value())"),
+    ("сжатие оставляет готовности в памяти", S, "        self.ready.retain(|(at, _)| *at >= part);\n", ""),
+    ("первая запись — не сводка", L, 'Err("первая запись — не сводка")', "Ok(None)"),
+    ("высота части — последняя", S, "here.highest.max(height.unwrap_or(0))", "height.unwrap_or(here.highest)"),
+    ("своя сеть без цепи", S, "(&place.genesis_id, &place.chain_id, &place.committee)\n            == (&mine.genesis_id, &mine.chain_id,", "(&place.genesis_id, &place.genesis_id, &place.committee)\n            == (&mine.genesis_id, &mine.genesis_id,"),
+    ("комитет сертификата блока", S, "vec![&decided.block.header.place, &decided.certificate.place]", "vec![&decided.block.header.place]"),
+    ("ошибка записи внутри add", L, "GROUP {\n            self.commit()?;", "GROUP {\n            let _ = self.commit();"),
+    ("чужая сеть в сверке своих сообщений", L, "if !state.is_our_place(place) {", "if false {"),
+    ("store: ошибка каталога при починке", D, "let names = self.disk.list().map_err(Error::Unread)?;", "let names = self.disk.list()?;"),
+    ("store: ошибка каталога при удалении", D, "for name in self.disk.list().map_err(Error::Unread)? {", "for name in self.disk.list()? {"),
     ("store: нехватка места как сбой", D, "ErrorKind::StorageFull => Error::Full(error)", "ErrorKind::StorageFull => Error::Disk(error)"),
     ("store: сбой чтения как сбой записи", D, "(Err(error), _) | (_, Err(error)) => Err(Error::Unread(error))", "(Err(error), _) | (_, Err(error)) => Err(Error::Disk(error))"),
 ]
 
+SLOW = "released_signatures_survive_every_fault"
+
 
 def main():
-    chosen = [m for m in M if len(sys.argv) < 2 or sys.argv[1] in m[0]]
+    chosen = [m for m in M if len(sys.argv) < 2 or any(word in m[0] for word in sys.argv[1:])]
     names = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True, check=True).stdout
     missed = 0
     with tempfile.TemporaryDirectory() as root:
@@ -70,8 +93,13 @@ def main():
             text = open(file, encoding="utf8").read()
             assert not old or text.count(old) == 1, (name, text.count(old))
             open(file, "w", encoding="utf8").write(text.replace(old, new) if old else text)
-            command = ["cargo", "test", "-q", "-p", "votes", "-p", "store"]
-            result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+            # Долгий перебор сбоев и тесты store нужны, только если короткие тесты ошибку пропустили.
+            short = ["cargo", "test", "-q", "-p", "votes", "--", "--skip", SLOW]
+            every = ["cargo", "test", "-q", "-p", "votes", "-p", "store"]
+            for command in [short, every] if old else [every]:
+                result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
+                if result.returncode:
+                    break
             open(file, "w", encoding="utf8").write(text)
             output = result.stdout + result.stderr
             failed = sorted(set(re.findall(r"^    (tests::\w+)$", output, re.M)))

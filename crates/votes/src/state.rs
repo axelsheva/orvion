@@ -23,6 +23,8 @@ struct Part {
 pub struct State {
     summary: Summary,
     parts: BTreeMap<u64, Part>,
+    /// Первая высота последней сводки: следующая не меньше.
+    latest: Positive,
     /// Сохранённые подписи по порядку и часть, где каждая стоит последний раз.
     signed: Vec<(u64, Valid<Signed>)>,
     ready: Vec<(u64, Ready)>,
@@ -92,6 +94,7 @@ impl State {
         Self {
             summary,
             parts: BTreeMap::from([(part, Part { first, highest: 0 })]),
+            latest: first,
             signed: Vec::new(),
             ready: Vec::new(),
             stops: Vec::new(),
@@ -160,9 +163,10 @@ impl State {
             return Err("сводка другого журнала");
         }
         let first = next.first;
-        if self.parts.values().any(|part| part.first > first) {
+        if self.latest > first {
             return Err("первая высота уменьшилась");
         }
+        self.latest = first;
         self.parts.entry(part).or_insert(Part { first, highest: 0 });
         Ok(())
     }

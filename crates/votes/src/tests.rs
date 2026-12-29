@@ -143,6 +143,15 @@ fn new_log() -> (Model, Log) {
     (model, log)
 }
 
+/// Другая сеть, другая цепь и другой комитет.
+fn foreign_places() -> [Place; 3] {
+    let [mut genesis, mut chain, mut committee] = [place(61), place(61), place(61)];
+    genesis.genesis_id = [9; 32];
+    chain.chain_id = chain.committee.clone();
+    committee.committee = committee.chain_id.clone();
+    [genesis, chain, committee]
+}
+
 fn timer(height: u64, round: u64) -> VoteData {
     VoteData::TimerInput(TimeoutElapsed {
         height: Num::new(height).unwrap(),
@@ -378,6 +387,21 @@ fn every_forbidden_record_loses_the_journal() {
             exit_record(&stop(4), ExitGround::Recovered),
         ],
     ];
+    // Не меньше, чем в предыдущей сводке, а не только в первой.
+    lost.push(vec![
+        start.clone(),
+        head(&|s| s.first = Num::new(100).unwrap()),
+        head(&|s| s.first = Num::new(70).unwrap()),
+    ]);
+    // Комитет сертификата сверяют отдельно от комитета блока.
+    let VoteData::Decided(decided) = sample("25") else {
+        panic!("не принятый блок")
+    };
+    let mut certificate = decided.certificate.clone();
+    certificate.place.committee = certificate.place.chain_id.clone();
+    let block = decided.block.clone();
+    let decided = Valid::new(Decided { block, certificate }).unwrap();
+    lost.push(vec![start.clone(), VoteData::Decided(Box::new(decided))]);
     // Чужая сеть у каждого вида записи, у которого она есть.
     for name in ["2", "3", "5", "6", "8", "9", "13", "20", "25"] {
         lost.push(foreign(sample(name)));
@@ -452,15 +476,17 @@ fn requests_follow_the_table() {
         );
 
         // Другой комитет: отказ без записи и остановки. Модуль подписи может отказать сам.
-        let Message::Vote(mut other) = vote(61, 0, 0, 1) else {
-            panic!("не голос")
-        };
-        other.place.committee = other.place.chain_id.clone();
         let before = log.state().clone();
-        assert_eq!(sign(&mut log, Message::Vote(other), 9).unwrap(), None);
-        let mut other = ready(6, 1);
-        other.place.genesis_id = [9; 32];
-        assert_eq!(sign_ready(&mut log, other, 9).unwrap(), None);
+        for place in foreign_places() {
+            let Message::Vote(mut other) = vote(61, 0, 0, 1) else {
+                panic!("не голос")
+            };
+            other.place = place.clone();
+            assert_eq!(sign(&mut log, Message::Vote(other), 9).unwrap(), None);
+            let mut other = ready(6, 1);
+            other.place = place;
+            assert_eq!(sign_ready(&mut log, other, 9).unwrap(), None);
+        }
         assert!(
             log.sign(true, vote(61, 0, 0, 1), None, None, |_| None)
                 .unwrap()
@@ -601,6 +627,7 @@ fn stops_and_exits_survive_a_restart_at_once() {
 #[test]
 fn new_parts_and_compaction_keep_what_forbids_a_second_vote() {
     let (model, mut log) = new_log();
+    sign_ready(&mut log, ready(4, 1), 4).unwrap();
     sign_ready(&mut log, ready(5, 1), 5).unwrap();
     for height in 60..80 {
         log.add(timer(height, 0)).unwrap();
@@ -733,6 +760,14 @@ fn own_messages_are_checked_against_the_journal() {
         signature: signature(1),
     }));
     assert!(matches!(log.check_own(other), Err(Error::Refused(_))));
+    for place in foreign_places() {
+        let Message::Vote(mut other) = vote(61, 0, 0, 1) else {
+            panic!("не голос")
+        };
+        other.place = place;
+        let result = log.check_own(alien(Message::Vote(other)));
+        assert!(matches!(result, Err(Error::Refused(_))));
+    }
     assert!(!log.state().is_stopped());
     for strange in [
         alien(vote(69, 0, 0, 2)),
@@ -750,6 +785,24 @@ fn own_messages_are_checked_against_the_journal() {
             [Stop::AlienSignature(strange)]
         );
     }
+    // Самая первая сохранённая высота сверяется.
+    let (_, mut log) = new_log();
+    sign(&mut log, vote(60, 0, 0, 1), 1).unwrap();
+    assert_eq!(log.state().summary().first.get(), 60);
+    assert!(!log.check_own(alien(vote(60, 0, 0, 2))).unwrap());
+    // Высоту 100 уже не хранят, но позже последней подписи узел ничего не подписывал.
+    let (_, mut log) = new_log();
+    sign(&mut log, vote(60, 0, 0, 1), 1).unwrap();
+    for _ in 0..10 {
+        log.add(timer(200, 0)).unwrap();
+        // Высота части — наибольшая из её записей, а не последняя.
+        log.add(timer(150, 0)).unwrap();
+        log.commit().unwrap();
+        log.compact(1_000).unwrap();
+    }
+    assert_eq!(log.state().summary().first.get(), 201);
+    assert!(log.check_own(alien(vote(60, 0, 0, 1))).unwrap());
+    assert!(!log.check_own(alien(vote(100, 0, 0, 1))).unwrap());
 }
 
 fn is_lost<T>(result: Result<T, Error>) -> bool {
@@ -776,6 +829,12 @@ fn key_without_its_journal_number_never_signs() {
         model.other("keys").create(NUMBER, &number).unwrap();
         assert!(is_lost(open(&model)));
     }
+    let model = Model::new(Disks::default(), "");
+    VoteLog::create(model.clone(), model.other("keys"), ID, summary()).unwrap();
+    assert!(VoteLog::open(model.clone(), model.other("keys")).is_ok());
+    model.other("keys").remove(NUMBER).unwrap();
+    model.other("keys").create(NUMBER, &[8; 32]).unwrap();
+    assert!(is_lost(VoteLog::open(model.clone(), model.other("keys"))));
     // Нет журнала или испорчена принятая запись.
     let model = fresh();
     for name in model.list().unwrap() {
@@ -789,6 +848,14 @@ fn key_without_its_journal_number_never_signs() {
     // Журнал без записей: сводка не прошла границу.
     let model = Model::new(Disks::default(), "");
     Journal::<VoteData, _>::create_sized(model.clone(), ID, SIZE).unwrap();
+    model.other("keys").create(NUMBER, &ID).unwrap();
+    assert!(is_lost(open(&model)));
+
+    // Первая запись — не сводка, хотя сводка есть дальше.
+    let model = Model::new(Disks::default(), "");
+    let group = vec![timer(60, 0), VoteData::Summary(Box::new(summary()))];
+    let journal = Journal::create_sized(model.clone(), ID, SIZE).unwrap();
+    journal.commit(group, Vec::new).unwrap();
     model.other("keys").create(NUMBER, &ID).unwrap();
     assert!(is_lost(open(&model)));
 
@@ -812,7 +879,17 @@ fn key_without_its_journal_number_never_signs() {
         assert!(matches!(open(&model), Err(Error::Unread(_))));
     }
     model.run.borrow_mut().unreadable.clear();
-    assert!(open(&model).is_ok());
+    for calls in 0.. {
+        model.run.borrow_mut().unlisted = Some(calls);
+        let result = open(&model);
+        model.run.borrow_mut().unlisted = None;
+        assert!(open(&model).is_ok(), "чтение каталога {calls}");
+        if result.is_ok() {
+            assert!(calls > 2, "каталог читали {calls} раз");
+            break;
+        }
+        assert!(matches!(result, Err(Error::Unread(_))));
+    }
 }
 
 /// Прогнать `act` на журнале, который почти заполнил часть, с ошибкой `fail` на каждом шаге.
@@ -864,6 +941,10 @@ fn write_errors_take_the_number_and_a_full_disk_does_not() {
         log.compact(72)
     };
     let dead = |model: &Model| {
+        // Номер отнят и после потери питания сразу за ошибкой.
+        for state in model.run.borrow().state.power() {
+            assert!(is_lost(open(&Model::new(state, ""))));
+        }
         assert!(is_lost(open(model)));
         assert!(matches!(begin(model), Err(Error::Refused(_))));
     };
@@ -884,6 +965,32 @@ fn write_errors_take_the_number_and_a_full_disk_does_not() {
         other => panic!("{other:?}"),
     });
     assert!(kept.get() > 0);
+    // Починка при запуске тоже пишет: после её ошибки номера нет.
+    let start = {
+        let (model, mut log) = new_log();
+        sign(&mut log, vote(60, 0, 0, 1), 1).unwrap();
+        model.run.borrow().state.clone()
+    };
+    for step in 0.. {
+        let model = Model::new(start.clone(), "");
+        model.run.borrow_mut().fail = Some((step, 0));
+        if step == 0 {
+            // Каталог ключа фиксируют до журнала. Журнал цел, номер на месте.
+            assert!(matches!(open(&model), Err(Error::Disk(_))));
+            let state = model.run.borrow().state.clone();
+            assert!(open(&Model::new(state, "")).is_ok());
+            continue;
+        }
+        match open(&model) {
+            Ok(_) => {
+                assert!(step > 3, "починка не писала: {step}");
+                break;
+            }
+            Err(error) => assert!(matches!(error, Error::Disk(_)), "{error:?}"),
+        }
+        let state = model.run.borrow().state.clone();
+        dead(&Model::new(state, ""));
+    }
     // Остановку, которую не записали, помнит только отнятый номер.
     let stop = |log: &mut Log| {
         // Три маленьких остановки по группе и одна большая: в испытательную часть шесть сразу не поместятся.
@@ -1026,6 +1133,39 @@ fn released_signatures_survive_every_fault() {
     }
 }
 
+/// То же для готовности: на номер плана одна готовность после любого сбоя.
+#[test]
+fn released_readiness_survives_every_fault() {
+    let life = |model: &Model| {
+        let life = model.run.borrow().state.life;
+        let mut log = open(model)?;
+        for one in model.log(|log| log.sent.clone()) {
+            let message = ready(one[0], one[1] as u8);
+            let kept = log.state().ready_signature(&message).map(|sign| sign[0]);
+            assert_eq!(kept, Some(one[2] as u8), "готовность потеряна: {one:?}");
+            assert!(!log.state().is_later_ready(&ready(one[0], 9)));
+        }
+        let next = log
+            .state()
+            .ready()
+            .map_or(1, |last| last.message.plan.get() + 1);
+        for plan in next..next + 2 {
+            let (block, tag) = ((life % 2) as u8 + 1, life as u8 + 1);
+            assert_eq!(sign_ready(&mut log, ready(plan, block), tag)?, Some(tag));
+            let told = vec![plan, block.into(), tag.into()];
+            model.log(|log| log.sent.push(told));
+        }
+        Ok(())
+    };
+    let errors = Extra {
+        error: true,
+        corrupt: false,
+    };
+    let start = new_log().0.run.take().state;
+    let count = explore(life, start, 1, errors);
+    assert!(count.starts > 100, "{count:?}");
+}
+
 /// Создание журнала можно оборвать где угодно. Если номер у ключа есть, журнал открывается.
 #[test]
 fn creation_survives_every_fault() {
@@ -1039,15 +1179,27 @@ fn creation_survives_every_fault() {
             if !disk.list()?.is_empty() {
                 return Ok(());
             }
+            model.log(|log| log.trying = vec![vec![life % 4]]);
             VoteLog::begin(model.other("keys"), ID, summary(), || {
                 Journal::create_sized(disk, ID, SIZE)
             })?;
             model.log(|log| log.sent = vec![vec![life % 4]]);
-        } else if let Some(made) = model.log(|log| log.sent.first().cloned()) {
+        } else {
+            let (made, sent) = model.log(|log| (log.trying[0].clone(), log.sent.clone()));
             let disk = model.other(["", "first", "second", "third"][made[0] as usize]);
             let log = VoteLog::resume(model.other("keys"), |number, each| {
                 Journal::open_sized(disk, Some(number), SIZE, each)
             });
+            // Обрыв мог испортить сам файл номера. Такой ключ бросают, он ещё не голосовал.
+            let torn = matches!(
+                log,
+                Err(Error::Lost(
+                    "номер журнала испорчен" | "номер журнала не тот"
+                ))
+            );
+            if torn && sent.is_empty() {
+                return Ok(());
+            }
             assert!(*log?.state() == State::new(1, summary()));
         }
         Ok(())
@@ -1168,7 +1320,17 @@ fn largest_group_fits_a_new_part_with_all_stops() {
         .map(|data| size(data).unwrap())
         .sum();
     println!("первая группа части: {opening} байт, наибольшая группа: {group} байт");
-    assert!(opening > 1_900_000);
-    let log = VoteLog::open(model.clone(), model.other("keys")).unwrap();
+    // Эти пределы называет ADR 0003.
+    assert!((1_900_000..2_000_000).contains(&opening));
+    assert!(group < 6_000_000);
+    let mut log = VoteLog::open(model.clone(), model.other("keys")).unwrap();
     assert_eq!(log.state().stops().len(), 6);
+
+    // Предел проводит группу внутри `add`, и ошибка диска доходит до вызывающего.
+    while log.pending_size + one < GROUP {
+        log.add(record.clone()).unwrap();
+    }
+    let step = model.run.borrow().step;
+    model.run.borrow_mut().fail = Some((step, 0));
+    assert!(matches!(log.add(record), Err(Error::Disk(_))));
 }

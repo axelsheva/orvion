@@ -285,6 +285,8 @@ pub struct Run {
     pub exhausted: bool,
     /// Файлы, на чтение которых диск отвечает ошибкой.
     pub unreadable: Vec<&'static str>,
+    /// Через сколько чтений каталога диск ответит ошибкой.
+    pub unlisted: Option<usize>,
 }
 
 impl Run {
@@ -387,7 +389,11 @@ impl Model {
 impl Disk for Model {
     fn list(&self) -> io::Result<Vec<String>> {
         let prefix = self.path("");
-        let run = self.run.borrow();
+        let mut run = self.run.borrow_mut();
+        if run.unlisted == Some(0) {
+            return broken();
+        }
+        run.unlisted = run.unlisted.map(|left| left - 1);
         let names = run
             .state
             .cache

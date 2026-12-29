@@ -36,7 +36,7 @@ pub enum Error {
     Lost(&'static str),
     /// Ошибка записи, фиксации, переименования или удаления. Результат неизвестен, повторять нельзя.
     Disk(io::Error),
-    /// Диск не ответил на чтение. Файлы не тронуты, это не утрата.
+    /// Диск не ответил на чтение файла или каталога. Принятое цело, это не утрата.
     Unread(io::Error),
     /// Новой части не хватило места. Принятое цело: место освобождают и открывают журнал заново.
     Full(io::Error),
@@ -264,8 +264,8 @@ where
     }
 
     /// Починка при каждом запуске: на диске может быть не то, что прочитано из кэша ОС.
-    fn repair(&mut self, order: [&str; 2]) -> io::Result<()> {
-        let names = self.disk.list()?;
+    fn repair(&mut self, order: [&str; 2]) -> Result<(), Error> {
+        let names = self.disk.list().map_err(Error::Unread)?;
         let end = part_name(self.boundary.end_file.get());
         self.disk.sync(&end)?;
         for name in COPIES {
@@ -301,20 +301,20 @@ where
     }
 
     /// Удалить части вне границы и недописанный снимок.
-    fn clean(&mut self) -> io::Result<()> {
+    fn clean(&mut self) -> Result<(), Error> {
         let needed = self.boundary.first_file.get()..=self.boundary.end_file.get();
         self.remove(|name| {
             name == TEMPORARY || number_of(name, PARTS).is_some_and(|part| !needed.contains(&part))
         })
     }
 
-    fn remove(&mut self, extra: impl Fn(&str) -> bool) -> io::Result<()> {
-        for name in self.disk.list()? {
+    fn remove(&mut self, extra: impl Fn(&str) -> bool) -> Result<(), Error> {
+        for name in self.disk.list().map_err(Error::Unread)? {
             if extra(&name) {
                 self.disk.remove(&name)?;
             }
         }
-        self.disk.sync_dir()
+        Ok(self.disk.sync_dir()?)
     }
 
     /// Первый блок, свободный для новой группы.
