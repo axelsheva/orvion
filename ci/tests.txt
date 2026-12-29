@@ -21,4 +21,4 @@ time src/lib.rs 16
 time doc 0
 economy src/lib.rs 18
 economy doc 0
-t07 src/bin/t07.rs 0
+t07 src/bin/t07.rs 1
