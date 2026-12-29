@@ -34,8 +34,12 @@ const TEMPORARY: &str = "snapshot.tmp";
 pub enum Error {
     /// Журнал утрачен: принятое не доказать. Файлы не тронуты.
     Lost(&'static str),
-    /// Ошибка диска. Результат последнего действия неизвестен, повторять его нельзя.
+    /// Ошибка записи, фиксации, переименования или удаления. Результат неизвестен, повторять нельзя.
     Disk(io::Error),
+    /// Диск не ответил на чтение файла или каталога. Принятое цело, это не утрата.
+    Unread(io::Error),
+    /// Новой части не хватило места. Принятое цело: место освобождают и открывают журнал заново.
+    Full(io::Error),
     /// Неверный вызов. На диск ничего не писали, но журнал надо открыть заново.
     Refused(&'static str),
 }
@@ -119,7 +123,7 @@ fn choose(
         (Ok(Some(a)), _) => Ok((a, [second, first])),
         (_, Ok(Some(b))) => Ok((b, [first, second])),
         // Диск не ответил, и целой копии нет: это ещё не утрата.
-        (Err(error), _) | (_, Err(error)) => Err(Error::Disk(error)),
+        (Err(error), _) | (_, Err(error)) => Err(Error::Unread(error)),
         (Ok(None), Ok(None)) => Err(Error::Lost("обе копии границы не читаются")),
     }
 }
@@ -135,8 +139,10 @@ where
         Self::create_sized(disk, number, PART)
     }
 
-    fn create_sized(mut disk: S, number: Hash, size: usize) -> Result<Self, Error> {
-        if !disk.list()?.is_empty() {
+    /// Другая длина части нужна только тестам: с 16 МиБ перебор сбоев не кончится.
+    #[doc(hidden)]
+    pub fn create_sized(mut disk: S, number: Hash, size: usize) -> Result<Self, Error> {
+        if !disk.list().map_err(Error::Unread)?.is_empty() {
             return Err(Error::Refused("каталог не пуст"));
         }
         let mut boundary = Boundary {
@@ -173,7 +179,8 @@ where
         Self::open_sized(disk, number, PART, each)
     }
 
-    fn open_sized(
+    #[doc(hidden)]
+    pub fn open_sized(
         disk: S,
         number: Option<Hash>,
         size: usize,
@@ -208,7 +215,7 @@ where
                 Err(error) if error.kind() == ErrorKind::NotFound => {
                     return Err(Error::Lost("нет части журнала"));
                 }
-                other => other?,
+                other => other.map_err(Error::Unread)?,
             };
             let end = if part == last {
                 boundary.end_place.get() as usize
@@ -257,8 +264,8 @@ where
     }
 
     /// Починка при каждом запуске: на диске может быть не то, что прочитано из кэша ОС.
-    fn repair(&mut self, order: [&str; 2]) -> io::Result<()> {
-        let names = self.disk.list()?;
+    fn repair(&mut self, order: [&str; 2]) -> Result<(), Error> {
+        let names = self.disk.list().map_err(Error::Unread)?;
         let end = part_name(self.boundary.end_file.get());
         self.disk.sync(&end)?;
         for name in COPIES {
@@ -294,20 +301,20 @@ where
     }
 
     /// Удалить части вне границы и недописанный снимок.
-    fn clean(&mut self) -> io::Result<()> {
+    fn clean(&mut self) -> Result<(), Error> {
         let needed = self.boundary.first_file.get()..=self.boundary.end_file.get();
         self.remove(|name| {
             name == TEMPORARY || number_of(name, PARTS).is_some_and(|part| !needed.contains(&part))
         })
     }
 
-    fn remove(&mut self, extra: impl Fn(&str) -> bool) -> io::Result<()> {
-        for name in self.disk.list()? {
+    fn remove(&mut self, extra: impl Fn(&str) -> bool) -> Result<(), Error> {
+        for name in self.disk.list().map_err(Error::Unread)? {
             if extra(&name) {
                 self.disk.remove(&name)?;
             }
         }
-        self.disk.sync_dir()
+        Ok(self.disk.sync_dir()?)
     }
 
     /// Первый блок, свободный для новой группы.
@@ -377,7 +384,7 @@ where
             .read(&snapshot_name(height))
             .map_err(|error| match error.kind() {
                 ErrorKind::NotFound => Error::Lost("нет файла снимка"),
-                _ => Error::Disk(error),
+                _ => Error::Unread(error),
             })
     }
 
@@ -445,7 +452,12 @@ where
     /// Пустая часть. До первой границы в ней это хвост.
     fn start_part(mut self) -> Result<Self, Error> {
         let part = self.part() + 1;
-        self.disk.create(&part_name(part), &vec![0; self.size])?;
+        self.disk
+            .create(&part_name(part), &vec![0; self.size])
+            .map_err(|error| match error.kind() {
+                ErrorKind::StorageFull => Error::Full(error),
+                _ => Error::Disk(error),
+            })?;
         self.disk.sync_dir()?;
         self.parts.push((part, self.boundary.last_hash));
         self.boundary.end_file = Num::new(part)?;

@@ -34,8 +34,8 @@ impl Json {
     pub fn bytes(bytes: &[u8]) -> Self {
         let hex = |b: &[u8]| b.iter().map(|b| format!("{b:02x}")).collect::<String>();
         Self::Text(if bytes.len() > 100 {
-            let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, bytes);
-            format!("{} байт, SHA-256 {}", bytes.len(), hex(digest.as_ref()))
+            let digest = crate::hash(bytes[0], &bytes[1..]);
+            format!("{} байт, SHA-256 {}", bytes.len(), hex(&digest))
         } else {
             hex(bytes)
         })

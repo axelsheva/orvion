@@ -600,7 +600,7 @@ fn read_errors_are_not_a_loss() {
         match open_node(&model) {
             Ok((_, seen)) => assert!(opens && seen == [1]),
             Err(error) => {
-                assert!(!opens && matches!(error, Error::Disk(_)));
+                assert!(!opens && matches!(error, Error::Unread(_)));
                 assert!(model.run.borrow().state == before);
             }
         }

@@ -15,3 +15,5 @@ types src/lib.rs 24
 types doc 1
 store src/lib.rs 17
 store doc 0
+votes src/lib.rs 13
+votes doc 0

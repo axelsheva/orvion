@@ -152,6 +152,14 @@ name = "types"
 version = "0.1.0"
 
 [[package]]
+name = "votes"
+version = "0.1.0"
+dependencies = [
+ "format",
+ "store",
+]
+
+[[package]]
 name = "zeroize"
 version = "1.9.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

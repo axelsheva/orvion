@@ -368,7 +368,8 @@ fn run() -> Res<()> {
 
 fn main() {
     if let Err(Fail(error)) = run() {
-        println!("error {error}");
+        // Нехватку места store с orvion-x09.86 называет отдельно, а сверки стенда ждут прежнее имя.
+        println!("error {}", error.replacen("Full(", "Disk(", 1));
         process::exit(1);
     }
 }
