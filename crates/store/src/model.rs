@@ -277,7 +277,10 @@ pub struct Run {
     pub step: usize,
     /// На каком действии вернуть ошибку и с каким исходом.
     pub fail: Option<(usize, usize)>,
-    failed: bool,
+    /// Ошибка создания файла — нехватка места.
+    pub full: bool,
+    /// Каталог, который вернул ошибку. Писать в него больше нельзя.
+    failed: Option<&'static str>,
     /// Исхода с таким номером у действия нет.
     pub exhausted: bool,
     /// Файлы, на чтение которых диск отвечает ошибкой.
@@ -292,13 +295,17 @@ impl Run {
     }
 
     /// Начать действие. Возвращает номер исхода, если оно должно вернуть ошибку.
-    fn begin(&mut self) -> Option<usize> {
-        assert!(!self.failed, "после ошибки программа снова пишет на диск");
+    fn begin(&mut self, dir: &'static str) -> Option<usize> {
+        assert_ne!(
+            self.failed,
+            Some(dir),
+            "после ошибки программа снова пишет в каталог"
+        );
         self.mark();
         let step = self.step;
         self.step += 1;
         let (_, outcome) = self.fail.filter(|(at, _)| *at == step)?;
-        self.failed = true;
+        self.failed = Some(dir);
         Some(outcome)
     }
 
@@ -410,7 +417,7 @@ impl Disk for Model {
             dirty: (0..count).collect(),
         };
         let mut run = self.run.borrow_mut();
-        let failure = run.begin();
+        let failure = run.begin(self.dir);
         let inode = run.state.inodes.len();
         if let Some(outcome) = failure {
             // Не создан, пуст, записан не весь, записан, но не зафиксирован.
@@ -419,12 +426,17 @@ impl Disk for Model {
                 ..file(blocks.len())
             };
             let outcomes = vec![None, Some(file(0)), Some(file(half)), Some(clean)];
+            let full = run.full;
             if let Some(Some(file)) = run.pick(outcomes, outcome) {
                 run.state.inodes.push(file);
                 drop(run);
                 self.change(Change::Add(self.path(name), inode));
             }
-            return broken();
+            return if full {
+                Err(ErrorKind::StorageFull.into())
+            } else {
+                broken()
+            };
         }
         run.state.inodes.push(file(0));
         drop(run);
@@ -449,7 +461,7 @@ impl Disk for Model {
         assert_eq!(at as usize % BLOCK, 0, "запись не с начала блока");
         let blocks: Vec<u32> = bytes.chunks(BLOCK).map(id).collect();
         let mut run = self.run.borrow_mut();
-        let failure = run.begin();
+        let failure = run.begin(self.dir);
         let count = match failure {
             Some(outcome) => run.pick((0..=blocks.len()).collect(), outcome).unwrap_or(0),
             None => blocks.len(),
@@ -468,7 +480,7 @@ impl Disk for Model {
     fn sync(&mut self, name: &str) -> io::Result<()> {
         let inode = self.inode(name)?;
         let mut run = self.run.borrow_mut();
-        let failure = run.begin();
+        let failure = run.begin(self.dir);
         let file = run.state.inodes[inode].clone();
         let disk = match failure {
             Some(outcome) => run.pick(file.torn(), outcome).unwrap_or_default(),
@@ -490,7 +502,7 @@ impl Disk for Model {
     fn sync_dir(&mut self) -> io::Result<()> {
         let prefix = self.path("");
         let mut run = self.run.borrow_mut();
-        let failure = run.begin();
+        let failure = run.begin(self.dir);
         let state = &mut run.state;
         let mine = |change: &Change| {
             let (Change::Add(name, _) | Change::Remove(name) | Change::Rename(name, _)) = change;
@@ -513,7 +525,7 @@ impl Disk for Model {
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
         self.inode(from)?;
         let mut run = self.run.borrow_mut();
-        if let Some(outcome) = run.begin() {
+        if let Some(outcome) = run.begin(self.dir) {
             run.pick(vec![()], outcome);
             return broken();
         }
@@ -525,7 +537,7 @@ impl Disk for Model {
     fn remove(&mut self, name: &str) -> io::Result<()> {
         self.inode(name)?;
         let mut run = self.run.borrow_mut();
-        if let Some(outcome) = run.begin() {
+        if let Some(outcome) = run.begin(self.dir) {
             run.pick(vec![()], outcome);
             return broken();
         }
@@ -572,21 +584,23 @@ pub fn explore(
     extra: Extra,
 ) -> Count {
     let mut count = Count::default();
-    let mut check = |state: &State, error: bool, corrupt: bool| {
-        let (result, mut done) = run(&life, state, None);
-        count.starts += 1;
-        match result {
-            Ok(()) => {}
-            Err(Error::Lost(_)) if corrupt => count.lost += 1,
-            // После ошибки фиксации кэш новый, а на диске обрывок. Так могут пропасть обе копии, и только они.
-            Err(Error::Lost("обе копии границы не читаются")) if error => {
-                count.lost += 1
+    let mut check =
+        |state: &State, error: bool, corrupt: bool| {
+            let (result, mut done) = run(&life, state, None);
+            count.starts += 1;
+            match result {
+                Ok(()) => {}
+                Err(Error::Lost(_)) if corrupt => count.lost += 1,
+                // После ошибки фиксации кэш новый, а на диске обрывок. Так могут пропасть обе копии, и только они.
+                // Журнал голосов после неё отнимает номер у ключа.
+                Err(Error::Lost(
+                    "обе копии границы не читаются" | "нет номера журнала у ключа",
+                )) if error => count.lost += 1,
+                Err(other) => panic!("запуск без сбоя не прошёл: {other:?}"),
             }
-            Err(other) => panic!("запуск без сбоя не прошёл: {other:?}"),
-        }
-        done.mark();
-        done
-    };
+            done.mark();
+            done
+        };
     // Состояний миллионы, поэтому помнят их хеши.
     let hasher = RandomState::new();
     let mut seen = HashSet::new();

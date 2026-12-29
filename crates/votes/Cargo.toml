@@ -1,0 +1,10 @@
+[package]
+name = "votes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+format = { path = "../format" }
+store = { path = "../store" }

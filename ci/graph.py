@@ -11,6 +11,7 @@ ALLOWED = {
     "integration-tests": {"types", "ledger", "simulator"},
     "format": {"types", "aws-lc-rs"},
     "store": {"format"},
+    "votes": {"format", "store"},
 }
 # Новую цель добавляют сюда тем же коммитом.
 TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"]}
