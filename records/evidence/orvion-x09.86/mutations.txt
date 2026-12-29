@@ -1,0 +1,61 @@
+Код ветки на d9a5551, два процесса, у каждого своя копия.
+исходный код: тесты прошли
+поймана: подпись раньше границы tests::key_without_its_journal_number_never_signs tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::own_messages_are_checked_against_the_journal
+поймана: готовность раньше границы tests::own_messages_are_checked_against_the_journal tests::pending_records_pass_the_boundary_before_a_signature tests::released_readiness_survives_every_fault
+поймана: прежняя подпись без границы tests::pending_records_pass_the_boundary_before_a_signature
+поймана: прежняя готовность без границы tests::pending_records_pass_the_boundary_before_a_signature
+поймана: остановка без записи tests::largest_group_fits_a_new_part_with_all_stops tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::own_messages_are_checked_against_the_journal
+поймана: выход без записи tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::stops_and_exits_survive_a_restart_at_once
+поймана: новая часть без подписи tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::own_messages_are_checked_against_the_journal
+поймана: новая часть без готовности tests::new_parts_and_compaction_keep_what_forbids_a_second_vote
+поймана: новая часть без остановок tests::largest_group_fits_a_new_part_with_all_stops tests::new_parts_and_compaction_keep_what_forbids_a_second_vote
+поймана: номер остаётся после ошибки записи tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: номер остаётся после ошибки при запуске tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: номер остаётся без остановки tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: номер отнят не навсегда tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: новый журнал ключу без номера tests::key_without_its_journal_number_never_signs
+поймана: новый журнал ключу с номером tests::key_without_its_journal_number_never_signs
+поймана: номер при выпуске не зафиксирован tests::creation_survives_every_fault tests::released_readiness_survives_every_fault
+поймана: номер не сверяют tests::key_without_its_journal_number_never_signs
+поймана: голос на том же месте tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::pending_records_pass_the_boundary_before_a_signature tests::requests_follow_the_table
+поймана: готовность на тот же план tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::pending_records_pass_the_boundary_before_a_signature tests::released_readiness_survives_every_fault
+поймана: раунд не сравнивают tests::state_after_every_sample_record_is_the_same
+поймана: вид не сравнивают tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::own_messages_are_checked_against_the_journal tests::requests_follow_the_table
+поймана: без допуска tests::requests_follow_the_table
+поймана: готовность без допуска tests::requests_follow_the_table
+поймана: подпись после остановки tests::requests_follow_the_table tests::stops_and_exits_survive_a_restart_at_once
+поймана: готовность после остановки tests::requests_follow_the_table
+поймана: голос чужой сети tests::requests_follow_the_table
+поймана: готовность чужой сети tests::requests_follow_the_table
+поймана: блокировка и возможное решение местами tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::own_messages_are_checked_against_the_journal
+поймана: группа без предела tests::largest_group_fits_a_new_part_with_all_stops
+поймана: вторая остановка той же причины tests::stops_and_exits_survive_a_restart_at_once
+поймана: своё сообщение: первая высота tests::own_messages_are_checked_against_the_journal
+поймана: своё сообщение: старое — чужое tests::own_messages_are_checked_against_the_journal
+поймана: своё сообщение: позже последней — своё tests::own_messages_are_checked_against_the_journal
+поймана: своя готовность: старая — чужая tests::own_messages_are_checked_against_the_journal
+поймана: первая высота новой части tests::own_messages_are_checked_against_the_journal
+поймана: сжатие удаляет решённую высоту tests::own_messages_are_checked_against_the_journal
+поймана: после сжатия первая высота прежняя tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::own_messages_are_checked_against_the_journal tests::state_after_every_sample_record_is_the_same
+поймана: журнал: подпись не позже последней tests::every_forbidden_record_loses_the_journal
+поймана: журнал: подпись после остановки tests::every_forbidden_record_loses_the_journal
+поймана: журнал: чужая сеть tests::every_forbidden_record_loses_the_journal
+поймана: журнал: основание выхода tests::every_forbidden_record_loses_the_journal tests::stops_and_exits_survive_a_restart_at_once
+поймана: журнал: младший кворум tests::state_after_every_sample_record_is_the_same
+поймана: журнал: решение не меняет высоту tests::state_after_every_sample_record_is_the_same
+поймана: журнал: первая высота против первой сводки tests::every_forbidden_record_loses_the_journal tests::new_parts_and_compaction_keep_what_forbids_a_second_vote tests::state_after_every_sample_record_is_the_same
+поймана: номер при запуске не фиксируют tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: номер раньше первой сводки tests::creation_survives_every_fault
+поймана: сжатие за концом ничего не удаляет tests::own_messages_are_checked_against_the_journal
+поймана: сжатие оставляет готовности в памяти tests::new_parts_and_compaction_keep_what_forbids_a_second_vote
+поймана: первая запись — не сводка tests::key_without_its_journal_number_never_signs
+поймана: высота части — последняя tests::own_messages_are_checked_against_the_journal
+поймана: своя сеть без цепи tests::own_messages_are_checked_against_the_journal tests::requests_follow_the_table
+поймана: комитет сертификата блока tests::every_forbidden_record_loses_the_journal
+поймана: ошибка записи внутри add tests::largest_group_fits_a_new_part_with_all_stops
+поймана: чужая сеть в сверке своих сообщений tests::own_messages_are_checked_against_the_journal
+поймана: store: ошибка каталога при починке tests::key_without_its_journal_number_never_signs
+поймана: store: ошибка каталога при удалении tests::key_without_its_journal_number_never_signs
+поймана: store: нехватка места как сбой tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: store: сбой чтения как сбой записи tests::read_errors_are_not_a_loss
+ошибок 58, не пойманы 0
