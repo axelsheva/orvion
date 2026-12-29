@@ -1,0 +1,63 @@
+начало: 2026-12-29T12:20:57Z
+SHA-256 journal ac80670eeafd2b60ed5f7e7653c1e36d63c43cb74e2ab9ddb216bb5719b49abc
+SHA-256 calls.dylib 4f6125c4659b6d42044c38bd87ab2426c3119f13de6d6da4b75a64b61de04a89
+   fullfsync part-2
+   fullfsync boundary-a
+   fullfsync boundary-b
+   fullfsync j
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write part-2
+   fullfsync part-2
+   fullfsync j
+   create part-3
+   write part-3
+   fullfsync part-3
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   create snapshot.tmp
+   write snapshot.tmp
+   fullfsync snapshot.tmp
+   rename SNAPSHOT
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   unlink part-1
+   fullfsync j
+   fullfsync j
+порядок: 45 действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC: True
+намеренная ошибка «нет фиксации записей»: поймана
+намеренная ошибка «нет фиксации каталога»: поймана
+намеренная ошибка «fsync вместо F_FULLFSYNC»: поймана
+новый журнал, первой фиксируют папку над ним: True
+вызовов: {'create': 3, 'fullfsync': 25, 'write': 16, 'rename': 1, 'unlink': 1}
+НЕ СОВПАЛО: недописанный снимок остался fullfsync 17
+НЕ СОВПАЛО: недописанный снимок остался write 11
+НЕ СОВПАЛО: недописанный снимок остался rename 1
+остановок процесса: 46 что застали: {'unfinished=no': 23, 'unfinished=part': 6, 'unfinished=copies': 6, 'unfinished=tail': 4, 'unfinished=snapshot': 3, 'unfinished=copies+removal': 2, 'unfinished=removal': 2}
+рваных записей: 16
+ошибок по заказу, после каждой ни ответа, ни вызова: {'create ENOSPC': 3, 'write EIO': 16, 'write ENOSPC': 16, 'fullfsync EIO': 25, 'rename EIO': 1, 'unlink EIO': 1}
+damage: байтов записей 12288, байтов границы 170, записей 43
+конец: 2026-12-29T12:23:36Z
+НЕ СОВПАЛО: 3

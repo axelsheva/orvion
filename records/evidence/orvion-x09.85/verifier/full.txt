@@ -1,0 +1,11 @@
+начало: 2026-12-29T12:27:18Z
+SHA-256 journal 67e6683d83287ae3c21d3047674812541170a4e8c928b40dbfaca5cf49d5012a
+SHA-256 calls.dylib 26f188f44879a605f73ab093308a44ec41877ee7237effa99197b596d7a76476
+полный диск, обычная часть: принято групп 67, затем «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })»; запуск на полном диске: unfinished=part, «ok first=1 last=138618 extra=0»
+  место освободили: запуск «ok first=1 last=138618 extra=0», журнал пишет дальше: «ok first=1 last=253070 extra=0»
+полный диск, часть с копией: принято групп 0, затем «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })»; запуск на полном диске: unfinished=no, «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })»
+  место освободили: запуск «ok first=1 last=12000 extra=0», журнал пишет дальше: «ok first=1 last=140447 extra=0»
+полный диск, снимок журнала: принято групп 1, затем «error Disk(Os { code: 28, kind: StorageFull, message: "No space left on device" })»; запуск на полном диске: unfinished=snapshot, «ok first=1 last=285025 extra=0»
+  место освободили: запуск «ok first=1 last=285025 extra=0», журнал пишет дальше: «ok first=277026 last=423626 extra=0»
+конец: 2026-12-29T12:28:00Z
+ВСЁ СОВПАЛО

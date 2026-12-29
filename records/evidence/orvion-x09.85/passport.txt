@@ -1,0 +1,10 @@
+Диск 4: APPLE SSD AP0512R, встроенный NVMe, APFS (local, journaled), занято 84%, TRIM включён
+машина 4: macOS 27.2.1 (26B131), Apple M1 Pro, 10 ядер (8 + 2), память 16 ГиБ, arm64, не виртуальная
+Диск 5: APPLE SSD AP0512Z, встроенный NVMe, APFS (local, journaled), занято 79%, TRIM включён
+машина 5: macOS 27.3.1 (26C91), Apple M4, 10 ядер (4 + 6), память 24 ГиБ, arm64, не виртуальная
+Программа: records/evidence/orvion-x09.82/journal, Rust 1.100.1, --release, собрана на машине 5, скопирована на машину 4
+SHA-256 программы автора: 55b8d73576e736316ceebc2760f2b69cbe48150e76779fed15433fc36d45d705
+SHA-256 calls.dylib, прогон 28 декабря (8113d26): 3a09352c6181c42d804371118e2f0020776ca34f37262fb9dded89213298a959
+SHA-256 calls.dylib, прогон 29 декабря (c51d6e7): 4f6125c4659b6d42044c38bd87ab2426c3119f13de6d6da4b75a64b61de04a89
+Замеры measure и paced прошли 28 декабря, части calls и full повторены 29 декабря после правки стенда.
+Проверяющий собрал свою программу: SHA-256 67e6683d83287ae3c21d3047674812541170a4e8c928b40dbfaca5cf49d5012a
