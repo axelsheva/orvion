@@ -662,6 +662,20 @@ fn new_parts_and_compaction_keep_what_forbids_a_second_vote() {
     log.compact(1_000).unwrap();
     assert_eq!(open(&model).unwrap().state().stops(), [stops()[3].clone()]);
     assert_eq!(log.state().stops().len(), 1);
+    // Часть, где последняя подпись появилась, удалена. Запрет держит только повтор.
+    log.exit(Exit {
+        stop: stop_id(&stops()[3]),
+        ground: ExitGround::Recovered,
+    })
+    .unwrap();
+    for mut log in [log, open(&model).unwrap()] {
+        let last = log.state().last().map(|last| last.message.clone());
+        assert_eq!(last, Some(vote(79, 0, 1, 1)));
+        assert_eq!(sign(&mut log, vote(79, 0, 1, 1), 9).unwrap(), Some(80));
+    }
+    let mut log = open(&model).unwrap();
+    assert_eq!(sign(&mut log, vote(79, 0, 1, 2), 9).unwrap(), None);
+    assert!(log.state().is_stopped());
 }
 
 /// Чужое сообщение под своим ключом: docs/adr/0002-bft-votes.md#loss.
