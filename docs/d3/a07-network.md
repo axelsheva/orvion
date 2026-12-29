@@ -277,7 +277,7 @@
 | Часть | Кандидат | Что ещё не готово |
 |---|---|---|
 | Рукопожатие и шифрование | [TLS 1.3](https://www.rfc-editor.org/rfc/rfc9846), AES-256-GCM | Библиотеку выбрал [ADR 0004](../adr/0004-crypto-session.md), для P1 она [допущена с условиями](../../records/reports/2026-12-29-orvion-x09.11.md#decisions) |
-| Общий секрет | ML-KEM вместе с X25519, [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024) | Проверка на образцах |
+| Общий секрет | ML-KEM вместе с X25519, [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024) | [Образцы сошлись](../../records/reports/2026-12-29-orvion-x09.11.md#samples). Повтор на сборке узла — orvion-x09.22 |
 | Подлинность сторон | ML-DSA, [проект IETF](https://datatracker.ietf.org/doc/draft-ietf-tls-mldsa/) | На 26 декабря 2026 года — редакция 06, в очереди на выпуск RFC |
 
 Допуск профиля проходит по [правилам A12](../d2/a12-protection.md#a12-2) до P1. Если кандидат не допущен, сеть P1 не запускают. Более слабый режим вместо него не включают.
