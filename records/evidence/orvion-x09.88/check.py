@@ -1,7 +1,7 @@
 """Сверка подписи голоса трёх реализаций и образцы: python3 check.py ПАПКА_СБОРКИ OPENSSL [ПАПКА_ОБРАЗЦОВ]
 
 В папке сборки лежат `rust` и `go`. OPENSSL — полный путь к программе 3.5. Сеть не нужна.
-Код 0: все ответы ожидаемые, у каждой группы больше нуля случаев.
+Код 0: все ответы ожидаемые, у каждой группы больше нуля случаев. Код 2: образцов не дали.
 """
 import collections, concurrent.futures, hashlib, json, os, pathlib, subprocess, sys, tempfile
 
@@ -191,10 +191,11 @@ def main():
     sides = {"aws-lc-rs": lambda lines: ask(f"{build}/rust", lines), "Go": lambda lines: ask(f"{build}/go", lines), "OpenSSL": OpenSSL(openssl)}
     if len(sys.argv) > 3:
         samples(pathlib.Path(sys.argv[3]), sides)
-    else:
-        print("образцов нет: это не полная проверка")
     cross(sides)
     controls(sides)
+    if not failed and len(sys.argv) < 4:
+        print("НЕПОЛНАЯ ПРОВЕРКА: образцов нет")
+        return 2
     print("ВСЁ СОВПАЛО" if not failed else f"РАСХОЖДЕНИЙ {len(failed)}")
     return bool(failed)
 
