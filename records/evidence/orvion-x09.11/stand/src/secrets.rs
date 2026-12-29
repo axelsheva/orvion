@@ -31,10 +31,6 @@ fn key_iv(secret: &[u8]) -> Vec<u8> {
     [expand(secret, "key", 32), expand(secret, "iv", 12)].concat()
 }
 
-fn next(secret: &[u8]) -> Vec<u8> {
-    expand(secret, "traffic upd", 48)
-}
-
 fn bytes(secrets: &ConnectionTrafficSecrets) -> Vec<u8> {
     match secrets {
         ConnectionTrafficSecrets::Aes256Gcm { key, iv } => [key.as_ref(), iv.as_ref()].concat(),
@@ -80,10 +76,31 @@ fn session(a: &Node, b: &Node, changes: usize) -> Result<[Vec<u8>; 2], String> {
         .dangerous_extract_secrets()
         .map_err(|error| error.to_string())?;
     let (tx, rx) = (bytes(&client.tx.1), bytes(&client.rx.1));
-    if tx != bytes(&server.rx.1) || rx != bytes(&server.tx.1) {
+    let ours = [tx, rx];
+    if !is_same(&ours, &[bytes(&server.rx.1), bytes(&server.tx.1)]) {
         return Err("у сторон разные ключи".into());
     }
-    Ok([tx, rx])
+    let mut spoiled = ours.clone();
+    spoiled[1][43] ^= 1;
+    if is_same(&ours, &spoiled) {
+        return Err("контроль: испорченный байт ключа не замечен".into());
+    }
+    Ok(ours)
+}
+
+fn is_same(ours: &[Vec<u8>; 2], theirs: &[Vec<u8>; 2]) -> bool {
+    ours == theirs
+}
+
+/// Ключи направления от первого секрета через `changes` смен.
+fn chain(first: &[u8], changes: usize, label: &str) -> Vec<Vec<u8>> {
+    let mut secret = first.to_vec();
+    let mut keys = vec![key_iv(&secret)];
+    for _ in 0..changes {
+        secret = expand(&secret, label, 48);
+        keys.push(key_iv(&secret));
+    }
+    keys
 }
 
 fn has_repeats<T: Ord + Clone>(values: &[T]) -> bool {
@@ -106,7 +123,7 @@ pub fn check() -> usize {
         );
     };
     let mut used = Vec::new();
-    let mut derived = 0;
+    let (mut derived, mut changed, mut alien) = (0, 0, 0);
     for number in 0..SESSIONS {
         let changes = number % 3;
         let from = a.log.0.lock().expect("журнал").len();
@@ -124,21 +141,24 @@ pub fn check() -> usize {
             .zip(pair)
         {
             let first = log[from..].iter().find(|(name, _)| name == label);
-            let mut secret = first.expect("секрет трафика").1.clone();
-            for _ in 0..changes {
-                used.push(key_iv(&secret));
-                secret = next(&secret);
-            }
-            derived += usize::from(key_iv(&secret) == last);
-            used.push(last);
+            let first = &first.expect("секрет трафика").1;
+            let is_last = |label| chain(first, changes, label).last() == Some(&last);
+            derived += usize::from(is_last("traffic upd"));
+            changed += usize::from(changes > 0);
+            alien += usize::from(changes > 0 && is_last("traffic upx"));
+            used.extend(chain(first, changes, "traffic upd"));
         }
     }
     say(
         derived == SESSIONS * 2,
         format!(
-            "ключ после смен равен выводу RFC 9846 своим кодом: {derived} из {}",
+            "последний ключ сеанса равен выводу RFC 9846 своим кодом: {derived} из {}, после смен — {changed}",
             SESSIONS * 2
         ),
+    );
+    say(
+        changed > 0 && alien == 0,
+        format!("контроль: вывод с чужой меткой сошёлся {alien} раз из {changed}"),
     );
     let secrets: Vec<Vec<u8>> = a
         .log

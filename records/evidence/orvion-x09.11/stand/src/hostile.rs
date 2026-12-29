@@ -1,7 +1,6 @@
 //! Таблица «отказ × роль»: враждебный пир на `rustls` против стенда. Ожидания записаны до первого прогона.
 
 use crate::*;
-use rustls::HandshakeKind;
 use rustls::SignatureAlgorithm;
 use rustls::client::ResolvesClientCert;
 use rustls::crypto::SupportedKxGroup;
@@ -275,6 +274,15 @@ fn outcome(node: &Node, is_client: bool, expected: Option<Key>, peer: Connection
     }
 }
 
+/// Отдать все байты одному концу.
+fn feed(to: &mut Connection, mut bytes: &[u8]) -> Result<(), Error> {
+    while !bytes.is_empty() {
+        to.read_tls(&mut bytes).expect("буфер");
+        to.process_new_packets()?;
+    }
+    Ok(())
+}
+
 const OWN_NUMBER: u8 = 1;
 const FRIEND: u8 = 2;
 const STRANGER: u8 = 3;
@@ -309,6 +317,12 @@ impl Table {
         }
     }
 
+    /// После отказа узел ничего не помнит.
+    fn empty(&mut self, title: &str, node: &Node) {
+        let got = node.traces();
+        self.check(&format!("{title}, память"), got, NOTHING);
+    }
+
     /// Прогнать пира в обеих ролях стенда. После отказа память узла обязана остаться пустой.
     fn both(&mut self, title: &str, peer: &Peer, wants: [&str; 2], change: fn(&mut Node)) {
         for (is_client, want) in [(true, wants[0]), (false, wants[1])] {
@@ -328,18 +342,8 @@ impl Table {
                 "сервер"
             };
             self.check(&format!("{title}, стенд — {role}"), got, want);
-            let memory = node.memory.lock().expect("память");
             if want != "открыт" {
-                let got = format!(
-                    "ключей {}, мест {}",
-                    memory.known.len(),
-                    memory.places.len()
-                );
-                self.check(
-                    &format!("{title}, стенд — {role}, память"),
-                    got,
-                    "ключей 0, мест 0",
-                );
+                self.empty(&format!("{title}, стенд — {role}"), &node);
             }
         }
     }
@@ -379,6 +383,7 @@ impl Table {
         let own = node(self.bug);
         let got = outcome(&own, true, Some(friend.clone()), stranger.server());
         self.check("2. чужой ключ, стенд — клиент", got, OTHER);
+        self.empty("2. чужой ключ, стенд — клиент", &own);
         let own = node(self.bug);
         let got = outcome(&own, false, None, stranger.client());
         self.check("2. чужой ключ, стенд — сервер", got, "открыт");
@@ -389,59 +394,144 @@ impl Table {
             "мест 0",
         );
 
-        // Смена ключа: реестр назвал новый, старый отозван.
-        let mut own = node(self.bug);
-        own.revoked.insert(friend.clone());
+        // Смена ключа на ходу: старый работал и выдал билеты, потом реестр назвал новый, а старый отозвал.
         let new = Peer::honest(4);
         let new_key = new.key.cert[0].as_ref().to_vec();
-        own.members = [new_key.clone()].into();
         let old = Peer::honest(FRIEND);
         for (is_client, role) in [(true, "клиент"), (false, "сервер")] {
-            let end = |peer: &Peer| {
+            let mut own = node(self.bug);
+            let (old_client, old_server) = (old.client_config(), old.server_config());
+            let old_end = || -> Connection {
                 if is_client {
-                    peer.server()
+                    let server = ServerConnection::new(old_server.clone());
+                    server.expect("пир").into()
                 } else {
-                    peer.client()
+                    let client = ClientConnection::new(old_client.clone(), name());
+                    client.expect("пир").into()
                 }
             };
-            let got = outcome(&own, is_client, Some(friend.clone()), end(&old));
+            let new_end = if is_client {
+                new.server()
+            } else {
+                new.client()
+            };
+            let got = outcome(&own, is_client, Some(friend.clone()), old_end());
             self.check(
-                &format!("смена ключа, старый, стенд — {role}"),
+                &format!("смена ключа, старый до отзыва, стенд — {role}"),
                 got,
-                REVOKED,
+                "открыт",
             );
-            let got = outcome(&own, is_client, Some(new_key.clone()), end(&new));
+            own.revoked.lock().expect("отзыв").insert(friend.clone());
+            own.members = [new_key.clone()].into();
+            *own.memory.lock().expect("память") = Memory::default();
+            let got = outcome(&own, is_client, Some(friend.clone()), old_end());
+            let title = format!("смена ключа, старый после отзыва, стенд — {role}");
+            self.check(&title, got, REVOKED);
+            self.empty(&title, &own);
+            let got = outcome(&own, is_client, Some(new_key.clone()), new_end);
             self.check(
                 &format!("смена ключа, новый, стенд — {role}"),
                 got,
                 "открыт",
             );
+            if !is_client {
+                let has_place =
+                    own.memory.lock().expect("память").places == [new_key.clone()].into();
+                self.check(
+                    "смена ключа, место только новому",
+                    has_place.to_string(),
+                    "true",
+                );
+            }
         }
-        let has_place = own.memory.lock().expect("память").places == [new_key].into();
-        self.check(
-            "смена ключа, место только новому",
-            has_place.to_string(),
-            "true",
-        );
+    }
+
+    /// Два пира открыли сеанс вне профиля. Узел обязан увидеть это сам, после рукопожатия.
+    fn profile(&mut self) {
+        let group = Peer {
+            groups: vec![aws_lc_rs::kx_group::X25519],
+            ..Peer::honest(FRIEND)
+        };
+        let suite = Peer {
+            suite: aws_lc_rs::cipher_suite::TLS13_AES_128_GCM_SHA256,
+            ..Peer::honest(FRIEND)
+        };
+        for (title, peer) in [("группа", group), ("шифр", suite)] {
+            let (mut client, mut server) = (peer.client(), peer.server());
+            pump(&mut client, &mut server).expect("пиры согласны");
+            for (end, role) in [(&client, "клиент"), (&server, "сервер")] {
+                let own = node(self.bug);
+                let got = match own.accept(end, None) {
+                    Ok(_) => "открыт".into(),
+                    Err(why) => format!("отказ: {why}"),
+                };
+                let title = format!("сеанс вне профиля, {title}, стенд — {role}");
+                self.check(&title, got, "не профиль");
+                self.empty(&title, &own);
+            }
+        }
+    }
+
+    /// Недопустимый повтор: те же байты второй раз в том же сеансе и в новом.
+    fn replay(&mut self) {
+        let friend = Peer::honest(FRIEND);
+        let own = node(self.bug);
+        let (mut client, mut server) = (friend.client(), Connection::from(own.server()));
+        let mut sent = Vec::new();
+        while client.is_handshaking() || server.is_handshaking() || client.wants_write() {
+            let from = sent.len();
+            client.write_tls(&mut sent).expect("буфер");
+            feed(&mut server, &sent[from..]).expect("верный пир");
+            let mut back = Vec::new();
+            server.write_tls(&mut back).expect("буфер");
+            feed(&mut client, &back).expect("верный узел");
+        }
+        client.writer().write_all(b"ping").expect("буфер");
+        let mut record = Vec::new();
+        client.write_tls(&mut record).expect("буфер");
+        for (title, want) in [
+            ("первая доставка", "Ok(())"),
+            ("повтор", "Err(DecryptError)"),
+        ] {
+            let got = format!("{:?}", feed(&mut server, &record));
+            self.check(&format!("запись сеанса, {title}"), got, want);
+        }
+        let own = node(self.bug);
+        let mut server = Connection::from(own.server());
+        let got = format!("{:?}", feed(&mut server, &sent));
+        let title = "повтор чужого рукопожатия, стенд — сервер";
+        self.check(title, got, "Err(DecryptError)");
+        self.empty(title, &own);
     }
 
     /// Билеты и 0-RTT: пир всё это умеет и предлагает.
     fn resumption(&mut self) {
         let peer = Peer::honest(FRIEND);
         let own = node(self.bug);
+        let (client, server) = (own.client_config(None), own.server_config());
+        let got = format!(
+            "клиент: ранние данные {}, сервер: билетов {}, ранних данных {}",
+            client.enable_early_data, server.send_tls13_tickets, server.max_early_data_size
+        );
+        self.check(
+            "7, 8. настройка узла",
+            got,
+            "клиент: ранние данные false, сервер: билетов 0, ранних данных 0",
+        );
         let config = peer.server_config();
         for number in 1..=2 {
-            let mut client: Connection = own.client(None).into();
+            let mut client = own.client(None);
+            let is_offered = client.early_data().is_some();
+            let mut client: Connection = client.into();
             let mut server: Connection = ServerConnection::new(config.clone()).expect("пир").into();
             let result = pump(&mut client, &mut server);
             let Connection::Client(inner) = &mut client else {
                 unreachable!()
             };
             let got = format!(
-                "{result:?}, {:?}, билетов {}, ранние данные {}",
+                "{result:?}, {:?}, билетов {}, ранние данные {is_offered}",
                 inner.handshake_kind(),
                 inner.tls13_tickets_received(),
-                inner.early_data().is_some()
             );
             self.check(
                 &format!("7, 8. сеанс {number} с сервером, который выдаёт билеты"),
@@ -451,27 +541,44 @@ impl Table {
         }
 
         // Клиент берёт билет у щедрого сервера и несёт его стенду. Контроль: щедрый сервер билет и данные принимает.
-        let client_config = peer.client_config();
-        for (title, is_own, want) in [
+        // Последние две строки — новый клиент, он дважды приходит к стенду: билет стенда вернулся бы к нему.
+        let (generous, own_only) = (peer.client_config(), peer.client_config());
+        for (title, client_config, is_own, want) in [
             (
                 "первый сеанс",
+                &generous,
                 false,
                 "Some(Full), предложил false, получил \"\"",
             ),
             (
                 "контроль",
+                &generous,
                 false,
                 "Some(Resumed), предложил true, получил \"рано\"",
             ),
             (
-                "стенд — сервер",
+                "стенд — сервер, чужой билет",
+                &generous,
                 true,
                 "Some(Full), предложил true, получил \"\"",
             ),
             (
-                "стенд — сервер, второй билет",
+                "стенд — сервер, второй чужой билет",
+                &generous,
                 true,
                 "Some(Full), предложил true, получил \"\"",
+            ),
+            (
+                "стенд — сервер, пир пришёл впервые",
+                &own_only,
+                true,
+                "Some(Full), предложил false, получил \"\"",
+            ),
+            (
+                "стенд — сервер, пир пришёл снова",
+                &own_only,
+                true,
+                "Some(Full), предложил false, получил \"\"",
             ),
         ] {
             let mut client = ClientConnection::new(client_config.clone(), name()).expect("пир");
@@ -505,64 +612,48 @@ impl Table {
         }
     }
 
-    /// Обрыв посреди рукопожатия и посреди сеанса: следа нет, следующий сеанс полный.
+    /// Обрыв рукопожатия и брошенные сеансы: следа нет, каждый следующий сеанс полный. Билеты пир даёт и помнит.
     fn breaks(&mut self) {
         let friend = Peer::honest(FRIEND);
         for (is_client, role) in [(true, "клиент"), (false, "сервер")] {
             let own = node(self.bug);
-            let mut mine: Connection = if is_client {
-                own.client(None).into()
-            } else {
-                own.server().into()
+            let (peer_client, peer_server) = (friend.client_config(), friend.server_config());
+            let ends = || {
+                if is_client {
+                    let server = ServerConnection::new(peer_server.clone()).expect("пир");
+                    (own.client(None), server)
+                } else {
+                    let client = ClientConnection::new(peer_client.clone(), name());
+                    (client.expect("пир"), own.server())
+                }
             };
-            let mut other = if is_client {
-                friend.server()
-            } else {
-                friend.client()
-            };
-            // Одно направление один раз: рукопожатие начато и брошено.
-            let mut bytes = Vec::new();
-            if is_client {
-                mine.write_tls(&mut bytes).expect("буфер");
-                other.read_tls(&mut &bytes[..]).expect("буфер");
-            } else {
-                other.write_tls(&mut bytes).expect("буфер");
-                mine.read_tls(&mut &bytes[..]).expect("буфер");
-                mine.process_new_packets().expect("начало верное");
-            }
-            drop((mine, other));
-            let memory = own.memory.lock().expect("память");
-            let left = memory.known.len() + memory.places.len();
-            drop(memory);
-            self.check(
-                &format!("обрыв рукопожатия, стенд — {role}"),
-                format!("осталось {left}"),
-                "осталось 0",
-            );
-            for number in 1..=2 {
-                let mut mine: Connection = if is_client {
-                    own.client(None).into()
-                } else {
-                    own.server().into()
-                };
-                let mut other = if is_client {
-                    friend.server()
-                } else {
-                    friend.client()
-                };
-                let result = if is_client {
-                    pump(&mut mine, &mut other)
-                } else {
-                    pump(&mut other, &mut mine)
-                };
-                let got = format!("{result:?} {:?}", mine.handshake_kind());
+            for number in 1..=3 {
+                // Первое сообщение дошло, ответа никто не ждал. Третий сеанс — сразу после второго.
+                if number < 3 {
+                    let (mut client, mut server) = ends();
+                    let mut bytes = Vec::new();
+                    client.write_tls(&mut bytes).expect("буфер");
+                    server.read_tls(&mut &bytes[..]).expect("буфер");
+                    server.process_new_packets().expect("начало верное");
+                    drop((client, server));
+                }
+                if number == 1 {
+                    self.empty(&format!("обрыв рукопожатия, стенд — {role}"), &own);
+                }
+                let (mut client, server) = ends();
+                let is_offered = client.early_data().is_some();
+                let (mut client, mut server) = (client.into(), server.into());
+                let result = pump(&mut client, &mut server);
+                let mine = if is_client { &client } else { &server };
+                let got = format!(
+                    "{result:?} {:?}, ранние данные {is_offered}",
+                    mine.handshake_kind()
+                );
                 self.check(
                     &format!("после обрыва, сеанс {number}, стенд — {role}"),
                     got,
-                    "Ok(()) Some(Full)",
+                    "Ok(()) Some(Full), ранние данные false",
                 );
-                // Конец сеанса без закрытия: соединение просто бросают.
-                assert!(mine.handshake_kind() != Some(HandshakeKind::Resumed));
             }
         }
     }
@@ -626,6 +717,8 @@ pub fn table(bug: Bug) -> usize {
     );
 
     table.resumption();
+    table.profile();
+    table.replay();
 
     let peer = Peer::honest(FRIEND);
     table.both(
@@ -633,7 +726,8 @@ pub fn table(bug: Bug) -> usize {
         &peer,
         [REVOKED; 2],
         |node| {
-            node.revoked.insert(public(&signer(pkcs8(FRIEND))));
+            let friend = public(&signer(pkcs8(FRIEND)));
+            node.revoked.lock().expect("отзыв").insert(friend);
         },
     );
     let peer = Peer {
@@ -663,6 +757,7 @@ pub fn table(bug: Bug) -> usize {
         got,
         "NoCertificatesPresented",
     );
+    table.empty("клиент без ключа, стенд — сервер", &own);
 
     table.breaks();
     table.valid("после серии");

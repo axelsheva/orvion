@@ -19,6 +19,7 @@ const PROFILE: [&str; 9] = [
     "TLS_AES_256_GCM_SHA384",
 ];
 const OLD: [&str; 1] = ["-tls1_2"];
+const OTHER_GROUP: [&str; 3] = ["-tls1_3", "-groups", "X25519"];
 const LIMIT: Duration = Duration::from_secs(10);
 
 struct Files {
@@ -244,7 +245,11 @@ pub fn check(openssl: &str) -> usize {
     for when in ["до отказа", "после отказа"] {
         let (got, text) = as_client(openssl, &files, &node, &PROFILE, friend.clone());
         say(&format!("OpenSSL — сервер, {when}, ответ"), &got, "gnip");
-        for sign in ["X25519MLKEM768", "mldsa65", "TLS_AES_256_GCM_SHA384"] {
+        for sign in [
+            "Peer Temp Key: X25519MLKEM768",
+            "Signature type: mldsa65",
+            "Ciphersuite: TLS_AES_256_GCM_SHA384",
+        ] {
             let line = text
                 .lines()
                 .find(|line| line.contains(sign))
@@ -257,7 +262,11 @@ pub fn check(openssl: &str) -> usize {
         }
         let (got, text) = as_server(openssl, &files, &node, &PROFILE);
         say(&format!("OpenSSL — клиент, {when}, ответ"), &got, "pong");
-        for sign in ["X25519MLKEM768", "mldsa65", "TLS_AES_256_GCM_SHA384"] {
+        for sign in [
+            "Negotiated TLS1.3 group: X25519MLKEM768",
+            "Peer signature type: mldsa65",
+            "Cipher is TLS_AES_256_GCM_SHA384",
+        ] {
             let line = text
                 .lines()
                 .find(|line| line.contains(sign))
@@ -268,11 +277,37 @@ pub fn check(openssl: &str) -> usize {
                 sign,
             );
         }
-        if when == "до отказа" {
-            let (got, _) = as_client(openssl, &files, &node, &OLD, friend.clone());
-            say("6. TLS 1.2, стенд — клиент", &got, "отказ");
-            let (got, _) = as_server(openssl, &files, &node, &OLD);
-            say("6. TLS 1.2, стенд — сервер", &got, "отказ");
+        if when == "после отказа" {
+            continue;
+        }
+        // Причина точная: другой отказ OpenSSL не должен сойти за отказ по версии.
+        for (title, options, wants) in [
+            (
+                "6. TLS 1.2",
+                &OLD[..],
+                ["ProtocolVersion", "SupportedVersionsExtensionRequired"],
+            ),
+            (
+                "4. другая группа X25519",
+                &OTHER_GROUP[..],
+                ["HandshakeFailure", "NoKxGroupsInCommon"],
+            ),
+        ] {
+            for (is_client, want) in [(true, wants[0]), (false, wants[1])] {
+                let own = Node::new(1);
+                let (role, (got, _)) = if is_client {
+                    let expected = friend.clone();
+                    (
+                        "клиент",
+                        as_client(openssl, &files, &own, options, expected),
+                    )
+                } else {
+                    ("сервер", as_server(openssl, &files, &own, options))
+                };
+                let title = format!("{title} от OpenSSL, стенд — {role}");
+                say(&title, &got, want);
+                say(&format!("{title}, память"), &own.traces(), NOTHING);
+            }
         }
     }
     let has_place = node.memory.lock().expect("память").places == [friend].into();
