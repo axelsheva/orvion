@@ -26,10 +26,21 @@ def H(purpose, data):
 
 
 class Reader:
-    def __init__(self, data):
+    """log, если задан, получает (путь поля, смещение, длина) каждого взятого поля."""
+
+    def __init__(self, data, log=None, path=(), base=0):
         self.data, self.pos = data, 0
+        self.log, self.path, self.base = log, path, base
+
+    def inside(self, t, name):
+        outer, self.path = self.path, (*self.path, name)
+        value = t.read(self)
+        self.path = outer
+        return value
 
     def take(self, n):
+        if self.log is not None:
+            self.log.append((self.path, self.base + self.pos, n))
         if self.pos + n > len(self.data):
             raise Refusal("обрыв")
         part = self.data[self.pos : self.pos + n]
@@ -110,7 +121,7 @@ def many(inner, lo, hi, ordered=None):
         n = int.from_bytes(r.take(4), "big")
         if not lo <= n <= hi:
             raise Refusal("предел")
-        items = [inner.read(r) for _ in range(n)]
+        items = [r.inside(inner, "*") for _ in range(n)]
         if ordered and not ordered(items):
             raise Refusal("порядок")
         return items
@@ -122,7 +133,7 @@ def record(*fields, linked=None):
     """linked(значение) -> ложь означает отказ «связь»; проверка после всех полей записи."""
 
     def read(r):
-        value = {name: t.read(r) for name, t in fields}
+        value = {name: r.inside(t, name) for name, t in fields}
         if linked and not linked(value):
             raise Refusal("связь")
         return value
@@ -138,7 +149,7 @@ def variant(cases):
         if c not in cases:
             raise Refusal("код")
         name, t = cases[c]
-        return [name, t.read(r)]
+        return [name, r.inside(t, name)]
 
     return T(read, lambda v: bytes([by_name[v[0]][0]]) + by_name[v[0]][1].write(v[1]))
 
@@ -509,13 +520,19 @@ def frame(kinds):
         length = int.from_bytes(r.take(4), "big")
         if not 1 <= length <= 2_097_152:
             raise Refusal("предел")
-        n = positive.read(r)
-        kind = r.take(1)[0]
+        n = r.inside(positive, "номер")
+        kind = r.inside(number(1, 0, 255), "вид")
         if kind not in kinds:
             raise Refusal("код")
+        log, r.log = r.log, None
+        start = r.pos
         data = r.take(length)
-        value = decode(kinds[kind][1], data)
-        return {"номер": n, "вид": kind, "данные": value, "хеш": b32.read(r)}
+        r.log = log
+        inner = Reader(data, log, (*r.path, "данные", kinds[kind][0]), r.base + start)
+        value = kinds[kind][1].read(inner)
+        if inner.pos != len(data):
+            raise Refusal("лишнее")
+        return {"номер": n, "вид": kind, "данные": value, "хеш": r.inside(b32, "хеш")}
 
     def write(v):
         data = kinds[v["вид"]][1].write(v["данные"])
