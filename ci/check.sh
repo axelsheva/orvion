@@ -6,9 +6,11 @@
 set -euo pipefail
 bundle=$(realpath "$1"); commit=$2; defect=$3; mode=${4:-sb1}
 case $mode in sb1 | macos) export PATH="$HOME/.cargo/bin:$PATH" ;; sandbox) ;; *) echo "неизвестный режим" >&2; exit 2 ;; esac
-work=$(mktemp -d)
+work=$(realpath "$(mktemp -d)")
 filter=()  # только для намеренной ошибки filter
 trap 'rm -rf "$work"' EXIT
+# На Mac разработчика свои настройки: RUSTFLAGS или RUSTC_WRAPPER скрыли бы предупреждение или сменили цель.
+[ "$mode" != macos ] || unset $(compgen -e | grep -E '^(RUST|CARGO)' | grep -vxE 'RUSTUP_HOME|CARGO_BUILD_JOBS')
 
 stop() { echo "СТОП: $*"; exit 1; }
 same() { [ "$2" = "$3" ] || stop "$1: ожидалось «$3», получено «$2»"; echo "сверено: $1: $2"; }
@@ -107,6 +109,7 @@ check() {
 
   same "канал в rust-toolchain.toml" "$(grep '^channel' rust-toolchain.toml)" 'channel = "1.100.1"'
   run 1 rustc -Vv;              same rustc "$(sed -n 1p "$work/out")" "rustc 1.100.1 (20ddd0171 2026-11-25)"
+  [ "$mode" != macos ] || same "хост rustc" "$(sed -n 's/^host: //p' "$work/out")" aarch64-apple-darwin
   run 1 cargo --version;        same cargo "$(cat "$work/out")" "cargo 1.100.1 (3acc79c0c 2026-11-05)"
   run 1 rustfmt --version;      same rustfmt "$(cat "$work/out")" "rustfmt 1.11.0-stable (20ddd01716 2026-11-25)"
   run 1 cargo clippy --version; same clippy "$(cat "$work/out")" "clippy 0.1.100 (20ddd01716 2026-11-25)"
