@@ -779,6 +779,8 @@ def check_journal(q):
             raise Lost
     mark = a or b
     kinds = {**NODE_LOG, **VOTE_LOG}
+    # Виды одного журнала: голосов, если он начинается со сводки, иначе комитета.
+    allowed = None
     previous = bytes.fromhex(mark["хеш перед ним"])
     first, last_part, end = mark["первый нужный файл"], mark["файл конца"], mark["место конца"]
     expected = 1 if first == 1 else None
@@ -810,7 +812,9 @@ def check_journal(q):
                 entry = frame(kinds).read(Reader(data[pos:stop_at]))
             except Refusal:
                 raise Lost from None
-            if expected is not None and entry["номер"] != expected:
+            if allowed is None:
+                allowed = VOTE_LOG if entry["вид"] == 20 else NODE_LOG
+            if entry["вид"] not in allowed or (expected is not None and entry["номер"] != expected):
                 raise Lost
             digest = H(0x40, previous + data[pos + 4 : stop_at - 32])
             if digest.hex() != entry["хеш"]:
@@ -843,6 +847,8 @@ def check_signature(q):
             raw, x = bytes.fromhex(q["request_key"]), bytes.fromhex(q["op_id"])
             owner = decode(request_key, raw)["authority"]
             decode(op_id, x)
+            if not 1 <= q["expiry"] <= MAX:
+                raise Refusal("предел")
             purpose, data = 0x85, raw + x + positive.write(q["expiry"])
         signed_bytes = bytes([purpose, allowed["алгоритм"]]) + genesis + data
         context = ctx(purpose, allowed["алгоритм"])

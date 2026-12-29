@@ -8,7 +8,7 @@ export FIRST_WORK="$work/build" PYTHONDONTWRITEBYTECODE=1
 
 (cd second && python3 -m unittest -q test_second)
 (cd first && python3 half1.py "$work/half1.jsonl")
-python3 second/half2.py "$work/half2.jsonl"
+python3 second/half2.py "$work/half2.jsonl" "$work/half2-meant.jsonl"
 for half in half1 half2; do
   bash first/answer.sh "$work/$half.jsonl" "$work/$half-first.jsonl"
   python3 second/second.py "$work/$half.jsonl" "$work/$half-second.jsonl"
@@ -17,6 +17,10 @@ for half in half1 half2; do
   python3 compare.py "$work/$half.jsonl" "$work/$half-first.jsonl" "$work/$half-second.jsonl" $extra
 done
 cmp coverage.tsv "$work/coverage.tsv"
+echo "== назначенные ответы"
+for who in first second; do
+  python3 second/assigned.py "$work/half1-$who.jsonl" "$work/half2-$who.jsonl" "$work/half2-meant.jsonl"
+done
 echo "== опубликованные ответы"
 (cd second && python3 published.py)
 

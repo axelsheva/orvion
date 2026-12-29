@@ -44,7 +44,9 @@ def write_coverage(asked, answers, target):
         parts = q["id"].split("/")
         if q["task"] != "read" or len(parts) < 5 or parts[1] in ("особые", "уточнения"):
             continue
-        kind, field = parts[1], "/".join(parts[3:-1])
+        kind = parts[1]
+        # Первое поле записи не имеет имени: у рамки это длина, у варианта — код.
+        field = "/".join(parts[3:-1]) or ("длина" if kind.startswith("запись журнала") else "код варианта")
         refusal = answers[q["id"]].get("refusal")
         best = fields.setdefault((kind, field), (None, None))
         if refusal and (best[0] is None or best[0] == "обрыв" != refusal):
