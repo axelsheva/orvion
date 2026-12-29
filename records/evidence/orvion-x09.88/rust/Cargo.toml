@@ -1,0 +1,12 @@
+# Опыт orvion-x09.88: подпись голоса ML-DSA-65. Свой workspace, в сборку проекта не входит.
+[package]
+name = "vote-signature"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "unstable"] }
+
+[workspace]
