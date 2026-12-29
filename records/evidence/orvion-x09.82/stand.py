@@ -207,6 +207,14 @@ def measure():
             f"новых частей {len(parts)}: от {ms(parts[0])} до {ms(parts[-1])} мс")
         say("  до:", *load, "| после:", *after)
         expect(code == 0 and len(times) == 1000 and times[989] < 100_000, "порог 100 мс, серия", series)
+        expect(parts[-1] < 100_000, "новая часть дольше 100 мс, серия", series)
+    # Новая часть с первой группой, как в журнале голосов: на одну принятую группу больше.
+    shutil.rmtree(WORK / "m", ignore_errors=True)
+    code, text = journal("measure", WORK / "m", 1000, OPENING=1)
+    (OUT / "measure-opening.txt").write_text(text)
+    parts = sorted(int(line.split()[0]) for line in text.splitlines() if line.endswith("part"))
+    say(f"новая часть с первой группой: {len(parts)}, от {ms(parts[0])} до {ms(parts[-1])} мс")
+    expect(code == 0 and parts[-1] < 100_000, "новая часть с первой группой дольше 100 мс")
     shutil.rmtree(WORK)
 
 
@@ -405,7 +413,8 @@ def vm():
     # Полный диск при снимке: место кончается, когда часть 3 уже есть.
     guest("truncate -s 260M /mnt/j/small.img; mkfs.ext4 -q -m 0 /mnt/j/small.img; sudo mount -o loop /mnt/j/small.img /mnt/small; sudo chown ubuntu /mnt/small")
     free = int(guest("df --output=avail -B1 /mnt/small | tail -1"))
-    room = free - 3 * 67_108_864 - 100_000
+    part = int(guest("stat -c %s /mnt/j/case/part-000000000001"))
+    room = free - 3 * part - 100_000
     guest(f"fallocate -l {room} /mnt/small/fill; sync")
     text = guest("QUIET=1 journal write /mnt/small/j 1 2000", check=False)
     given.write_text(answers_of(text))

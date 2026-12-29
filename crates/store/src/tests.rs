@@ -752,14 +752,14 @@ fn real_files_match_the_model() {
     fs::remove_dir_all(&path).unwrap();
 }
 
-/// Части обычной длины, 64 МиБ.
+/// Части обычной длины, 16 МиБ.
 #[test]
 fn full_size_part_on_real_files() {
     let path = folder("part");
     let journal = Journal::create(Dir::create(&path).unwrap(), NUMBER).unwrap();
     drop(journal.commit(vec![vote(1)], Vec::new).unwrap());
     let length = fs::metadata(path.join(part_name(1))).unwrap().len();
-    assert_eq!(length, 67_108_864);
+    assert_eq!(length, 16_777_216);
     let mut seen = Vec::new();
     let opened = Journal::open(
         Dir::open(&path).unwrap(),
