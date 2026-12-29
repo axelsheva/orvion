@@ -2,6 +2,7 @@
 
 python3 stand.py host    — на диске хоста: порядок вызовов, остановки, ошибки по заказу, порча
 python3 stand.py measure — на диске хоста: три серии по 1 000 групп
+python3 stand.py paced   — на диске хоста: 500 групп с паузами, около трёх минут
 python3 stand.py trace   — на диске хоста: какие вызовы замедляют новую часть
 python3 stand.py vm      — в машине: полный диск, ошибки устройства, случаи ADR
 python3 stand.py resets [число] — сбросы машины во время записи; python3 stand.py control — то же без фиксаций
@@ -215,6 +216,23 @@ def measure():
     parts = sorted(int(line.split()[0]) for line in text.splitlines() if line.endswith("part"))
     say(f"новая часть с первой группой: {len(parts)}, от {ms(parts[0])} до {ms(parts[-1])} мс")
     expect(code == 0 and parts[-1] < 100_000, "новая часть с первой группой дольше 100 мс")
+    shutil.rmtree(WORK)
+
+
+def paced():
+    """Одна группа раз в 300 мс, как у работающего узла: три группы на высоту в секунду."""
+    WORK.mkdir(exist_ok=True)
+    shutil.rmtree(WORK / "m", ignore_errors=True)
+    pressure = lambda: pathlib.Path("/proc/pressure/io").read_text().split("\n")[0]
+    before = pressure()
+    code, text = journal("measure", WORK / "m", 500, PERIOD=300)
+    (OUT / "paced-times.txt").write_text(text)
+    times = sorted(int(line.split()[0]) for line in text.splitlines())
+    parts = sorted(int(line.split()[0]) for line in text.splitlines() if line.endswith("part"))
+    say(f"с паузами: групп {len(times)}, p50 {times[249] / 1000:.1f}, p99 {times[494] / 1000:.1f}, наибольшее {times[-1] / 1000:.1f} мс;"
+        f" новых частей {len(parts)}, до {parts[-1] / 1000:.1f} мс")
+    say("  до:", before, "| после:", pressure())
+    expect(code == 0 and len(times) == 500 and times[494] < 100_000, "порог 100 мс с паузами")
     shutil.rmtree(WORK)
 
 
@@ -471,7 +489,7 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     log = open(OUT / f"{part}.txt", "w")
     say("начало:", time.strftime("%FT%TZ", time.gmtime()))
-    {"host": host, "measure": measure, "trace": trace, "vm": vm, "control": control,
+    {"host": host, "measure": measure, "trace": trace, "paced": paced, "vm": vm, "control": control,
      "resets": lambda: expect(resets(int(sys.argv[2]) if len(sys.argv) > 2 else 100)[0] >= 10, "мало сбросов застали запись")}[part]()
     say("конец:", time.strftime("%FT%TZ", time.gmtime()))
     say(f"НЕ СОВПАЛО: {len(failures)}" if failures else "ВСЁ СОВПАЛО")

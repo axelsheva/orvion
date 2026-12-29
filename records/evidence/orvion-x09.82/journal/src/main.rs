@@ -326,6 +326,9 @@ fn damage(path: &Path) -> Res<()> {
 fn measure(path: &Path, count: usize) -> Res<()> {
     let data = block::decided();
     // OPENING=1 — новая часть начинается со своей первой группы.
+    // PERIOD=300 — пауза между группами в миллисекундах, как у работающего узла. Без неё группы идут подряд.
+    let pause = env::var("PERIOD").map_or(Ok(0), |text| text.parse())?;
+    let pause = std::time::Duration::from_millis(pause);
     let opening = match env::var_os("OPENING") {
         Some(_) => vec![record(OPENING, 1, 1, [0; 32])],
         None => Vec::new(),
@@ -344,6 +347,7 @@ fn measure(path: &Path, count: usize) -> Res<()> {
                 "part"
             }
         );
+        std::thread::sleep(pause);
     }
     Ok(())
 }
