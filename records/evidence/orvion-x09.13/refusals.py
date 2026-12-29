@@ -86,6 +86,9 @@ def rules(name, b, found):
         rights, sums = spot("остатки/[]/право"), spot("остатки/[]/сумма")
         yield "остатки", swap(rights[1], b[rights[0]:rights[0] + 32])
         yield "остатки", swap(sums[0], core.MAX.to_bytes(8, "big"))
+        rest = sum(int.from_bytes(b[at:at + 8], "big") for at in sums[1:])
+        yield "остатки", swap(sums[0], (core.MAX - rest).to_bytes(8, "big"))
+        yield "остатки", swap(sums[0], (core.MAX - rest + 1).to_bytes(8, "big"))
         # Сумма больше предела и повтор права сразу: порядок сверяют раньше суммы
         yield "остатки", swap(sums[0], core.MAX.to_bytes(8, "big") + b[rights[0]:rights[0] + 32])
         # Метка короче, но больше по буквам: сравнивают вместе с длиной
@@ -111,6 +114,9 @@ def rules(name, b, found):
         yield "состав", swap(votes[-1], b[votes[0]:votes[0] + 1952])
         yield "состав", swap(nodes[-1], b[nodes[0]:nodes[0] + 1952])
         yield "состав", swap(weights[0], core.MAX.to_bytes(8, "big"))
+        rest = sum(int.from_bytes(b[at:at + 8], "big") for at in weights[1:])
+        yield "состав", swap(weights[0], (core.MAX - rest).to_bytes(8, "big"))
+        yield "состав", swap(weights[0], (core.MAX - rest + 1).to_bytes(8, "big"))
         # Сумма больше предела и повтор ключа сразу: повтор сверяют раньше суммы
         yield "состав", swap(weights[0], core.MAX.to_bytes(8, "big") + b[weights[0] + 8:votes[1]] + b[votes[0]:votes[0] + 1952])
     if name == "вход «готовность»":
@@ -124,6 +130,13 @@ def rules(name, b, found):
         four, six = spot("IPv4/ip")[0] - 1, spot("IPv6/ip")[0] - 1
         yield "адреса", (six, 19, b[four:four + 7])
         yield "адреса", (six + 19, 33, b[four:four + 7])
+        relay = spot("ретранслятор/узел")[0] - 1
+        yield "адреса", (relay, 33, b[six:six + 19])
+        yield "адреса", (four, 7, b[relay:relay + 33])
+        # Один ip с другим портом — другой адрес, тот же порт у другого ip — тоже
+        yield "адреса", (relay, 33, b[six:six + 17] + b"\1\1")
+        yield "адреса", (six, 19, b[four:four + 5] + b"\1\1")
+        yield "адреса", (six, 19, b[four:four + 4] + b"\1" + b[four + 5:four + 7])
     if name == "доказательство: комитет KB":
         votes, nodes = spot("ключ голоса"), spot("ключи узлов/[]")
         spare = next(y for x, y in zip(nodes, nodes[1:]) if y == x + 1952)
@@ -131,6 +144,7 @@ def rules(name, b, found):
     if name == "К2 подготовка":                                    # числа конверта сверяют раньше класса метода
         yield "метод", swap(spot("метод")[0], b"\x0a" + bytes(8))
         yield "метод", (spot("метод")[0], 10, b"\x0a" + (1).to_bytes(8, "big") + b"\1" + bytes(8))
+        yield "метод", swap(spot("метод")[0], b"\xff" + bytes(8))      # а код, которого нет в таблице, — раньше чисел
     if name == "доказательство: комитет KA":                       # в образцах снимка нет
         at = len(b) - 1
         assert b[at] == 0
@@ -156,6 +170,7 @@ def rules(name, b, found):
     if name == "К2 итог":
         x = [m[0] for m in found if m[2].endswith("RESULT/op_id/связь")][0]
         yield "op_id", swap(x, bytes(32))
+        yield "op_id", swap(x - 32, bytes(32))                         # право позиции: X другая при той же связи
     if name.startswith("К1 нарушение"):
         one, two = [m[0] for m in found if m[2].endswith("сообщение/вид")]
         first, last, size = b[one:two], b[two:], two - one
@@ -167,6 +182,84 @@ def rules(name, b, found):
         index = [m[0] for m in found if m[2].endswith("номер")][-1]
         yield "номер", swap(index, core.index.put(98))
         yield "вид", swap(two, bytes([b[two] ^ 3]))
+    if name == "К1 нарушение, предложения":                        # один блок, но разный vr — тоже два разных сообщения
+        block, valid = spot("второе/сообщение/блок")[0], spot("второе/сообщение/vr")[0]
+        same = b[spot("первое/сообщение/блок")[0]:][:32]
+        yield "vr", (block, valid + 1 - block, same + b"\1" + bytes(4))
+        yield "vr", (block, valid + 1 - block, same + b"\0")
+    # Правило набора подписей действует и внутри сообщения. Одинаковые места одного метода портят один раз.
+    if name[0] == "К":
+        for at, _, path in found:
+            if path.endswith("сертификат/вид"):
+                yield path, swap(at, b"\x81")
+    if name == "К1 сертификат раунда":
+        for at in spot("подписи/[]/вид"):
+            yield "подписи/[]/вид", swap(at, b"\x81")
+        yield "тип", swap(spot("тип")[0], b"\1")
+
+
+def repeats(name, b, found):
+    """Списки на краю предела и за ним, целиком из верных элементов, и блоки такой же длины.
+
+    Поле, место числа, число, место вставки, сколько убрать, сколько раз вставить, ширина счёта, части. Между частями элемента стоит
+    его номер с нуля: `ширина` байт, а при ширине 0 — пять десятичных цифр.
+    """
+    place = {}
+    for at, field, path in found:
+        place.setdefault(path, []).append((at, field))
+
+    def whole(path, sizes, width, parts):
+        """Список заменён целиком."""
+        at, field = place[path][0]
+        s = core.In(b[at:])
+        field.get(s)
+        for n in sizes:
+            yield path, at, n, at + 4, s.i - 4, n, width, parts
+
+    one, key = (1).to_bytes(8, "big"), bytes(1950)
+    member = [b"\1V\1", key + b"\0\0\0\1", key + one]
+    if name == "запись PLAN":
+        yield from whole("содержание/PLAN/состав/[]/ключи узлов", (0, 1, 4, 5), 2, [b"", key])
+        yield from whole("содержание/PLAN/состав", (3, 4, 16, 17), 2, member)
+    if name == "genesis":
+        at, last = place["комитеты"][0][0], place["карта"][0][0]
+        names = [x for x, _ in place["комитеты/[]/комитет"]]
+        for n in (1, 64, 65):
+            more = max(n - 3, 0)
+            yield "комитеты", at, n, last if more else names[1], 0 if more else last - names[1], more, 0, [b"\6K", b[names[0] + 3:names[1]]]
+        # Два комитета: KA и REG, вся карта у KA
+        yield "комитеты", at, 2, names[1], place["остатки"][0][0] - names[1], 1, 0, [b[names[2]:last] + b"\0\0\0\1" + bytes(33) + b"\xff" * 33 + b"\2KA"]
+        yield from whole("остатки", (0, 65_535, 65_536), 4, [b"", bytes(28) + one])
+        body = place["планы/[]/состав"][0][0]
+        yield from whole("планы", (0, 1_024, 1_025), 2, [b"\1\2KA" + bytes(5) + b"\1", b[body:place["планы/[]/вид"][1][0]]])
+    if name in ("genesis", "доказательство: карта"):
+        path = "карта" if name == "genesis" else "конец/значение/строки"
+        at, start = place[path][0][0], place[path + "/[]/начало"][0][0]
+        end, final = place[path + "/[]/конец"][0][0], place[path + "/[]/конец"][-1][0]
+        for n in (0, 1, 1_024, 1_025):
+            yield path, at, n, end if n else start, (final if n else final + 33 + 1 + b[final + 33]) - (end if n else start), max(n - 1, 0), 2, [b"\1", bytes(30) + b"\2KA\1", bytes(30)]
+    if name == "вход «готовность»":
+        yield from whole("готовность/подписи", (0, 1, 100, 101), 2, [b"", bytes(3309)])
+    if name in ("приветствие P1", "подтверждение пары"):
+        for path in ("пары", "свои", "чужие"):
+            if path in place:
+                yield from whole(path, (0, 1, 64, 65), 2, [b"", b"\0\1"])
+    if name == "К3 срез":
+        yield from whole("остатки/соседи", (0, 1, 256, 257), 2, [b"", bytes(30)])
+    if name == "К6 запись адреса":
+        yield from whole("сообщение/адреса", (0, 1, 8, 9), 2, [b"\2" + bytes(14), b"\0\1"])
+    if name in ("К1 предложение", "К1 тело блока", "К4 история"):  # записи HEIGHT добирают длину блока
+        path = next(x for x in place if x.endswith("тело/записи"))
+        at, field = place[path][0]
+        first, second = [x for x, _ in place[path + "/[]/store_v"]]
+        s = core.In(b[at:])
+        field.get(s)
+        start = place[path.removesuffix("тело/записи") + "заголовок/версия"][0][0]
+        for size in (983_040, 983_041):
+            # Часть прежних записей убирают, а длину метки владельца берут такую, чтобы новые записи заняли место нацело
+            had, cut, letters = next((had, cut, x) for had, cut in enumerate((first, second, at + s.i)) for x in range(1, 33) if (size - cut + start) % (36 + x) == 0)
+            count = (size - cut + start) // (36 + letters)
+            yield path, at, had + count, cut, at + s.i - cut, count, 4, [b[first:first + 2] + bytes([letters]) + b"K" * letters + b[first + 5:second]]
 
 
 def message_marks(name, b, t):
@@ -209,6 +302,25 @@ def table():
                 count[rows[-1][-1]] = count.get(rows[-1][-1], 0) + 1
         out[name] = rows
     return out, count
+
+
+def apply(b, row):
+    _, at, number, where, cut, times, width, parts = row
+    out = bytearray(b[:where])
+    out[at:at + 4] = number.to_bytes(4, "big")
+    for n in range(times):
+        out += (n.to_bytes(width, "big") if width else b"%05d" % n).join(parts)
+    return bytes(out) + b[where + cut:]
+
+
+def long_lists():
+    rows = []
+    for name, v in json.load(open(net.SAMPLES))["образцы"].items():
+        t, b = net.TYPES[v["вид"]], bytes.fromhex(v["hex"])
+        for row in repeats(name, b, message_marks(name, b, t)):
+            bad = apply(b, row)
+            rows.append([name, *row[:-1], [x.hex() for x in row[-1] if row[5]], len(bad), r.answer(t, bad)])
+    return rows
 
 
 def flow(b):
@@ -268,10 +380,11 @@ if __name__ == "__main__":
     out, count = table()
     rows, alone = chunks()
     methods = envelopes()
+    longs = long_lists()
     line = lambda v: json.dumps(v, ensure_ascii=False)
     lines = lambda v: "[\n" + ",\n".join(map(line, v)) + "]"
     note = "Испорченные образцы, TEST. Правка: поле, место, сколько байт убрать, что вставить, длина после правки, ответ чтения. Описание: docs/d2/format-net.md#refusals."
     with open(OUT, "w", encoding="utf-8") as f:
         f.write('{"о файле": ' + line(note) + ',\n"редакция": 1,\n"правки": {\n' + ",\n".join(line(n) + ": " + lines(v) for n, v in out.items() if v))
-        f.write('\n},\n"куски": {"правки": ' + lines(rows) + ',\n"потоки": ' + lines(alone) + '},\n"конверты": ' + lines(methods) + "}\n")
-    print("образцов", len(out), "правок", sum(map(len, out.values())), count, "кусков", len(rows), "потоков", len(alone), "конвертов", len(methods), "байт", OUT.stat().st_size)
+        f.write('\n},\n"списки": ' + lines(longs) + ',\n"куски": {"правки": ' + lines(rows) + ',\n"потоки": ' + lines(alone) + '},\n"конверты": ' + lines(methods) + "}\n")
+    print("образцов", len(out), "правок", sum(map(len, out.values())), count, "списков", len(longs), "кусков", len(rows), "потоков", len(alone), "конвертов", len(methods), "байт", OUT.stat().st_size)

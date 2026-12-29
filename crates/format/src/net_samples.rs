@@ -8,7 +8,7 @@ use crate::proof::{KeyFault, Purpose, block_id, check_key, context};
 use crate::record::{Content, Ground, Hash, Own, Record, Version};
 use crate::registry::*;
 use crate::root::{BalanceKey, BalanceName, End, Key, KeyProof, ProofHead, Tail};
-use crate::samples::{answer, codes, named, samples};
+use crate::samples::{answer, codes, named, reader, samples};
 use crate::wire::{self, Wire};
 use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
 use aws_lc_rs::signature::{ML_DSA_65, ParsedPublicKey, PqdsaVerifier};
@@ -146,6 +146,67 @@ fn every_damaged_stream_gets_the_expected_answer() {
 
 fn fact_stream() -> Vec<u8> {
     net_samples().at("общее").at("поток кусков").at("hex").hex()
+}
+
+/// Списки на краю предела и за ним. Все элементы верны, поэтому отказ даёт только число или длина блока.
+#[test]
+fn every_list_ends_at_its_limits() {
+    let (file, good) = (refusals(), net_samples());
+    let rows = file.at("списки").list();
+    assert_eq!(rows.len(), 56);
+    for row in rows {
+        let [
+            name,
+            field,
+            at,
+            number,
+            place,
+            cut,
+            times,
+            width,
+            parts,
+            length,
+            expected,
+        ] = row.list()
+        else {
+            panic!("одиннадцать полей у списка")
+        };
+        let sample = good.at("образцы").at(name.text());
+        let mut bad = sample.at("hex").hex();
+        let parts: Vec<_> = parts.list().iter().map(Json::hex).collect();
+        let element = |n: usize| {
+            let count = match width.number() {
+                0 => format!("{n:05}").into_bytes(),
+                width => n.to_be_bytes()[size_of::<usize>() - width..].to_vec(),
+            };
+            parts.join(&count[..])
+        };
+        let added: Vec<u8> = (0..times.number()).flat_map(element).collect();
+        bad.splice(place.number()..place.number() + cut.number(), added);
+        let number = number.number() as u32;
+        bad.splice(at.number()..at.number() + 4, number.to_be_bytes());
+        assert_eq!(bad.len(), length.number());
+        let reading = reader(sample.at("вид").text())(&bad);
+        let place = format!("{}: {} {number}", name.text(), field.text());
+        assert_eq!(answer(&reading), expected.text(), "{place}");
+        if let Ok((_, again)) = reading {
+            assert!(again == bad, "{place}");
+        }
+    }
+}
+
+/// Класс и место называют сразу: ждать остальных байтов куска незачем.
+#[test]
+fn a_piece_is_refused_at_its_first_wrong_byte() {
+    for (stream, expected) in [
+        (&[7][..], Err(Refusal::Code)),
+        (&[1, 3], Err(Refusal::Code)),
+        (&[1, 2], Err(Refusal::Order)),
+        (&[6], Ok(None)),
+        (&[1, 1], Ok(None)),
+    ] {
+        assert_eq!(Joiner::default().next(&mut &stream[..]), expected);
+    }
 }
 
 /// Предел класса сверяют по заголовку куска, а память берут только под пришедшие данные.

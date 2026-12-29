@@ -2,7 +2,7 @@
 Запуск из корня копии: python3 -B records/evidence/orvion-x09.13/mutations.py. Правит файлы и возвращает их.
 Прогон одной ошибки — программа ядра, records/evidence/orvion-x09.6/mutations.py. Ниже: имя, файл, было, стало.
 """
-import pathlib, sys
+import pathlib, re, sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "orvion-x09.6"))
 from mutations import run
@@ -116,7 +116,47 @@ M = [
     ("сумма остатков раньше порядка", "registry.rs", "        order(self.as_slice().is_sorted_by(|a, b| a.right < b.right))?;\n", "        sum(self.as_slice().iter().map(|grant| grant.amount))?;\n        order(self.as_slice().is_sorted_by(|a, b| a.right < b.right))?;\n"),
     ("приветствие без предела", "lib.rs", "impl Kind for net::Hello {\n    const MAX: usize = net::Class::Hello.limit();\n", "impl Kind for net::Hello {\n"),
     ("подтверждение пары без предела", "lib.rs", "impl Kind for net::Agree {\n    const MAX: usize = net::Class::Hello.limit();\n", "impl Kind for net::Agree {\n"),
+    # второй круг читателя: пределы сумм, правила ядра внутри сообщений, правила сети, порядок
+    ("сумма ровно на пределе отклонена", "registry.rs", "sum::<u64>() <= MAX", "sum::<u64>() < MAX"),
+    ("сумма на единицу больше предела", "registry.rs", "sum::<u64>() <= MAX", "sum::<u64>() <= MAX + 1"),
+    ("сертификат раунда без правила", "net.rs", "RoundCertificate(Box<Valid<RoundCertificate>>)", "RoundCertificate(Box<RoundCertificate>)"),
+    ("история без правила сертификата", "net.rs", "1 Block(Box<Valid<Decided>>)", "1 Block(Box<Decided>)"),
+    ("блок предложения без предела", "net.rs", '"блок" block: Valid<Block>', '"блок" block: Block'),
+    ("тело блока без предела", "net.rs", "16 Block(Box<Valid<Block>>)", "16 Block(Box<Block>)"),
+    ("голова без правила источника", "net.rs", 'HeadSource { "источник" source: Valid<Source>, }', 'HeadSource { "источник" source: Source, }'),
+    ("STALE_MAP без правила источника", "net.rs", 'StaleMap {\n        "источник" source: Valid<Source>', 'StaleMap {\n        "источник" source: Source'),
+    ("срез без правила источника", "net.rs", 'Slice {\n        "источник" source: Valid<Source>', 'Slice {\n        "источник" source: Source'),
+    ("ключ без правила источника", "net.rs", 'KeyFound {\n        "источник" source: Valid<Source>', 'KeyFound {\n        "источник" source: Source'),
+    ("итог и привязка: только связь", "net.rs", "a.op_id == b.binding.op_id", "a.op_id.link == b.binding.op_id.link"),
+    ("предложения с одним блоком и разным vr", "net.rs", "link(place(a) == place(b) && write(&a.message) < write(&b.message))\n    }\n}\n\nimpl Rule for TwoVotes", "link(a.message.block != b.message.block && place(a) == place(b) && write(&a.message) < write(&b.message))\n    }\n}\n\nimpl Rule for TwoVotes"),
+    ("один ip с другим портом — повтор", "net.rs", "!all[..at].contains(&all[at])", "!all[..at].iter().any(|a| match (a, &all[at]) {\n            (Address::V4(a), Address::V4(b)) => a.ip == b.ip,\n            (Address::V6(a), Address::V6(b)) => a.ip == b.ip,\n            (a, b) => a == b,\n        })"),
+    ("повтор только у IPv4", "net.rs", "!all[..at].contains(&all[at])", "!matches!(all[at], Address::V4(_)) || !all[..at].contains(&all[at])"),
+    ("повтор ретранслятора принят", "net.rs", "!all[..at].contains(&all[at])", "matches!(all[at], Address::Relay(_)) || !all[..at].contains(&all[at])"),
+    ("код метода после номера", "net.rs", "        if Method::row(code, class).is_none() {\n            return Err(Refusal::Code);\n        }\n        let (number, reply_to) = (Wire::get(&mut input)?, Option::<Positive>::get(&mut input)?);\n",
+     "        let (number, reply_to) = (Wire::get(&mut input)?, Option::<Positive>::get(&mut input)?);\n"),
+    ("класс куска вместе с местом", "net.rs", "        let class = Class::get(input)?;\n        let spot = Spot::get(input)?;\n", "        let bytes: [u8; 2] = input.array()?;\n        let mut pair = Input::new(&bytes);\n        let (class, spot) = (Class::get(&mut pair)?, Spot::get(&mut pair)?);\n"),
 ]
+
+
+def limits():
+    """Каждый предел каждого списка сети и реестра сдвинут на один в обе стороны, во всём файле сразу."""
+    source = pathlib.Path(__file__).resolve().parents[3] / "crates/format/src"
+    for file in ("net.rs", "registry.rs"):
+        text = (source / file).read_text(encoding="utf8")
+        for item, low, high in sorted(set(re.findall(r"List<([\w<>]+), ([\d_]+), ([\d_]+)>", text))):
+            if item in ("Signed", "Hash"):                         # типы общие с ядром, их сдвигают в чтении списка, ниже
+                continue
+            bottom, top = int(low), int(high)
+            for a, b in ((bottom - 1, top), (bottom + 1, top), (bottom, top - 1), (bottom, top + 1)):
+                if a >= 0:
+                    yield f"{item}: {a}–{b}", file, text, text.replace(f"List<{item}, {low}, {high}>", f"List<{item}, {a}, {b}>")
+
+
+M += limits()
+# Соседи: 0–256, подписи: 1–100. 101 подпись отвергнет и предел номера, поэтому такой ошибки тут нет
+M += [(f"{name}: число {count} {what}", "wire.rs", "if !(LOW..=HIGH).contains(&count) {", f"if {'' if what == 'отклонено' else '!'}(HIGH == {high} && count == {count}) {'||' if what == 'отклонено' else '&&'} !(LOW..=HIGH).contains(&count) {{")
+      for name, high, count, what in (("соседи", 256, 0, "отклонено"), ("соседи", 256, 256, "отклонено"), ("соседи", 256, 257, "принято"),
+                                      ("подписи", 100, 0, "принято"), ("подписи", 100, 1, "отклонено"), ("подписи", 100, 100, "отклонено"))]
 
 if __name__ == "__main__":
     run(M)
