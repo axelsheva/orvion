@@ -38,7 +38,8 @@ class Reading(unittest.TestCase):
 
     def test_intent_reads_back_and_refuses_by_first_violation(self):
         raw = s.encode(s.intent, self.INTENT)
-        self.assertEqual(self.read("намерение", raw)["fields"], self.INTENT)
+        named = {**self.INTENT, "kind": "TRANSFER", "priority": "Standard", "mode": "MODEL"}
+        self.assertEqual(self.read("намерение", raw)["fields"], named)
         for bad, refusal in [
             (raw[:-1], "обрыв"),
             (raw + b"\0", "лишнее"),

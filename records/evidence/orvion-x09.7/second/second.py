@@ -72,14 +72,31 @@ version = number(2, 1, 1, "версия")
 validator = number(2, 0, 99)
 
 
-def code(*allowed):
+class Named(int):
+    """Код с именем из таблицы описания: для расчётов это число, в ответе — имя."""
+
+    def __new__(cls, value, name):
+        self = super().__new__(cls, value)
+        self.name = name
+        return self
+
+
+def code(*allowed, names=None):
     def read(r):
         v = r.take(1)[0]
         if v not in allowed:
             raise Refusal("код")
-        return v
+        return Named(v, names[v]) if names else v
 
     return T(read, lambda v: bytes([v]))
+
+
+KIND_NAMES = {0x80: "предложение", 0x81: "предголос", 0x82: "голос", 0x83: "готовность"}
+REASONS = {0: "PREPARED", 1: "REPLAY", 2: "CONFLICT", 3: "INSUFFICIENT", 4: "RECIPIENT", 5: "LIMIT"}
+
+
+def named(names):
+    return code(*names, names=names)
 
 
 algorithm = code(1)
@@ -176,21 +193,21 @@ position = record(("код", code(1)), ("право", b32))
 intent = record(
     ("chain_id", label),
     ("intent_v", version),
-    ("kind", code(1)),
+    ("kind", named({1: "TRANSFER"})),
     ("source", b32),
     ("recipient", b32),
     ("amount", positive),
     ("expiry", positive),
     ("replay_key", b16),
     ("fee_limit", u64),
-    ("priority", code(1, 2, 3)),
-    ("mode", code(1)),
+    ("priority", named({1: "Economy", 2: "Standard", 3: "Priority"})),
+    ("mode", named({1: "MODEL"})),
     ("protection_v", version),
 )
 op_id = record(("позиция", position), ("связь", b32))
 request_id = record(("позиция", position), ("случайная часть", b16))
 request_key = record(
-    ("chain_id", label), ("authority", b32), ("method", code(1, 2)), ("request_id", request_id)
+    ("chain_id", label), ("authority", b32), ("method", named({1: "подача", 2: "статус"})), ("request_id", request_id)
 )
 permission = record(("алгоритм", algorithm), ("ключ", b1952), ("подпись", b3309))
 binding = record(
@@ -206,7 +223,7 @@ binding = record(
 )
 
 # --- запись роли ---
-side = code(1, 2)
+side = named({1: "отправитель", 2: "получатель"})
 reference = variant(
     {
         1: ("своя", record(("seq", positive))),
@@ -230,28 +247,28 @@ role_body = variant(
     {
         1: ("BIND", record(("запрос", request_key), ("привязка", binding))),
         2: ("LINK", record(*asked, ("намерение", intent))),
-        3: ("DENY", record(*asked, ("намерение", intent), ("height", positive), ("fee", u64), ("ответ", code(1, 2)))),
+        3: ("DENY", record(*asked, ("намерение", intent), ("height", positive), ("fee", u64), ("ответ", named({1: "EXPIRED", 2: "FEE_LIMIT"})))),
         4: (
             "READ",
-            record(*asked, ("expiry", positive), ("position", u64), ("height", positive), ("ответ", code(1, 2, 3, 4))),
+            record(*asked, ("expiry", positive), ("position", u64), ("height", positive), ("ответ", named({1: "PENDING", 2: "COMMIT", 3: "ABORT", 4: "не привязана"}))),
         ),
         5: ("PREPARE", record(("сторона", side), ("привязка", binding), ("сумма", positive))),
         6: (
             "REFUSE",
-            record(("сторона", side), ("привязка", binding), ("причина", code(1, 2, 3, 4, 5)), ("остатки", balances)),
+            record(("сторона", side), ("привязка", binding), ("причина", named({k: v for k, v in REASONS.items() if k})), ("остатки", balances)),
         ),
         7: (
             "EVIDENCE",
             record(
                 ("op_id", op_id),
                 ("сторона", side),
-                ("verdict", code(0, 1, 2, 3, 4, 5)),
+                ("verdict", named(REASONS)),
                 ("основание", reference),
                 ("height", positive),
             ),
         ),
         8: ("HEIGHT", record(("прежняя", u64), ("новая", positive), ("epoch", u64))),
-        9: ("RESULT", record(("op_id", op_id), ("основание", code(1, 2, 3, 4)), ("height", positive))),
+        9: ("RESULT", record(("op_id", op_id), ("основание", named({1: "набор полон", 2: "отказ отправителя", 3: "отказ получателя", 4: "срок"})), ("height", positive))),
         10: ("APPLY", record(("op_id", op_id), ("сторона", side), ("итог", reference), ("проводка", posting))),
     }
 )
@@ -278,7 +295,7 @@ def message(kinds):
         kind = r.take(1)[0]
         if kind not in kinds:
             raise Refusal("код")
-        return {"вид": kind, **bodies[kind].read(r)}
+        return {"вид": Named(kind, KIND_NAMES[kind]), **bodies[kind].read(r)}
 
     return T(read, lambda v: bytes([v["вид"]]) + bodies[v["вид"]].write(v))
 
@@ -290,7 +307,7 @@ vote = record(("сообщение", vote_message), ("номер", validator), (
 proposal = record(("сообщение", proposal_message), ("номер", validator), ("подпись", b3309))
 signature_set = record(
     ("версия", version),
-    ("вид", code(0x81, 0x82)),
+    ("вид", named({k: KIND_NAMES[k] for k in (0x81, 0x82)})),
     ("алгоритм", algorithm),
     *place,
     ("r", u32_any),
@@ -313,14 +330,14 @@ height_cert = of_kind(0x82)
 polka = of_kind(0x81)
 round_cert = record(
     ("версия", version),
-    ("тип", code(1, 2)),
+    ("тип", named({1: "пропуск", 2: "голоса"})),
     ("алгоритм", algorithm),
     *place,
     ("r", u32_any),
     (
         "подписи",
         many(
-            record(("номер", validator), ("вид", code(0x81, 0x82)), ("за", optional(b32)), ("подпись", b3309)),
+            record(("номер", validator), ("вид", named({k: KIND_NAMES[k] for k in (0x81, 0x82)})), ("за", optional(b32)), ("подпись", b3309)),
             1,
             100,
             increasing,
@@ -382,7 +399,7 @@ confirmation = record(("версия", version), ("источник", source), (
 # --- корень ---
 root_key = variant(
     {
-        1: ("остаток", record(("позиция", position), ("имя", code(1, 2, 3, 4, 5)))),
+        1: ("остаток", record(("позиция", position), ("имя", named(dict(enumerate(("free", "reserved", "order_reserved", "pledged", "accrued_fee"), 1)))))),
         2: ("сжигание", record()),
         3: ("израсходован", record(("позиция", position), ("replay_key", b16))),
     }
@@ -432,7 +449,7 @@ key_proof = T(read_key_proof, write_key_proof)
 
 # --- журнал ---
 readiness_message = record(
-    ("вид", code(0x83)),
+    ("вид", named({0x83: KIND_NAMES[0x83]})),
     ("алгоритм", algorithm),
     *place,
     ("план", positive),
@@ -493,7 +510,7 @@ VOTE_LOG = {
     16: ("подпись", signed),
     17: ("готовность", readiness),
     18: ("остановка", stop),
-    19: ("выход", record(("остановка", b32), ("основание", code(1, 2)))),
+    19: ("выход", record(("остановка", b32), ("основание", named({1: "восстановление подтверждено", 2: "блок верен"})))),
     20: ("сводка", summary),
     21: ("тело блока", block),
     22: ("кворум предголосов", polka),
@@ -502,11 +519,11 @@ VOTE_LOG = {
     32: ("вход «голос»", vote),
     33: ("вход «предложение»", proposal),
     34: ("вход «кворум»", polka),
-    35: ("вход «таймер»", record(*height_round, ("таймер", code(1, 2, 3)))),
-    36: ("вход «отказ»", record(*height_round, ("вид", code(0x80, 0x81, 0x82)))),
+    35: ("вход «таймер»", record(*height_round, ("таймер", named({1: "предложение", 2: "предголоса", 3: "голоса"})))),
+    36: ("вход «отказ»", record(*height_round, ("вид", named({k: KIND_NAMES[k] for k in (0x80, 0x81, 0x82)})))),
     37: (
         "вход «значение»",
-        record(*height_round, ("vr", optional(u32_any)), ("ведущий", validator), ("блок", b32), ("ответ", code(1, 2))),
+        record(*height_round, ("vr", optional(u32_any)), ("ведущий", validator), ("блок", b32), ("ответ", named({1: "верен", 2: "неверен"}))),
     ),
 }
 NODE_LOG = {
@@ -532,7 +549,7 @@ def frame(kinds):
         value = kinds[kind][1].read(inner)
         if inner.pos != len(data):
             raise Refusal("лишнее")
-        return {"номер": n, "вид": kind, "данные": value, "хеш": r.inside(b32, "хеш")}
+        return {"номер": n, "вид": Named(kind, kinds[kind][0]), "данные": value, "хеш": r.inside(b32, "хеш")}
 
     def write(v):
         data = kinds[v["вид"]][1].write(v["данные"])
@@ -832,15 +849,31 @@ def check_signature(q):
     return {"signed": signed_bytes.hex(), "ctx": context.hex(), "valid": verify(key, signed_bytes, context, signature)}
 
 
+# Причина остановки в ответе названа полной строкой таблицы, свидетельство — без своей обёртки.
+STOP_SHOWN = {
+    "чужая подпись": ("чужая подпись нашим ключом", "свидетельство"),
+    "противоречие": ("противоречие истории", None),
+    "неверный блок": ("решён неверный блок", None),
+    "вторая подпись": ("просят вторую подпись", "сообщение"),
+    "вторая готовность": ("просят вторую готовность", "сообщение"),
+    "повтор не сошёлся": ("повтор не сошёлся", None),
+}
+
+
 def shown(value):
-    """Ключи и подписи в ответе заменяют длиной и SHA-256."""
+    """Форма ответа: коды именем, ключи и подписи длиной и SHA-256."""
+    if isinstance(value, Named):
+        return value.name
+    if isinstance(value, list) and len(value) == 2 and isinstance(value[0], str) and value[0] in STOP_SHOWN:
+        name, inner = STOP_SHOWN[value[0]]
+        return [name, shown(value[1][inner] if inner else value[1])]
     if isinstance(value, dict):
         return {k: shown(v) for k, v in value.items()}
     if isinstance(value, list):
         return [shown(v) for v in value]
     if isinstance(value, str) and len(value) in (2 * 1952, 2 * 3309):
         raw = bytes.fromhex(value)
-        return {"длина": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}
+        return f"{len(raw)} байт, SHA-256 {hashlib.sha256(raw).hexdigest()}"
     return value
 
 

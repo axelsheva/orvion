@@ -633,15 +633,55 @@ def signature_checks():
         yield case(name + ", без алгоритма", {**q, "vote": (whole[:1] + whole[2:]).hex()}, None)
 
 
+# Пары, добавленные после замечаний первой стороны к описаниям (R-5).
+def late_reading_pairs():
+    """Коды записей и входов, которые format.md отдаёт другим документам."""
+    for kind, value, path, codes in (
+        ("запись роли", ROLES[0], ("содержание",), (12, 20, 30)),
+        ("тело блока", {**SMALL_BODY, "входы": [INPUTS[1]]}, ("входы", "*"), (16, 19)),
+    ):
+        data, log = s.encode(s.KINDS[kind], value), []
+        s.KINDS[kind].read(s.Reader(data, log))
+        at = next(start for found, start, n in log if found == path and n == 1)
+        for new in codes:
+            yield f"ч2/уточнения/{kind}, код {new}", kind, data[:at] + bytes([new]) + data[at + 1 :], None
+
+
+def late_checks():
+    stranger = VOTERS[3]
+    for name, purpose, data, extra in (
+        ("действие", 0x84, s.encode(s.intent, INTENT), {"intent": s.encode(s.intent, INTENT).hex()}),
+        ("обращение", 0x85,
+         s.encode(s.request_key, REQUEST_KEY) + s.encode(s.op_id, X) + INTENT["expiry"].to_bytes(8, "big"),
+         {"request_key": s.encode(s.request_key, REQUEST_KEY).hex(), "op_id": s.encode(s.op_id, X).hex(),
+          "expiry": INTENT["expiry"]}),
+    ):
+        signed = bytes([purpose, 1]) + bytes.fromhex(GENESIS) + data
+        other = {"алгоритм": 1, "ключ": stranger.public.hex(), "подпись": stranger.sign(signed, s.ctx(purpose))}
+        yield (
+            f"подпись {name}, верная подпись чужим ключом",
+            {"task": "signature", "of": name, "genesis_id": GENESIS, "permission": s.encode(s.permission, other).hex(),
+             **extra},
+            {"signed": signed.hex(), "ctx": s.ctx(purpose).hex(), "valid": False},
+        )
+    later = signed_vote(1, vote_message(0x82, BQ, place={**PLACE, "epoch": 4}))
+    yield (
+        "два голоса разных эпох",
+        {"task": "two-votes", "hex_a": s.encode(s.vote, VOTE).hex(), "hex_b": s.encode(s.vote, later).hex(),
+         "validators": ROSTER},
+        {"result": "нет нарушения"},
+    )
+
+
 def main(target, intended=None):
     meant = []
     with open(target, "w", encoding="utf-8") as out:
         def line(q):
             out.write(json.dumps(q, ensure_ascii=False) + "\n")
 
-        for name, kind, data, _ in [*reading_pairs(), *special_reading_pairs()]:
+        for name, kind, data, _ in [*reading_pairs(), *special_reading_pairs(), *late_reading_pairs()]:
             line({"id": name, "task": "read", "kind": kind, "hex": data.hex()})
-        for group in (path_checks, key_checks, certificate_checks, vote_checks, journal_checks, signature_checks):
+        for group in (path_checks, key_checks, certificate_checks, vote_checks, journal_checks, signature_checks, late_checks):
             for name, q, expected in group():
                 line({"id": "ч2/" + name, **q})
                 if expected is not None:
