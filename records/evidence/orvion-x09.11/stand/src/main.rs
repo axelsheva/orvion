@@ -37,6 +37,10 @@ pub enum Bug {
     EarlyMemory,
     /// Ключ запоминают при отказе «не ожидаемый».
     OtherMemory,
+    /// Отказ «не ожидаемый» отзывает ключ, которого ждали.
+    OtherPoisons,
+    /// У ключа, который узел уже запомнил, отзыв не проверяют.
+    KnownIsTrusted,
     /// Клиент возобновляет сеансы и шлёт 0-RTT.
     ClientResumes,
     /// Сервер выдаёт билеты и берёт 0-RTT.
@@ -144,7 +148,11 @@ impl Checker {
         if key == self.own {
             return refuse(OWN);
         }
-        if self.revoked.lock().expect("отзыв").contains(key) {
+        let is_trusted = self.bug == Bug::KnownIsTrusted && {
+            let memory = self.memory.lock().expect("память");
+            memory.known.contains(key) || memory.places.contains(key)
+        };
+        if !is_trusted && self.revoked.lock().expect("отзыв").contains(key) {
             return refuse(REVOKED);
         }
         if self
@@ -155,6 +163,10 @@ impl Checker {
             if self.bug == Bug::OtherMemory {
                 let mut memory = self.memory.lock().expect("память");
                 memory.known.insert(key.to_vec());
+            }
+            if self.bug == Bug::OtherPoisons {
+                let mut revoked = self.revoked.lock().expect("отзыв");
+                revoked.extend(self.expected.clone());
             }
             return refuse(OTHER);
         }
@@ -444,6 +456,8 @@ fn main() {
         Bug::AnyKey,
         Bug::EarlyMemory,
         Bug::OtherMemory,
+        Bug::OtherPoisons,
+        Bug::KnownIsTrusted,
         Bug::ClientResumes,
         Bug::ServerResumes,
         Bug::ServerEarlyData,

@@ -1,5 +1,6 @@
 //! Рукопожатия с программой OpenSSL 3.5 по TCP этой машины: стенд по очереди клиент и сервер.
 
+use crate::hostile::{aftermath, unharmed};
 use crate::*;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -306,7 +307,8 @@ pub fn check(openssl: &str) -> usize {
                 };
                 let title = format!("{title} от OpenSSL, стенд — {role}");
                 say(&title, &got, want);
-                say(&format!("{title}, память"), &own.traces(), NOTHING);
+                let (got, want) = (aftermath(&own, is_client, 5), unharmed(NOTHING));
+                say(&format!("{title}, память"), &got, &want);
             }
         }
     }

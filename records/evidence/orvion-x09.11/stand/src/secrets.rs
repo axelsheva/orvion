@@ -138,10 +138,13 @@ pub fn check() -> usize {
         {
             let first = log[from..].iter().find(|(name, _)| name == label);
             let first = &first.expect("секрет трафика").1;
-            let is_last = |label| chain(first, changes, label).last() == Some(&last);
-            derived += usize::from(is_last("traffic upd"));
-            changed += usize::from(changes > 0);
-            alien += usize::from(changes > 0 && is_last("traffic upx"));
+            // Один счётчик на верную и на чужую метку: сломанная сверка покажет себя в контроле.
+            let fits = |label| usize::from(chain(first, changes, label).last() == Some(&last));
+            derived += fits("traffic upd");
+            if changes > 0 {
+                changed += 1;
+                alien += fits("traffic upx");
+            }
             used.extend(chain(first, changes, "traffic upd"));
         }
     }

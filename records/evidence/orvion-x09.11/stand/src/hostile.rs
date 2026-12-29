@@ -278,6 +278,24 @@ fn outcome(node: &Node, is_client: bool, expected: Option<Key>, peer: Connection
     }
 }
 
+/// Чем узел остался после отказа: что помнит и откроет ли верный сеанс с пиром `next`.
+pub fn aftermath(node: &Node, is_client: bool, next: u8) -> String {
+    let memory = node.traces();
+    let peer = Peer::honest(next);
+    let key = Some(peer.key.cert[0].as_ref().to_vec());
+    let end = if is_client {
+        peer.server()
+    } else {
+        peer.client()
+    };
+    format!("{memory}, дальше {}", outcome(node, is_client, key, end))
+}
+
+/// Как обязан остаться узел, который до отказа помнил `before`.
+pub fn unharmed(before: &str) -> String {
+    format!("{before}, дальше открыт")
+}
+
 /// Отдать все байты одному концу.
 fn feed(to: &mut Connection, mut bytes: &[u8]) -> Result<(), Error> {
     while !bytes.is_empty() {
@@ -323,10 +341,10 @@ impl Table {
         }
     }
 
-    /// После отказа узел ничего не помнит.
-    fn empty(&mut self, title: &str, node: &Node) {
-        let got = node.traces();
-        self.check(&format!("{title}, память"), got, NOTHING);
+    /// После отказа память узла прежняя, и тот же узел открывает верный сеанс.
+    fn after(&mut self, title: &str, node: &Node, is_client: bool, before: &str, next: u8) {
+        let got = aftermath(node, is_client, next);
+        self.check(&format!("{title}, память"), got, &unharmed(before));
     }
 
     /// Прогнать пира в обеих ролях стенда, клиентом — с ожидаемым ключом и без него. Первое соединение без него —
@@ -351,11 +369,7 @@ impl Table {
             let title = format!("{title}, стенд — {role}");
             let got = outcome(&node, is_client, expected, end(peer));
             self.check(&title, got, want);
-            self.empty(&title, &node);
-            let honest = Peer::honest(HONEST);
-            let key = Some(honest.key.cert[0].as_ref().to_vec());
-            let got = outcome(&node, is_client, key, end(&honest));
-            self.check(&format!("{title}, тот же узел дальше"), got, "открыт");
+            self.after(&title, &node, is_client, NOTHING, HONEST);
         }
     }
 
@@ -394,13 +408,21 @@ impl Table {
         let own = node(self.bug);
         let got = outcome(&own, true, Some(friend.clone()), stranger.server());
         self.check("2. чужой ключ, стенд — клиент", got, OTHER);
-        self.empty("2. чужой ключ, стенд — клиент", &own);
+        // Дальше приходит тот, кого ждали: отказ не портит его ключ.
+        self.after("2. чужой ключ, стенд — клиент", &own, true, NOTHING, FRIEND);
         let own = node(self.bug);
         let got = outcome(&own, false, None, stranger.client());
         self.check("2. чужой ключ, стенд — сервер", got, "открыт");
-        self.empty("2. чужой ключ, стенд — сервер", &own);
+        self.after(
+            "2. чужой ключ, стенд — сервер",
+            &own,
+            false,
+            NOTHING,
+            HONEST,
+        );
 
         // Смена ключа на ходу: старый работал и выдал билеты, потом реестр назвал новый, а старый отозвал.
+        // Клиент старый ключ не ждёт, а запоминает: отзыв обязан действовать и на знакомый ключ.
         let new = Peer::honest(4);
         let new_key = new.key.cert[0].as_ref().to_vec();
         let old = Peer::honest(FRIEND);
@@ -421,7 +443,7 @@ impl Table {
             } else {
                 new.client()
             };
-            let got = outcome(&own, is_client, Some(friend.clone()), old_end());
+            let got = outcome(&own, is_client, None, old_end());
             self.check(
                 &format!("смена ключа, старый до отзыва, стенд — {role}"),
                 got,
@@ -429,11 +451,11 @@ impl Table {
             );
             own.revoked.lock().expect("отзыв").insert(friend.clone());
             own.members = [new_key.clone()].into();
-            *own.memory.lock().expect("память") = Memory::default();
-            let got = outcome(&own, is_client, Some(friend.clone()), old_end());
+            let before = own.traces();
+            let got = outcome(&own, is_client, None, old_end());
             let title = format!("смена ключа, старый после отзыва, стенд — {role}");
             self.check(&title, got, REVOKED);
-            self.empty(&title, &own);
+            self.after(&title, &own, is_client, &before, HONEST);
             let got = outcome(&own, is_client, Some(new_key.clone()), new_end);
             self.check(
                 &format!("смена ключа, новый, стенд — {role}"),
@@ -441,10 +463,11 @@ impl Table {
                 "открыт",
             );
             if !is_client {
-                let has_place =
-                    own.memory.lock().expect("память").places == [new_key.clone()].into();
+                // Старое место дали до отзыва. Реестр и конец старых сеансов — код узла, не стенда.
+                let places = &own.memory.lock().expect("память").places;
+                let has_place = *places == [friend.clone(), new_key.clone()].into();
                 self.check(
-                    "смена ключа, место только новому",
+                    "смена ключа, новое место только новому",
                     has_place.to_string(),
                     "true",
                 );
@@ -473,7 +496,7 @@ impl Table {
                 };
                 let title = format!("сеанс вне профиля, {title}, стенд — {role}");
                 self.check(&title, got, "не профиль");
-                self.empty(&title, &own);
+                self.after(&title, &own, role == "клиент", NOTHING, HONEST);
             }
         }
     }
@@ -502,12 +525,13 @@ impl Table {
             let got = format!("{:?}", feed(&mut server, &record));
             self.check(&format!("запись сеанса, {title}"), got, want);
         }
+        self.after("запись сеанса, повтор", &own, false, NOTHING, HONEST);
         let own = node(self.bug);
         let mut server = Connection::from(own.server());
         let got = format!("{:?}", feed(&mut server, &sent));
         let title = "повтор чужого рукопожатия, стенд — сервер";
         self.check(title, got, "Err(DecryptError)");
-        self.empty(title, &own);
+        self.after(title, &own, false, NOTHING, HONEST);
     }
 
     /// Билеты и 0-RTT: пир всё это умеет и предлагает.
@@ -647,7 +671,8 @@ impl Table {
                     drop((client, server));
                 }
                 if number == 1 {
-                    self.empty(&format!("обрыв рукопожатия, стенд — {role}"), &own);
+                    let title = format!("обрыв рукопожатия, стенд — {role}");
+                    self.after(&title, &own, is_client, NOTHING, HONEST);
                 }
                 let (mut client, server) = ends();
                 let is_offered = client.early_data().is_some();
@@ -766,7 +791,8 @@ pub fn table(bug: Bug) -> usize {
         got,
         "NoCertificatesPresented",
     );
-    table.empty("клиент без ключа, стенд — сервер", &own);
+    let title = "клиент без ключа, стенд — сервер";
+    table.after(title, &own, false, NOTHING, HONEST);
 
     table.breaks();
     table.valid("после серии");
