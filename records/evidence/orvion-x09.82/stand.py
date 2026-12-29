@@ -234,6 +234,7 @@ def paced():
         f" новых частей {len(parts)}, до {parts[-1] / 1000:.1f} мс")
     say("  до:", before, "| после:", pressure())
     expect(code == 0 and len(times) == 500 and times[494] < 100_000, "порог 100 мс с паузами")
+    expect(parts[-1] < 100_000, "новая часть дольше 100 мс, с паузами")
     shutil.rmtree(WORK)
 
 
