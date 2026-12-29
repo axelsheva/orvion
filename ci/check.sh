@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Девять команд из docs/d2/a18-development.md#commands. Внутри машины СБ1 запускает ci/vm.sh, в песочнице — scripts/forgejo-ci-check.
-# check.sh <bundle или копия> <commit> <ошибка или none> [sb1 или sandbox]. Первая ошибка останавливает остальные команды.
-# sandbox пропускает только паспорт СБ1: система там другая. Команды и остальные сверки общие.
+# check.sh <bundle или копия> <commit> <ошибка или none> [sb1, sandbox или macos]. Первая ошибка останавливает остальные команды.
+# sandbox и macos пропускают только паспорт СБ1: система там другая. Команды и остальные сверки общие.
+# macos — прямо на Mac с ARM64: bash ci/check.sh . "$(git rev-parse HEAD)" none macos. В конце ещё вторые читатели образцов.
 set -euo pipefail
 bundle=$(realpath "$1"); commit=$2; defect=$3; mode=${4:-sb1}
-case $mode in sb1) export PATH="$HOME/.cargo/bin:$PATH" ;; sandbox) ;; *) echo "неизвестный режим" >&2; exit 2 ;; esac
+case $mode in sb1 | macos) export PATH="$HOME/.cargo/bin:$PATH" ;; sandbox) ;; *) echo "неизвестный режим" >&2; exit 2 ;; esac
 work=$(mktemp -d)
 filter=()  # только для намеренной ошибки filter
 trap 'rm -rf "$work"' EXIT
@@ -38,6 +39,8 @@ clean() {
 # Предупреждения самого Cargo не меняют код завершения, «-D warnings» их не ловит.
 quiet() { ! grep '^warning' "$work/out" || stop "команда $1: есть предупреждения"; echo "сверено: предупреждений нет"; }
 
+# Правка файла на месте: у sed -i в Linux и macOS разные аргументы.
+change() { sed "$1" "$2" > "$work/changed"; cat "$work/changed" > "$2"; }
 # Намеренная ошибка — отдельный коммит в копии, чтобы сверка дерева не сработала раньше.
 spoil() {
   local lib=crates/types/src/lib.rs t02=crates/integration-tests/tests/t02.rs
@@ -47,17 +50,17 @@ spoil() {
     warning) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        let unused = 1;\n    }\n}\n' >> $lib ;;
     test) printf '\n#[cfg(test)]\nmod defect {\n    #[test]\n    fn defect() {\n        panic!();\n    }\n}\n' >> $lib ;;
     edge) printf '\n[dev-dependencies]\nledger = { path = "../ledger" }\n' >> crates/types/Cargo.toml; cargo generate-lockfile ;;
-    notest) sed -i 's/#\[test\]/#[cfg(any())]/' $lib ;;
+    notest) change 's/#\[test\]/#[cfg(any())]/' $lib ;;
     # Число в копии уменьшают вместе с тестом: ответ обязана дать сверка здесь.
-    function) sed -i '/^    t02_refusal_b_first$/d' $t02; sed -i '/^t02 /s/ 16$/ 15/' ci/tests.txt ;;
-    case) sed -i 's/Point::Committed => \[2, 2, 3\],/Point::Committed => [2, 2, 4],/' $t02 ;;
+    function) change '/^    t02_refusal_b_first$/d' $t02; change '/^t02 /s/ 16$/ 15/' ci/tests.txt ;;
+    case) change 's/Point::Committed => \[2, 2, 3\],/Point::Committed => [2, 2, 4],/' $t02 ;;
     filter) filter=(no_such_test); return ;;
     lock) rm Cargo.lock ;;
-    stale) sed -i 's/^version = "0.1.0"/version = "0.1.1"/' Cargo.toml ;;
-    external) sed -i '/^shlex /d' ci/external.txt ;;
-    feature) sed -i 's/"alloc", /"alloc", "prebuilt-nasm", /' crates/format/Cargo.toml; cargo metadata --format-version 1 > /dev/null ;;
+    stale) change 's/^version = "0.1.0"/version = "0.1.1"/' Cargo.toml ;;
+    external) change '/^shlex /d' ci/external.txt ;;
+    feature) change 's/"alloc", /"alloc", "prebuilt-nasm", /' crates/format/Cargo.toml; cargo metadata --format-version 1 > /dev/null ;;
     crate) printf 'x' >> ci/crates/zeroize-1.9.2.crate ;;
-    channel) sed -i 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
+    channel) change 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
     version) rustup toolchain install 1.99.0 --no-self-update --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
     *) stop "неизвестная ошибка" ;;
   esac
@@ -76,8 +79,17 @@ passport() {
   dpkg-query -W > "$work/packages"; echo "пакетов $(wc -l < "$work/packages"), SHA-256 списка $(sha256sum < "$work/packages" | cut -d' ' -f1)"
 }
 
+# Только настоящий Mac с ARM64. Виртуальная машина и Rosetta не годятся.
+passport_macos() {
+  echo "== Паспорт среды, macOS ARM64"
+  date -u +%FT%TZ; sw_vers; uname -srm; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
+  same "система" "$(uname -sm)" "Darwin arm64"
+  same "виртуальная машина" "$(sysctl -n kern.hv_vmm_present)" 0
+  cc --version | sed -n 1p; ld -v 2>&1 | sed -n 1p; openssl version; python3 --version
+}
+
 check() {
-  if [ "$mode" = sb1 ]; then passport; else
+  if [ "$mode" = sb1 ]; then passport; elif [ "$mode" = macos ]; then passport_macos; else
     echo "== Песочница: паспорт СБ1 пропущен, образ СБ1 проверяет ci/vm.sh"
     date -u +%FT%TZ; grep PRETTY_NAME /etc/os-release; uname -srm
     cc --version | sed -n 1p; ld --version | sed -n 1p
@@ -107,7 +119,7 @@ check() {
   # Числа T02 стоят здесь: песочница берёт этот файл из базы, и копия их не ослабит.
   run 7 cargo test --locked -p integration-tests --test t02 -- --list; quiet 7
   same "T02, функций в списке" "$(grep -c ': test$' "$work/out")" 16
-  run 8 cargo test --locked -p integration-tests --test t02 -- --show-output "${filter[@]}"; quiet 8
+  run 8 cargo test --locked -p integration-tests --test t02 -- --show-output ${filter[@]+"${filter[@]}"}; quiet 8
   same "T02, итог" "$(sed -n 's/^\(test result: .*\); finished in .*/\1/p' "$work/out")" \
     "test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out"
   same "T02, матрица" "$(grep '^T02: случаев матрицы' "$work/out")" "T02: случаев матрицы 240"
@@ -116,6 +128,12 @@ check() {
   python3 ci/tests.py < "$work/out" || stop "команда 9: число тестов"
   run 9 cargo test --locked -p integration-tests compare -- --show-output; quiet 9
   grep -q '^ДП-07: пар [1-9]' "$work/out" || stop "ДП-07: число пар"
+  if [ "$mode" = macos ]; then
+    run 10 python3 -B records/evidence/orvion-x09.12/reader.py docs/d2 docs/d2/format-net-samples.json
+    grep -q '^проверок [1-9][0-9]*, ошибок 0,' "$work/out" || stop "команда 10: образцы сети"
+    run 11 python3 -B records/evidence/orvion-x09.15/reader.py docs/d2/format-move-samples.json
+    grep -q '^checks: [1-9][0-9]*, errors: 0$' "$work/out" || stop "команда 11: образцы переноса"
+  fi
   clean
   echo; echo "ВСЁ СОВПАЛО"
 }
