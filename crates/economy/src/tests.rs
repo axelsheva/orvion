@@ -515,6 +515,55 @@ fn accepted_at_the_edge() {
     assert_eq!(only(&run(&five(&zero, ALL)), "members"), ["members none"]);
 }
 
+/// То же для журнала: повторы, пределы и первая заявка.
+#[test]
+fn accepted_in_the_journal() {
+    // Повтор записи о синхронизации её не отменяет.
+    assert_eq!(
+        only(&run(&five(STAKES, "P1 P1 P2 P3 P4 P5")), "members"),
+        ["members 5 5"]
+    );
+    // Оператора называет первая заявка.
+    let out = run(&five(&format!("{STAKES}, P5 1000000000 O4"), ALL));
+    assert_eq!(only(&out, "member")[4], "member P5 O5 1");
+    // Верное возражение тоже занимает место: у A одна партия, второе не действует.
+    let journal = "launch\nclass cpu 1\nreceipt A cpu 1 3,57 -\nreceipt B cpu 1 3,57 9\nreceipt C cpu 1 3,57 9\n\
+                   objection A B cpu 1 9\nobjection A C cpu 1 9\n";
+    assert_eq!(
+        only(&run(journal), "points"),
+        ["points A 100", "points B 0", "points C 100"]
+    );
+    // Выборка — вся партия.
+    let out = with(
+        &[("batch 100", "batch 2")],
+        "launch\nclass cpu 1\nreceipt A cpu 1 1,2 -\n",
+    );
+    assert_eq!(only(&out, "points"), ["points A 2"]);
+    let long = "a".repeat(32);
+    let out = run(&format!(
+        "launch\nclass {long} 1\nreceipt {long} {long} 1 3,57 -\n"
+    ));
+    assert_eq!(only(&out, "points"), [format!("points {long} 100")]);
+}
+
+/// То же для событий: ноль, весь остаток и заметка внутри закрытия.
+#[test]
+fn accepted_events() {
+    let books = "state 100 0 60 0 40 0 0 0 0\n";
+    let after = |events: &str| last(&run(&format!("{books}{events}"))).to_string();
+    assert_eq!(after("charge c1 0 0\n"), "state 100 0 60 0 40 0 0 0 0 0");
+    assert_eq!(
+        after("charge c1 0 3\ncollect c1\n"),
+        "state 100 0 57 3 40 0 0 0 0 0"
+    );
+    assert_eq!(after("charge c1 60 0\n"), "state 100 30 0 0 40 0 0 30 0 0");
+    assert_eq!(after("seize 40\n"), "state 100 0 60 0 0 0 40 0 0 0");
+    assert_eq!(
+        after("close 10 0 0\n\n# note\nvalidator v1 1\n"),
+        "state 107 0 67 0 40 0 0 0 0 0"
+    );
+}
+
 /// MAX = 1000. Пул тогда тоже мал.
 const SMALL: [(&str, &str); 2] = [
     ("max 999999999999999999", "max 1000"),
@@ -588,6 +637,7 @@ fn refusals() {
         ("quota 1 7301 7301\n", "12 RANGE quota"),
         ("burned 1 2\n", "12 RANGE burned"),
         ("launch\nclass cpu 1\nclass cpu 2\n", "14 REPEAT class"),
+        ("launch\nclass cpu 1\nclass cpu 0\n", "14 RANGE class"),
         (
             "launch\nclass cpu 1\nreceipt A gpu 1 3,57 -\n",
             "14 REFERENCE receipt",
@@ -611,6 +661,7 @@ fn refusals() {
         ("objection B A cpu 1 101\n", "15 RANGE objection"),
         ("objection B A cpu 0 1\n", "15 RANGE objection"),
         ("objection A A cpu 1 1\n", "15 REFERENCE objection"),
+        ("objection A A cpu 1 101\n", "15 RANGE objection"),
         ("objection B A cpu 2 1\n", "15 REFERENCE objection"),
     ] {
         assert_eq!(

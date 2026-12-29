@@ -108,6 +108,18 @@ M = [
     ("сумма остатков больше MAX — OVERFLOW", "books.rs", "    books.check().map_err(first)?;\n", "    within(books.free + books.bound, profile.max).map_err(first)?;\n    books.check().map_err(first)?;\n"),
     ("quota launch берёт пул", "lib.rs", "supply(given).and_then(|s| years::quota(", "Ok(given.unwrap_or(profile.pool)).and_then(|s| years::quota("),
     ("названо слово вывода", "input.rs", '    "end",\n', '    "points",\n'),
+    # второй круг читателя
+    ("повтор synced отменяет запись", "input.rs", "            launch.synced.insert(key);\n", "            if !launch.synced.insert(key) {\n                launch.synced.remove(key);\n            }\n"),
+    ("оператор из последней заявки", "launch.rs", "members.insert(*key, (*operator,", "members.insert(*key, (launch.stakes.iter().rfind(|s| s.0 == *key).map_or(*operator, |s| s.2),"),
+    ("верное возражение предел не тратит", "launch.rs", "            proved.insert(receipt.key);\n", "            proved.insert(receipt.key);\n            *made -= 1;\n"),
+    ("выборка в целую партию отклонена", "input.rs", "value > 0 && value <= profile.batch", "value > 0 && value < profile.batch"),
+    ("сбор одной надбавки отклонён", "books.rs", "if fee == (0, 0) ||", "if fee.0 == 0 ||"),
+    ("нулевое списание отклонено", "books.rs", "        take(&mut self.free, base + extra)?;\n", "        if base + extra == 0 {\n            return Err(Code::State);\n        }\n        take(&mut self.free, base + extra)?;\n"),
+    ("весь остаток взять нельзя", "books.rs", "from.checked_sub(amount)", "from.checked_sub(amount).filter(|rest| *rest > 0 || amount == 0)"),
+    ("имя в 32 знака отклонено", "input.rs", "(1..=32).contains(&text.len())", "(1..=31).contains(&text.len())"),
+    ("заметка обрывает список закрытия", "input.rs", "if line.is_empty() || line.starts_with('#') {", "if line.is_empty() || line.starts_with('#') {\n        if *stage == place::CLOSE {\n            *stage = place::EVENT;\n        }"),
+    ("REPEAT раньше RANGE у класса", "input.rs", "            check(points > 0, Code::Range)?;\n", "            check(launch.classes.iter().all(|(known, _)| *known != class), Code::Repeat)?;\n            check(points > 0, Code::Range)?;\n"),
+    ("REFERENCE раньше RANGE у возражения", "input.rs", "            check(number > 0 && unit(&called), Code::Range)?;\n", "            check(by != key, Code::Reference)?;\n            check(number > 0 && unit(&called), Code::Range)?;\n"),
 ]
 
 
