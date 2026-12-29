@@ -57,8 +57,9 @@ def calls():
         say(f"намеренная ошибка «{name}»:", "поймана" if caught else "ПРОПУЩЕНА")
     # Новый журнал: каталог фиксируют в папке над ним раньше, чем в нём появятся файлы.
     code, text, trace = traced("write", WORK / "new", 1, 1, CALLS_IN=WORK)
-    expect(code == 0 and trace[0][:2] == ["fullfsync", str(WORK)], "папка над новым журналом не зафиксирована", trace[:2])
-    say("новый журнал: первой фиксируют папку над ним")
+    first = code == 0 and trace[0][:2] == ["fullfsync", str(WORK)]
+    expect(first, "папка над новым журналом не зафиксирована", trace[:2])
+    say("новый журнал, первой фиксируют папку над ним:", first)
     say("вызовов:", dict(counts))
     for call in ("create", "write", "fullfsync", "rename", "unlink"):
         expect(counts[call], "стенд не видит вызов", call)
@@ -71,6 +72,7 @@ def calls():
             code, text, trace = traced("write", WORK / "j", 1, 1, KILL_AT=f"{call}:{n}")
             expect(code == -9 and trace[-1][0] == call, "остановка не сработала", call, n, code)
             states[verdict(f"остановка {call} {n}", given + answers_of(text))] += 1
+            expect(not (WORK / "j/snapshot.tmp").exists(), "недописанный снимок остался", call, n)
     say("остановок процесса:", sum(states.values()), "что застали:", dict(states))
 
     torn = 0
@@ -118,8 +120,11 @@ def full():
 
     # Часть с копией (clone): APFS пишет в неё на новое место. Снимок Time Machine не проверен, от него ждём того же.
     # Поэтому запас внутри готовой части пропадает, и на полном диске журнал не запускается, пока место не освободят.
-    # Снимок журнала: место кончается ровно перед созданием его файла, когда часть 3 уже есть.
+    # Снимок журнала: место кончается перед первой записью в его файл. Файл уже создан, запуск обязан его убрать.
     stand.base()
+    fresh()
+    writes = [path for call, path, *_ in traced("write", WORK / "j", 1, 1)[2] if call == "write"]
+    before = next(n for n, path in enumerate(writes, 1) if path.endswith("/snapshot.tmp"))
     for case, copied in (("обычная часть", False), ("часть с копией", True), ("снимок журнала", False)):
         subprocess.run(["hdiutil", "create", "-quiet", "-size", "400m", "-fs", "APFS", "-volname", "orvion-x0985", WORK / "small.dmg"], check=True)
         subprocess.run(["hdiutil", "attach", "-quiet", "-nobrowse", "-mountpoint", small, WORK / "small.dmg"], check=True)
@@ -127,7 +132,7 @@ def full():
             if case == "снимок журнала":
                 subprocess.run(["cp", "-R", WORK / "base", small / "j"], check=True)
                 given = (WORK / "base.txt").read_text()
-                text, trace = traced("write", small / "j", 1, 1, FULL_AT="create:3", FULL_FILE=small / "fill")[1:]
+                text, trace = traced("write", small / "j", 1, 1, FULL_AT=f"write:{before}", FULL_FILE=small / "fill")[1:]
                 expect(trace[-1][1].endswith("/snapshot.tmp") and "part 3" in text, case, "не та точка", trace[-1])
             else:
                 given = answers_of(journal("write", small / "j", 1, 3)[1])
@@ -145,6 +150,7 @@ def full():
             inside, last = text.count("answer"), text.strip().splitlines()[-1]
             expect(last.startswith("error Disk") and "StorageFull" in last and (inside == 0) == copied, case, inside, last)
             state, checked = check(given)
+            expect(state == "unfinished=snapshot" or case != "снимок журнала", case, "недописанного снимка не было", state)
             expect("StorageFull" in checked if copied else checked.startswith("ok"), case, "запуск на полном диске", state, checked)
             say(f"полный диск, {case}: принято групп {inside}, затем «{last}»; запуск на полном диске: {state}, «{checked}»")
             (small / "fill").unlink()
