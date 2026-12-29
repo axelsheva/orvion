@@ -1,0 +1,676 @@
+//! Таблица «отказ × роль»: враждебный пир на `rustls` против стенда. Ожидания записаны до первого прогона.
+
+use crate::*;
+use rustls::HandshakeKind;
+use rustls::SignatureAlgorithm;
+use rustls::client::ResolvesClientCert;
+use rustls::crypto::SupportedKxGroup;
+use rustls::sign::Signer;
+use std::cell::Cell;
+use std::io::{Read, Write};
+
+thread_local!(static QUIET: Cell<bool> = const { Cell::new(false) });
+
+pub fn quiet<T>(work: impl FnOnce() -> T) -> T {
+    QUIET.set(true);
+    let result = work();
+    QUIET.set(false);
+    result
+}
+
+/// Ключ, который называет не свой открытый ключ или не свою схему.
+#[derive(Debug)]
+struct Liar {
+    real: Arc<dyn SigningKey>,
+    claimed: Key,
+    scheme: Option<SignatureScheme>,
+}
+
+#[derive(Debug)]
+struct LyingSigner(Box<dyn Signer>, Option<SignatureScheme>);
+
+impl SigningKey for Liar {
+    fn choose_scheme(&self, _: &[SignatureScheme]) -> Option<Box<dyn Signer>> {
+        use SignatureScheme::{ML_DSA_44, ML_DSA_65, ML_DSA_87};
+        let signer = self
+            .real
+            .choose_scheme(&[ML_DSA_44, ML_DSA_65, ML_DSA_87])?;
+        Some(Box::new(LyingSigner(signer, self.scheme)))
+    }
+
+    fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+        Some(SubjectPublicKeyInfoDer::from(&self.claimed[..]))
+    }
+
+    fn algorithm(&self) -> SignatureAlgorithm {
+        self.real.algorithm()
+    }
+}
+
+impl Signer for LyingSigner {
+    fn sign(&self, message: &[u8]) -> Result<Vec<u8>, Error> {
+        self.0.sign(message)
+    }
+
+    fn scheme(&self) -> SignatureScheme {
+        self.1.unwrap_or(self.0.scheme())
+    }
+}
+
+/// Пир принимает любой ключ и любую схему.
+#[derive(Debug)]
+struct Anyone {
+    is_raw: bool,
+}
+
+const SCHEMES: [SignatureScheme; 3] = [
+    SignatureScheme::ML_DSA_44,
+    SignatureScheme::ML_DSA_65,
+    SignatureScheme::ML_DSA_87,
+];
+
+impl ServerCertVerifier for Anyone {
+    fn verify_server_cert(
+        &self,
+        _: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
+        Ok(ServerCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        SCHEMES.to_vec()
+    }
+    fn requires_raw_public_keys(&self) -> bool {
+        self.is_raw
+    }
+}
+
+impl ClientCertVerifier for Anyone {
+    fn root_hint_subjects(&self) -> &[DistinguishedName] {
+        &[]
+    }
+    fn verify_client_cert(
+        &self,
+        _: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: UnixTime,
+    ) -> Result<ClientCertVerified, Error> {
+        Ok(ClientCertVerified::assertion())
+    }
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
+        Ok(HandshakeSignatureValid::assertion())
+    }
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        SCHEMES.to_vec()
+    }
+    fn requires_raw_public_keys(&self) -> bool {
+        self.is_raw
+    }
+}
+
+/// Клиент без ключа.
+#[derive(Debug)]
+struct Nobody;
+
+impl ResolvesClientCert for Nobody {
+    fn resolve(&self, _: &[&[u8]], _: &[SignatureScheme]) -> Option<Arc<CertifiedKey>> {
+        None
+    }
+    fn only_raw_public_keys(&self) -> bool {
+        true
+    }
+    fn has_certs(&self) -> bool {
+        false
+    }
+}
+
+/// Враждебный пир. Возобновление и 0-RTT у него включены всегда.
+struct Peer {
+    key: Arc<CertifiedKey>,
+    groups: Vec<&'static dyn SupportedKxGroup>,
+    suite: rustls::SupportedCipherSuite,
+    is_raw: bool,
+    has_key: bool,
+}
+
+impl Peer {
+    fn new(key: Arc<CertifiedKey>) -> Self {
+        Self {
+            key,
+            groups: vec![aws_lc_rs::kx_group::X25519MLKEM768],
+            suite: aws_lc_rs::cipher_suite::TLS13_AES_256_GCM_SHA384,
+            is_raw: true,
+            has_key: true,
+        }
+    }
+
+    fn honest(number: u8) -> Self {
+        let signer = signer(pkcs8(number));
+        Self::new(raw(public(&signer), signer))
+    }
+
+    fn liar(claimed: Key, real: Arc<dyn SigningKey>, scheme: Option<SignatureScheme>) -> Self {
+        let liar = Liar {
+            real,
+            claimed: claimed.clone(),
+            scheme,
+        };
+        Self::new(raw(claimed, Arc::new(liar)))
+    }
+
+    fn provider(&self) -> Arc<CryptoProvider> {
+        Arc::new(CryptoProvider {
+            cipher_suites: vec![self.suite],
+            kx_groups: self.groups.clone(),
+            ..aws_lc_rs::default_provider()
+        })
+    }
+
+    fn client_config(&self) -> Arc<ClientConfig> {
+        let resolver: Arc<dyn ResolvesClientCert> = if !self.has_key {
+            Arc::new(Nobody)
+        } else if self.is_raw {
+            Arc::new(AlwaysResolvesClientRawPublicKeys::new(self.key.clone()))
+        } else {
+            Arc::new(rustls::sign::SingleCertAndKey::from(self.key.clone()))
+        };
+        let mut config = ClientConfig::builder_with_provider(self.provider())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .expect("пир")
+            .dangerous()
+            .with_custom_certificate_verifier(Arc::new(Anyone {
+                is_raw: self.is_raw,
+            }))
+            .with_client_cert_resolver(resolver);
+        config.enable_early_data = true;
+        Arc::new(config)
+    }
+
+    fn client(&self) -> Connection {
+        ClientConnection::new(self.client_config(), name())
+            .expect("пир")
+            .into()
+    }
+
+    fn server_config(&self) -> Arc<ServerConfig> {
+        let builder = ServerConfig::builder_with_provider(self.provider())
+            .with_protocol_versions(&[&rustls::version::TLS13])
+            .expect("пир")
+            .with_client_cert_verifier(Arc::new(Anyone {
+                is_raw: self.is_raw,
+            }));
+        let mut config = if self.is_raw {
+            builder.with_cert_resolver(Arc::new(AlwaysResolvesServerRawPublicKeys::new(
+                self.key.clone(),
+            )))
+        } else {
+            builder.with_cert_resolver(Arc::new(rustls::sign::SingleCertAndKey::from(
+                self.key.clone(),
+            )))
+        };
+        config.max_early_data_size = 16_384;
+        Arc::new(config)
+    }
+
+    fn server(&self) -> Connection {
+        ServerConnection::new(self.server_config())
+            .expect("пир")
+            .into()
+    }
+}
+
+/// Чем кончилось рукопожатие для стенда. Строка — причина отказа или «открыт».
+fn outcome(node: &Node, is_client: bool, expected: Option<Key>, peer: Connection) -> String {
+    let mut peer = peer;
+    let mut own: Connection = if is_client {
+        node.client(expected.clone()).into()
+    } else {
+        node.server().into()
+    };
+    let result = if is_client {
+        pump(&mut own, &mut peer)
+    } else {
+        pump(&mut peer, &mut own)
+    };
+    match result {
+        Err((at_client, error)) if at_client == is_client => format!("отказ: {error:?}"),
+        Err((_, error)) => format!("отказ у пира: {error:?}"),
+        Ok(()) if own.is_handshaking() => "не окончено".into(),
+        Ok(()) => match node.accept(&own, expected.as_ref()) {
+            Ok(_) => "открыт".into(),
+            Err(why) => format!("отказ: {why}"),
+        },
+    }
+}
+
+const OWN_NUMBER: u8 = 1;
+const FRIEND: u8 = 2;
+const STRANGER: u8 = 3;
+
+fn node(bug: Bug) -> Node {
+    let mut node = Node::new(OWN_NUMBER);
+    node.members.insert(public(&signer(pkcs8(FRIEND))));
+    node.bug = bug;
+    node
+}
+
+struct Table {
+    bug: Bug,
+    wrong: usize,
+}
+
+impl Table {
+    fn check(&mut self, title: &str, got: String, want: &str) {
+        let is_right = if want == "открыт" {
+            got == want
+        } else {
+            got.contains(want)
+        };
+        self.wrong += usize::from(!is_right);
+        if !QUIET.get() {
+            let mark = if is_right {
+                "совпало"
+            } else {
+                "РАСХОЖДЕНИЕ"
+            };
+            println!("{mark}: {title}: {got}");
+        }
+    }
+
+    /// Прогнать пира в обеих ролях стенда. После отказа память узла обязана остаться пустой.
+    fn both(&mut self, title: &str, peer: &Peer, wants: [&str; 2], change: fn(&mut Node)) {
+        for (is_client, want) in [(true, wants[0]), (false, wants[1])] {
+            // Клиент ждёт ключ, который пир назвал: отказ обязан прийти от самого случая.
+            let mut node = node(self.bug);
+            change(&mut node);
+            let expected = Some(peer.key.cert[0].as_ref().to_vec());
+            let other = if is_client {
+                peer.server()
+            } else {
+                peer.client()
+            };
+            let got = outcome(&node, is_client, expected, other);
+            let role = if is_client {
+                "клиент"
+            } else {
+                "сервер"
+            };
+            self.check(&format!("{title}, стенд — {role}"), got, want);
+            let memory = node.memory.lock().expect("память");
+            if want != "открыт" {
+                let got = format!(
+                    "ключей {}, мест {}",
+                    memory.known.len(),
+                    memory.places.len()
+                );
+                self.check(
+                    &format!("{title}, стенд — {role}, память"),
+                    got,
+                    "ключей 0, мест 0",
+                );
+            }
+        }
+    }
+
+    /// Верный сеанс: ключ запомнен или место дано, а данные идут в обе стороны.
+    fn valid(&mut self, when: &str) {
+        let friend = Peer::honest(FRIEND);
+        let key = friend.key.cert[0].as_ref().to_vec();
+        let node_a = node(self.bug);
+        let got = outcome(&node_a, true, None, friend.server());
+        self.check(
+            &format!("верный сеанс {when}, стенд — клиент"),
+            got,
+            "открыт",
+        );
+        let node_b = node(self.bug);
+        let got = outcome(&node_b, false, None, friend.client());
+        self.check(
+            &format!("верный сеанс {when}, стенд — сервер"),
+            got,
+            "открыт",
+        );
+        let known = node_a.memory.lock().expect("память").known.contains(&key);
+        let place = node_b.memory.lock().expect("память").places.contains(&key);
+        let got = format!("ключ запомнен {known}, место дано {place}");
+        self.check(
+            &format!("верный сеанс {when}, память"),
+            got,
+            "запомнен true, место дано true",
+        );
+    }
+
+    fn keys(&mut self) {
+        // Чужой ключ: клиент ждёт друга, отвечает посторонний. Сервер постороннего пускает, но места не даёт.
+        let stranger = Peer::honest(STRANGER);
+        let friend = public(&signer(pkcs8(FRIEND)));
+        let own = node(self.bug);
+        let got = outcome(&own, true, Some(friend.clone()), stranger.server());
+        self.check("2. чужой ключ, стенд — клиент", got, OTHER);
+        let own = node(self.bug);
+        let got = outcome(&own, false, None, stranger.client());
+        self.check("2. чужой ключ, стенд — сервер", got, "открыт");
+        let places = own.memory.lock().expect("память").places.len();
+        self.check(
+            "2. чужой ключ, мест из резерва",
+            format!("мест {places}"),
+            "мест 0",
+        );
+
+        // Смена ключа: реестр назвал новый, старый отозван.
+        let mut own = node(self.bug);
+        own.revoked.insert(friend.clone());
+        let new = Peer::honest(4);
+        let new_key = new.key.cert[0].as_ref().to_vec();
+        own.members = [new_key.clone()].into();
+        let old = Peer::honest(FRIEND);
+        for (is_client, role) in [(true, "клиент"), (false, "сервер")] {
+            let end = |peer: &Peer| {
+                if is_client {
+                    peer.server()
+                } else {
+                    peer.client()
+                }
+            };
+            let got = outcome(&own, is_client, Some(friend.clone()), end(&old));
+            self.check(
+                &format!("смена ключа, старый, стенд — {role}"),
+                got,
+                REVOKED,
+            );
+            let got = outcome(&own, is_client, Some(new_key.clone()), end(&new));
+            self.check(
+                &format!("смена ключа, новый, стенд — {role}"),
+                got,
+                "открыт",
+            );
+        }
+        let has_place = own.memory.lock().expect("память").places == [new_key].into();
+        self.check(
+            "смена ключа, место только новому",
+            has_place.to_string(),
+            "true",
+        );
+    }
+
+    /// Билеты и 0-RTT: пир всё это умеет и предлагает.
+    fn resumption(&mut self) {
+        let peer = Peer::honest(FRIEND);
+        let own = node(self.bug);
+        let config = peer.server_config();
+        for number in 1..=2 {
+            let mut client: Connection = own.client(None).into();
+            let mut server: Connection = ServerConnection::new(config.clone()).expect("пир").into();
+            let result = pump(&mut client, &mut server);
+            let Connection::Client(inner) = &mut client else {
+                unreachable!()
+            };
+            let got = format!(
+                "{result:?}, {:?}, билетов {}, ранние данные {}",
+                inner.handshake_kind(),
+                inner.tls13_tickets_received(),
+                inner.early_data().is_some()
+            );
+            self.check(
+                &format!("7, 8. сеанс {number} с сервером, который выдаёт билеты"),
+                got,
+                "Ok(()), Some(Full), билетов 2, ранние данные false",
+            );
+        }
+
+        // Клиент берёт билет у щедрого сервера и несёт его стенду. Контроль: щедрый сервер билет и данные принимает.
+        let client_config = peer.client_config();
+        for (title, is_own, want) in [
+            (
+                "первый сеанс",
+                false,
+                "Some(Full), предложил false, получил \"\"",
+            ),
+            (
+                "контроль",
+                false,
+                "Some(Resumed), предложил true, получил \"рано\"",
+            ),
+            (
+                "стенд — сервер",
+                true,
+                "Some(Full), предложил true, получил \"\"",
+            ),
+            (
+                "стенд — сервер, второй билет",
+                true,
+                "Some(Full), предложил true, получил \"\"",
+            ),
+        ] {
+            let mut client = ClientConnection::new(client_config.clone(), name()).expect("пир");
+            let is_offered = client.early_data().is_some();
+            if let Some(mut early) = client.early_data() {
+                early.write_all("рано".as_bytes()).expect("ранние данные");
+            }
+            let mut client: Connection = client.into();
+            let mut server: Connection = if is_own {
+                own.server().into()
+            } else {
+                ServerConnection::new(config.clone()).expect("пир").into()
+            };
+            let result = pump(&mut client, &mut server);
+            let mut early = String::new();
+            let kind = server.handshake_kind();
+            if let Connection::Server(server) = &mut server {
+                if let Some(mut data) = server.early_data() {
+                    data.read_to_string(&mut early).expect("текст");
+                }
+                let mut rest = Vec::new();
+                let _ = server.reader().read_to_end(&mut rest);
+                early.push_str(&String::from_utf8_lossy(&rest));
+            }
+            let got = format!("{result:?}, {kind:?}, предложил {is_offered}, получил {early:?}");
+            self.check(&format!("7, 8. билет и 0-RTT, {title}"), got, want);
+            if is_own && let Connection::Client(client) = &client {
+                let got = format!("билетов {}", client.tls13_tickets_received());
+                self.check(&format!("7. стенд выдал, {title}"), got, "билетов 0");
+            }
+        }
+    }
+
+    /// Обрыв посреди рукопожатия и посреди сеанса: следа нет, следующий сеанс полный.
+    fn breaks(&mut self) {
+        let friend = Peer::honest(FRIEND);
+        for (is_client, role) in [(true, "клиент"), (false, "сервер")] {
+            let own = node(self.bug);
+            let mut mine: Connection = if is_client {
+                own.client(None).into()
+            } else {
+                own.server().into()
+            };
+            let mut other = if is_client {
+                friend.server()
+            } else {
+                friend.client()
+            };
+            // Одно направление один раз: рукопожатие начато и брошено.
+            let mut bytes = Vec::new();
+            if is_client {
+                mine.write_tls(&mut bytes).expect("буфер");
+                other.read_tls(&mut &bytes[..]).expect("буфер");
+            } else {
+                other.write_tls(&mut bytes).expect("буфер");
+                mine.read_tls(&mut &bytes[..]).expect("буфер");
+                mine.process_new_packets().expect("начало верное");
+            }
+            drop((mine, other));
+            let memory = own.memory.lock().expect("память");
+            let left = memory.known.len() + memory.places.len();
+            drop(memory);
+            self.check(
+                &format!("обрыв рукопожатия, стенд — {role}"),
+                format!("осталось {left}"),
+                "осталось 0",
+            );
+            for number in 1..=2 {
+                let mut mine: Connection = if is_client {
+                    own.client(None).into()
+                } else {
+                    own.server().into()
+                };
+                let mut other = if is_client {
+                    friend.server()
+                } else {
+                    friend.client()
+                };
+                let result = if is_client {
+                    pump(&mut mine, &mut other)
+                } else {
+                    pump(&mut other, &mut mine)
+                };
+                let got = format!("{result:?} {:?}", mine.handshake_kind());
+                self.check(
+                    &format!("после обрыва, сеанс {number}, стенд — {role}"),
+                    got,
+                    "Ok(()) Some(Full)",
+                );
+                // Конец сеанса без закрытия: соединение просто бросают.
+                assert!(mine.handshake_kind() != Some(HandshakeKind::Resumed));
+            }
+        }
+    }
+}
+
+/// Все случаи. Возвращает число расхождений.
+pub fn table(bug: Bug) -> usize {
+    let mut table = Table { bug, wrong: 0 };
+    table.valid("до серии");
+
+    let friend = public(&signer(pkcs8(FRIEND)));
+    let thief = signer(pkcs8(STRANGER));
+    let peer = Peer::liar(friend.clone(), thief, None);
+    table.both(
+        "1. неверная подпись при верном ключе",
+        &peer,
+        ["BadSignature"; 2],
+        |_| (),
+    );
+
+    table.keys();
+
+    let peer = Peer::honest(OWN_NUMBER);
+    table.both("3. ключ своего узла", &peer, [OWN; 2], |_| ());
+
+    let refused = "NoKxGroupsInCommon";
+    for (title, group) in [
+        ("X25519", aws_lc_rs::kx_group::X25519),
+        ("ML-KEM-768", aws_lc_rs::kx_group::MLKEM768),
+    ] {
+        let peer = Peer {
+            groups: vec![group],
+            ..Peer::honest(FRIEND)
+        };
+        table.both(
+            &format!("4. другая группа {title}"),
+            &peer,
+            [refused; 2],
+            |_| (),
+        );
+    }
+
+    let weak = signer(weak_pkcs8());
+    let weak_key = public(&weak);
+    let peer = Peer::liar(weak_key.clone(), weak.clone(), None);
+    table.both("5. подпись ML-DSA-44", &peer, [SCHEME; 2], |_| ());
+    let peer = Peer::liar(weak_key, weak.clone(), Some(SignatureScheme::ML_DSA_65));
+    let refused = "UnsupportedSignatureAlgorithm";
+    table.both(
+        "5. ML-DSA-44 под номером ML-DSA-65",
+        &peer,
+        [refused; 2],
+        |_| (),
+    );
+    let peer = Peer::liar(friend, weak, Some(SignatureScheme::ML_DSA_65));
+    table.both(
+        "5. подпись ML-DSA-44 при ключе ML-DSA-65",
+        &peer,
+        ["BadSignature"; 2],
+        |_| (),
+    );
+
+    table.resumption();
+
+    let peer = Peer::honest(FRIEND);
+    table.both(
+        "отозванный ключ",
+        &peer,
+        [REVOKED; 2],
+        |node| {
+            node.revoked.insert(public(&signer(pkcs8(FRIEND))));
+        },
+    );
+    let peer = Peer {
+        suite: aws_lc_rs::cipher_suite::TLS13_AES_128_GCM_SHA256,
+        ..Peer::honest(FRIEND)
+    };
+    table.both("другой шифр", &peer, ["NoCipherSuitesInCommon"; 2], |_| ());
+    let peer = Peer {
+        is_raw: false,
+        ..Peer::honest(FRIEND)
+    };
+    let refused = "IncorrectCertificateTypeExtension";
+    table.both(
+        "сертификат вместо сырого ключа",
+        &peer,
+        [refused; 2],
+        |_| (),
+    );
+    let own = node(bug);
+    let peer = Peer {
+        has_key: false,
+        ..Peer::honest(FRIEND)
+    };
+    let got = outcome(&own, false, None, peer.client());
+    table.check(
+        "клиент без ключа, стенд — сервер",
+        got,
+        "NoCertificatesPresented",
+    );
+
+    table.breaks();
+    table.valid("после серии");
+    table.wrong
+}
+
+fn weak_pkcs8() -> Vec<u8> {
+    use ::aws_lc_rs::signature::{ML_DSA_44_SIGNING, PqdsaKeyPair};
+    let pair = PqdsaKeyPair::from_seed(&ML_DSA_44_SIGNING, &[9; 32]).expect("затравка TEST");
+    pair.to_pkcs8().expect("PKCS#8").as_ref().to_vec()
+}
