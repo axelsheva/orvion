@@ -1,0 +1,186 @@
+== Паспорт среды, macOS ARM64
+2026-12-29T01:52:36Z
+ProductName:		macOS
+ProductVersion:		27.3.1
+BuildVersion:		26C91
+Darwin 27.3.0 arm64
+Apple M4
+10
+25769803776
+сверено: система: Darwin arm64
+сверено: виртуальная машина: 0
+Apple clang version 21.0.0 (clang-2100.3.34.2)
+@(#)PROGRAM:ld PROJECT:ld-27037.1
+OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+Python 3.11.18
+сверено: commit: 73ffe2cfd0ad60ca6397484edda0a705a108bf03
+намеренная ошибка: function
+намеренная ошибка: function
+
+ ci/tests.txt                          | 2 +-
+ crates/integration-tests/tests/t02.rs | 1 -
+ 2 files changed, 1 insertion(+), 2 deletions(-)
+diff --git a/ci/tests.txt b/ci/tests.txt
+index 5ae671c..68fcd1c 100644
+--- a/ci/tests.txt
++++ b/ci/tests.txt
+@@ -7 +7 @@ p0 tests/p0.rs 19
+-t02 tests/t02.rs 16
++t02 tests/t02.rs 15
+diff --git a/crates/integration-tests/tests/t02.rs b/crates/integration-tests/tests/t02.rs
+index bdb9127..ee34ed4 100644
+--- a/crates/integration-tests/tests/t02.rs
++++ b/crates/integration-tests/tests/t02.rs
+@@ -580 +579,0 @@ cases! {
+-    t02_refusal_b_first
+сверено: дерево и Cargo.lock не изменились
+сверено: канал в rust-toolchain.toml: channel = "1.100.1"
+
+== Команда 1: rustc -Vv
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+код 0
+сверено: rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+
+== Команда 1: cargo --version
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+код 0
+сверено: cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+
+== Команда 1: rustfmt --version
+rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+код 0
+сверено: rustfmt: rustfmt 1.11.0-stable (20ddd01716 2026-11-25)
+
+== Команда 1: cargo clippy --version
+clippy 0.1.100 (20ddd01716 2026-11-25)
+код 0
+сверено: clippy: clippy 0.1.100 (20ddd01716 2026-11-25)
+
+== Команда 2: cargo fetch --locked
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking getrandom v0.4.4 (registry `orvion/ci/crates`)
+   Unpacking r-efi v7.2.0 (registry `orvion/ci/crates`)
+   Unpacking cfg-if v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+код 0
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 3: cargo metadata --locked --format-version 1
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking cfg-if v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+   Unpacking getrandom v0.4.4 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking r-efi v7.2.0 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+код 0
+пакетов 6, прямых связей 9, внешних пакетов 14, ошибок 0
+
+== Команда 4: cargo fmt --all -- --check
+код 0
+
+== Команда 5: cargo build --workspace --locked
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+   Compiling libc v0.2.192
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling pkg-config v0.3.34
+   Compiling dunce v1.0.5
+   Compiling types v0.1.0 (orvion/crates/types)
+   Compiling aws-lc-rs v1.20.0
+   Compiling ledger v0.1.0 (orvion/crates/ledger)
+   Compiling zeroize v1.9.2
+   Compiling simulator v0.1.0 (orvion/crates/simulator)
+   Compiling jobserver v0.1.36
+   Compiling cc v1.16.0
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+   Compiling cmake v0.1.58
+   Compiling aws-lc-sys v0.48.0
+   Compiling format v0.1.0 (orvion/crates/format)
+   Compiling store v0.1.0 (orvion/crates/store)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.95s
+код 0
+сверено: предупреждений нет
+сверено: дерево и Cargo.lock не изменились
+
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+   Unpacking aws-lc-rs v1.20.0 (registry `orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `orvion/ci/crates`)
+    Checking types v0.1.0 (orvion/crates/types)
+    Checking zeroize v1.9.2
+    Checking aws-lc-sys v0.48.0
+    Checking ledger v0.1.0 (orvion/crates/ledger)
+    Checking simulator v0.1.0 (orvion/crates/simulator)
+    Checking aws-lc-rs v1.20.0
+    Checking integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Checking format v0.1.0 (orvion/crates/format)
+    Checking store v0.1.0 (orvion/crates/store)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.54s
+код 0
+сверено: предупреждений нет
+
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+   Compiling integration-tests v0.1.0 (orvion/crates/integration-tests)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.67s
+     Running tests/t02.rs (target/debug/build/integration-tests/3f27e0b0113b61d3/out/t02-3f27e0b0113b61d3)
+t02_commit_a_first: test
+t02_commit_a_first_o1: test
+t02_commit_a_first_o2: test
+t02_commit_b_first: test
+t02_commit_b_first_o1: test
+t02_commit_b_first_o2: test
+t02_deadline_a_first: test
+t02_deadline_a_first_o1: test
+t02_deadline_a_first_o2: test
+t02_deadline_b_first: test
+t02_deadline_b_first_o1: test
+t02_deadline_b_first_o2: test
+t02_process_stops: test
+t02_refusal_a_first: test
+t02_stop_matrix: test
+
+15 tests, 0 benchmarks
+код 0
+сверено: предупреждений нет
+СТОП: T02, функций в списке: ожидалось «16», получено «15»
