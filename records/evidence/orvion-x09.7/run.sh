@@ -20,31 +20,46 @@ cmp coverage.tsv "$work/coverage.tsv"
 echo "== опубликованные ответы"
 (cd second && python3 published.py)
 
-# Намеренная ошибка в каждой программе: сравнение обязано её поймать.
+# Намеренная ошибка в каждой программе: сравнение обязано её поймать хотя бы на одной половине.
+# Ответы испорченной программы сравнивают с ответами другой, не испорченной.
+different() {
+  python3 compare.py "$work/$1.jsonl" "$2" "$3" > "$work/defect.txt" && { echo 0; return; }
+  grep -q '^всего' "$work/defect.txt" || { echo "СТОП: сравнение не прошло: $2" >&2; exit 1; }
+  sed -n 's/^всего .*различных \([0-9]*\)$/\1/p' "$work/defect.txt"
+}
 caught() {
-  if python3 compare.py "$work/half2.jsonl" "$work/$1" "$work/$2" > "$work/defect.txt"; then
-    echo "СТОП: намеренная ошибка не поймана: $3"; exit 1
-  fi
-  echo "поймана: $3 — $(grep '^всего' "$work/defect.txt")"
+  [ $(($2 + $3)) -gt 0 ] || { echo "СТОП: намеренная ошибка не поймана: $1"; exit 1; }
+  echo "поймана: $1 — различий: половина 1 — $2, половина 2 — $3"
 }
 spoil() {
-  grep -qF "$1" second/second.py || { echo "СТОП: нет строки для ошибки: $1"; exit 1; }
   python3 - "$1" "$2" second/second.py "$work/spoiled.py" <<'PY'
 import sys
 old, new, source, target = sys.argv[1:]
 text = open(source, encoding="utf-8").read()
-open(target, "w", encoding="utf-8").write(text.replace(old, new, 1))
+if text.count(old) != 1:
+    sys.exit("СТОП: нет ровно одной строки для ошибки: " + old)
+open(target, "w", encoding="utf-8").write(text.replace(old, new))
 PY
-  python3 "$work/spoiled.py" "$work/half2.jsonl" "$work/spoiled.jsonl"
+  for half in half1 half2; do python3 "$work/spoiled.py" "$work/$half.jsonl" "$work/spoiled-$half.jsonl"; done
 }
 echo "== намеренные ошибки"
 spoil '2: "Standard"' '2: "Standart"'
-caught half2-first.jsonl spoiled.jsonl "вторая программа, поле"
-spoil 'raise Refusal("лишнее")' 'raise Refusal("обрыв")'
-caught half2-first.jsonl spoiled.jsonl "вторая программа, отказ"
+one=$(different half1 "$work/half1-first.jsonl" "$work/spoiled-half1.jsonl")
+two=$(different half2 "$work/half2-first.jsonl" "$work/spoiled-half2.jsonl")
+caught "вторая программа, поле" "$one" "$two"
+spoil 'raise Refusal("лишнее")
+    return value' 'raise Refusal("обрыв")
+    return value'
+one=$(different half1 "$work/half1-first.jsonl" "$work/spoiled-half1.jsonl")
+two=$(different half2 "$work/half2-first.jsonl" "$work/spoiled-half2.jsonl")
+caught "вторая программа, отказ" "$one" "$two"
 for defect in field refusal; do
-  DEFECT=$defect bash first/answer.sh "$work/half2.jsonl" "$work/spoiled.jsonl"
-  caught spoiled.jsonl half2-second.jsonl "первая программа, $defect"
+  for half in half1 half2; do
+    DEFECT=$defect bash first/answer.sh "$work/$half.jsonl" "$work/spoiled-$half.jsonl"
+  done
+  one=$(different half1 "$work/spoiled-half1.jsonl" "$work/half1-second.jsonl")
+  two=$(different half2 "$work/spoiled-half2.jsonl" "$work/half2-second.jsonl")
+  caught "первая программа, $defect" "$one" "$two"
 done
 
 echo "== суммы SHA-256"
