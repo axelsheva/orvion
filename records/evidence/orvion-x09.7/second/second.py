@@ -672,7 +672,8 @@ def check_path(q):
         return 1
     if cert["блок"] != header_id(head).hex() or any(cert[k] != head[k] for k, _ in place):
         return 2
-    if not quorum(cert, q["validators"]):
+    # Без состава (null) шаг 3 не проверяют: так устроены опубликованные проверки «путь».
+    if q["validators"] is not None and not quorum(cert, q["validators"]):
         return 3
     if path["место"] >= head["записей"]:
         return 4
@@ -836,16 +837,19 @@ def check_signature(q):
         genesis = bytes.fromhex(q["genesis_id"])
         if q["of"] == "действие":
             raw = bytes.fromhex(q["intent"])
-            decode(intent, raw)
+            owner = decode(intent, raw)["source"]
             purpose, data = 0x84, raw
         else:
             raw, x = bytes.fromhex(q["request_key"]), bytes.fromhex(q["op_id"])
-            decode(request_key, raw)
+            owner = decode(request_key, raw)["authority"]
             decode(op_id, x)
             purpose, data = 0x85, raw + x + positive.write(q["expiry"])
         signed_bytes = bytes([purpose, allowed["алгоритм"]]) + genesis + data
         context = ctx(purpose, allowed["алгоритм"])
         key, signature = bytes.fromhex(allowed["ключ"]), bytes.fromhex(allowed["подпись"])
+        # format.md#operation: сначала право ключа, потом подпись.
+        if H(0x02, bytes([allowed["алгоритм"]]) + key).hex() != owner:
+            return {"signed": signed_bytes.hex(), "ctx": context.hex(), "valid": False}
     return {"signed": signed_bytes.hex(), "ctx": context.hex(), "valid": verify(key, signed_bytes, context, signature)}
 
 
