@@ -1,0 +1,10 @@
+[package]
+name = "roots"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+krypton-crypto.workspace = true
+krypton-zk.workspace = true
