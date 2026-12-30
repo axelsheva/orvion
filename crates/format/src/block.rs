@@ -1,5 +1,6 @@
 //! Голоса, сертификаты, блок и подтверждение по X: docs/d2/format.md#votes, docs/d2/format.md#block.
 
+use crate::moves::{CheckedEntry, CopiesEntry, MovingEntry};
 use crate::record::{
     Algorithm, Hash, Intent, Number, OpId, Permit, Positive, Record, RequestKey, Signature, Spot,
     Version,
@@ -144,12 +145,15 @@ record! {
 }
 
 variant! {
-    /// Вход блока. Код 16 описан в docs/d2/format-net.md#registry, коды 17–19 дают отказ.
+    /// Вход блока. Код 16 описан в docs/d2/format-net.md#registry, коды 17–19 — в docs/d2/format-move.md#inputs.
     Entry {
         1 Submit(Box<Submit>) "подача",
         2 Status(Box<Status>) "статус",
         3 Confirm(Box<Confirm>) "подтверждение",
         16 Ready(Box<ReadyEntry>) "готовность",
+        17 Checked(Box<CheckedEntry>) "снимок сверен",
+        18 Moving(Box<MovingEntry>) "готовность к переносу",
+        19 Copies(Box<CopiesEntry>) "копии проверены",
     }
 }
 

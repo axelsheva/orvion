@@ -1,8 +1,9 @@
-//! Байты записей ядра P1: docs/d2/format.md, сети и реестра: docs/d2/format-net.md. Чтение и запись — функции [`read`] и [`write`].
+//! Байты записей ядра P1: docs/d2/format.md, сети и реестра: docs/d2/format-net.md, переноса: docs/d2/format-move.md. Чтение и запись — функции [`read`] и [`write`].
 //!
 //! Чтение проверяет только сами байты. Чего оно не проверяет: docs/d2/format.md#not-read.
 
 pub mod block;
+pub mod moves;
 pub mod net;
 pub mod node;
 pub mod proof;
@@ -14,6 +15,8 @@ mod wire;
 
 #[cfg(test)]
 mod json;
+#[cfg(test)]
+mod move_samples;
 #[cfg(test)]
 mod net_samples;
 #[cfg(test)]
@@ -79,6 +82,11 @@ kinds! {
     net::AddressMessage,
     net::SourceMessage,
     net::SliceQuestion,
+    moves::CheckedMessage,
+    moves::MovingMessage,
+    moves::CopyMessage,
+    Valid<moves::SnapshotHead>,
+    Valid<moves::Element>,
 }
 
 /// Прочитать ровно одну запись. Её вид знает вызывающий.

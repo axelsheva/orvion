@@ -6,6 +6,8 @@ use crate::block::{
     Signed, Vote,
 };
 use crate::json::Json;
+use crate::move_samples::{SHUFFLED, move_refusals, move_samples};
+use crate::moves::{Element, SnapshotHead};
 use crate::net::{Agree, Class, Hello, Message};
 use crate::net_samples::net_samples;
 use crate::node::{Boundary, NodeFrame};
@@ -18,6 +20,8 @@ use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
 use types::Label;
 
 pub type Reading = Result<(Json, Vec<u8>), Refusal>;
+/// Байты верной записи и её чтение.
+pub type Good = (Vec<u8>, fn(&[u8]) -> Reading);
 
 fn attempt<T: Kind>(bytes: &[u8]) -> Reading {
     read::<T>(bytes).map(|value| (value.show(), write(&value)))
@@ -50,7 +54,9 @@ pub fn reader(kind: &str) -> fn(&[u8]) -> Reading {
         "граница" => attempt::<Boundary>,
         "запись журнала" => attempt::<VoteFrame>,
         "genesis" => attempt::<Valid<Genesis>>,
-        "вход готовности" => {
+        "элемент снимка" => attempt::<Valid<Element>>,
+        "голова снимка" => attempt::<Valid<SnapshotHead>>,
+        "вход готовности" | "вход" => {
             |bytes| wire::read::<Entry>(bytes).map(|value| (value.show(), wire::write(&value)))
         }
         "приветствие" => attempt::<Hello>,
@@ -93,15 +99,20 @@ pub fn answer<T>(reading: &Result<T, Refusal>) -> &'static str {
 
 #[test]
 fn every_sample_has_its_length_fields_and_bytes() {
-    for (file, count) in [(samples(), 59), (vote_samples(), 49), (net_samples(), 78)] {
+    for (file, count) in [
+        (samples(), 59),
+        (vote_samples(), 49),
+        (net_samples(), 78),
+        (move_samples(), 103),
+    ] {
         let samples = file.at("образцы").map();
         assert_eq!(samples.len(), count);
         for (name, sample) in samples {
             let bytes = sample.at("hex").hex();
             assert_eq!(bytes.len(), sample.at("длина").number(), "{name}");
             let (fields, again) = reader(sample.at("вид").text())(&bytes).expect(name);
-            if name == "К6 запись адреса" {
-                // «адреса» в файле показаны последними, а в байтах стоят сразу после ключа.
+            if name == "К6 запись адреса" || SHUFFLED.contains(&name.as_str()) {
+                // «адреса» в файле показаны последними, а в байтах стоят сразу после ключа. Так же и поля намерений переноса.
                 assert_eq!(fields.sorted(), sample.at("поля").sorted());
             } else {
                 assert_eq!(&fields, sample.at("поля"), "{name}");
@@ -118,23 +129,33 @@ fn compare_edits(samples: &Json, file: &Json, expected_count: usize) {
     for (name, edits) in file.at("правки").map() {
         let sample = samples.at("образцы").at(name);
         let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
-        for edit in edits.list() {
-            let [field, at, cut, put, length, expected] = edit.list() else {
-                panic!("{name}: шесть полей у правки")
-            };
-            let (at, mut bad) = (at.number(), good.clone());
-            bad.splice(at..at + cut.number(), put.hex());
-            assert_eq!(bad.len(), length.number(), "{name}");
-            let reading = read(&bad);
-            let place = format!("{name}: {} {at} {}", field.text(), put.text());
-            assert_eq!(answer(&reading), expected.text(), "{place}");
-            if let Ok((_, again)) = reading {
-                assert_eq!(again, bad, "{place}");
-            }
-            count += 1;
-        }
+        count += compare_edits_of(name, &good, read, edits);
     }
     assert_eq!(count, expected_count);
+}
+
+/// Правки одной записи. Возвращает их число.
+pub fn compare_edits_of(
+    name: &str,
+    good: &[u8],
+    read: fn(&[u8]) -> Reading,
+    edits: &Json,
+) -> usize {
+    for edit in edits.list() {
+        let [field, at, cut, put, length, expected] = edit.list() else {
+            panic!("{name}: шесть полей у правки")
+        };
+        let (at, mut bad) = (at.number(), good.to_vec());
+        bad.splice(at..at + cut.number(), put.hex());
+        assert_eq!(bad.len(), length.number(), "{name}");
+        let reading = read(&bad);
+        let place = format!("{name}: {} {at} {}", field.text(), put.text());
+        assert_eq!(answer(&reading), expected.text(), "{place}");
+        if let Ok((_, again)) = reading {
+            assert_eq!(again, bad, "{place}");
+        }
+    }
+    edits.list().len()
 }
 
 #[test]
@@ -145,12 +166,13 @@ fn every_damaged_sample_gets_the_expected_answer() {
     compare_edits(&vote_samples(), &votes, 1_546);
     let net = Json::read(include_str!("../../../docs/d2/format-net-refusals.json"));
     compare_edits(&net_samples(), &net, 3_271);
+    compare_edits(&move_samples(), &move_refusals(), 1_662);
 }
 
 /// Обрыв в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.
 #[test]
 fn no_byte_is_ignored_and_no_value_has_a_second_form() {
-    let files = [samples(), vote_samples(), net_samples()];
+    let files = [samples(), vote_samples(), net_samples(), move_samples()];
     for (name, sample) in files.iter().flat_map(|file| file.at("образцы").map()) {
         let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
         // Внутри ключей и подписей разбора нет: у длинных записей берут каждый 17-й байт.
@@ -457,7 +479,7 @@ fn every_code_has_the_byte_of_the_description() {
     assert_eq!(first(Posting::Cancel(moved())), 4);
 }
 
-/// Коды без описания байтов этот читатель не принимает. Записи 11 и 12 и 20–30, входы 17–19 заняты, но байтов у них нет.
+/// Коды без описания байтов этот читатель не принимает. Записи 11 и 12 заняты, но байтов у них нет.
 #[test]
 fn codes_of_other_formats_are_refused() {
     let mut frame = write(&sample::<NodeFrame>("запись журнала: снимок"));
@@ -481,11 +503,11 @@ fn codes_of_other_formats_are_refused() {
         );
     }
     let mut record = write(&sample::<Record>("запись KA 101 HEIGHT"));
-    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=10 | 13..=19)) {
+    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=10 | 13..=30)) {
         record[13] = kind;
         assert_eq!(read::<Record>(&record), Err(Refusal::Code), "запись {kind}");
     }
-    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=3 | 16)) {
+    for kind in (0..=255).filter(|kind| !matches!(kind, 1..=3 | 16..=19)) {
         assert_eq!(
             wire::read::<Entry>(&[kind]),
             Err(Refusal::Code),

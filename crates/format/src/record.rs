@@ -1,6 +1,7 @@
 //! Операция, запрос и запись роли: docs/d2/format.md#operation, docs/d2/format.md#record.
 
-use crate::registry::{Cancel, Checkpoint, Close, Freeze, Handover, Plan, ReadyRecord};
+use crate::moves::{self, PlanRecord};
+use crate::registry::{Cancel, Checkpoint, Close, Freeze, Handover, ReadyRecord};
 use crate::wire::{List, Num, Refusal, Rule, Valid, code, only, record, variant};
 use types::{Label, MAX};
 
@@ -203,7 +204,8 @@ record! {
 }
 
 variant! {
-    /// Вид записи. Коды 13–19 описаны в docs/d2/format-net.md#registry, коды 11, 12 и 20–30 дают отказ.
+    /// Вид записи. Коды 13–19 описаны в docs/d2/format-net.md#registry, коды 20–30 — в docs/d2/format-move.md#records.
+    /// Коды 11 и 12 дают отказ.
     Content {
         1 Bind(Box<Bind>) "BIND",
         2 Link(Box<Link>) "LINK",
@@ -215,13 +217,24 @@ variant! {
         8 Height(Height) "HEIGHT",
         9 Outcome(Box<Outcome>) "RESULT",
         10 Apply(Box<Apply>) "APPLY",
-        13 Plan(Box<Plan>) "PLAN",
+        13 Plan(Box<PlanRecord>) "PLAN",
         14 Close(Box<Close>) "CLOSE",
         15 Ready(Box<ReadyRecord>) "READY",
         16 Handover(Box<Handover>) "HANDOVER",
         17 Checkpoint(Box<Checkpoint>) "POINT",
         18 Freeze(Freeze) "FREEZE",
         19 Cancel(Cancel) "CANCEL",
+        20 Map(Box<moves::Map>) "MAP",
+        21 MoveCancel(moves::MoveCancel) "MOVE_CANCEL",
+        22 Window(Box<moves::Window>) "WINDOW",
+        23 NoPlan(Box<moves::NoPlan>) "NOPLAN",
+        24 Copies(Box<moves::Copies>) "COPIES",
+        25 Shut(Box<Valid<moves::Shut>>) "SHUT",
+        26 Border(Box<moves::Border>) "BORDER",
+        27 Moved(Box<moves::Moved>) "MOVED",
+        28 Reopen(Box<moves::Reopen>) "REOPEN",
+        29 WindowEnd(Box<moves::WindowEnd>) "WINDOW_END",
+        30 Open(Box<Valid<moves::Open>>) "OPEN",
     }
     /// Ссылка на запись.
     Ground {

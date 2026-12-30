@@ -12,7 +12,7 @@ use types::{Label, MAX};
 pub const GENESIS_MAX: usize = 16_777_216;
 
 code! {
-    /// В записи PLAN сейчас читают только смену состава.
+    /// План другого вида — `MovePlan`.
     ChangeKind { 1 Change "смена состава", }
     PlanKind { 1 Change "смена состава", 2 Move "перенос", }
     PlanState { 1 Planned "план", 2 Ready "готовность", 3 Passed "передан", 4 Cancelled "отменён", }

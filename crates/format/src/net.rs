@@ -4,6 +4,10 @@ use crate::block::{
     Block, Confirmation, Index, Proposal, Quorum, Round, RoundCertificate, Source, Status, Submit,
     Time, Vote, certified,
 };
+use crate::moves::{
+    AskSnapshot, IndexedChecked, IndexedCopy, IndexedMoving, Load, PartAnswer, PartRequest,
+    SnapshotAnswer,
+};
 use crate::node::Decided;
 use crate::record::{
     Algorithm, Content, Hash, Nothing, Number, OpId, Permit, Position, Positive, PublicKey,
@@ -321,6 +325,7 @@ proof_of! {
     ApplyProof: Apply;
     AnswerProof: Bind | Link | Deny | Read;
     CheckpointProof: Checkpoint;
+    MoveProof: Plan | Border | Map | Moved | MoveCancel | WindowEnd;
 }
 
 pub type Pairs = Valid<List<Pair, 1, 64>>;
@@ -515,6 +520,9 @@ methods! {
     16 Block(Box<Valid<Block>>) "тело блока", K1, Must;
     17 Ready(Box<IndexedReady>) "готовность", K1, Never;
     18 Offence(Offence) "нарушение", K1, Never;
+    19 Checked(Box<IndexedChecked>) "снимок сверен", K1, Never;
+    20 Moving(Box<IndexedMoving>) "готовность к переносу", K1, Never;
+    21 Copy(Box<IndexedCopy>) "копия проверена", K1, Never;
     30 Prepare(Box<Preparation>) "подготовка", K2, Never;
     31 Testify(Box<Testimony>) "свидетельство", K2, May;
     32 AskOutcome(Box<Testimony>) "запрос итога", K2, Never;
@@ -538,6 +546,12 @@ methods! {
     77 Checkpoint(CheckpointAnswer) "точка", K4, Must;
     78 AskKey(KeyRequest) "запрос ключа", K4, Never;
     79 Key(KeyAnswer) "ключ", K4, Must;
+    80 Move(Box<Valid<MoveProof>>) "запись переноса", K4, Never;
+    81 Load(Box<Load>) "отчёт о нагрузке", K4, Never;
+    90 AskSnapshot(AskSnapshot) "запрос снимка", K5, Never;
+    91 Snapshot(SnapshotAnswer) "снимок", K5, Must;
+    92 AskPart(PartRequest) "запрос части", K5, Never;
+    93 Part(PartAnswer) "часть", K5, Must;
     94 Relayed(Relayed) "пересылаемые данные", K5, Never;
     110 Address(Box<SignedAddress>) "запись адреса", K6, Never;
     111 AskRelay(RelayRequest) "запрос пересылки", K6, Never;
