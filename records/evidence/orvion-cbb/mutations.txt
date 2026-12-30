@@ -7,3 +7,4 @@
 поймана: drop-does-not-wait —     tests::full_size_part_on_real_files    tests::spare_part_of_real_files
 поймана: thread-error-is-lost —     tests::spare_part_of_real_files
 поймана: short-spare —     tests::real_files_match_the_model    tests::spare_part_of_real_files
+поймана: foreign-file-removed —     tests::spare_part_of_real_files

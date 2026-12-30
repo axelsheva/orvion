@@ -83,8 +83,8 @@ def verdict(name, given):
     return state
 
 
-def strace(*options):
-    return ["strace", "-qq", "-y", "-e", f"trace={CALLS}", *options]
+def strace(*options, calls=CALLS):
+    return ["strace", "-qq", "-y", "-e", f"trace={calls}", *options]
 
 
 def threads(trace):
@@ -104,7 +104,8 @@ def threads(trace):
             if text.startswith("rename(") and f"/{SPARE}" in text:
                 waited &= done == 1
                 groups = 0
-            if text.startswith("openat(") and f"/{SPARE}" in text and groups is not None:
+            # Смотрят, когда главный создал поток. Файл поток открывает позже, и это время случайно.
+            if text.startswith("clone") and thread == main and groups is not None:
                 later = groups == 2
             if text.endswith("<unfinished ...>"):
                 open_[thread] = text.removesuffix("<unfinished ...>")
@@ -153,7 +154,7 @@ SPARE_ORDER = CREATE(SPARE) * 2
 
 def order(skip=""):
     fresh()
-    code, text = journal("write", WORK / "j", 1, 1, prefix=strace("-f", "-o", WORK / "trace"), SKIP=skip)
+    code, text = journal("write", WORK / "j", 1, 1, prefix=strace("-f", "-o", WORK / "trace", calls=f"{CALLS},clone,clone3"), SKIP=skip)
     assert code == 0, text
     main, spare, times = threads(WORK / "trace")
     return [re.sub(r"^rename snapshot-\d+$", "rename SNAPSHOT", step) for step in steps(main)], steps(spare), times

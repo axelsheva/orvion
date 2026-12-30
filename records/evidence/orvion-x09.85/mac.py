@@ -44,7 +44,7 @@ def order(**env):
     # Следующую заготовку начинают после обеих групп смены части.
     rows = [(line[0], pathlib.Path(line[1]).name) for line in trace]
     begin, second = rows.index(("rename", stand.SPARE)), [i for i, row in enumerate(rows) if row == ("create", stand.SPARE)][-1]
-    later = rows[begin:second].count(("fullfsync", "boundary-b")) == 2
+    later = rows[begin:second].count(("fullfsync", "boundary-b")) >= 2  # поток стартует не сразу
     return found["main"], found["spare"], later, collections.Counter((call, pathlib.Path(path).name) for call, path, *_ in trace)
 
 
