@@ -1,5 +1,5 @@
 #!/bin/bash
-# Намеренные ошибки в заготовке части, набор orvion-cbb и четыре новые в конце: каждая должна уронить тест. mut.sh <папка дерева> <папка сборки>
+# Намеренные ошибки в заготовке части, набор orvion-cbb и пять новых в конце: каждая должна уронить тест. mut.sh <папка дерева> <папка сборки>
 set -u
 src=$1; work=$2; mkdir -p "$work"; tree=$work/tree; export CARGO_TARGET_DIR=$work/target CARGO_NET_OFFLINE=true CC=/usr/bin/cc AWS_LC_SYS_USE_SYSTEM=0 CARGO_BUILD_JOBS=2
 try() { # название файл старое новое
