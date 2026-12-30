@@ -1,0 +1,12 @@
+chronyd (chrony) version 4.9 (+CMDMON +REFCLOCK -RTC +PRIVDROP -SCFILTER -SIGND +NTS +SECHASH +IPV6 -DEBUG)
+совпало: ответы без изменений: есть Ok(Time { unix_ms: 1798643549376, error: 100.79564ms })
+совпало: время в ответе b подменено на 10 с: нет Missing
+  тот же посредник без NTS: Disabled control of system clock | System clock wrong by 10.000393 seconds (ignored) | код 0
+совпало: ответ b задержан на 0,25 с: расстояние выше предела: нет Missing
+  тот же посредник без NTS: Disabled control of system clock | System clock wrong by -0.127777 seconds (ignored) | код 0
+  он же с maxdistance 0.09: Disabled control of system clock | код 1
+совпало: клиент не доверяет сертификату сервера: нет Missing
+совпало: второй сервер не синхронизирован: нет Missing
+совпало: снова без изменений: есть Ok(Time { unix_ms: 1798643626807, error: 100.530177ms })
+совпало: тот же второй сервер после синхронизации: есть Ok(Time { unix_ms: 1798643632502, error: 100.69406ms })
+ВСЁ СОВПАЛО
