@@ -8,7 +8,7 @@ python3 stand.py vm      — в машине: полный диск, ошибк�
 python3 stand.py resets [число] — сбросы машины во время записи; python3 stand.py control — то же без фиксаций
 Вывод каждой части лежит в out/<часть>.txt. Код выхода 0 — всё совпало с ожиданием.
 """
-import json, os, pathlib, random, re, select, shutil, socket, subprocess, sys, time
+import hashlib, json, os, pathlib, random, re, select, shutil, socket, subprocess, sys, time
 
 HERE = pathlib.Path(__file__).resolve().parent
 JOURNAL = HERE / "journal"
@@ -89,9 +89,9 @@ def strace(*options, calls=CALLS):
 
 def threads(trace):
     """Вызовы `strace -f` по потокам: главный и потоки заготовки. Вызов, который прервал чужой, склеен.
-    Ответ — строки главного, строки заготовки и две правды: переименование ждало конца фиксации заготовки,
-    а следующую заготовку начали после обеих групп смены части."""
-    main, spare, open_, done, waited, groups, later = None, [], {}, 0, True, None, False
+    Ответ — строки главного, строки заготовки и три правды: переименование ждало конца фиксации заготовки,
+    следующую заготовку начали после обеих групп смены части, а снимок после них её конца не ждал."""
+    main, spare, open_, done, waited, groups, later, snapshot = None, [], {}, 0, True, None, False, None
     own = {}
     for line in pathlib.Path(trace).read_text(errors="replace").splitlines():
         thread, text = re.match(r"(\d+) +(.*)", line).groups()
@@ -105,6 +105,8 @@ def threads(trace):
                 waited &= done == 1
                 groups = 0
             # Смотрят, когда главный создал поток. Файл поток открывает позже, и это время случайно.
+            if text.startswith("openat(") and "/snapshot.tmp" in text and thread == main:
+                snapshot = done
             if text.startswith("clone") and thread == main and groups is not None:
                 later = groups == 2
             if text.endswith("<unfinished ...>"):
@@ -115,7 +117,7 @@ def threads(trace):
             groups += 1
     for thread, lines in own.items():
         spare += lines if thread != main else []
-    return own[main], spare, (waited, later)
+    return own[main], spare, (waited, later, snapshot == 1)
 
 
 # Как называется действие в сверке порядка: вызов и файл.
@@ -166,12 +168,12 @@ def host():
     for step in found:
         say("  ", step)
     say("  другой поток:", *(f"{step};" for step in spare))
-    expect(spare == SPARE_ORDER and times == (True, True), "порядок вызовов заготовки", spare, times)
-    say("переименование ждёт конца фиксации заготовки, следующую начинают после группы:", *times)
+    expect(spare == SPARE_ORDER and times == (True,) * 3, "порядок вызовов заготовки", spare, times)
+    say("переименование ждёт конца фиксации заготовки, следующую начинают после группы, её конца не ждут:", *times)
     expect(found == ORDER, "порядок вызовов", [pair for pair in zip(found, ORDER) if pair[0] != pair[1]][:3], len(found), len(ORDER))
     say(f"порядок: {len(found)} действий, как в ADR 0003:", found == ORDER)
     for skip in ("records", "dir", "spare", "wait"):
-        caught = order(skip) != (ORDER, SPARE_ORDER, (True, True))
+        caught = order(skip) != (ORDER, SPARE_ORDER, (True,) * 3)
         expect(caught, "сверка не заметила сборку без фиксации", skip)
         say(f"намеренная ошибка «нет фиксации: {skip}» — сверка порядка:", "поймана" if caught else "ПРОПУЩЕНА")
 
@@ -558,6 +560,8 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     log = open(OUT / f"{part}.txt", "w")
     say("начало:", time.strftime("%FT%TZ", time.gmtime()))
+    for file in (JOURNAL, pathlib.Path(__file__)):
+        say("SHA-256", file.name, hashlib.sha256(file.read_bytes()).hexdigest())
     {"host": host, "measure": measure, "trace": trace, "paced": paced, "vm": vm, "control": control,
      "resets": lambda: expect(resets(int(sys.argv[2]) if len(sys.argv) > 2 else 100)[0] >= 10, "мало сбросов застали запись")}[part]()
     say("конец:", time.strftime("%FT%TZ", time.gmtime()))

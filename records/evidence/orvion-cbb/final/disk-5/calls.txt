@@ -1,6 +1,8 @@
-начало: 2026-12-30T05:21:18Z
+начало: 2026-12-30T06:19:16Z
 SHA-256 journal 0bf7471a80fd70dda1c1222dafc70052ebd0fd28858708b3841360d07885ca37
 SHA-256 calls.dylib 507abe7da92966e0e02cddae35f30cbf7d67f333ce5c36f304a696e9486990d4
+SHA-256 stand.py bb9538c7fbe7accf1e3f0cf053c0b25fee56165472ee0408011072dd91e178d7
+SHA-256 mac.py 9836ce6774564f380245939c5e18cdf11a012b172d704eb347331415ff5a815c
    unlink part.tmp
    fullfsync part-2
    fullfsync boundary-a
@@ -46,7 +48,7 @@ SHA-256 calls.dylib 507abe7da92966e0e02cddae35f30cbf7d67f333ce5c36f304a696e94869
    fullfsync j
    fullfsync j
   другой поток: create part.tmp; write part.tmp; fullfsync part.tmp; create part.tmp; write part.tmp; fullfsync part.tmp;
-следующую заготовку начинают после группы: True
+следующую заготовку начинают после группы, её конца не ждут: True True
 порядок: 44 действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC: True
 намеренная ошибка «нет фиксации записей»: поймана
 намеренная ошибка «нет фиксации каталога»: поймана
@@ -58,5 +60,5 @@ SHA-256 calls.dylib 507abe7da92966e0e02cddae35f30cbf7d67f333ce5c36f304a696e94869
 рваных записей: 17
 ошибок по заказу: {'create ENOSPC': 4, 'unlink EIO': 2, 'fullfsync EIO': 26, 'write EIO': 17, 'write ENOSPC': 17, 'rename EIO': 2} — после каждой ни ответа, ни вызова главного потока, кроме 4 ошибок второй заготовки: её никто не ждал, работа закончена
 damage: байтов записей 12288, байтов границы 170, записей 43
-конец: 2026-12-30T05:23:16Z
+конец: 2026-12-30T06:21:23Z
 ВСЁ СОВПАЛО

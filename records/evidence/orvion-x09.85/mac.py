@@ -45,7 +45,10 @@ def order(**env):
     rows = [(line[0], pathlib.Path(line[1]).name) for line in trace]
     begin, second = rows.index(("rename", stand.SPARE)), [i for i, row in enumerate(rows) if row == ("create", stand.SPARE)][-1]
     later = rows[begin:second].count(("fullfsync", "boundary-b")) >= 2  # поток стартует не сразу
-    return found["main"], found["spare"], later, collections.Counter((call, pathlib.Path(path).name) for call, path, *_ in trace)
+    # Снимок после смены части не ждёт конца заготовки: 16 МиБ пишутся дольше, чем начинается следующий вызов.
+    synced = [i for i, line in enumerate(trace) if line[0] == "fullfsync" and line[3] == "spare"][-1:]
+    beside = not synced or rows.index(("create", "snapshot.tmp")) < synced[0]
+    return found["main"], found["spare"], (later, beside), collections.Counter((call, pathlib.Path(path).name) for call, path, *_ in trace)
 
 
 def calls():
@@ -54,8 +57,8 @@ def calls():
     for step in found:
         say("  ", step)
     say("  другой поток:", *(f"{step};" for step in spare))
-    expect(spare == SPARE_ORDER and later, "порядок вызовов заготовки", spare, later)
-    say("следующую заготовку начинают после группы:", later)
+    expect(spare == SPARE_ORDER and later == (True, True), "порядок вызовов заготовки", spare, later)
+    say("следующую заготовку начинают после группы, её конца не ждут:", *later)
     expect(found == ORDER, "порядок вызовов", [pair for pair in zip(found, ORDER) if pair[0] != pair[1]][:3], len(found), len(ORDER))
     say(f"порядок: {len(found)} действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC:", found == ORDER)
     for name, env in (("нет фиксации записей", {"SKIP": "records"}), ("нет фиксации каталога", {"SKIP": "dir"}), ("нет фиксации заготовки", {"SKIP": "spare"}),
@@ -194,7 +197,7 @@ if __name__ == "__main__":
     stand.OUT.mkdir(exist_ok=True)
     stand.log = open(stand.OUT / f"{part}.txt", "w")
     say("начало:", time.strftime("%FT%TZ", time.gmtime()))
-    for name in ("journal", "calls.dylib"):
+    for name in ("journal", "calls.dylib", "stand.py", "mac.py"):
         say("SHA-256", name, hashlib.sha256((HERE / name).read_bytes()).hexdigest())
     {"calls": calls, "full": full, "measure": stand.measure, "paced": stand.paced}[part]()
     say("конец:", time.strftime("%FT%TZ", time.gmtime()))
