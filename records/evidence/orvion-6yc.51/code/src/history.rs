@@ -11,6 +11,8 @@ use std::time::Instant;
 
 /// Три значения без `sk` и `ak`: ADR 0005 #threats.
 pub struct ViewKey {
+    /// Секрет шифрования, из него получен `kem`.
+    pub seed: [u8; 96],
     kem: kem::SecretKey,
     pub owner: Digest,
     pub nk: Digest,
@@ -28,6 +30,7 @@ pub struct Found {
 pub fn generation(rng: &mut Rng) -> (Rc<Key>, ViewKey) {
     let (spend, seed) = (SpendKeys::from_sk(rng.digest()), rng.array());
     let view = ViewKey {
+        seed,
         kem: kem::SecretKey::from_seed(&seed),
         owner: spend.owner,
         nk: spend.nk,
@@ -206,10 +209,16 @@ pub fn restore(rng: &mut Rng, outputs: usize) {
                 lies.iter()
                     .all(|l| !confirmed(&view.owner, l, &path, &root))
             );
+            // А ложную отметку расхода — нет: ни обязательство, ни путь её не содержат.
+            let lie = Found {
+                spent: !f.spent,
+                ..f.clone()
+            };
+            assert!(confirmed(&view.owner, &lie, &path, &root));
         }
     }
     println!(
-        "{outputs} выходов, индекс: тот же ответ, каждый выход подтверждён путём до корня, ложные сумма и место пойманы"
+        "{outputs} выходов, индекс: каждый выход подтверждён путём до корня, ложные сумма и место пойманы, ложная отметка расхода — нет"
     );
     println!(
         "{outputs} выходов, индекс с прежним ключом: новых выходов видит {}",

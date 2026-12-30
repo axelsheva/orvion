@@ -85,24 +85,27 @@ pub enum Rec {
 }
 
 impl Rec {
-    /// Поля записи по docs/d2/format.md, метки наибольшей длины. Байты P1 закрепит orvion-6yc.18.
-    pub fn bytes(self) -> usize {
+    /// Байты записи по docs/d2/format.md #record, метки наибольшей длины. `intent` — байты полей X.
+    /// Доказательство и подпись обращения сюда не входят. Байты P1 закрепит orvion-6yc.18.
+    pub fn bytes(self, intent: usize) -> usize {
         let head = 2 + 33 + 8 + 1;
         let op_id = 33 + 32;
-        head + op_id
-            + match self {
-                Self::Bind | Self::Local => 0,
-                // сторона, две метки, места, сумма
-                Self::Prepare(..) => 1 + 64 + 8 + 8,
-                // сторона, причина, шесть остатков
-                Self::Refuse(..) => 1 + 1 + 48,
-                // сторона, ответ, ссылка на чужую запись, высота
-                Self::Count(..) => 1 + 1 + 70 + 8,
-                // основание, высота
-                Self::Result(_) => 1 + 8,
-                // сторона, ссылка на запись, проводка
-                Self::Apply(..) => 1 + 70 + 25,
-            }
+        // op_id, намерение, rules_v, epoch, bound_map, два комитета, decider, fee, fee_base
+        let binding = op_id + intent + 2 + 8 + 8 + (1 + 2 * 33) + 33 + 8 + 8;
+        head + match self {
+            // ключ запроса: сеть, право, метод, request_id
+            Self::Bind | Self::Local => (33 + 32 + 1 + 49) + binding,
+            // сторона, сумма
+            Self::Prepare(..) => 1 + binding + 8,
+            // сторона, причина, шесть остатков
+            Self::Refuse(..) => 1 + binding + 1 + 48,
+            // сторона, ответ, ссылка на чужую запись, высота
+            Self::Count(..) => op_id + 1 + 1 + 70 + 8,
+            // основание, высота
+            Self::Result(_) => op_id + 1 + 8,
+            // сторона, ссылка на запись, проводка
+            Self::Apply(..) => op_id + 1 + 70 + 25,
+        }
     }
 }
 
@@ -208,7 +211,6 @@ pub enum Program {
 /// Состояние поддерева, которое прежний комитет отдаёт новому.
 pub struct Package {
     pub list: Vec<(Raw, Vec<u8>)>,
-    pub list_hash: Raw,
     pub root: Raw,
     /// Дерево здесь пустое: новый комитет строит его сам.
     pub sub: Subtree,
@@ -216,9 +218,15 @@ pub struct Package {
     pub journal: Vec<(Raw, Rec)>,
 }
 
-fn list_hash(list: &[(Raw, Vec<u8>)]) -> Raw {
-    let parts: Vec<&[u8]> = list.iter().flat_map(|(c, t)| [&c[..], &t[..]]).collect();
-    tagged_parts("orvion-6yc.51/list", &parts)
+impl Package {
+    /// Хеш всей посылки. В сети его подписывает кворум прежнего комитета (A09), здесь подписи нет.
+    fn hash(&self) -> Raw {
+        let text = format!(
+            "{:?}",
+            (&self.list, &self.root, &self.sub, &self.used, &self.journal)
+        );
+        tagged_parts("orvion-6yc.51/package", &[text.as_bytes()])
+    }
 }
 
 /// 0 — комитет открытых прав и раздела. Остальные ведут поддеревья.
@@ -305,32 +313,18 @@ impl World {
         }
     }
 
-    /// Форма и доказательство по одним полям X: состояние поддерева A ввода не знает (строки 1, 3–7, 11).
-    fn form(&self, x: &X) -> Answer {
-        let op = &x.op;
-        if !op.deadline.is_multiple_of(STEP) || op.deadline < self.height + STEP {
-            return Answer::Refused(0);
-        }
-        let mut b = Branch::new(op.tree);
-        b.sub.version = op.version;
-        b.sub.roots = [(op.height, op.root)].into();
-        b.sub.balance = i128::MAX / 4;
-        rules(x, &b, None)
-    }
-
     /// Привязка у D. D и A — один комитет, поэтому подготовка A или его отказ — в том же блоке.
     pub fn bind(&mut self, x: &X) -> Step<Answer> {
         let (id, a) = (x.id(), self.place(x, Role::A));
         if self.has(a, &id, |_| true) {
             return Ok(self.status(x));
         }
-        let form = self.form(x);
-        if !fits(form) {
-            return Ok(form);
+        if !x.op.deadline.is_multiple_of(STEP) || x.op.deadline < self.height + STEP {
+            return Ok(Answer::Refused(0));
         }
         if x.op.kind == Kind::Transfer {
             let b = &self.groups[a].trees[&x.op.tree];
-            let answer = rules(x, b, Some(11));
+            let answer = rules(x, b, None);
             if fits(answer) {
                 self.known.insert(id, x.clone());
                 let lost = self.fault == Fault::LosesMark;
@@ -344,6 +338,11 @@ impl World {
                 self.push(a, id, Rec::Local);
             }
             return self.check().map(|()| answer);
+        }
+        // Доказательство проверяют до записи: иначе мусор оставлял бы в журнале отказы без платы.
+        let form = form(x);
+        if !fits(form) {
+            return Ok(form);
         }
         self.known.insert(id, x.clone());
         self.push(a, id, Rec::Bind);
@@ -513,16 +512,23 @@ impl World {
                 |rec: &dyn Fn(&Rec) -> bool| (0..self.groups.len()).any(|g| self.has(g, id, rec));
             let is = |rec: Rec| has(&|r| *r == rec);
             let ready = |role| has(&|r| matches!(r, Rec::Prepare(who, _) if *who == role));
-            // Недостижимые наборы записей A10 #impossible.
+            // Часть недостижимых наборов A10 #impossible: высоту учёта журнал модели не хранит.
+            let refused = |role| has(&|r| matches!(r, Rec::Refuse(who, _) if *who == role));
+            let full = is(Rec::Count(Role::A, true)) && is(Rec::Count(Role::B, true));
             let applied =
                 |outcome| is(Rec::Apply(Role::A, outcome)) || is(Rec::Apply(Role::B, outcome));
             let broken = (is(Rec::Result(true)) && is(Rec::Result(false)))
                 || [true, false]
                     .iter()
                     .any(|o| applied(*o) && !is(Rec::Result(*o)))
-                || (is(Rec::Result(true))
-                    && !(is(Rec::Count(Role::A, true)) && is(Rec::Count(Role::B, true))))
-                || (is(Rec::Count(Role::B, true)) && !ready(Role::B));
+                || (is(Rec::Result(true)) && !full)
+                || (is(Rec::Result(false)) && full)
+                || [Role::A, Role::B].iter().any(|r| {
+                    (ready(*r) && refused(*r))
+                        || (is(Rec::Count(*r, true)) && !ready(*r))
+                        || (is(Rec::Count(*r, false)) && !refused(*r))
+                        || (is(Rec::Apply(*r, true)) && !ready(*r))
+                });
             if broken {
                 return Err("недостижимый набор записей".into());
             }
@@ -556,7 +562,6 @@ impl World {
         let known = &self.known;
         let mut p = Package {
             list: b.list.clone(),
-            list_hash: list_hash(&b.list),
             root: digest_to_bytes(&b.sub.tree.root()),
             sub: Subtree {
                 tree: Tree::new(t),
@@ -570,8 +575,10 @@ impl World {
                 .copied()
                 .collect(),
         };
+        let hash = p.hash();
         spoil(&mut p);
-        // Новый комитет строит дерево из списка и сверяет корень и хеш.
+        let arrived = p.hash();
+        // Новый комитет строит дерево из списка, затем сверяет корень и хеш всей посылки.
         for (c, _) in &p.list {
             p.sub
                 .tree
@@ -580,8 +587,8 @@ impl World {
         if digest_to_bytes(&p.sub.tree.root()) != p.root {
             return Err("корень списка не совпал".into());
         }
-        if list_hash(&p.list) != p.list_hash {
-            return Err("хеш списка не совпал".into());
+        if arrived != hash {
+            return Err("хеш посылки не совпал".into());
         }
         // Только теперь прежний комитет удаляет поддерево.
         self.groups[from].trees.remove(&t);
@@ -619,6 +626,16 @@ fn committee(genesis: Raw, state: State, off: Option<u8>) -> Committee {
         off,
         up: true,
     }
+}
+
+/// Форма и доказательство по одним полям X: состояние поддерева A ввода не знает (строки 1, 3–7, 11).
+fn form(x: &X) -> Answer {
+    let op = &x.op;
+    let mut b = Branch::new(op.tree);
+    b.sub.version = op.version;
+    b.sub.roots = [(op.height, op.root)].into();
+    b.sub.balance = i128::MAX / 4;
+    rules(x, &b, None)
 }
 
 /// Строки #checks кодом прототипа на копии состояния. Остаток источника ввода проверяет только A.

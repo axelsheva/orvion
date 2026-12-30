@@ -93,6 +93,7 @@ const ABORTS: [Point; 4] = [ARefuses, BSilent, BRefuses, BLate];
 /// Ведёт X до конца. После каждого события `World` сверяет сумму.
 fn drive(mut w: World, x: &X, point: Point, first: Role) -> Result<World, String> {
     let before: BTreeMap<_, _> = w.groups.iter().flat_map(|g| g.trees.clone()).collect();
+    let mut accounts = w.groups[0].accounts.clone();
     let past = x.op.deadline + 1;
     let bound = w.bind(x)?;
     let want = point != ARefuses;
@@ -103,6 +104,10 @@ fn drive(mut w: World, x: &X, point: Point, first: Role) -> Result<World, String
         w.request(x)?;
         if point == BLate {
             w.tick(past);
+        }
+        if point == CommitAfterDeadline {
+            // T — последняя высота, на которой ответ ещё учитывают.
+            w.tick(x.op.deadline);
         }
         w.count(x)?;
     }
@@ -138,6 +143,26 @@ fn drive(mut w: World, x: &X, point: Point, first: Role) -> Result<World, String
         if !after.into_iter().all(|(t, b)| b.same(&before[t])) {
             return Err("ABORT изменил поддерево".into());
         }
+    } else {
+        let used = &w.groups[w.owner(x.op.tree)].trees[&x.op.tree].used;
+        if !x.op.nullifiers.iter().all(|n| used.get(n) == Some(&true)) {
+            return Err("COMMIT не израсходовал метку".into());
+        }
+    }
+    // Остаток каждого права, а не только сумма всех.
+    let fee = i128::from(if commit { x.op.commission } else { BASE });
+    match &x.op.kind {
+        Kind::Deposit { source, .. } if want => {
+            let gone = if commit { i128::from(x.op.deposit) } else { 0 };
+            *accounts.get_mut(source).unwrap() -= gone + fee;
+        }
+        Kind::Withdraw { to } if commit => {
+            *accounts.get_mut(to).unwrap() += i128::from(x.op.withdrawal)
+        }
+        _ => {}
+    }
+    if w.groups[0].accounts != accounts {
+        return Err("остаток права не тот".into());
     }
     Ok(w)
 }
@@ -278,9 +303,12 @@ fn run(seed: u64) {
                         .iter()
                         .flat_map(|g| &g.journal)
                         .filter(|(i, r)| *i == id && *r != Rec::Bind)
-                        .map(|(_, r)| r.bytes())
+                        .map(|(_, r)| r.bytes(x.open_bytes()))
                         .sum();
-                    free.insert((name, format!("{point:?}")), (x.open_bytes(), after));
+                    free.insert(
+                        (name, format!("{point:?}")),
+                        (Rec::Bind.bytes(x.open_bytes()), after),
+                    );
                     // Вход свободен: другая операция с ним проходит.
                     if point != ARefuses {
                         assert_eq!(w.bind(&rival), Ok(Answer::Accepted), "{name} {point:?}");
@@ -293,13 +321,31 @@ fn run(seed: u64) {
         let middle = bad.op.proof.len() / 2;
         bad.op.proof[middle] ^= 1;
         no_record(&base, &bad, 11);
-        let mut short = x.clone();
-        short.op.deadline = STEP;
-        no_record(&base, &short, 0);
+        // Срок уже наступил, срок не на ступени, срок на ступени, но короче её.
+        let mut later = base.clone();
+        later.tick(STEP + 1);
+        for (w, deadline) in [(&base, STEP), (&base, 2 * STEP + 5), (&later, 2 * STEP)] {
+            let mut short = x.clone();
+            short.op.deadline = deadline;
+            no_record(w, &short, 0);
+        }
         println!(
             "{name} | неверное доказательство: строка 11, короткий срок: отказ формы | записей нет"
         );
     }
+    // Доказательство в id не входит. Если к B пришло испорченное, B отказывает сам.
+    let (mut w, mut bad) = (base.clone(), enter.clone());
+    bad.op.proof[1_000] ^= 1;
+    assert_eq!(bad.id(), enter.id());
+    assert_eq!(w.bind(&enter), Ok(Answer::Held));
+    w.request(&bad).unwrap();
+    assert_eq!(
+        w.groups[1].journal.last().unwrap().1,
+        Rec::Refuse(Role::B, 11)
+    );
+    w.count(&enter).unwrap();
+    assert_eq!(w.decide(&enter), Ok(Some(false)));
+    println!("ввод | к B пришло испорченное доказательство: отказ B, строка 11, ABORT");
     let mut from = base.clone();
     from.program = Program::Fails;
     for first in [Role::A, Role::B] {
@@ -378,6 +424,7 @@ fn run(seed: u64) {
         ("два выхода переставлены", |p| {
             p.list.swap(0, 1)
         }),
+        ("метки пропали", |p| p.used.clear()),
     ] {
         let mut bad = w.clone();
         let error = bad.migrate(1, 2, spoil).unwrap_err();
@@ -469,12 +516,18 @@ fn run(seed: u64) {
     };
     let mixed = digest_from_uniform(&tagged_parts(
         "orvion-6yc.51/view",
-        &[&digest_to_bytes(&view.owner), &digest_to_bytes(&view.nk)],
+        &[
+            &view.seed,
+            &digest_to_bytes(&view.owner),
+            &digest_to_bytes(&view.nk),
+        ],
     ));
+    let secret = digest_from_uniform(view.seed.first_chunk().unwrap());
     for (what, sk) in [
         ("nk", view.nk),
         ("owner", view.owner),
-        ("хеш owner и nk", mixed),
+        ("секрет шифрования", secret),
+        ("хеш всех трёх", mixed),
     ] {
         println!(
             "{what} вместо sk: {}",
