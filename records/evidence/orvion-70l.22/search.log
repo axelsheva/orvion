@@ -1,0 +1,19 @@
+  commits 6
+work_mail_or_employer: values 0, places 0: 
+private_key: values 0, places 0: 
+known_token_format: values 0, places 0: 
+secret_assignment: values 0, places 0: 
+url_with_credentials: values 0, places 0: 
+machine_name: values 0, places 0: 
+internal_host: values 0, places 0: 
+private_ip: values 0, places 0: 
+abs_path_user: values 1, places 3: 209fbf2 ci/repro.sh, 59bf025 records/reports/2026-12-30-orvion-70l.22.md, 99ec672 records/reports/2026-12-30-orvion-70l.22.md
+abs_path_other: values 0, places 0: 
+claude_session_link: values 0, places 0: 
+other_project: values 0, places 0: 
+sdlc_item: values 0, places 0: 
+phone: values 0, places 0: 
+owner_mail: values 1, places 6: 038bb3d header and message, 209fbf2 header and message, 2528c6c header and message, 4f60b2b header and message, 59bf025 header and message, 99ec672 header and message
+other_mail: values 1, places 6: 038bb3d header and message, 209fbf2 header and message, 2528c6c header and message, 4f60b2b header and message, 59bf025 header and message, 99ec672 header and message
+session_uuid: values 0, places 0: 
+abs_path_any: values 1, places 3: 209fbf2 ci/repro.sh, 59bf025 records/reports/2026-12-30-orvion-70l.22.md, 99ec672 records/reports/2026-12-30-orvion-70l.22.md
