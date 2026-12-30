@@ -134,7 +134,8 @@ impl Check {
 
     /// Прочитать всё, что видно из принятых частей. Нехватка байтов — не отказ.
     fn elements(&mut self) -> Result<(), Fault> {
-        while self.start < self.buffer.len() {
+        // На пустом остатке разбор ключа тоже отвечает «обрыв».
+        loop {
             let rest = &self.buffer[self.start..];
             let mut input = Input::new(rest);
             match Element::pass_key(&mut input) {

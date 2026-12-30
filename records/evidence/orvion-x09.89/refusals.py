@@ -329,6 +329,9 @@ def build():
     for how in ("байт", "короче", "длиннее"):
         case(f"часть {how}", "KA 4", "2", parts={0: how})
     case("нет последней части", "три части", "2", send=[0, 1])
+    top = core.read(m.head, BASES["KA 4"]["голова"])
+    for d in (-1, 1):                                                 # хеш части верен, а длина не та, что задаёт голова
+        case(f"байт головы {d:+}", "KA 4", "2", head=rebuilt(BASES["KA 4"]["голова"], BASES["KA 4"]["поток"], top["элементов"], байт=top["байт"] + d))
     case("части переставлены", "три части", "2", send=[1, 0, 2])
     case("вторая часть повторена", "три части", "2", send=[0, 1, 1])
     case("четвёртая часть", "три части", "2", send=[0, 1, 2, 2])
@@ -420,6 +423,7 @@ def build():
     rng = items[of(items, "диапазон")]
     other = [["диапазон", {"начало": rng[1]["конец"]}], {**rng[1], "конец": "ff" * 33}]
     linked("второй элемент 32", base, sorted(items + [other], key=lambda e: m.element_key.put(e[0])))
+    linked("начало элемента 32 не равно R", base, changed(base, of(items, "диапазон"), lambda e: e[0][1].__setitem__("начало", "00" * 33)))
     linked("элемент 32 не равен R", base, changed(base, of(items, "диапазон"), lambda e: e[1].__setitem__("конец", "ff" * 33)))
     reg_items = items_of("REG 315")
     for kind in ("комитет", "план", "реестр", "карта", "служебная"):
@@ -459,6 +463,16 @@ def build():
     over = sorted(without + [ranged(start, end), ranged(mid, "ff" * 33)], key=lambda e: m.element_key.put(e[0]))
     stream_ = b"".join(map(pack, over))
     case("диапазоны пересекаются", base, "5", head=rebuilt(BASES[base]["голова"], stream_, len(over)), stream=stream_)
+    edge_ = max(m.key_place(*k) for k, _ in items if k[0] in ("остаток", "израсходован"))
+    assert start < edge_ < end
+    with_ranges("граница диапазонов на позиции ключа", base, without, [(start, edge_), (edge_, end)], "верно")
+    linked("конец диапазона на позиции ключа", base, sorted(without + [ranged(start, edge_)], key=lambda e: m.element_key.put(e[0])))
+    low = (int(start, 16) + 1).to_bytes(33, "big").hex()
+    above = (int(start, 16) + 2).to_bytes(33, "big").hex()
+    assert all(m.key_place(*k) >= above for k, _ in items if k[0] in ("остаток", "израсходован"))
+    nested = sorted(without + [ranged(start, end), ranged(low, above)], key=lambda e: m.element_key.put(e[0]))
+    stream_ = b"".join(map(pack, nested))
+    case("вложенный диапазон", base, "5", head=rebuilt(BASES[base]["голова"], stream_, len(nested)), stream=stream_)
     reg_items = items_of("REG 315")
     point = lambda i: "00" + i.to_bytes(32, "big").hex()
     for count, answer in ((1024, "верно"), (1025, "5")):
@@ -484,7 +498,7 @@ def build():
     # Обе стороны одной X в одном снимке: получатель переносится в область, к записям добавлена его сторона
     near = "40" + "00" * 31
 
-    def two_sides(drop=()):
+    def two_sides(drop=(), first=False):
         items = items_of("KA 7")
         e = json.loads(json.dumps(items[i]))
         e[1]["получатель"] = near
@@ -493,12 +507,14 @@ def build():
             f = r["запись"]["содержание"][1]
             if "привязка" in f:
                 f["привязка"]["намерение"]["recipient"] = near
-        last_seq = max(r["запись"]["seq"] for r in own)
+        assert min(r["запись"]["seq"] for r in own) > 2
+        last_seq = 0 if first else max(r["запись"]["seq"] for r in own)
         for kind in ("PREPARE", "APPLY"):
             copy_ = json.loads(json.dumps(next(r for r in own if r["запись"]["содержание"][0] == kind)))
             last_seq += 1
             copy_["запись"]["seq"], copy_["запись"]["содержание"][1]["сторона"] = last_seq, "получатель"
             own.append(copy_)
+        own.sort(key=lambda r: r["запись"]["seq"])
         e[1]["записи"] = [r for r in own if (r["запись"]["содержание"][0], r["запись"]["содержание"][1].get("сторона")) not in drop]
         items[i] = e
         return items
@@ -508,6 +524,11 @@ def build():
     linked("обе стороны без APPLY отправителя", "KA 7", two_sides((("APPLY", "отправитель"),)), "верно")
     opened = [row["открытые"] for row in CASES[-3:]]
     assert opened[0] == [] and len(opened[1]) == len(opened[2]) == 1, opened
+    linked("получатель раньше отправителя", "KA 7", two_sides(first=True), "верно")
+    linked("получатель раньше отправителя без APPLY получателя", "KA 7", two_sides((("APPLY", "получатель"),), first=True), "верно")
+    assert CASES[-2]["открытые"] == [] and len(CASES[-1]["открытые"]) == 1
+    without_record("две открытые X", "KA 4", 0, lambda c: c[0] == "RESULT")
+    assert len(CASES[-1]["открытые"]) == 2
 
     # REFUSE получателя без APPLY открытой X не делает
     items = items_of("KB 4")
