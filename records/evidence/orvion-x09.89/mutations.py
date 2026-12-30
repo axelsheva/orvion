@@ -101,6 +101,13 @@ HAND = [
     one("второй элемент 32 принят", "snapshot.rs", "let [only] = &self.spans[..] else {", "let [only, ..] = &self.spans[..] else {"),
     one("конец диапазона входит в него", "snapshot.rs", ".is_some_and(|span| *at < span.reach)", ".is_some_and(|span| *at <= span.reach)"),
     one("достаточно последнего диапазона", "snapshot.rs", "map_or(value.end, |span| span.reach.max(value.end))", "map_or(value.end, |_| value.end)"),
+    one("получатель не сверен у BIND", "snapshot.rs", "(&binding.op_id, Some(binding.intent.recipient), None)", "(&binding.op_id, None, None)"),
+    one("получатель не сверен у REFUSE", "snapshot.rs", "Content::Refuse(f) => {\n                            let binding = &f.binding;\n                            (&binding.op_id, Some(binding.intent.recipient), Some(f.side))", "Content::Refuse(f) => {\n                            let binding = &f.binding;\n                            (&binding.op_id, None, Some(f.side))"),
+    one("op_id не сверен у BIND", "snapshot.rs", "(&binding.op_id, Some(binding.intent.recipient), None)", "(x, Some(binding.intent.recipient), None)"),
+    one("op_id не сверен у EVIDENCE", "snapshot.rs", "Content::Evidence(f) => (&f.op_id, None, None),", "Content::Evidence(_) => (x, None, None),"),
+    one("op_id не сверен у RESULT", "snapshot.rs", "decided = true;\n                            (&f.op_id, None, None)", "decided = true;\n                            (x, None, None)"),
+    one("в ключе запроса сверен только request_id", "snapshot.rs", "self.broken |= inner != request;", "self.broken |= inner.request_id != request.request_id;"),
+    one("лишняя сверка epoch головы", "snapshot.rs", "\n            && place.height == wanted.height;", "\n            && place.height == wanted.height\n            && place.epoch.get() == 0;"),
     # открытые X
     one("открыта только без RESULT", "snapshot.rs", "bound && !(decided && sent)", "bound && !decided"),
     one("открыта только без APPLY отправителя", "snapshot.rs", "bound && !(decided && sent)", "bound && !sent"),

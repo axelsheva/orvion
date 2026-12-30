@@ -229,7 +229,7 @@ fn every_snapshot_case_gets_the_expected_answer() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
-    assert_eq!(set.at("случаи").list().len(), 102);
+    assert_eq!(set.at("случаи").list().len(), 119);
     // Есть снимки с открытыми X и без них.
     assert!(open[0] > 0 && open[1] > 0, "{open:?}");
 }

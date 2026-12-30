@@ -185,22 +185,15 @@ impl Check {
             open,
             ..
         } = self.seen;
+        // Негодный список виден без корней. Отказ называют до них: иначе пары пересекающихся
+        // диапазонов хешируют по разу на каждый диапазон.
+        rows(&spans, |_| Hash::default())?;
         pairs.sort_unstable_by_key(|pair| pair.0);
-        let rows = spans.iter().map(|span| {
+        let rows = rows(&spans, |span| {
             let from = pairs.partition_point(|pair| pair.0 < span.start);
             let to = pairs.partition_point(|pair| pair.0 < span.end);
-            Valid::new(Row {
-                start: span.start,
-                end: span.end,
-                root: state_root(pairs[from..to].iter().map(|pair| pair.1).collect()),
-            })
-        });
-        // Пересечение диапазонов и больше 1 024 строк список не принимает.
-        let rows = rows
-            .collect::<Result<Vec<_>, _>>()
-            .and_then(List::new)
-            .and_then(Valid::new)
-            .map_err(|_| Fault::Root)?;
+            state_root(pairs[from..to].iter().map(|pair| pair.1).collect())
+        })?;
         let roots = Roots {
             rows,
             service: state_root(service),
@@ -223,6 +216,24 @@ impl Check {
     pub(crate) fn buffer_capacity(&self) -> usize {
         self.buffer.capacity()
     }
+}
+
+/// Строки корней. Пересечение диапазонов и больше 1 024 строк список не принимает.
+fn rows(
+    spans: &[Span],
+    root: impl Fn(&Span) -> Hash,
+) -> Result<Valid<List<Valid<Row>, 0, 1_024>>, Fault> {
+    let rows = spans.iter().map(|span| {
+        Valid::new(Row {
+            start: span.start,
+            end: span.end,
+            root: root(span),
+        })
+    });
+    rows.collect::<Result<Vec<_>, _>>()
+        .and_then(List::new)
+        .and_then(Valid::new)
+        .map_err(|_| Fault::Root)
 }
 
 /// Позиция в байтах.

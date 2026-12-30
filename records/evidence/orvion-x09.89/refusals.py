@@ -430,6 +430,34 @@ def build():
         extra = reg_items[of(reg_items, kind)]
         linked(f"{kind} в снимке диапазона", base, sorted(items + [extra], key=lambda e: m.element_key.put(e[0])))
 
+    # Сверка каждой записи отдельно: портят одну запись «операции», остальные прежние
+    i = of(items_of("KA 7"), "операция")
+    kinds = [r["запись"]["содержание"][0] for r in items_of("KA 7")[i][1]["записи"]]
+    body = lambda e, kind: records(e)[kinds.index(kind)]
+    for kind in ("BIND", "PREPARE", "EVIDENCE", "RESULT", "APPLY"):
+        linked(f"чужой op_id только у {kind}", "KA 7", changed("KA 7", i, lambda e: op_of(body(e, kind))["op_id"].__setitem__("связь", flip(op_of(body(e, kind))["op_id"]["связь"]))))
+    for kind in ("BIND", "PREPARE"):
+        linked(f"чужой получатель только у {kind}", "KA 7", changed("KA 7", i, lambda e: body(e, kind)["привязка"]["намерение"].__setitem__("recipient", flip(e[1]["получатель"]))))
+
+    # Каждое поле ключа запроса в записи
+    for field, edit in (("chain_id", lambda r: r.__setitem__("chain_id", "TESTNEU")),
+                        ("authority", lambda r: r.__setitem__("authority", flip(r["authority"]))),
+                        ("method", lambda r: r.__setitem__("method", "статус" if r["method"] == "подача" else "подача")),
+                        ("позиция", lambda r: r["request_id"]["позиция"].__setitem__("право", flip(r["request_id"]["позиция"]["право"])))):
+        linked(f"чужой {field} запроса в записи", "KA 4", changed("KA 4", asked, lambda e: edit(e[1][1]["запись"]["содержание"][1]["запрос"])))
+    spent = of(items_of("KA 4"), "израсходован")
+    moved = changed("KA 4", spent, lambda e: e[0][1]["позиция"].__setitem__("право", far))
+    linked("чужая позиция израсходован", "KA 4", sorted(moved, key=lambda e: m.element_key.put(e[0])))
+
+    # Получателя «операции» без BIND, PREPARE и REFUSE сравнить не с чем
+    j = of(items_of("KB 4"), "операция")
+
+    def lone_apply(e):
+        e[1]["записи"] = [r for r in e[1]["записи"] if r["запись"]["содержание"][0] == "APPLY"]
+        e[1]["получатель"] = flip(e[1]["получатель"])
+
+    linked("один APPLY получателя с другим получателем", "KB 4", changed("KB 4", j, lone_apply), "верно")
+
     # Шаг 5
     for base in ("KA 4", "KA 13", "REG 315"):
         top = core.read(m.head, BASES[base]["голова"])
@@ -542,6 +570,16 @@ def build():
     items[j] = e
     linked("REFUSE получателя без APPLY", "KB 4", items, "верно")
     assert CASES[-1]["открытые"] == []
+    other = json.loads(json.dumps(items))
+    refused = other[j][1]["записи"][0]["запись"]["содержание"][1]["привязка"]
+    refused["намерение"]["recipient"] = flip(refused["намерение"]["recipient"])
+    linked("чужой получатель только у REFUSE", "KB 4", other)
+
+    # Поля головы, которых шаги не сверяют
+    top = core.read(m.head, BASES["KA 4"]["голова"])
+    for field in ("epoch", "through", "карта"):
+        head = rebuilt(BASES["KA 4"]["голова"], BASES["KA 4"]["поток"], **{field: top[field] + 1})
+        case(f"другое поле головы: {field}", "KA 4", "верно", head=head)
 
     without_record("без APPLY: открыта X получателя", "KB 4", 0, lambda c: c[0] == "APPLY")
     assert len(CASES[-1]["открытые"]) == 1
