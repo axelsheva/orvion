@@ -654,10 +654,10 @@ def signature_checks():
 
 # Пары, добавленные после замечаний первой стороны к описаниям (R-5).
 def late_reading_pairs():
-    """Коды записей и входов, которые format.md отдаёт другим документам."""
+    """Коды записей и входов, которых нет ни в одном описании: format.md, format-net.md и format-move.md."""
     for kind, value, path, codes in (
-        ("запись роли", ROLES[0], ("содержание",), (12, 20, 30)),
-        ("тело блока", {**SMALL_BODY, "входы": [INPUTS[1]]}, ("входы", "*"), (16, 19)),
+        ("запись роли", ROLES[0], ("содержание",), (12, 31, 255)),
+        ("тело блока", {**SMALL_BODY, "входы": [INPUTS[1]]}, ("входы", "*"), (4, 20)),
     ):
         data, log = s.encode(s.KINDS[kind], value), []
         s.KINDS[kind].read(s.Reader(data, log))
