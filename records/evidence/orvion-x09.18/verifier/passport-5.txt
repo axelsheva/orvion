@@ -1,0 +1,20 @@
+снято: 2026-12-30T13:41:28Z
+архитектура и ядро: arm64, Darwin 27.3.0
+система: macOS 27.3.1 (26C91)
+процессор: Apple M4
+ядра: 4 быстрых и 6 экономных. Частоты система не называет
+память, МиБ: всего 24576, доступно около 8367
+виртуализация: нет
+диск: Model APPLE SSD AP0512Z; TRIM Support Yes
+файловая система: File System Personality APFS; Device Location Internal
+библиотека C: системная libSystem
+сеть: Wi-Fi: PHY Mode 802.11ac; Channel 48 (5GHz, 80MHz); Transmit Rate 780; Signal / Noise -40 dBm / -80 dBm
+экономия питания Wi-Fi: нет: система не называет
+межсетевой экран: Firewall is disabled. (State = 0)
+питание и сон: Now drawing from 'AC Power'; sleep 0 lowpowermode 0
+графический процессор: Chipset Model Apple M4, в опыте не занят
+место на диске, ГиБ: всего 460, свободно 41
+служба времени: chronyc (chrony) version 4.9, служба не запущена
+Python: 3.11.18
+нагрузка: 4.6 4.7 4.7
+другие заметные программы: 3 занимают больше 5 % ядра, имена не записаны

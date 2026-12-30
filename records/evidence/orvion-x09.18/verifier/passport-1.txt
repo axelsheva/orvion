@@ -1,0 +1,25 @@
+снято: 2026-12-30T13:41:18Z
+архитектура и ядро: x86_64, Linux 6.1.0-58-amd64
+система: Debian GNU/Linux 12 (bookworm)
+процессор: Model name AMD Ryzen 9 5900X 12-Core Processor
+ядра: CPU(s) 24; Core(s) per socket 12; Thread(s) per core 2; CPU max MHz 4951.5332; CPU min MHz 2200.0000
+память, МиБ: всего 48076, доступно 45659
+виртуализация: нет
+диск: Samsung SSD 970 EVO Plus 500GB nvme   465.8G
+файловая система: ext4   rw,relatime,errors=remount-ro
+библиотека C: ldd (Debian GLIBC 2.36-9+deb12u15) 2.36
+сеть: беспроводная, драйвер iwlwifi, freq 5240; signal -66 dBm; tx bitrate 650.0 MBit/s VHT-MCS 7 80MHz short GI VHT-NSS 2; rx bitrate 263.3 MBit/s VHT-MCS 6 80MHz VHT-NSS 1
+экономия питания Wi-Fi: on
+межсетевой экран: выключен
+питание и сон: сеть
+графический процессор: VGA compatible controller: NVIDIA Corporation GA104 [GeForce RTX 3060 Ti Lite Hash Rate] (rev a1); VGA compatible controller: NVIDIA Corporation GA102 [GeForce RTX 3090] (rev a1), в опыте не занят
+контейнеры: Docker active, работает контейнеров: 0
+место на диске, ГиБ: всего 136, свободно 78
+служба времени: chronyc (chrony) version 4.3
+  источник: ^* 2.debian.pool.ntp.org 3
+  источник: ^- 2.debian.pool.ntp.org 2
+  источник: ^+ 2.debian.pool.ntp.org 3
+  источник: ^- 2.debian.pool.ntp.org 2
+Python: 3.11.2
+нагрузка: 0.2 0.4 0.5
+другие заметные программы: 1 занимают больше 5 % ядра, имена не записаны

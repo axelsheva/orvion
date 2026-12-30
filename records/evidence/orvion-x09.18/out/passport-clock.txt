@@ -1,0 +1,5 @@
+Строка о часах macOS, добавлена в паспорт после замечания проверяющего. Снято 2026-12-30, 13:57 UTC.
+машина 4: служба времени: chronyc (chrony) version 4.9, служба не запущена
+машина 4:   часы ведёт: timed, state = running, источник: server time.euro.apple.com
+машина 5: служба времени: chronyc (chrony) version 4.9, служба не запущена
+машина 5:   часы ведёт: timed, state = running, источник: server time.apple.com
