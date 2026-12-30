@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orvion • Референсы и прототип</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:light;--muted:#5e6d84;--ink:#151e32;--border:#dce2eb;--accent:#2459e4;background:#f0f3f8;color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+*{box-sizing:border-box}body,h1,h2,p,figure{margin:0}body{height:100dvh;display:flex;flex-direction:column}
+header,nav,.seg,.pane-title,.aside-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{background:white;border-bottom:1px solid var(--border);padding:14px 24px;flex-wrap:wrap}
+h1{font-size:1.15rem;letter-spacing:-.03em}h1 span,small{font-size:.87rem;font-weight:500;color:var(--muted);letter-spacing:0}
+h1 span{margin-left:13px;border-left:1px solid var(--border);padding-left:13px}
+h2{font-size:1.5rem;letter-spacing:-.03em;line-height:1.2;margin:9px 0 14px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(310px,29%) minmax(0,1fr);gap:17px;padding:18px}
+aside,.view{background:#fff;border:1px solid var(--border);border-radius:13px;min-width:0}
+aside{overflow:auto;padding:23px}
+.view{min-height:0;display:flex;flex-direction:column;overflow:hidden}
+button,select,.open{font:inherit;font-size:.89rem;background:#fff;border:1px solid #cfd8e5;padding:9px 12px;border-radius:8px;color:var(--ink);cursor:pointer;font-weight:540;line-height:1.3}
+select{width:100%;margin:6px 0 19px;padding:11px 8px}
+a{text-decoration:none;color:var(--accent)}button:hover,select:hover{border-color:var(--accent)}
+button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #7397ff;outline-offset:2px}
+.open{background:var(--accent);color:white;border-color:var(--accent)}.open:hover{background:#1749d2}
+.aside-heading{font-size:.84rem;color:var(--muted);letter-spacing:.012em;font-weight:530}
+.aside-heading span{font-variant-numeric:tabular-nums}
+.shot{display:block;width:100%;border:0;padding:0;overflow:hidden;border-radius:7px;background:#f5f7fb;cursor:zoom-in;box-shadow:0 0 0 1px var(--border)}
+.shot img,dialog img{display:block;width:100%;height:auto}figcaption{color:var(--muted);font-size:.8rem;margin:8px 0 22px}
+.guide{font-size:.95rem;color:#35435a;line-height:1.55}
+.hint{margin-top:20px;padding:15px;background:#eff4ff;border-radius:9px;font-size:.92rem;color:#203b78}
+.hint b{display:block;margin-bottom:5px;color:#1d4cc3}
+nav{position:sticky;bottom:-23px;margin:19px -8px -23px;background:white;border-top:1px solid var(--border);padding:13px 8px}
+.pane-title{font-size:.92rem;font-weight:600;padding:12px 18px;border-bottom:1px solid var(--border);flex-wrap:wrap}
+.seg{gap:1px;background:#edf1f8;padding:3px;border-radius:8px}
+.seg button{color:var(--muted);background:transparent;border:0;padding:6px 10px;font-size:.8rem;border-radius:6px}
+.seg button[aria-pressed=true]{color:#1748cc;background:#fff;box-shadow:0 1px 3px #23355020}
+#box{position:relative;overflow:hidden;background:#e9edf5;flex:1}
+iframe{border:0;background:#fff;display:block;transform-origin:top left;position:absolute;top:0;left:0}
+dialog{padding:14px 15px 18px;border:0;background:white;border-radius:13px;max-width:min(94vw,1650px);max-height:95dvh}
+dialog::backdrop{background:#0d142bcc}
+dialog img{max-height:78dvh;object-fit:contain}
+dialog .pane-title{padding:0 0 13px;border:0}
+@media(max-width:875px){body{height:auto}main{grid-template-columns:minmax(0,1fr);padding:12px;gap:12px}header{padding:13px 16px}
+aside{padding:17px}h2{font-size:1.2rem}.view{height:91dvh;min-height:540px}.shot img{max-height:32dvh;object-fit:contain}
+nav{position:static;margin:13px 0 0;padding:13px 0 0}.hint{margin-top:14px}.pane-title{padding:10px 13px}.open{padding:8px;font-size:.82rem}h1 span{display:none}}
+</style>
+<header>
+  <h1>Orvion <span>Сравнение интерфейсов</span></h1>
+  <a class="open" href="orvion-demo.html" target="_blank" rel="noopener">Открыть прототип ↗</a>
+</header>
+<main>
+  <aside>
+    <div class="aside-heading"><label for="source">Референс</label><span id="index"></span></div>
+    <select id="source"></select>
+    <figure>
+      <button type="button" class="shot" aria-label="Увеличить референс"><img id="shot" alt=""></button>
+      <figcaption></figcaption>
+    </figure>
+    <div aria-live="polite"><h2></h2><p class="guide" id="why"></p></div>
+    <div class="hint"><b>Попробуйте в Orvion</b><p id="try"></p></div>
+    <nav aria-label="Другие примеры"><button id="prev">← Назад</button><button id="next">Дальше →</button></nav>
+  </aside>
+  <section class="view">
+    <div class="pane-title"><span id="scene"></span>
+      <div class="seg" role="group" aria-label="Размер экрана">
+        <button data-size="1280" aria-pressed="true">Компьютер</button>
+        <button data-size="390" aria-pressed="false">Телефон</button>
+      </div>
+    </div>
+    <div id="box"></div>
+  </section>
+</main>
+<dialog><div class="pane-title"><span id="full-title"></span><button id="close">Закрыть</button></div><img id="full" alt=""></dialog>
+<script>
+const entries=[
+  ['carbon','IBM Carbon','01 · Заказы','orders','Список заказов','У каждого заказа своя строка. Рядом видны сцена, статус, число принятых кадров, расходы и срок.','Смените таблицу на галерею. Откройте «Орбитальную станцию» и раскройте строку кадра.'],
+  ['deadline','AWS Deadline Cloud','02 · Заказ','orders/B100?frame=37','Две попытки, одна выплата','Узел X опоздал. Узел Y сдал кадр вовремя. Обе попытки относятся к кадру 37.','Сравните суммы двух попыток. Нажмите на миниатюру кадра, чтобы открыть образец.'],
+  ['frames','Render Network','02 · Заказ','orders/B094','Как найти один пропущенный файл','Заказчик оплатил все 100 кадров. У него есть 99 файлов. Общий процент готовности скрыл бы эту разницу.','Нажмите «Найти файлы». Скачайте кадр 37 в демо и проверьте итоговую сумму.'],
+  ['vast','Vast.ai','03 · Новый заказ','orders/new','Цена за принятый кадр','В Orvion заказчик задаёт предел цены за результат. Устройство влияет на пробу и начальную цену.','Выберите CPU. Сравните резерв с ценой для GPU. Запустите пробу и проверьте условия в макете кошелька.'],
+  ['akash','Akash Console','04 · Cloud','cloud','На сколько хватит резерва','Из 15,808 ORV сервис хранит 4,608 ORV для выдачи данных. На работу остаётся 11,20 ORV.','В блоке «Резерв» нажмите «Пополнить». Проверьте прогноз для 10 ORV и отмените операцию.'],
+  ['argo','Argo CD','04 · Cloud','cloud','Три проверки состояния','Приложение приняло ревизию 4. Готовы две реплики API из трёх. Внешние проверки измеряют доступность отдельно.','В меню «Демо-режим» отключите базу данных shop. Проверьте состояние приложения и число готовых реплик.'],
+  ['logs','Render','04 · Журнал Cloud','cloud?tab=logs&service=api-3','Журнал одной реплики','Фильтр api-3 оставляет в журнале сообщение о нехватке площадок. Остальные реплики продолжают работу.','Выберите все сервисы, затем уровень ERROR. Смените период с суток на час.'],
+  ['railway','Railway','05 · План изменений','cloud/plan','Сколько стоит изменение','Столбцы «Было» и «Станет» показывают разницу между ревизиями. Цена меняется сразу. Просмотр стоит 0 ORV.','Добавьте одну реплику API. Проверьте лимит, подтвердите план в демо и проследите за запуском.']
+]
+const $=s=>document.querySelector(s)
+const box=$('#box'),select=$('#source'),dialog=$('dialog')
+let index=0,frame,width=window.innerWidth<875?390:1280
+const size=()=>{
+  if(!frame)return
+  const scale=Math.min(1,box.clientWidth/width)
+  frame.width=width
+  frame.height=Math.ceil(box.clientHeight/scale)
+  frame.style.transform='scale('+scale+')'
+  frame.style.left=Math.max(0,(box.clientWidth-width*scale)/2)+'px'
+  document.querySelectorAll('[data-size]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.size)===width))
+}
+const show=i=>{
+  index=(i+entries.length)%entries.length
+  const [key,name,title,route,h,why,how]=entries[index]
+  $('aside').scrollTop=0
+  select.value=String(index)
+  $('#index').textContent=(index+1)+' из '+entries.length
+  $('#scene').textContent=title
+  $('#shot').src='refs/'+key+(key==='vast'?'.jpeg':'.png')
+  $('#shot').alt=name+' · образец интерфейса'
+  $('figcaption').textContent=name+' · Нажмите на снимок для увеличения'
+  $('h2').textContent=h
+  $('#why').textContent=why
+  $('#try').textContent=how
+  $('.open').href='orvion-demo.html#/'+route
+  frame=document.createElement('iframe')
+  frame.title='Прототип Orvion'
+  frame.src='orvion-demo.html#/'+route
+  size()
+  box.replaceChildren(frame)
+}
+entries.forEach((r,i)=>select.add(new Option(r[1],String(i))))
+select.onchange=()=>show(Number(select.value))
+$('#prev').onclick=()=>show(index-1)
+$('#next').onclick=()=>show(index+1)
+document.querySelectorAll('[data-size]').forEach(b=>b.onclick=()=>{width=Number(b.dataset.size);size()})
+$('.shot').onclick=()=>{$('#full').src=$('#shot').src;$('#full').alt=$('#shot').alt;$('#full-title').textContent=entries[index][1];dialog.showModal()}
+$('#close').onclick=()=>dialog.close()
+new ResizeObserver(size).observe(box)
+show(0)
+</script></html>
