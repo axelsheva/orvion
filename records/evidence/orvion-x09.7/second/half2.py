@@ -654,7 +654,7 @@ def signature_checks():
 
 # Пары, добавленные после замечаний первой стороны к описаниям (R-5).
 def late_reading_pairs():
-    """Коды записей и входов, которых нет ни в одном описании: format.md, format-net.md и format-move.md."""
+    """Коды, которые чтение отклоняет: 12 занят записью P3, остальных нет ни в format.md, ни в format-net.md, ни в format-move.md."""
     for kind, value, path, codes in (
         ("запись роли", ROLES[0], ("содержание",), (12, 31, 255)),
         ("тело блока", {**SMALL_BODY, "входы": [INPUTS[1]]}, ("входы", "*"), (4, 20)),
