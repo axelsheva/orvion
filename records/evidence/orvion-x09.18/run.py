@@ -65,7 +65,7 @@ def links(label, series=5):
     for at in range(1, int(series) + 1):
         for a, b in PAIRS:
             try:
-                found = ask(a, b, 200, 30)
+                found = ask(a, b, 200, 10)
             except SystemExit as error:  # обрыв — тоже наблюдение, серию не выбрасывают
                 found = {"rtt_ms": [], "mbit": 0, "error": re.sub(r"\d+\.\d+\.\d+\.\d+", "адрес", str(error))[-160:]}
             rows.append({"series": at, "from": a, "to": b, **found})
