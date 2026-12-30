@@ -1,0 +1,53 @@
+== Паспорт
+2026-12-30T15:51:35Z
+Darwin 27.3.0 arm64
+Apple M4
+виртуальная машина: 0
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: aarch64-apple-darwin
+release: 1.100.1
+LLVM version: 23.1.5
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+Apple clang version 21.0.0 (clang-2100.3.34.2)
+
+== cargo build  --locked --offline -j 2
+   Unpacking bitflags v2.13.3 (registry `CRATES`)
+   Unpacking libm v0.2.16 (registry `CRATES`)
+   Unpacking spin v0.9.9 (registry `CRATES`)
+   Unpacking wasmi v2.0.6 (registry `CRATES`)
+   Unpacking wasmi_collections v2.0.6 (registry `CRATES`)
+   Unpacking wasmi_core v2.0.6 (registry `CRATES`)
+   Unpacking wasmi_ir v2.0.6 (registry `CRATES`)
+   Unpacking wasmparser v0.228.0 (registry `CRATES`)
+   Compiling libm v0.2.16
+   Compiling wasmparser v0.228.0
+   Compiling wasmi_ir v2.0.6
+   Compiling wasmi_core v2.0.6
+   Compiling bitflags v2.13.3
+   Compiling wasmi v2.0.6
+   Compiling wasmi_collections v2.0.6
+   Compiling spin v0.9.9
+   Compiling probe-wasmi v0.1.0 (wasmi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.35s
+код 0
+Cargo.lock: e611abe13841984603c920fe4607fb038c1e22e9223389294e3c17bf7961f23d
+программа debug: 3f49f1106be7f7821ff6632f88cd4dca6e8cb447db28bad1464dcd1ee05c195b
+
+== cargo build --release --locked --offline -j 2
+   Compiling libm v0.2.16
+   Compiling wasmi_ir v2.0.6
+   Compiling wasmparser v0.228.0
+   Compiling wasmi_core v2.0.6
+   Compiling bitflags v2.13.3
+   Compiling wasmi v2.0.6
+   Compiling spin v0.9.9
+   Compiling wasmi_collections v2.0.6
+   Compiling probe-wasmi v0.1.0 (wasmi)
+    Finished `release` profile [optimized] target(s) in 21.05s
+код 0
+Cargo.lock: e611abe13841984603c920fe4607fb038c1e22e9223389294e3c17bf7961f23d
+программа release: b88570e86469208e1efc98e94ab224f074193d7b8629cb8785f18f157647c10e
+пакетов: 8

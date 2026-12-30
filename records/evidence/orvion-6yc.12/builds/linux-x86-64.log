@@ -1,0 +1,62 @@
+== Гостевая машина СБ1, образ release-20261213, SHA-256 сверена: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+== Пакеты Ubuntu из сохранённых
+binutils 2.42-4ubuntu2.11
+gcc 4:13.2.0-7ubuntu1
+gcc-13 13.3.0-6ubuntu2~24.04.2
+libc6-dev 2.39-0ubuntu8.13
+channel.toml: OK
+commit 5c43a80cb7e475302fcf409bea285991ebbeb4be
+
+== Паспорт
+2026-12-30T15:53:22Z
+Linux 6.8.0-155-generic x86_64
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+виртуализация: kvm
+rustc 1.100.1 (20ddd0171 2026-11-25)
+binary: rustc
+commit-hash: 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+commit-date: 2026-11-25
+host: x86_64-unknown-linux-gnu
+release: 1.100.1
+LLVM version: 23.1.5
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+
+== cargo build  --locked --offline -j 2
+   Unpacking bitflags v2.13.3 (registry `CRATES`)
+   Unpacking libm v0.2.16 (registry `CRATES`)
+   Unpacking spin v0.9.9 (registry `CRATES`)
+   Unpacking wasmi v2.0.6 (registry `CRATES`)
+   Unpacking wasmi_collections v2.0.6 (registry `CRATES`)
+   Unpacking wasmi_core v2.0.6 (registry `CRATES`)
+   Unpacking wasmi_ir v2.0.6 (registry `CRATES`)
+   Unpacking wasmparser v0.228.0 (registry `CRATES`)
+   Compiling libm v0.2.16
+   Compiling wasmparser v0.228.0
+   Compiling wasmi_ir v2.0.6
+   Compiling wasmi_core v2.0.6
+   Compiling bitflags v2.13.3
+   Compiling wasmi v2.0.6
+   Compiling wasmi_collections v2.0.6
+   Compiling spin v0.9.9
+   Compiling probe-wasmi v0.1.0 (wasmi)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.95s
+код 0
+Cargo.lock: e611abe13841984603c920fe4607fb038c1e22e9223389294e3c17bf7961f23d
+программа debug: 6d697310eb116050d86c7f973524c8dfbb9b173dae98eb2cf91b2948fe921228
+
+== cargo build --release --locked --offline -j 2
+   Compiling libm v0.2.16
+   Compiling wasmparser v0.228.0
+   Compiling wasmi_ir v2.0.6
+   Compiling wasmi_core v2.0.6
+   Compiling wasmi v2.0.6
+   Compiling bitflags v2.13.3
+   Compiling wasmi_collections v2.0.6
+   Compiling spin v0.9.9
+   Compiling probe-wasmi v0.1.0 (wasmi)
+    Finished `release` profile [optimized] target(s) in 13.09s
+код 0
+Cargo.lock: e611abe13841984603c920fe4607fb038c1e22e9223389294e3c17bf7961f23d
+программа release: 6a3bbaebdd2e09b86cd5386063d775f291d5c74135e3e5a48b75655f3d80342f
+пакетов: 8
