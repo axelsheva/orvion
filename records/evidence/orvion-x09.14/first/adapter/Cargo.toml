@@ -1,0 +1,15 @@
+# Адаптер первой стороны ДП-07, orvion-x09.14. Свой workspace: в сборку проекта не входит.
+[workspace]
+
+[package]
+name = "answer"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+format = { path = "../../../../../crates/format" }
+store = { path = "../../../../../crates/store" }
+votes = { path = "../../../../../crates/votes" }
+types = { path = "../../../../../crates/types" }
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "unstable"] }
