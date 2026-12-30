@@ -9,5 +9,7 @@
 поймана: short-spare —     tests::hurried_spare_is_whole    tests::real_files_match_the_model    tests::spare_part_of_real_files
 поймана: foreign-file-removed —     tests::spare_part_of_real_files
 поймана: pause-not-interrupted —     tests::hurried_spare_is_whole
-поймана: no-pause —     tests::hurried_spare_is_whole
+поймана: no-pause —     tests::hurried_spare_is_whole    tests::spare_pause_is_spread
 поймана: same-pause —     tests::spare_pause_is_spread
+поймана: prepare-without-pause —     tests::spare_pause_is_spread
+поймана: delay-forgets-time —     tests::spare_pause_is_spread
