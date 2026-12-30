@@ -156,7 +156,7 @@ ACTIONS = {
     9: ("раскрытие", [*UNIT_TRY, ("ответ", ANSWER), ("случайное", H32)], None),
     10: ("просьба о расчёте", [("unit_id", U32P), *CLAIM], None),
     11: ("просьба о плате", [*CLAIM], None),
-    12: ("просьба об остатке", [*CLAIM], None),
+    12: ("просьба о возврате", [("номер", U32P), ("сумма", U64P), ("право", H32)], None),
     13: ("закрытие", [], None),
     14: ("право возврата", [("право", H32)], None),
     15: ("победитель", [("ставка", H32), ("tau", U64P), ("право", H32), ("допуск", ADMISSION),
@@ -378,8 +378,8 @@ ABORT = REC(("высота", U64), ("по_сроку", NC("отказ", "сро�
 OPEN_X = NC("нет", "есть X", start=0)
 ORDER_VALUE = REC(("карта", H32), ("условия", TERMS), ("b0", U64), ("Z", U64), ("W", U64), ("связано", U64),
                   ("состояние", NC("открыт", "закрыт", "закончен")), ("открыт", U64), ("закрыт", OPT(U64)),
-                  ("нерабочих", U64), ("номер_возврата", U32), ("открыт_возврат", OPEN_X),
-                  ("abort_возврата", OPT(ABORT)), ("хранители", OPT(H32)), ("вход", IDS(2)))
+                  ("нерабочих", U64), ("номер_возврата", U32), ("возвраты_открыты", U64),
+                  ("abort_возврата", OPT(ABORT)), ("abort_последнего", U32), ("хранители", OPT(H32)), ("вход", IDS(2)))
 UNIT_STATES = ("FUNDED", "LEASED", "SUBMITTED", "DISPUTED", "ACCEPTED", "PAID", "REFUNDED")
 YESNO = NC("нет", "да", start=0)
 
@@ -439,29 +439,6 @@ R.BLOCKDATA = R.REC(("блок", R.REC(("заголовок", R.HEADER), ("те�
 # ---- подписанные и хешируемые байты
 def signed(purpose, gid, data):
     return bytes([purpose, 1]) + gid + data
-
-
-def action_bytes(gid, job, action):
-    """Подпись 8c: job_id, код действия, поля действия."""
-    name, fields = action
-    code = next(c for c, a in ACTIONS.items() if a[0] == name)
-    return signed(0x8c, gid, JOB[1](job) + bytes([code]) + ACTION_BODY[name][1](fields))
-
-
-def salted(salt, field, value):
-    return H(0x07, salt, LABEL[1](field), value)
-
-
-def commitment(job, unit_id, attempt, kid, answer, nonce):
-    return H(0x08, JOB[1](job), U32[1](unit_id), U32[1](attempt), kid, ANSWER[1](answer), nonce)
-
-
-def bid_hash(job, bid):
-    return H(0x0a, JOB[1](job), ACTION_BODY["заявка"][1](bid))
-
-
-def card_hash(card):
-    return H(0x0b, CARD[1](card))
 
 
 # ---- образцы «хеш» и «подписанные байты»: части «данные» по порядку строки таблицы

@@ -176,7 +176,7 @@ ACTIONS = {
     "раскрытие": (9, Signed(free, unit, attempt, ("ответ", reply), ("случайное", b32))),
     "просьба о расчёте": (10, Signed(free, unit, *claim)),
     "просьба о плате": (11, Signed(free, *claim)),
-    "просьба об остатке": (12, Signed(free, *claim)),
+    "просьба о возврате": (12, Signed(free, number, ("сумма", pos), ("право", b32))),
     "закрытие": (13, Signed(free)),
     "право возврата": (14, Signed(free, ("право", b32))),
     "победитель": (15, Signed(free, ("ставка", b32), ("tau", pos), ("право", b32), ("допуск", admission), ("доказательства", text(65536)))),
@@ -389,8 +389,8 @@ extend(a.pair_key,
           "отметки": (22, a.Rec(("ключ", b32), ("вид", flag)))})
 VALUES = {
     "заказ": a.Rec(("карта", b32), ("условия", terms), ("b0", num), ("Z", num), ("W", num), ("связано", num), ("состояние", order_state),
-                   ("открыт", num), ("закрыт", a.Option(num)), ("нерабочих", num), ("номер_возврата", u32), ("открыт_возврат", open_x),
-                   ("abort_возврата", a.Option(abort)), ("хранители", a.Option(b32)), ("вход", ids(2))),
+                   ("открыт", num), ("закрыт", a.Option(num)), ("нерабочих", num), ("номер_возврата", u32), ("возвраты_открыты", num),
+                   ("abort_возврата", a.Option(abort)), ("abort_последнего", u32), ("хранители", a.Option(b32)), ("вход", ids(2))),
     "единица": Checked(unit_links, ("вход", b32), ("объём", u32p), ("состояние", a.Code(*STATES)), ("u", num), ("попытка", u32),
                        ("назначение", a.Option(assignment)), ("сдача", a.Option(submission)), ("c1", num), ("c2", num), ("phi", num),
                        ("срок", a.Option(num)), ("число_до", a.Option(num)),
@@ -572,7 +572,7 @@ ORDER_ACTS = {
     "раскрытие": signed("раскрытие", JUDGE, **U1, ответ=ANSWER, случайное=NONCE),
     "просьба о расчёте": signed("просьба о расчёте", WORKER, unit_id=1, номер=1, право=right(WORKER)),
     "просьба о плате": signed("просьба о плате", CHECKER, номер=1, право=right(CHECKER)),
-    "просьба об остатке": signed("просьба об остатке", CUSTOMER, номер=1, право=right(CUSTOMER)),
+    "просьба о возврате": signed("просьба о возврате", CUSTOMER, номер=1, сумма=500, право=right(CUSTOMER)),
     "победитель": signed("победитель", ONE_TIME, ставка=h("TEST bid"), tau=900, право=right(WORKER), допуск=ADMISSION,
                          доказательства=b"TEST proofs".hex()),
 }
@@ -640,8 +640,8 @@ ENTRIES = {
 
 # Ключи корня: значения, диапазоны и три комитета
 ORDER_VALUE = {"карта": CARD_HASH, "условия": CARD["условия"], "b0": 10, "Z": 1280, "W": 130, "связано": 1400, "состояние": "закрыт",
-               "открыт": 120, "закрыт": 400, "нерабочих": 2, "номер_возврата": 1, "открыт_возврат": "нет",
-               "abort_возврата": {"высота": 390, "по_сроку": "отказ"}, "хранители": h("TEST number keepers"), "вход": sorted([key_id(INPUT_KEEPER), key_id(CHECKER)])}
+               "открыт": 120, "закрыт": 400, "нерабочих": 2, "номер_возврата": 1, "возвраты_открыты": 500,
+               "abort_возврата": {"высота": 390, "по_сроку": "отказ"}, "abort_последнего": 2, "хранители": h("TEST number keepers"), "вход": sorted([key_id(INPUT_KEEPER), key_id(CHECKER)])}
 UNIT_VALUE = {"вход": CARD["единицы"][0]["вход"], "объём": 1000, "состояние": "DISPUTED", "u": 900, "попытка": 1,
               "назначение": {"исполнитель": key_id(WORKER), "p": 700, "аренда": 900,
                              # хеш 0a: job_id и поля заявки без разрешения
@@ -803,6 +803,23 @@ def calc_fields(kind, purpose, data):
     return {"назначение": purpose, "алгоритм": 1, "genesis_id": GENESIS.hex(), "данные": pairs}
 
 
+INSIDE = "04a0" + "00" * 31                                             # внутри второй строки, её дерево пусто
+
+
+def more_jobs():
+    """Начало внутри строки (шаг 2) и заказ ниже начала строки в списке комитета (шаг 3)."""
+    root, proof = committee(LIST)
+    inside = {**proof(1), "ключ": ["открытые заказы", {"начало": INSIDE}]}
+    key = start_key(1)
+    listed = {"конец": EDGES[3], "заказы": sorted([LISTED[0], FAR], key=job.put)}
+    roots = {"строки": [{"начало": EDGES[0], "конец": EDGES[1], "корень": a.ZERO.hex()},
+                        {"начало": EDGES[1], "конец": EDGES[3], "корень": a.state_tree([pair(key, listed)]).hex()}],
+             "служебное дерево": a.ZERO.hex()}
+    below = {"версия": 1, "ключ": key, "корни": roots, "соседи": [], "конец": var("значение", **listed)}
+    return {"ответ open_jobs: начало внутри строки": (inside, root, INSIDE, 2),
+            "ответ open_jobs: в списке комитета заказ ниже начала строки": (below, a.committee_root(roots), EDGES[1], 3)}
+
+
 def samples():
     out = {}
     add = lambda n, kind, v: out.__setitem__(n, (kind, v))
@@ -847,7 +864,7 @@ def samples():
         add("ключ корня: " + n, "ключ корня", v)
     for n, v in KEY_VALUES.items():
         add(VALUE_NAMES[n], VALUE_NAMES[n], v)
-    for n, v in open_jobs().items():
+    for n, v in {**open_jobs(), **more_jobs()}.items():
         add(n, "ответ open_jobs", v)
     for n, (kind, v) in calculations().items():
         add(n, kind, v)
@@ -984,6 +1001,7 @@ CASES = {
         ("ACT, причина вызова 6", "код", on_body(причина="VERSION")),
         ("ACT, причина вызова 10", "код", on_body(причина="PROOF_INVALID")),
         ("перевод с причиной 11", "код", lambda v: (as_kind(v, transfer(), 1), body(v).update(причина="NOT_READY"))),
+        ("перевод с причиной 6", "код", lambda v: (as_kind(v, transfer(), 1), body(v).update(причина="VERSION"))),
         ("вызов с причиной 23", "код", lambda v: (as_kind(v, call.W, 1), body(v).update(причина="TOO_LATE"))),
     ],
     "EVIDENCE: новая причина NOT_ADMITTED": [
@@ -1122,6 +1140,8 @@ BYTES = {
     "вход «действие заказа»: сдача": [(f"код {c} не своего места", "действие заказа/действие", bytes([c]), "код") for c in (5, 13, 16, 18)],
     "EVIDENCE: новая причина NOT_ADMITTED": [("verdict 24", "содержание/EVIDENCE/verdict", bytes([24]), "код")],
     "ACT_REFUSE: OFFERS_FULL": [("причина 24", "содержание/ACT_REFUSE/причина", bytes([24]), "код")],
+    "ORDER_ACT: возражение": [("код 5 с полями отметки о выдаче", ACT_PATH, bytes([5]) + (1).to_bytes(4, "big"), "код", 9)],
+    "карточка Blender без закрытого отбора": [("класс 5", "условия/класс", bytes([5]), "код")],
 }
 def overlap(v):
     v["корни"]["строки"][1]["начало"] = "0470" + "00" * 31
@@ -1141,8 +1161,41 @@ CASES["ответ open_jobs: конец значения не равен кон�
     ("конец значения исправлен, корень прежний", 1, lambda v: v["конец"][1].update(конец=EDGES[1])),
     ("доказательство другого диапазона", 1, other_range(1)),
 ]
+def service_byte(v):
+    old = v["корни"]["служебное дерево"]
+    v["корни"]["служебное дерево"] = f"{int(old[:2], 16) ^ 1:02x}" + old[2:]
+
+
+def own_leaf(v):
+    """«Чужой лист» с путём самого ключа и хешем его значения: так подделывают «открытых заказов нет»."""
+    value = a.pair_value[v["ключ"][0]].put(v["конец"][1])
+    v["конец"] = ["чужой лист", {"путь": a.H("ключ", a.pair_key.put(v["ключ"])).hex(), "хеш значения": a.H("значение", value).hex()}]
+
+
+def claim_of_unit_2(v):
+    v["повод"][1]["unit_id"] = 2
+    v["replay_key"] = replay_key(v)
+
+
+CASES["намерение PAY: расчёт за единицу"].append(("unit_id 2 и номер 1 в replay_key", "принято", claim_of_unit_2))
+CASES["ORDER_ACT: раскрытие"].append(
+    ("оценок 9", "предел", lambda v: act(v)["ответ"].update(оценки=[{"запись": 100 + i, "файл": "прошёл", "сравнение": "следует"} for i in range(9)])))
+CASES["карточка трафика с размером единицы"].append(("размер 1025", "предел", on_terms(размер_трафика=1025)))
+CASES["ORDER_ACT: освобождение"] = [("job_id с кодом позиции 4", "код", lambda v: body(v)["заказ"]["позиция"].update(код=4))]
+for n in ("заказ", "единица", "долг", "отбор"):
+    CASES["ключ корня: " + n] = [("позиция с кодом 1", "код", lambda v: v[1]["позиция"].update(код=1))]
+CASES["ответ open_jobs: полный список"] += [("служебное дерево: один байт другой", 1, service_byte),
+                                           ("чужой лист с путём самого ключа", 1, own_leaf)]
+CASES["ответ open_jobs: начало внутри строки"] = [
+    ("строки диапазонов пересекаются", "порядок", overlap),
+    ("доказательство начала строки", 1, other_range(1)),
+]
+CASES["ответ open_jobs: в списке комитета заказ ниже начала строки"] = [
+    ("строки диапазонов пересекаются", "порядок", overlap),
+    ("доказательство другого диапазона", 1, other_range(0)),
+]
 UNCHANGED = "ответ open_jobs: в списке комитета заказ вне диапазона"
-done, seen, fields_seen, context = set(), set(), set(), {}
+done, seen, fields_seen, codes_added, context = set(), set(), set(), set(), {}
 
 
 def rules(name, b, found):
@@ -1155,6 +1208,26 @@ def rules(name, b, found):
             seen.add((kind, path))
             if all(r.answer(t, b[:i] + put + b[i + cut:]) in ACCEPTED for i, cut, put in r.edits(b, at, field)):
                 yield path, (at, len(b) - at, b"")
+    # r.build правит путь один раз, а у необязательного числа путь общий с признаком: края значения добавляются здесь
+    # коды и варианты: первый свободный после последнего и первая дыра набора. Общие правки берут только 0 и 255
+    for at, field, path in found:
+        values = set(field.by) if isinstance(field, a.Code) else set(field.codes) if isinstance(field, OneOf) else None
+        key = (kind, path, frozenset(values or ()))
+        if values and key not in seen:
+            seen.add(key)
+            hole = sorted(set(range(min(values), max(values))) - values)[:1]
+            for code in [*hole, max(values) + 1]:
+                got = r.answer(t, b[:at] + bytes([code]) + b[at + 1:])
+                assert got == "код", ("свободный код не даёт «код»", name, path, code, got)
+                codes_added.add((name, path, code))
+                yield path, (at, 1, bytes([code]))
+    optional = {path for _, field, path in found if isinstance(field, a.Option)}
+    for at, field, path in found:
+        if path in optional and not isinstance(field, a.Option) and (kind, path, "значение") not in seen:
+            seen.add((kind, path, "значение"))
+            for i, cut, put in r.edits(b, at, field):
+                if b[:i] + put + b[i + cut:] != b:
+                    yield path, (i, cut, put)
     for label, expected, change_ in CASES.get(name, ()):
         value = copy.deepcopy(v[0] if kind == "ответ open_jobs" else v)
         change_(value)
@@ -1169,16 +1242,17 @@ def rules(name, b, found):
         assert bad != b and got == expected, (name, label, got)
         done.add((name, label))
         yield label, (low, len(b) - low - high, bad[low:len(bad) - high])
-    for label, path, new, expected in BYTES.get(name, ()):
+    for label, path, new, expected, *cut in BYTES.get(name, ()):
         at = next(at for at, _, p in found if p == path)
-        got = r.answer(t, b[:at] + new + b[at + len(new):])
+        cut = cut[0] if cut else len(new)
+        got = r.answer(t, b[:at] + new + b[at + cut:])
         assert got == expected, (name, label, got)
         done.add((name, label))
-        yield label, (at, len(new), new)
+        yield label, (at, cut, new)
 
 
 def build(samples_path, refusals_path):
-    done.clear(), seen.clear(), fields_seen.clear()
+    done.clear(), seen.clear(), fields_seen.clear(), codes_added.clear()
     context["samples"] = samples()
     data = json.load(open(samples_path, encoding="utf-8"))
     data["образцы"] = {n: v for n, v in data["образцы"].items() if v["вид"] not in CALC}
