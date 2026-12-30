@@ -9,9 +9,10 @@
 set -euo pipefail
 export LC_ALL=C
 
-# Заявленные результаты сборки: пути в target/release, у библиотек из deps без хеша в имени.
-declared="deps/libaws_lc_rs.rlib deps/libaws_lc_sys.rlib deps/libzeroize.rlib libeconomy.rlib libformat.rlib \
-libintegration_tests.rlib libledger.rlib libsimulator.rlib libstore.rlib libtime.rlib libtypes.rlib libvotes.rlib p0 t07"
+# Заявленные результаты сборки: пути в target/release, у библиотек внешних пакетов без хешей Cargo.
+declared="build/aws-lc-rs/libaws_lc_rs.rlib build/aws-lc-sys/libaws_lc_sys.rlib build/zeroize/libzeroize.rlib \
+libeconomy.rlib libformat.rlib libintegration_tests.rlib libledger.rlib libsimulator.rlib libstore.rlib libtime.rlib \
+libtypes.rlib libvotes.rlib p0 t07"
 image_sha=ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
 channel_sha=5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273
 
@@ -24,7 +25,7 @@ compare() {
   local a=$1 b=$2 d names sum size rel failed=
   for d in "$a" "$b"; do
     [ "$(tail -1 "$d/build.log" 2> /dev/null)" = "СБОРКА ГОТОВА" ] || stop "$d: сборка не кончилась успехом"
-    names=$(cd "$d/files" && find . -type f | sed 's|^\./||; s|-[0-9a-f]\{16\}\.rlib$|.rlib|' | sort | tr '\n' ' ')
+    names=$(cd "$d/files" && find . -type f | sed 's|^\./||; s|/[0-9a-f]\{16\}/out/|/|; s|-[0-9a-f]\{16\}\.rlib$|.rlib|' | sort | tr '\n' ' ')
     [ "$names" = "$declared " ] || stop "$d: файлы не те, что заявлены: $names"
     [ "$(rows "$d" | wc -l)" -eq "$(wc -w <<< "$declared")" ] || stop "$d: в манифесте не все файлы"
     while read -r sum size rel; do
@@ -147,13 +148,13 @@ sudo -u ubuntu env -i PATH="$PATH" LC_ALL=C HOME=/home/ubuntu CARGO_HOME=/build/
   AWS_LC_SYS_USE_SYSTEM=0 cargo build --workspace --release --frozen || stop "сборка"
 network после
 
-mkdir -p /tmp/out/files/deps
+mkdir -p /tmp/out/files
 cd target/release
 cp p0 t07 lib{economy,format,integration_tests,ledger,simulator,store,time,types,votes}.rlib /tmp/out/files/
-for crate in aws_lc_rs aws_lc_sys zeroize; do
-  found=(deps/lib$crate-*.rlib)
-  [ ${#found[@]} = 1 ] && [ -f "${found[0]}" ] || stop "lib$crate: нужен ровно один файл, есть ${found[*]}"
-  cp "${found[0]}" /tmp/out/files/deps/
+for package in aws-lc-rs aws-lc-sys zeroize; do
+  found=(build/$package/*/out/lib${package//-/_}-*.rlib)
+  [ ${#found[@]} = 1 ] && [ -f "${found[0]}" ] || stop "$package: нужен ровно один файл, есть ${found[*]}"
+  cp --parents "${found[0]}" /tmp/out/files/
 done
 find . -type f -printf '%s %p\n' | sort -k2 > /tmp/out/release-files.txt
 cd /build/orvion
