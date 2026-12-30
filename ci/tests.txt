@@ -19,6 +19,6 @@ votes src/lib.rs 13
 votes doc 0
 time src/lib.rs 16
 time doc 0
-economy src/lib.rs 21
+economy src/lib.rs 44
 economy doc 0
 t07 src/bin/t07.rs 1

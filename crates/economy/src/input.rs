@@ -1,7 +1,10 @@
 //! Чтение входа: docs/d3/a14-t07-format.md. Здесь все отказы с FORM по REFERENCE.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
+use crate::bond::{self, Bond};
+use crate::days::{Block, Calendar, Closing, Committee, List, Record};
+use crate::right::{self, Kind, Right};
 use crate::years::{DAYS, YEARS};
 use crate::{Code, Refusal};
 
@@ -30,7 +33,7 @@ const PROFILE: [&str; 10] = [
 ];
 
 /// Слова, которые отказ называет сам. Остальное он заменяет на `?`.
-const WORDS: [&str; 23] = [
+const WORDS: [&str; 65] = [
     "orvion-economy",
     "profile",
     "launch",
@@ -54,6 +57,48 @@ const WORDS: [&str; 23] = [
     "validator",
     "worker",
     "end",
+    "calendar",
+    "committee",
+    "list",
+    "work",
+    "block",
+    "closing",
+    "seat",
+    "claim",
+    "report",
+    "accepted",
+    "freeze",
+    "handover",
+    "cancel",
+    "restored",
+    "seal",
+    "boundary",
+    "bond",
+    "blocks",
+    "frozen",
+    "prepare",
+    "commit",
+    "assign",
+    "unassign",
+    "request",
+    "exit",
+    "done",
+    "abort",
+    "violation",
+    "accusation",
+    "answered",
+    "expired",
+    "silent",
+    "released",
+    "verdict",
+    "right",
+    "pending",
+    "applied",
+    "used",
+    "shut",
+    "pay",
+    "receive",
+    "ask",
 ];
 
 #[derive(Default)]
@@ -96,6 +141,9 @@ pub struct State<'a> {
     /// `None` — взять из запуска. Иначе девять чисел строки `state`.
     pub given: Option<[u128; 9]>,
     pub accrued: Vec<(&'a str, u128, u128)>,
+    pub calendar: Option<Calendar<'a>>,
+    /// Имя последнего списка: к нему идут строки `work`.
+    list: &'a str,
     pub events: Vec<(usize, Event<'a>)>,
 }
 
@@ -106,6 +154,10 @@ pub enum Event<'a> {
     Returned(&'a str),
     Seize(u128),
     Close(Close<'a>),
+    Block(Block<'a>),
+    /// Комитет, время, номер с сутками и сжиганием.
+    Seal(&'a str, u128, Option<(u128, u128, u128)>),
+    Boundary(&'a str, &'a str),
 }
 
 pub struct Close<'a> {
@@ -123,6 +175,12 @@ pub struct Input<'a> {
     pub launch: Option<(usize, Launch<'a>)>,
     pub requests: Vec<(usize, Request)>,
     pub state: Option<(usize, State<'a>)>,
+    pub parts: Vec<Part<'a>>,
+}
+
+pub enum Part<'a> {
+    Bond(Bond<'a>),
+    Right(Right<'a>),
 }
 
 /// Места строк в файле. Профиль занимает места с 1 по 10.
@@ -137,10 +195,21 @@ mod place {
     pub const REQUEST: usize = 18;
     pub const STATE: usize = 19;
     pub const ACCRUED: usize = 20;
-    pub const EVENT: usize = 21;
-    pub const CLOSE: usize = 22;
-    pub const VALIDATOR: usize = 23;
-    pub const WORKER: usize = 24;
+    pub const CALENDAR: usize = 21;
+    pub const COMMITTEE: usize = 22;
+    pub const LIST: usize = 23;
+    pub const WORK: usize = 24;
+    pub const EVENT: usize = 25;
+    pub const CLOSE: usize = 26;
+    pub const VALIDATOR: usize = 27;
+    pub const WORKER: usize = 28;
+    pub const BLOCK: usize = 29;
+    pub const CLOSING: usize = 30;
+    pub const RECORD: usize = 31;
+    pub const BOND: usize = 32;
+    pub const BOND_LINE: usize = 33;
+    pub const RIGHT: usize = 34;
+    pub const RIGHT_LINE: usize = 35;
 }
 
 pub fn read(bytes: &[u8]) -> Result<Input<'_>, Refusal> {
@@ -285,13 +354,28 @@ enum Line<'a> {
     Event(Event<'a>),
     Validator(&'a str, u128),
     Worker(&'a str, u128),
+    Calendar(Calendar<'a>),
+    Committee(&'a str, Committee),
+    List(&'a str, u128),
+    Work(&'a str, &'a str, u128),
+    Closing(u128),
+    Seat(&'a str, u128),
+    Claim(String),
+    Record(Record<'a>),
+    Bond(bool, u128),
+    OfBond(bond::Line<'a>),
+    Right(Kind, [u128; 3]),
+    OfRight(right::Line<'a>),
 }
 
 /// Места, после которых строка допустима, место после неё и сама строка.
 fn parse<'a>(fields: &[&'a str], f: &mut Fields) -> Result<(usize, usize, usize, Line<'a>), Code> {
     use place::*;
     let request = |request| (READY, REQUEST, REQUEST, Line::Request(request));
-    let event = |event| (STATE, WORKER, EVENT, Line::Event(event));
+    let event = |event| (STATE, RECORD, EVENT, Line::Event(event));
+    let record = |record| (BLOCK, RECORD, RECORD, Line::Record(record));
+    let bond = |line| (BOND, BOND_LINE, BOND_LINE, Line::OfBond(line));
+    let right = |line| (RIGHT, RIGHT_LINE, RIGHT_LINE, Line::OfRight(line));
     Ok(match *fields {
         ["orvion-economy", "1"] => (0, 0, 1, Line::Header),
         ["profile", what, value] => {
@@ -378,7 +462,7 @@ fn parse<'a>(fields: &[&'a str], f: &mut Fields) -> Result<(usize, usize, usize,
                 validators: Vec::new(),
                 workers: Vec::new(),
             };
-            (STATE, WORKER, CLOSE, Line::Event(Event::Close(close)))
+            (STATE, RECORD, CLOSE, Line::Event(Event::Close(close)))
         }
         ["validator", key, weight] => (
             CLOSE,
@@ -392,6 +476,137 @@ fn parse<'a>(fields: &[&'a str], f: &mut Fields) -> Result<(usize, usize, usize,
             WORKER,
             Line::Worker(name(key)?, f.number(points)?),
         ),
+        ["calendar", height, time, supply, day, wait] => {
+            let calendar = Calendar {
+                height: f.number(height)?,
+                time: f.number(time)?,
+                year_supply: f.number(supply)?,
+                day: f.number(day)?,
+                wait: f.number(wait)?,
+                committees: BTreeMap::new(),
+                lists: BTreeMap::new(),
+                frozen: false,
+                pending: 0,
+                own: 0,
+            };
+            (STATE, ACCRUED, CALENDAR, Line::Calendar(calendar))
+        }
+        ["committee", committee, start, number, day, burned] => {
+            let (start, number, day) = (f.number(start)?, f.number(number)?, f.number(day)?);
+            let known = Committee {
+                start,
+                number,
+                day,
+                recorded: (number, day),
+                burned: f.number(burned)?,
+                gone: false,
+            };
+            (
+                CALENDAR,
+                COMMITTEE,
+                COMMITTEE,
+                Line::Committee(name(committee)?, known),
+            )
+        }
+        ["list", list, deadline] => (
+            CALENDAR,
+            WORK,
+            LIST,
+            Line::List(name(list)?, f.number(deadline)?),
+        ),
+        ["work", work, key, points] => (
+            LIST,
+            WORK,
+            WORK,
+            Line::Work(name(work)?, name(key)?, f.number(points)?),
+        ),
+        ["block", height, time] => {
+            let block = Block {
+                height: f.number(height)?,
+                time: f.number(time)?,
+                closing: None,
+                records: Vec::new(),
+            };
+            (STATE, RECORD, BLOCK, Line::Event(Event::Block(block)))
+        }
+        ["seal", committee, time] => event(Event::Seal(name(committee)?, f.number(time)?, None)),
+        ["seal", committee, time, number, day, burned] => {
+            let (committee, time) = (name(committee)?, f.number(time)?);
+            let report = (f.number(number)?, f.number(day)?, f.number(burned)?);
+            event(Event::Seal(committee, time, Some(report)))
+        }
+        ["boundary", from, to] => event(Event::Boundary(name(from)?, name(to)?)),
+        ["closing", day] => (BLOCK, BLOCK, CLOSING, Line::Closing(f.number(day)?)),
+        ["seat", key, weight] => (
+            CLOSING,
+            CLOSING,
+            CLOSING,
+            Line::Seat(name(key)?, f.number(weight)?),
+        ),
+        ["claim", word @ ("validator" | "worker"), key, new, old] => {
+            let (key, new, old) = (name(key)?, f.number(new)?, f.number(old)?);
+            let line = Line::Claim(format!("paid {word} {key} {new} {old}"));
+            (CLOSING, CLOSING, CLOSING, line)
+        }
+        ["report", committee, number, day, burned] => {
+            let committee = name(committee)?;
+            let (number, day) = (f.number(number)?, f.number(day)?);
+            record(Record::Report(committee, number, day, f.number(burned)?))
+        }
+        ["accepted", list, work] => record(Record::Accepted(name(list)?, name(work)?)),
+        ["freeze"] => record(Record::Freeze),
+        ["handover"] => record(Record::Handover),
+        ["cancel"] => record(Record::Cancel),
+        ["restored"] => record(Record::Restored),
+        ["bond", kind @ ("validator" | "verifier"), term] => (
+            READY,
+            RIGHT_LINE,
+            BOND,
+            Line::Bond(kind == "verifier", f.number(term)?),
+        ),
+        [
+            "right",
+            kind @ ("user" | "service" | "purse"),
+            free,
+            stake,
+            bound,
+        ] => {
+            let kind = match kind {
+                "user" => Kind::User,
+                "service" => Kind::Service,
+                _ => Kind::Purse,
+            };
+            let balances = [f.number(free)?, f.number(stake)?, f.number(bound)?];
+            let line = Line::Right(kind, balances);
+            (READY, RIGHT_LINE, RIGHT, line)
+        }
+        ["blocks", count, gap] => bond(bond::Line::Blocks(f.number(count)?, f.number(gap)?, false)),
+        ["frozen", count, gap] => bond(bond::Line::Blocks(f.number(count)?, f.number(gap)?, true)),
+        ["prepare", amount] => bond(bond::Line::Prepare(f.number(amount)?)),
+        ["commit", amount] => bond(bond::Line::Commit(f.number(amount)?)),
+        ["assign", committee] => bond(bond::Line::Assign(name(committee)?)),
+        ["unassign", committee] => bond(bond::Line::Unassign(name(committee)?)),
+        ["request", number] => bond(bond::Line::Request(f.number(number)?)),
+        ["exit", amount, limit] => bond(bond::Line::Exit(f.number(amount)?, f.number(limit)?)),
+        ["done", fee] => bond(bond::Line::Done(f.number(fee)?)),
+        ["abort", base] => bond(bond::Line::Abort(f.number(base)?)),
+        ["violation"] => bond(bond::Line::Violation(None)),
+        ["violation", committee] => bond(bond::Line::Violation(Some(name(committee)?))),
+        ["accusation"] => bond(bond::Line::Accusation),
+        ["answered"] => bond(bond::Line::Answered),
+        ["expired"] => bond(bond::Line::Expired),
+        ["silent"] => bond(bond::Line::Silent),
+        ["released"] => bond(bond::Line::Released),
+        ["verdict"] => bond(bond::Line::Verdict),
+        ["pending", x] => right(right::Line::Pending(name(x)?)),
+        ["applied", x] => right(right::Line::Applied(name(x)?)),
+        ["used", key] => right(right::Line::Used(name(key)?)),
+        ["shut", base, class @ ("standard" | "economy" | "priority")] => {
+            right(right::Line::Shut(f.number(base)?, class == "priority"))
+        }
+        ["pay", amount] => right(right::Line::Pay(f.number(amount)?)),
+        ["receive", amount] => right(right::Line::Receive(f.number(amount)?)),
+        ["ask", key] => right(right::Line::Ask(name(key)?)),
         _ => return Err(Code::Form),
     })
 }
@@ -406,6 +621,7 @@ fn accept<'a>(input: &mut Input<'a>, at: usize, line: Line<'a>) -> Result<(), Co
         launch,
         requests,
         state,
+        parts,
     } = input;
     match line {
         Line::Header => {}
@@ -418,6 +634,8 @@ fn accept<'a>(input: &mut Input<'a>, at: usize, line: Line<'a>) -> Result<(), Co
                 State {
                     given,
                     accrued: Vec::new(),
+                    calendar: None,
+                    list: "",
                     events: Vec::new(),
                 },
             ));
@@ -450,6 +668,49 @@ fn accept<'a>(input: &mut Input<'a>, at: usize, line: Line<'a>) -> Result<(), Co
         Line::Accrued(..) | Line::Event(_) | Line::Validator(..) | Line::Worker(..) => {
             let (_, state) = state.as_mut().ok_or(Code::Order)?;
             return happen(state, at, line);
+        }
+        Line::Calendar(_)
+        | Line::Committee(..)
+        | Line::List(..)
+        | Line::Work(..)
+        | Line::Closing(_)
+        | Line::Seat(..)
+        | Line::Claim(_)
+        | Line::Record(_) => {
+            let (_, state) = state.as_mut().ok_or(Code::Order)?;
+            return keep(state, line);
+        }
+        Line::Bond(verifier, term) => {
+            check(term > 0, Code::Range)?;
+            parts.push(Part::Bond(Bond {
+                verifier,
+                term,
+                lines: Vec::new(),
+            }));
+        }
+        Line::Right(kind, [free, stake, bound]) => parts.push(Part::Right(Right {
+            kind,
+            free,
+            stake,
+            bound,
+            lines: Vec::new(),
+        })),
+        Line::OfBond(line) => {
+            let Some(Part::Bond(bond)) = parts.last_mut() else {
+                return Err(Code::Order);
+            };
+            match line {
+                bond::Line::Blocks(count, ..) => check(count > 0, Code::Range)?,
+                bond::Line::Request(number) => check(number > 0, Code::Range)?,
+                _ => {}
+            }
+            bond.lines.push((at, line));
+        }
+        Line::OfRight(line) => {
+            let Some(Part::Right(right)) = parts.last_mut() else {
+                return Err(Code::Order);
+            };
+            right.lines.push((at, line));
         }
     }
     Ok(())
@@ -547,6 +808,16 @@ fn happen<'a>(state: &mut State<'a>, at: usize, line: Line<'a>) -> Result<(), Co
             if let Event::Collect(name) | Event::Collected(name) | Event::Returned(name) = event {
                 check(name != REGISTRY, Code::Reference)?;
             }
+            if let Event::Block(_) | Event::Seal(..) | Event::Boundary(..) = event {
+                let calendar = state.calendar.as_ref().ok_or(Code::Reference)?;
+                let known = |name| calendar.committees.contains_key(name);
+                let named = match event {
+                    Event::Seal(committee, ..) => known(committee),
+                    Event::Boundary(from, to) => known(from) && known(to),
+                    _ => true,
+                };
+                check(named, Code::Reference)?;
+            }
             state.events.push((at, event));
         }
         Line::Validator(key, points) | Line::Worker(key, points) => {
@@ -568,6 +839,94 @@ fn happen<'a>(state: &mut State<'a>, at: usize, line: Line<'a>) -> Result<(), Co
             list.push((key, points));
         }
         _ => return Err(Code::Order),
+    }
+    Ok(())
+}
+
+/// Строки календаря, закрытия блока и его записи.
+fn keep<'a>(state: &mut State<'a>, line: Line<'a>) -> Result<(), Code> {
+    let State {
+        calendar,
+        list: last,
+        events,
+        ..
+    } = state;
+    let calendar = match line {
+        Line::Calendar(new) => {
+            check((1..=DAYS * YEARS).contains(&new.day), Code::Range)?;
+            *calendar = Some(new);
+            return Ok(());
+        }
+        _ => calendar.as_mut(),
+    };
+    // Место строки уже сверено: без календаря ни списка, ни блока нет.
+    let calendar = calendar.ok_or(Code::Order)?;
+    match line {
+        Line::Committee(name, committee) => {
+            check(name != REGISTRY, Code::Reference)?;
+            let new = calendar.committees.insert(name, committee).is_none();
+            check(new, Code::Repeat)?;
+        }
+        Line::List(name, deadline) => {
+            let list = List {
+                deadline,
+                works: BTreeMap::new(),
+                // Срок прошёл до блока `calendar`: первым блоком считают его.
+                first: (calendar.time >= deadline).then_some(calendar.height),
+                done: false,
+            };
+            check(calendar.lists.insert(name, list).is_none(), Code::Repeat)?;
+            *last = name;
+        }
+        Line::Work(work, key, points) => {
+            check(points > 0, Code::Range)?;
+            let list = calendar.lists.get_mut(last).ok_or(Code::Order)?;
+            let new = list.works.insert(work, (key, points, false)).is_none();
+            check(new, Code::Repeat)?;
+        }
+        line => {
+            let Some((_, Event::Block(block))) = events.last_mut() else {
+                return Err(Code::Order);
+            };
+            match line {
+                Line::Closing(day) => {
+                    check(day > 0, Code::Range)?;
+                    block.closing = Some(Closing {
+                        days: day,
+                        seats: Vec::new(),
+                        claims: Vec::new(),
+                    });
+                }
+                Line::Seat(key, weight) => {
+                    let closing = block.closing.as_mut().ok_or(Code::Order)?;
+                    check(weight > 0, Code::Range)?;
+                    check(
+                        closing.seats.iter().all(|(known, _)| *known != key),
+                        Code::Repeat,
+                    )?;
+                    closing.seats.push((key, weight));
+                }
+                Line::Claim(claim) => {
+                    let closing = block.closing.as_mut().ok_or(Code::Order)?;
+                    closing.claims.push(claim);
+                }
+                Line::Record(record) => {
+                    let known = match record {
+                        Record::Report(committee, ..) => {
+                            calendar.committees.contains_key(committee)
+                        }
+                        Record::Accepted(list, work) => calendar
+                            .lists
+                            .get(list)
+                            .is_some_and(|list| list.works.contains_key(work)),
+                        _ => true,
+                    };
+                    check(known, Code::Reference)?;
+                    block.records.push(record);
+                }
+                _ => return Err(Code::Order),
+            }
+        }
     }
     Ok(())
 }

@@ -1,18 +1,22 @@
-//! Расчёт раздачи, выпуска, начисления и сумм по правилам docs/d3/a14-economy.md.
+//! Расчёт раздачи, выпуска, начисления и сумм, а также закрытия суток, залога и закрытия права
+//! по правилам docs/d3/a14-economy.md.
 //!
 //! Вход и вывод задаёт docs/d3/a14-t07-format.md. Числа профиля берут из входа.
 //! Вторая реализация для T07 этот код не читает: спор решает документ.
 
+mod bond;
 mod books;
+mod days;
 mod input;
 mod launch;
+mod right;
 #[cfg(test)]
 mod tests;
 mod years;
 
 use std::fmt;
 
-use input::Request;
+use input::{Part, Request};
 
 /// Код отказа: docs/d3/a14-t07-format.md#refusals.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -96,6 +100,12 @@ pub fn answer(bytes: &[u8]) -> Result<String, Refusal> {
     }
     if let Some((line, state)) = &input.state {
         out += &books::run(profile, *line, state, started.as_ref())?;
+    }
+    for part in &input.parts {
+        out += &match part {
+            Part::Bond(bond) => bond::run(profile, bond)?,
+            Part::Right(right) => right::run(profile, right)?,
+        };
     }
     Ok(out)
 }
