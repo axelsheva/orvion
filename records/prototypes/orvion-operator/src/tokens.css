@@ -1,0 +1,103 @@
+/* Orvion interface tokens from the companion web prototype. */
+:root {
+  color-scheme: light;
+  --surface: #fff;
+  --base: #fff;
+  --nav: #f7f9fc;
+  --wash: #f6f8fb;
+  --hover: #f4f7fc;
+  --ink: #171e2e;
+  --body: #30394b;
+  --soft: #626e82;
+  --muted: #6a778d;
+  --subtle: #8a94a5;
+  --line: #e1e6ee;
+  --break: #e9edf3;
+  --control: #d9dfe8;
+  --hover-line: #b9c3d2;
+  --primary: #2459e4;
+  --primary-strong: #1749d2;
+  --link: #2156d2;
+  --selected: #e8efff;
+  --blue: #3364f4;
+  --green: #119c75;
+  --purple: #8960eb;
+  --orange: #dc8115;
+  --red: #d63c4c;
+  --teal: #0a95ac;
+  --blue-wash: #ebf2ff;
+  --blue-text: #2457ce;
+  --green-wash: #e5f8ef;
+  --green-text: #097450;
+  --purple-wash: #f2edff;
+  --purple-text: #7040c6;
+  --orange-wash: #fff3df;
+  --orange-text: #985608;
+  --grey-wash: #f0f2f6;
+  --grey-text: #526178;
+  --red-wash: #ffeff0;
+  --red-text: #b52337;
+  --teal-wash: #dff8fb;
+  --teal-text: #026c7d;
+  --shadow: 0 1px 2px #14213809;
+  --raised: 0 8px 35px #1b2e4c1a, 0 2px 5px #1b2e4c0b;
+  --side: 230px;
+  --pad: clamp(24px, 2.9vw, 50px);
+  --bar: 64px;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  font-family:
+    'Inter Variable',
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
+  font-synthesis: none;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --surface: #191e29;
+  --base: #11151e;
+  --nav: #151a24;
+  --wash: #1e2431;
+  --hover: #242d3d;
+  --ink: #f2f5fc;
+  --body: #d9e0eb;
+  --soft: #b1bccf;
+  --muted: #a4aec3;
+  --subtle: #8c9ab4;
+  --line: #303848;
+  --break: #2a3341;
+  --control: #3b475d;
+  --hover-line: #687994;
+  --primary: #3462df;
+  --primary-strong: #2554d3;
+  --link: #8eafff;
+  --selected: #25355b;
+  --blue: #769dff;
+  --green: #46c49d;
+  --purple: #ad93fa;
+  --orange: #f4ad51;
+  --red: #fa6b7d;
+  --teal: #40bdd1;
+  --blue-wash: #203461;
+  --blue-text: #a4c1ff;
+  --green-wash: #133b33;
+  --green-text: #67deb0;
+  --purple-wash: #352750;
+  --purple-text: #cbb1ff;
+  --orange-wash: #44321c;
+  --orange-text: #ffc16e;
+  --grey-wash: #2d3442;
+  --grey-text: #c5d1e6;
+  --red-wash: #42232d;
+  --red-text: #ff96a5;
+  --teal-wash: #143e4a;
+  --teal-text: #7adfeb;
+  --raised: 0 12px 32px #0006;
+}
