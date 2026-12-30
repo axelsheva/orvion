@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => ({
     include: ['react', 'react-dom/client'],
   },
   server: {
-    fs: { allow: ['.', '../orvion-operator/src', '../orvion-web/src/model.js'] },
+    fs: { allow: ['.', '../orvion-operator/src', '../orvion-web/src/model.js', '../orvion-simulator/ui'] },
     host: '127.0.0.1',
     port: 5186,
     strictPort: true,

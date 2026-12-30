@@ -1,4 +1,5 @@
 import { useState, useRef, useMemo, useEffect, useLayoutEffect } from 'react'
+import { SimulatorEntry } from '../../orvion-simulator/ui/session.jsx'
 import {
   PlanetIcon,
   SidebarSimpleIcon,
@@ -105,6 +106,7 @@ function Sidebar({ mobile = false }) {
         </div>
       </nav>
       <div className="nav-foot">
+        <SimulatorEntry app="desktop" />
         {link('settings')}
         <button className="nav-item" onClick={() => modal('demo')}>
           <FlaskIcon size={20} />

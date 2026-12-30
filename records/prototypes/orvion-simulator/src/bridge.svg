@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <title>ORVION / MOCK · B101 / {n:04} · {node} GPU / {attempt}</title>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#0b1540"/><stop offset=".53" stop-color="#4577af"/><stop offset="1" stop-color="#ffc897"/>
+    </linearGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#5679a2"/><stop offset="1" stop-color="#08152e"/>
+    </linearGradient>
+    <radialGradient id="glow">
+      <stop stop-color="#ffe8b8"/><stop offset="1" stop-color="#d68e68" stop-opacity="0"/>
+    </radialGradient>
+    <g id="moon">
+      <circle r="325" fill="url(#glow)"/><circle r="94" fill="#fff2ca"/>
+      <path d="M-73 -25q53 71 133 -26Q-56 -64 -73 -25" fill="#ffdaa0" opacity=".45"/>
+    </g>
+    <g id="lantern"><circle r="65" fill="url(#glow)"/><rect x="-9" y="-15" width="18" height="30" rx="4" fill="#fff8cb"/><path d="M-22 -15L0 -32L22 -15M0 15V43" stroke="#131d36" stroke-width="6" fill="#131d36"/></g>
+    <g id="bridge">
+      <path d="M0 601C417 601 555 365 960 365S1503 601 1920 601V710H1470C1340 359 580 359 450 710H0Z" fill="#11284b"/>
+      <path d="M0 575C417 575 555 339 960 339S1503 575 1920 575" fill="none" stroke="#d4b1a1" stroke-width="9"/>
+      <use href="#lantern" x="960" y="306"/><use href="#lantern" x="518" y="395"/><use href="#lantern" x="1402" y="395"/>
+    </g>
+  </defs>
+  <rect width="1920" height="710" fill="url(#sky)"/>
+  <use href="#moon" x="{x}" y="{y}"/>
+  <path d="M0 345L244 211 811 541 1010 501 1163 555 1620 249 1920 340V708H0Z" fill="#355384"/>
+  <path d="M0 259L165 351 260 336 775 655 995 582 1170 609 1429 496 1555 516 1920 236V710H0Z" fill="#233d66"/>
+  <rect y="710" width="1920" height="370" fill="url(#lake)"/>
+  <use href="#moon" x="{x}" y="{reflection}" opacity=".58"/>
+  <use href="#bridge" transform="translate(0 1420) scale(1 -1)" opacity=".48"/>
+  <use href="#bridge"/>
+  <g stroke="#efc69b" stroke-width="4" opacity=".52">
+    <path d="M10 711H1910M520 742H1330M850 785H1510M182 822H789M650 875H1345M190 953H727M1362 941H1710"/>
+  </g>
+  <g fill="#fff" font-family="monospace" font-size="26" letter-spacing="2">
+    <text x="50" y="1030">ORVION / MOCK · B101 / {n:04}</text>
+    <text x="1870" y="1030" text-anchor="end">{node} GPU / {attempt}</text>
+  </g>
+</svg>

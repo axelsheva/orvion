@@ -1,0 +1,16 @@
+[package]
+name = "orvion-simulator"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Local B101 Blender mock for the three Orvion prototypes"
+
+[workspace]
+
+[dependencies]
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+zip = { version = "9.10.1", default-features = false }

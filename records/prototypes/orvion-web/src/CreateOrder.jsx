@@ -44,7 +44,7 @@ function ScenePicker({ close, choose, current }) {
   )
 }
 
-function Trial({ draft, patch, canRun }) {
+export function Trial({ draft, patch, canRun }) {
   const { trial } = draft
   const [skip, setSkip] = useState(false)
   const running = ['first', 'second'].includes(trial)
