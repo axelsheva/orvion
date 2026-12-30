@@ -25,7 +25,8 @@ echo "сверено: SHA-256 образа: $image_sha"
 saved=  # имена сохранённых файлов пакетов; пусто — пакеты берут из снимка
 if [ -n "${ORVION_PACKAGES:-}" ]; then
   [ -d "$ORVION_PACKAGES" ] || { echo "СТОП: ORVION_PACKAGES не называет папку" >&2; exit 1; }
-  if compgen -G "$ORVION_PACKAGES/*.deb" > /dev/null; then
+  # Сначала cd: знаки [ ] * ? в пути папки не должны стать шаблоном.
+  if (cd "$ORVION_PACKAGES" && compgen -G '*.deb' > /dev/null); then
     list=$(git show HEAD:ci/packages.txt)
     (cd "$ORVION_PACKAGES" && sha256sum -c --quiet --strict) <<< "$list" ||
       { echo "СТОП: файлы пакетов не совпали с ci/packages.txt: верните нужные файлы или очистите папку" >&2; exit 1; }
@@ -85,6 +86,9 @@ if [ -n "${ORVION_PACKAGES:-}" ] && [ -z "$saved" ]; then
   # apt-get оставляет скачанные файлы в своём кэше.
   guest 'cd /var/cache/apt/archives && tar -cf - *.deb' < /dev/null | tar -C "$ORVION_PACKAGES" -xf -
   echo "файлы пакетов сохранены в ORVION_PACKAGES"
+  # Не остановка: после смены снимка список создают из этих файлов.
+  (export LC_ALL=C; cd "$ORVION_PACKAGES" && sha256sum *.deb) | diff <(git show HEAD:ci/packages.txt) - ||
+    echo "ВНИМАНИЕ: сохранённые файлы расходятся с ci/packages.txt (A18, linker)" >&2
 fi
 
 git bundle create -q "$vm/orvion.bundle" HEAD
