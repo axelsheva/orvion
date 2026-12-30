@@ -30,7 +30,6 @@ mod snapshot_samples;
 
 pub use wire::{Coded, List, Num, Refusal, Rule, Valid};
 
-use aws_lc_rs::digest::{Context, SHA256};
 use wire::Wire;
 
 /// Вид записи, который читают и пишут целиком. Полей без проверенного правила здесь нет:
@@ -107,17 +106,5 @@ pub fn write<T: Kind>(value: &T) -> Vec<u8> {
 
 /// SHA-256 от байта назначения и данных: docs/d2/format.md#purposes.
 pub fn hash(purpose: u8, data: &[u8]) -> [u8; 32] {
-    hash_of(purpose, &[data])
-}
-
-/// То же для данных из нескольких кусков: их не склеивают в новый буфер.
-fn hash_of(purpose: u8, pieces: &[&[u8]]) -> [u8; 32] {
-    let mut context = Context::new(&SHA256);
-    context.update(&[purpose]);
-    for piece in pieces {
-        context.update(piece);
-    }
-    let mut out = [0; 32];
-    out.copy_from_slice(context.finish().as_ref());
-    out
+    proof::hash_of(purpose, &[data])
 }

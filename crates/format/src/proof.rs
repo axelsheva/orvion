@@ -4,6 +4,7 @@
 use crate::block::{
     Body, Header, Quorum, RecordPath, RoundCertificate, RoundVote, Source, VoteMessage,
 };
+use crate::hash;
 use crate::moves::SnapshotHead;
 use crate::record::{
     Algorithm, Content, Funds, Hash, Intent, OpId, Position, Positive, PublicKey, Record,
@@ -12,7 +13,7 @@ use crate::record::{
 use crate::root::{Key, KeyProof, Roots, Row, Tail, Value};
 use crate::votes::Stop;
 use crate::wire::{Valid, Wire, write};
-use crate::{hash, hash_of};
+use aws_lc_rs::digest::{Context, SHA256};
 use types::Label;
 
 const EMPTY: Hash = [0; 32];
@@ -126,6 +127,18 @@ pub fn stop_id(stop: &Stop) -> Hash {
 
 pub fn snapshot_hash(head: &Valid<SnapshotHead>) -> Hash {
     hash(0x23, &write(head))
+}
+
+/// Как [`hash`], но данные лежат в нескольких кусках: их не склеивают в новый буфер.
+pub(crate) fn hash_of(purpose: u8, pieces: &[&[u8]]) -> [u8; 32] {
+    let mut context = Context::new(&SHA256);
+    context.update(&[purpose]);
+    for piece in pieces {
+        context.update(piece);
+    }
+    let mut out = [0; 32];
+    out.copy_from_slice(context.finish().as_ref());
+    out
 }
 
 /// Хеш части снимка: номер с нуля и её байты.
