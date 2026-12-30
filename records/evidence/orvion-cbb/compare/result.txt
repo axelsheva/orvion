@@ -1,0 +1,16 @@
+a: смен части 228, p50 30.3, p95 41.0, наибольшее 45.9, дольше 100 мс 0, рядом с заготовкой 228
+   группа сразу после смены: p50 20.2, p95 22.4, наибольшее 26.7
+   остальные группы: 2772, p50 19.2, p99 25.8, наибольшее 39.9, дольше 100 мс 0
+   фиксация заготовки: 231, p50 9.9, наибольшее 26.3
+    42.1 a1 rename:0.4 fullfsync:4.0 write:0.3 fullfsync:7.3 write:0.1 fullfsync:26.6 write:0.0 fullfsync:2.9 заготовка рядом: write:7.6 fullfsync:26.3
+    41.8 a1 rename:2.4 fullfsync:5.0 write:0.7 fullfsync:5.4 write:0.0 fullfsync:15.1 write:0.0 fullfsync:5.2 заготовка рядом: write:19.1 fullfsync:14.3
+    41.6 a3 rename:1.0 fullfsync:5.0 write:3.2 fullfsync:9.1 write:0.0 fullfsync:7.3 write:0.0 fullfsync:5.5 заготовка рядом: write:15.0 fullfsync:13.3
+    40.1 a3 rename:0.9 fullfsync:4.1 write:0.8 fullfsync:18.2 write:0.0 fullfsync:5.1 write:0.0 fullfsync:9.7 заготовка рядом: write:19.6 fullfsync:14.0
+b: смен части 228, p50 25.1, p95 31.7, наибольшее 76.9, дольше 100 мс 0, рядом с заготовкой 0
+   группа сразу после смены: p50 19.6, p95 23.6, наибольшее 57.4
+   остальные группы: 2772, p50 19.3, p99 34.4, наибольшее 108.8, дольше 100 мс 1
+   фиксация заготовки: 231, p50 10.2, наибольшее 27.6
+    74.2 b1 rename:5.6 fullfsync:12.6 write:0.3 fullfsync:9.6 write:0.1 fullfsync:9.7 write:0.0 fullfsync:6.1 заготовка рядом: нет
+    53.7 b1 rename:5.1 fullfsync:4.7 write:0.2 fullfsync:12.5 write:0.0 fullfsync:4.6 write:0.0 fullfsync:15.4 заготовка рядом: нет
+    52.4 b1 rename:3.8 fullfsync:10.2 write:0.2 fullfsync:11.9 write:0.0 fullfsync:5.6 write:0.0 fullfsync:6.8 заготовка рядом: нет
+    45.3 b1 rename:1.4 fullfsync:3.6 write:0.3 fullfsync:8.0 write:0.2 fullfsync:15.7 write:0.0 fullfsync:4.1 заготовка рядом: нет

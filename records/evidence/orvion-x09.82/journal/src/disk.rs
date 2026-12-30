@@ -3,7 +3,8 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::{env, process, thread, time::Duration};
+use std::thread::{self, JoinHandle};
+use std::{env, process, time::Duration};
 use store::{Dir, Disk};
 
 pub struct Faulty {
@@ -16,8 +17,10 @@ pub struct Faulty {
     kill_dir: Option<usize>,
     /// PAUSE=N: перед N-й фиксацией файла ждать, пока не появится файл /dev/shm/go.
     pause: Option<usize>,
-    /// SKIP=all, records или dir: какие фиксации не делать.
+    /// SKIP=all, records, dir или spare: какие фиксации не делать. SKIP=wait: не ждать фиксацию заготовки.
     skip: String,
+    /// Поток, который пишет заготовку неверно: SKIP=spare и SKIP=wait.
+    unsynced: Option<JoinHandle<io::Result<()>>>,
     writes: usize,
     syncs: usize,
     dir_syncs: usize,
@@ -37,6 +40,7 @@ impl Faulty {
             kill_dir: number("KILL_DIR"),
             pause: number("PAUSE"),
             skip: env::var("SKIP").unwrap_or_default(),
+            unsynced: None,
             writes: 0,
             syncs: 0,
             dir_syncs: 0,
@@ -117,5 +121,43 @@ impl Disk for Faulty {
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
         self.dir.remove(name)
+    }
+
+    fn prepare(&mut self, name: &str, size: usize) {
+        let path = self.path.join(name);
+        if self.is_torn() {
+            fs::write(path, vec![0; size / 2]).expect("половина заготовки");
+            process::abort();
+        }
+        match self.skip.as_str() {
+            // Файл напишет `prepared`: порча каждого байта открывает журнал десятки тысяч раз.
+            "all" => {}
+            "spare" => {
+                self.unsynced = Some(thread::spawn(move || fs::write(path, vec![0; size])));
+            }
+            "wait" => {
+                self.unsynced = Some(thread::spawn(move || {
+                    let mut file = fs::File::create(path)?;
+                    file.write_all(&vec![0; size])?;
+                    file.sync_all()
+                }));
+            }
+            _ => self.dir.prepare(name, size),
+        }
+    }
+
+    fn prepared(&mut self, name: &str, size: usize) -> io::Result<()> {
+        match self.unsynced.take() {
+            Some(_) if self.skip == "wait" => {
+                let file = self.path.join(name);
+                while fs::metadata(&file).map_or(0, |file| file.len()) < size as u64 {
+                    thread::yield_now();
+                }
+                Ok(())
+            }
+            Some(thread) => thread.join().expect("поток заготовки"),
+            None if self.skip == "all" => fs::write(self.path.join(name), vec![0; size]),
+            None => self.dir.prepared(name, size),
+        }
     }
 }

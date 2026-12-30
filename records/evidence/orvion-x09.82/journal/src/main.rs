@@ -232,6 +232,7 @@ fn peek(path: &Path) -> Res<()> {
     };
     let (a, b) = (copy("boundary-a"), copy("boundary-b"));
     let mut found = Vec::new();
+    let mut spare = "?";
     if a != b {
         found.push("copies");
     }
@@ -242,6 +243,11 @@ fn peek(path: &Path) -> Res<()> {
         if bytes[end..].iter().any(|byte| *byte != 0) {
             found.push("tail");
         }
+        spare = match fs::metadata(path.join("part.tmp")) {
+            Ok(file) if file.len() == bytes.len() as u64 => "whole",
+            Ok(_) => "short",
+            Err(_) => "none",
+        };
         if part(boundary.end_file.get() + 1).exists() {
             found.push("part");
         }
@@ -253,7 +259,7 @@ fn peek(path: &Path) -> Res<()> {
         found.push("snapshot");
     }
     println!(
-        "unfinished={}",
+        "unfinished={} spare={spare}",
         if found.is_empty() {
             "no".into()
         } else {

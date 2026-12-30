@@ -1,0 +1,70 @@
+начало: 2026-12-30T05:23:50Z
+SHA-256 journal fab22a33020e79eb94de959c5ecee599229a569f15f53255615db23641f502f6
+SHA-256 calls.dylib 507abe7da92966e0e02cddae35f30cbf7d67f333ce5c36f304a696e9486990d4
+   fullfsync part-2
+   fullfsync boundary-a
+   fullfsync boundary-b
+   fullfsync j
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write part-2
+   fullfsync part-2
+   unlink part.tmp
+   fullfsync j
+   rename part-3
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   create snapshot.tmp
+   write snapshot.tmp
+   fullfsync snapshot.tmp
+   rename SNAPSHOT
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   unlink part-1
+   fullfsync j
+   fullfsync j
+  другой поток: create part.tmp; write part.tmp; fullfsync part.tmp; create part.tmp; write part.tmp; fullfsync part.tmp;
+НЕ СОВПАЛО: порядок вызовов заготовки ['create part.tmp', 'write part.tmp', 'fullfsync part.tmp', 'create part.tmp', 'write part.tmp', 'fullfsync part.tmp'] False
+следующую заготовку начинают после группы: False
+НЕ СОВПАЛО: порядок вызовов [('fullfsync part-2', 'unlink part.tmp'), ('fullfsync boundary-a', 'fullfsync part-2'), ('fullfsync boundary-b', 'fullfsync boundary-a')] 44 44
+порядок: 44 действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC: False
+намеренная ошибка «нет фиксации записей»: поймана
+намеренная ошибка «нет фиксации каталога»: поймана
+намеренная ошибка «нет фиксации заготовки»: поймана
+намеренная ошибка «fsync вместо F_FULLFSYNC»: поймана
+новый журнал, первой фиксируют папку над ним: True
+вызовов: {'create': 4, 'fullfsync': 26, 'write': 17, 'unlink': 2, 'rename': 2}
+остановок процесса: 51 что застали: {'unfinished=no spare=whole': 25, 'unfinished=copies spare=short': 1, 'unfinished=copies spare=whole': 5, 'unfinished=copies+removal spare=whole': 2, 'unfinished=removal spare=whole': 2, 'unfinished=no spare=none': 2, 'unfinished=part spare=none': 4, 'unfinished=part spare=short': 2, 'unfinished=tail spare=whole': 4, 'unfinished=no spare=short': 1, 'unfinished=snapshot spare=whole': 3}
+рваных записей: 17
+НЕ СОВПАЛО: недописанная заготовка держит место write 1
+НЕ СОВПАЛО: недописанная заготовка держит место write 2
+НЕ СОВПАЛО: недописанная заготовка держит место write 1
+НЕ СОВПАЛО: недописанная заготовка держит место write 2
+НЕ СОВПАЛО: недописанная заготовка держит место fullfsync 1
+НЕ СОВПАЛО: недописанная заготовка держит место fullfsync 2
+ошибок по заказу: {'create ENOSPC': 4, 'fullfsync EIO': 26, 'write EIO': 17, 'write ENOSPC': 17, 'unlink EIO': 2, 'rename EIO': 2} — после каждой ни ответа, ни вызова главного потока, кроме 4 ошибок второй заготовки: её никто не ждал, работа закончена
+damage: байтов записей 12288, байтов границы 170, записей 43
+конец: 2026-12-30T05:25:35Z
+НЕ СОВПАЛО: 8

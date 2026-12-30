@@ -1,0 +1,56 @@
+начало: 2026-12-30T05:27:38Z
+случайное число: 2029858616
+  сброс 1: ответов 34, unfinished=no spare=whole, ok first=1 last=84192 extra=0
+  сброс 2: ответов 163, unfinished=no spare=whole, ok first=136294 last=387668 extra=8000
+  сброс 3: ответов 22, unfinished=no spare=whole, ok first=270878 last=421926 extra=0
+  сброс 4: ответов 237, unfinished=copies spare=whole, ok first=670715 last=904168 extra=1
+  сброс 5: ответов 143, unfinished=no spare=whole, ok first=1076912 last=1227555 extra=40
+  сброс 6: ответов 123, unfinished=no spare=whole, ok first=1344055 last=1506466 extra=2000
+  сброс 7: ответов 221, unfinished=tail spare=whole, ok first=1617164 last=1848509 extra=0
+  сброс 8: ответов 58, unfinished=tail spare=whole, ok first=1751768 last=2000866 extra=0
+  сброс 9: ответов 147, unfinished=tail spare=whole, ok first=2163565 last=2320247 extra=0
+  сброс 10: ответов 64, unfinished=no spare=whole, ok first=2163565 last=2438727 extra=0
+  сброс 11: ответов 83, unfinished=no spare=short, ok first=2300244 last=2577544 extra=0
+  сброс 12: ответов 41, unfinished=tail spare=whole, ok first=2300244 last=2663966 extra=0
+  сброс 13: ответов 187, unfinished=no spare=whole, ok first=2846686 last=3051287 extra=0
+  сброс 14: ответов 343, unfinished=no spare=whole, ok first=3528973 last=3767812 extra=0
+  сброс 15: ответов 355, unfinished=no spare=whole, ok first=4205428 last=4485217 extra=1
+  сброс 16: ответов 51, unfinished=no spare=whole, ok first=4205428 last=4613493 extra=0
+  сброс 17: ответов 128, unfinished=tail spare=whole, ok first=4615536 last=4872695 extra=0
+  сброс 18: ответов 152, unfinished=tail spare=whole, ok first=4892918 last=5094064 extra=0
+  сброс 19: ответов 220, unfinished=no spare=whole, ok first=5302858 last=5571795 extra=0
+  сброс 20: ответов 15, unfinished=no spare=whole, ok first=5439296 last=5599927 extra=2000
+  сброс 21: ответов 108, unfinished=no spare=whole, ok first=5712162 last=5862640 extra=0
+  сброс 22: ответов 90, unfinished=copies spare=whole, ok first=5844633 last=6073341 extra=3
+  сброс 23: ответов 45, unfinished=no spare=whole, ok first=5979235 last=6171705 extra=2000
+  сброс 24: ответов 54, unfinished=no spare=none, ok first=5979235 last=6256235 extra=0
+  сброс 25: ответов 345, unfinished=tail spare=whole, ok first=6798493 last=6983422 extra=0
+  сброс 26: ответов 32, unfinished=tail spare=whole, ok first=6798493 last=7029732 extra=0
+  сброс 27: ответов 286, unfinished=tail spare=whole, ok first=7337371 last=7502179 extra=0
+  сброс 28: ответов 185, unfinished=no spare=whole, ok first=7606699 last=7857842 extra=0
+  сброс 29: ответов 73, unfinished=tail spare=whole, ok first=7743485 last=7960853 extra=0
+  сброс 30: ответов 155, unfinished=no spare=whole, ok first=8020948 last=8265806 extra=0
+  сброс 31: ответов 158, unfinished=tail spare=whole, ok first=8283898 last=8539372 extra=0
+  сброс 32: ответов 141, unfinished=no spare=whole, ok first=8559469 last=8782354 extra=1
+  сброс 33: ответов 298, unfinished=no spare=whole, ok first=9103992 last=9364918 extra=8000
+  сброс 34: ответов 259, unfinished=tail spare=whole, ok first=9786252 last=9947195 extra=0
+  сброс 35: ответов 191, unfinished=no spare=whole, ok first=10191971 last=10330797 extra=0
+  сброс 36: ответов 215, unfinished=tail spare=whole, ok first=10605839 last=10764741 extra=0
+  сброс 37: ответов 68, unfinished=no spare=whole, ok first=10605839 last=10871311 extra=0
+  сброс 38: ответов 216, unfinished=copies spare=whole, ok first=11156505 last=11319421 extra=40
+  сброс 39: ответов 35, unfinished=tail spare=whole, ok first=11156505 last=11399847 extra=0
+  сброс 40: ответов 265, unfinished=no spare=whole, ok first=11698725 last=11897690 extra=0
+  сброс 41: ответов 163, unfinished=no spare=whole, ok first=11969893 last=12203007 extra=0
+  сброс 42: ответов 182, unfinished=copies spare=whole, ok first=12381920 last=12562715 extra=40
+  сброс 43: ответов 290, unfinished=no spare=whole, ok first=12781759 last=13039456 extra=0
+  сброс 44: ответов 168, unfinished=tail spare=whole, ok first=13186151 last=13360988 extra=0
+  сброс 45: ответов 313, unfinished=no spare=whole, ok first=13733053 last=13957539 extra=8000
+  сброс 46: ответов 171, unfinished=no spare=whole, ok first=14138127 last=14327028 extra=0
+  сброс 47: ответов 115, unfinished=tail spare=whole, ok first=14411242 last=14580098 extra=0
+  сброс 48: ответов 114, unfinished=tail spare=whole, ok first=14548048 last=14776967 extra=0
+  сброс 49: ответов 368, unfinished=tail spare=whole, ok first=15223182 last=15456276 extra=0
+  сброс 50: ответов 174, unfinished=no spare=none, ok first=15498453 last=15767562 extra=0
+сбросов 50, ответов 8064, застали незаконченную запись 22, принятую группу без ответа 13, провалов 0
+что застали: {'unfinished=no spare=whole': 25, 'unfinished=copies spare=whole': 4, 'unfinished=tail spare=whole': 18, 'unfinished=no spare=short': 1, 'unfinished=no spare=none': 2}
+конец: 2026-12-30T05:40:47Z
+ВСЁ СОВПАЛО

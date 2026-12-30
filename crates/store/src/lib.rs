@@ -29,6 +29,8 @@ const BOUNDARY: usize = 170;
 const PARTS: &str = "part-";
 const SNAPSHOTS: &str = "snapshot-";
 const TEMPORARY: &str = "snapshot.tmp";
+/// Следующая часть, пока её готовят.
+const SPARE: &str = "part.tmp";
 
 #[derive(Debug)]
 pub enum Error {
@@ -163,6 +165,7 @@ where
             disk.create(name, &write(&boundary))?;
         }
         disk.sync_dir()?;
+        disk.prepare(SPARE, size);
         Ok(Self {
             disk,
             boundary,
@@ -199,6 +202,7 @@ where
         };
         journal.check(&mut each)?;
         journal.repair(order)?;
+        journal.disk.prepare(SPARE, size);
         Ok(journal)
     }
 
@@ -266,6 +270,11 @@ where
     /// Починка при каждом запуске: на диске может быть не то, что прочитано из кэша ОС.
     fn repair(&mut self, order: [&str; 2]) -> Result<(), Error> {
         let names = self.disk.list().map_err(Error::Unread)?;
+        // Заготовка прошлого запуска могла быть не дописана. Её удаляют первой: на полном диске починке нужно место.
+        // `clean` её не трогает: он идёт и рядом с живой.
+        if names.iter().any(|name| name == SPARE) {
+            self.disk.remove(SPARE)?;
+        }
         let end = part_name(self.boundary.end_file.get());
         self.disk.sync(&end)?;
         for name in COPIES {
@@ -347,7 +356,10 @@ where
             journal = journal.put(first)?;
             layout = journal.lay(&group)?;
         }
-        journal.put(layout)
+        let mut journal = journal.put(layout)?;
+        // Только после принятой группы: рядом с её фиксациями запись целой части задержала бы ответ.
+        journal.disk.prepare(SPARE, journal.size);
+        Ok(journal)
     }
 
     /// Поднять первый нужный файл до `part` и удалить части раньше него.
@@ -449,15 +461,16 @@ where
         Ok(())
     }
 
-    /// Пустая часть. До первой границы в ней это хвост.
+    /// Пустая часть из заготовки. До первой границы в ней это хвост.
     fn start_part(mut self) -> Result<Self, Error> {
         let part = self.part() + 1;
         self.disk
-            .create(&part_name(part), &vec![0; self.size])
+            .prepared(SPARE, self.size)
             .map_err(|error| match error.kind() {
                 ErrorKind::StorageFull => Error::Full(error),
                 _ => Error::Disk(error),
             })?;
+        self.disk.rename(SPARE, &part_name(part))?;
         self.disk.sync_dir()?;
         self.parts.push((part, self.boundary.last_hash));
         self.boundary.end_file = Num::new(part)?;
