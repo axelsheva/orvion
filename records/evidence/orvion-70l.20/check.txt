@@ -1,0 +1,42 @@
+записей 275: выбрана, ещё не в сборке — 144, только опыт — 74, средство сборки — 34, в сборке СБ2 — 15, часть системы — 6, только проверки — 2
+лицензия «нет данных»: 2
+текст лицензии: есть: LICENSE-APACHE, LICENSE-MIT — 99, нет данных — 60, есть: LICENSE — 41, в архиве нет — 20, есть: license-apache-2.0, license-mit — 10, есть: /usr/share/doc/gcc-13-base/copyright — 6, есть: /usr/share/doc/binutils-common/copyright — 5, есть: /usr/share/doc/cpp-x86-64-linux-gnu/copyright — 4, есть: COPYRIGHT, LICENSE-APACHE, LICENSE-MIT — 4, есть: COPYING, LICENSE-MIT, UNLICENSE — 3, есть: /usr/share/doc/chrony/copyright — 3, есть: LICENSE.txt — 2, есть: LICENSE, src/spin/LICENSE — 2, есть: COPYRIGHT.html комплекта, SHA-256 d5a611d33c23248dec086ca86ce6123ecfc26b2b9666e34beaa4dda012d53e4b — 1, есть: COPYRIGHT-library.html комплекта, SHA-256 626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799 — 1, есть: LICENSE, aws-lc/LICENSE, aws-lc/third_party/fiat/LICENSE — 1, есть: LICENSE.md — 1, есть: /usr/share/doc/binutils/copyright — 1, есть: COPYING в папке установки — 1, есть: COPYRIGHT, LICENSE-APACHE, LICENSE-BSD-1, LICENSE-MIT — 1, есть: /usr/share/doc/libctf-nobfd0/copyright — 1, есть: /usr/share/doc/libisl23/copyright — 1, есть: /usr/share/doc/libmpc3/copyright — 1, есть: /usr/share/doc/libsframe1/copyright — 1, есть: LICENSE, LICENSE-BoringSSL, LICENSE-other-bits, src/polyfill/once_cell/LICENSE-APACHE и ещё 2 — 1, есть: LICENSE-APACHE.md, LICENSE-MIT.md, LICENSE-ZLIB.md — 1, есть: LICENSE, LICENSE-APACHE, LICENSE-MIT — 1, есть: LICENSE-APACHE, LICENSE-MIT, LICENSE-UNICODE — 1, есть: LICENSE-APACHE, LICENSE-Apache-2.0_WITH_LLVM-exception, LICENSE-MIT — 1
+
+== Пакеты Rust: видов 19
+ 144 | Apache-2.0 OR MIT | в сборке СБ2 10, выбрана, ещё не в сборке 107, только опыт 27
+  37 | MIT | выбрана, ещё не в сборке 17, только опыт 20
+  18 | Unicode-3.0 | только опыт 18
+   9 | Apache-2.0 | выбрана, ещё не в сборке 3, только опыт 6
+   3 | BSD-3-Clause | выбрана, ещё не в сборке 3
+   3 | MIT OR Unlicense | выбрана, ещё не в сборке 1, только опыт 2
+   2 | Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR MIT | выбрана, ещё не в сборке 2
+   2 | Apache-2.0 OR BSD-2-Clause OR MIT | выбрана, ещё не в сборке 2
+   2 | Apache-2.0 OR CC0-1.0 OR MIT-0 | в сборке СБ2 1, выбрана, ещё не в сборке 1
+   2 | Apache-2.0 OR LGPL-2.1-or-later OR MIT | в сборке СБ2 1, выбрана, ещё не в сборке 1
+   2 | ISC | выбрана, ещё не в сборке 2
+   1 | (MIT OR Apache-2.0) AND Unicode-3.0 | выбрана, ещё не в сборке 1
+   1 | Apache-2.0 AND ISC | выбрана, ещё не в сборке 1
+   1 | Apache-2.0 OR Apache-2.0 WITH LLVM-exception OR CC0-1.0 | выбрана, ещё не в сборке 1
+   1 | Apache-2.0 OR BSD-1-Clause OR MIT | выбрана, ещё не в сборке 1
+   1 | Apache-2.0 OR ISC OR MIT | выбрана, ещё не в сборке 1
+   1 | Apache-2.0 OR MIT OR Zlib | только опыт 1
+   1 | ISC AND (Apache-2.0 OR ISC) | в сборке СБ2 1
+   1 | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | в сборке СБ2 1
+
+== Средства сборки и система: видов 14
+  14 | GPL-3.0-or-later | средство сборки 14
+   5 | GPL-2.0 | часть системы 5
+   4 | GPL-2.0-or-later | средство сборки 4
+   4 | GPL-3.0-or-later WITH GCC-exception-3.1 | средство сборки 4
+   4 | MIT OR NCSA | средство сборки 4
+   2 | Apache-2.0 OR MIT | в сборке СБ2 1, средство сборки 1
+   2 | лицензия Apple | средство сборки 1, часть системы 1
+   2 | нет данных | средство сборки 2
+   1 | Apache-2.0 | только проверки 1
+   1 | BSD-3-Clause | только проверки 1
+   1 | LGPL-2.0-or-later AND LGPL-2.1-or-later | средство сборки 1
+   1 | LGPL-2.1 | средство сборки 1
+   1 | LGPL-3.0-or-later | средство сборки 1
+   1 | MIT AND BSD-2-Clause AND LGPL-2.1-or-later | средство сборки 1
+
+ошибок 0

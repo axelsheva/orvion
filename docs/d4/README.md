@@ -9,7 +9,7 @@
 | Направление | Документ | Статус |
 |---|---|---|
 | A19. Стратегия проверок | [Стратегия и симулятор, A19.1 и A19.2](a19-verification.md), [каталог приёмки, A19.3](a19-catalog.md), [178 записей](a19-records.md), [правила доказательств, A19.4](a19-evidence.md). Примеры: [P0](a19-verification-examples.md), [приёмка и отчёт](a19-acceptance-examples.md) | Проект. Прочитан на [D5](../d5/decision.md) |
-| A20. Эксплуатация, управление и выпуск | [Правила A20.1–A20.5](a20-operations.md). [Примеры](a20-operations-examples.md) | Проект. Прочитан на [D5](../d5/decision.md) |
+| A20. Эксплуатация, управление и выпуск | [Правила A20.1–A20.5](a20-operations.md). [Примеры](a20-operations-examples.md). [Пакет для юриста и экспертов](expert-requests.md) | Проект. Прочитан на [D5](../d5/decision.md) |
 
 ## С чего начать
 
@@ -34,6 +34,7 @@
 | Пройти T13 | [12 шагов, три прогона и контрольный](a20-operations.md#t13-steps) |
 | Открыть репозиторий | [Порядок](a20-operations.md#before-open) |
 | Разрешить или запретить этап | [Решение по этапу](a20-operations.md#stage-refusal), [разрешение на реальные средства](a20-operations.md#permission) |
+| Обратиться к юристу или эксперту | [Восемь заданий](expert-requests.md#tasks), [вопросы П1–П12](expert-requests.md#legal), [форма фактов](expert-requests.md#facts), [письмо](expert-requests.md#letter) |
 | Решить примеры без подсказки | P0: [входы](a19-verification-examples.md#inputs), затем [ответы](a19-verification-examples.md#answers). Приёмка: [входы](a19-acceptance-examples.md#inputs), затем [ответы](a19-acceptance-examples.md#answers). Эксплуатация: [входы](a20-operations-examples.md#inputs), затем [ответы](a20-operations-examples.md#answers) |
 | Увидеть выбор автора и требования | A19: [выбор](a19-verification.md#choices), [соседи](a19-verification.md#next). A20: [выбор](a20-operations.md#choices), [соседи и открытые вопросы](a20-operations.md#next) |
 
