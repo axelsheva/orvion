@@ -65,6 +65,8 @@ guest cloud-init status --wait < /dev/null
 echo "== Пакеты и Rust"
 # Только файлы из списка: лишние в папке в машину не попадают.
 [ -z "$saved" ] || tar -C "$ORVION_PACKAGES" -chf - $saved | guest 'mkdir debs && tar -C debs -xf -'
+# Ещё раз уже в машине: папку на диске могли изменить после первой сверки.
+[ -z "$saved" ] || guest 'cd debs && sha256sum -c --quiet --strict' <<< "$list"
 guest 'cat > setup.sh' <<'END'
 set -euo pipefail
 snapshot=20261213T000000Z
