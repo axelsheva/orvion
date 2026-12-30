@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orvion · Сравнение референсов</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --muted: #eff3f9; color: #151e32; font: 16px/1.5 system-ui, sans-serif }
+  body { max-width: 1500px; margin: auto; padding: clamp(14px, 3vw, 42px) }
+  h1 { margin: 0 0 20px; font-size: 1.5rem }
+  h3 { font-size: 1.06rem; margin: 0 0 12px }
+  select, button { font: inherit; color: inherit; background: white; border: 1px solid #c5cedd; border-radius: 7px; padding: 8px; cursor: pointer }
+  select { display: block; width: 100%; margin-top: 6px }
+  button { color: #204cbd; padding: 7px 14px }
+  button:hover { background: var(--muted) }
+  .actions span, .sr-only { font-size: .875rem; color: #536078 }
+</style>
+<h1>Orvion · Сравнение референсов</h1>
+<section id="orvion-reference-review" lang="ru" aria-label="Сравнение интерфейсов">
+  <style>
+    #orvion-reference-review { container-type:inline-size }
+    #orvion-reference-review .pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;margin-top:12px}
+    #orvion-reference-review .pair.solo {grid-template-columns:minmax(0,1fr)}
+    #orvion-reference-review article:not([hidden]) {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto}
+    #orvion-reference-review .document {margin:12px 0 0}
+    #orvion-reference-review .screen {aspect-ratio:1.62;display:grid;place-items:center;background:var(--muted);border-radius:6px;overflow:hidden}
+    #orvion-reference-review img {display:block;width:100%;height:100%;min-height:0;min-width:0;object-fit:contain}
+    #orvion-reference-review .solo .screen {aspect-ratio:auto}
+    #orvion-reference-review .solo img {height:auto}
+    #orvion-reference-review .take {display:grid;gap:6px;margin-top:12px}
+    #orvion-reference-review .take div {display:grid;grid-template-columns:77px minmax(0,1fr);gap:8px;align-items:baseline;overflow-wrap:anywhere}
+    #orvion-reference-review .take strong {font-weight:500}
+    #orvion-reference-review .actions {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:10px}
+    #orvion-reference-review h3 {padding-inline-end:90px}
+    @container (max-width:610px){
+      #orvion-reference-review .pair {grid-template-columns:minmax(0,1fr);gap:25px}
+      #orvion-reference-review .screen {aspect-ratio:auto}
+      #orvion-reference-review img {height:auto}
+    }
+    @container (max-width:355px) {
+      #orvion-reference-review .take div {grid-template-columns:minmax(0,1fr);gap:0}
+    }
+  </style>
+  <h3>Восемь примеров для Orvion</h3>
+  <div class="pair">
+    <article>
+      <label class="form-label"><span class="sr-only">Первый пример</span><select class="form-select" aria-label="Первый пример"></select></label>
+      <div class="document" aria-live="polite" aria-atomic="true"></div>
+      <div class="actions"><span class="text-small text-muted"></span><button type="button" class="btn">Увеличить</button></div>
+    </article>
+    <article>
+      <label class="form-label"><span class="sr-only">Второй пример</span><select class="form-select" aria-label="Второй пример"></select></label>
+      <div class="document" aria-live="polite" aria-atomic="true"></div>
+      <div class="actions"><span class="text-small text-muted"></span><button type="button" class="btn">Увеличить</button></div>
+    </article>
+  </div>
+  <template>
+    <div data-key="carbon" data-name="IBM Carbon · Таблица" data-page="2" data-group="Заказ">
+      <div class="screen"><img alt="Таблица IBM Carbon. Под выбранной строкой видны детали и история." src="refs/carbon.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Таблицу с раскрытием строк</span></div>
+        <div><strong>В Orvion</strong><span>Одна строка на кадр. В ней видны оплата и выдача файла.</span></div>
+        <div><strong>Почему</strong><span>Общий процент скроет недостающий файл при 100 выплатах и 99 скачанных кадрах.</span></div>
+      </div>
+    </div>
+    <div data-key="deadline" data-name="AWS Deadline Cloud · Задачи" data-page="3" data-group="Заказ">
+      <div class="screen"><img alt="AWS Deadline Cloud Monitor. Заказы сверху, этапы и задачи выбранного заказа снизу." src="refs/deadline.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Историю запусков одной задачи</span></div>
+        <div><strong>В Orvion</strong><span>У кадра 37 две попытки и одна выплата.</span></div>
+        <div><strong>Почему</strong><span>В истории видны просроченная попытка и причина отказа в оплате.</span></div>
+      </div>
+    </div>
+    <div data-key="frames" data-name="Render Network · Кадры" data-page="4" data-group="Заказ">
+      <div class="screen"><img alt="Шкала Render Network с номерами кадров и цветовой легендой." src="refs/frames.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Переход к кадру по номеру</span></div>
+        <div><strong>В Orvion</strong><span>В строке кадра видны статус и срок возражения.</span></div>
+        <div><strong>Почему</strong><span>Цвет на шкале не объяснит, может ли заказчик ещё открыть спор.</span></div>
+      </div>
+    </div>
+    <div data-key="vast" data-name="Vast.ai · Аренда GPU" data-page="10" data-group="Заказ">
+      <div class="screen"><img alt="Предложение аренды на Vast.ai. Модель GPU, память и цена за час." src="refs/vast.jpeg"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Цену с единицей расчёта</span></div>
+        <div><strong>В Orvion</strong><span>Цена в ORV за принятый кадр. Модель GPU — в условиях совместимости.</span></div>
+        <div><strong>Почему</strong><span>Цена часа аренды не даёт заказчику цену готового кадра.</span></div>
+      </div>
+    </div>
+    <div data-key="railway" data-name="Railway · План" data-page="6" data-group="Cloud">
+      <div class="screen"><img alt="В Railway старое и новое значения параметра стоят рядом в списке изменений." src="refs/railway.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Сравнение «Было / Станет»</span></div>
+        <div><strong>В Orvion</strong><span>До подписи видны цена и число реплик каждого сервиса.</span></div>
+        <div><strong>Почему</strong><span>Даже с тремя репликами API приложение зависит от одной базы данных.</span></div>
+      </div>
+    </div>
+    <div data-key="akash" data-name="Akash Console · Бюджет" data-page="7" data-group="Cloud">
+      <div class="screen"><img alt="Akash Console показывает стоимость, остаток и срок работы приложения." src="refs/akash.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Остаток и прогноз срока рядом</span></div>
+        <div><strong>В Orvion</strong><span>Число интервалов работы и запас на выдачу данных в ORV.</span></div>
+        <div><strong>Почему</strong><span>Часть резерва нужна для доступа к данным после остановки приложения.</span></div>
+      </div>
+    </div>
+    <div data-key="argo" data-name="Argo CD · Состояние" data-page="8" data-group="Cloud">
+      <div class="screen"><img alt="В Argo CD статус синхронизации и состояние ресурсов видны по отдельности." src="refs/argo.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Разные статусы для разных проверок</span></div>
+        <div><strong>В Orvion</strong><span>Ревизия, готовые реплики и внешняя доступность.</span></div>
+        <div><strong>Почему</strong><span>Приём ревизии ещё не подтверждает, что приложение отвечает пользователям.</span></div>
+      </div>
+    </div>
+    <div data-key="logs" data-name="Render · Журнал" data-page="8" data-group="Cloud">
+      <div class="screen"><img alt="Журнал Render с поиском, временем события и уровнем ошибки." src="refs/logs.png"></div>
+      <div class="take">
+        <div><strong>Взять</strong><span>Поиск по журналу за интервал</span></div>
+        <div><strong>В Orvion</strong><span>Из строки сервиса можно открыть журнал нужной реплики.</span></div>
+        <div><strong>Почему</strong><span>При сбое одной реплики записи остальных мешают найти причину.</span></div>
+      </div>
+    </div>
+  </template>
+  <script>
+  (() => {
+    const root = document.getElementById("orvion-reference-review");
+    const pair = root.querySelector(".pair");
+    const sides = Array.from(pair.querySelectorAll("article"));
+    const refs = Array.from(root.querySelector("template").content.children);
+    const byKey = new Map(refs.map(ref => [ref.dataset.key,ref]));
+    let keys = ["carbon","railway"];
+    let expanded = -1;
+    let stacked = root.clientWidth <= 610;
+    function display(){
+      pair.classList.toggle("solo",expanded !== -1);
+      sides.forEach((side,i) => {
+        side.hidden = expanded !== -1 && expanded !== i;
+        const choice=side.querySelector("select");
+        choice.value=keys[i];
+        const ref = byKey.get(keys[i]);
+        const current = side.querySelector(".document");
+        if(current.firstElementChild?.dataset.key !== keys[i]) current.replaceChildren(ref.cloneNode(true));
+        const action=side.querySelector("button");
+        action.textContent=expanded===i?"К сравнению":stacked?"Отдельно":"Увеличить";
+        action.setAttribute("aria-label",action.textContent+" · "+ref.dataset.name);
+        side.querySelector(".actions span").textContent=ref.dataset.group+" · PDF, стр. "+ref.dataset.page;
+      });
+    }
+    sides.forEach((side,i)=>{
+      const choice=side.querySelector("select");
+      for(const label of ["Заказ","Cloud"]){
+        const group=document.createElement("optgroup");
+        group.label=label;
+        for(const {dataset:d} of refs) if(d.group===label) group.append(new Option(d.name,d.key));
+        choice.append(group);
+      }
+      choice.addEventListener("change",()=>{
+        const next=choice.value;
+        if(next===keys[1-i]) keys[1-i]=keys[i];
+        keys[i]=next;
+        display();
+      });
+      side.querySelector("button").addEventListener("click",()=>{
+        expanded=expanded===i?-1:i;
+        display();
+      });
+    });
+    root.addEventListener("keydown",e=>{
+      if(e.key==="Escape" && expanded!==-1){expanded=-1;display();}
+    });
+    display();
+    new ResizeObserver(([entry]) => {
+      const narrow = entry.contentRect.width <= 610;
+      if(stacked !== narrow) {stacked = narrow;display();}
+    }).observe(root);
+  })();
+  </script>
+</section>
+</html>
