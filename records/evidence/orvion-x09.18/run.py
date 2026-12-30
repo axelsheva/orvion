@@ -185,7 +185,8 @@ def node(label, every):
     for n, line in zip((1, 2, 4, 5), last):
         print(f"машина {n}: {line}")
     clean()
-    return not all(line.endswith("— прошёл") for line in last)
+    print("правило стенда P1, строки выше — по прежнему порогу 100 мс:", flush=True)
+    return subprocess.run([sys.executable, "-B", str(HERE / "cause" / "budget.py"), label]).returncode
 
 
 def compare():
