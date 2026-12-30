@@ -1,5 +1,5 @@
 #!/bin/bash
-# Намеренные ошибки в заготовке части, набор orvion-cbb и три новые в конце: каждая должна уронить тест. mut.sh <папка дерева> <папка сборки>
+# Намеренные ошибки в заготовке части, набор orvion-cbb и четыре новые в конце: каждая должна уронить тест. mut.sh <папка дерева> <папка сборки>
 set -u
 src=$1; work=$2; mkdir -p "$work"; tree=$work/tree; export CARGO_TARGET_DIR=$work/target CARGO_NET_OFFLINE=true CC=/usr/bin/cc AWS_LC_SYS_USE_SYSTEM=0 CARGO_BUILD_JOBS=2
 try() { # название файл старое новое
@@ -36,3 +36,5 @@ try pause-not-interrupted $D '        drop(hurry);
         Some(joined)'
 try no-pause $D '                let _ = wait.recv_timeout(delay);' '                let _ = (&wait, delay);'
 try same-pause $D 'RandomState::new().hash_one(()) % limit.max(1)' '7 % limit.max(1)'
+try prepare-without-pause $D 'let delay = self.delay(Instant::now());' 'let delay = Duration::ZERO;'
+try delay-forgets-time $D 'let before = self.prepared_at.replace(now);' 'let before = self.prepared_at;'

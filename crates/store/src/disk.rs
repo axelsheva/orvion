@@ -92,6 +92,12 @@ impl Dir {
         })
     }
 
+    /// Задержка заготовки, которую начинают в этот миг. У первой её нет.
+    pub(crate) fn delay(&mut self, now: Instant) -> Duration {
+        let before = self.prepared_at.replace(now);
+        before.map_or(Duration::ZERO, |before| pause(now - before))
+    }
+
     /// Готовить файл в другом потоке после задержки.
     pub(crate) fn prepare_after(&mut self, delay: Duration, name: &str, size: usize) {
         let path = self.path.join(name);
@@ -179,9 +185,8 @@ impl Disk for Dir {
     }
 
     fn prepare(&mut self, name: &str, size: usize) {
-        let now = Instant::now();
-        let filled = self.prepared_at.replace(now).map(|before| now - before);
-        self.prepare_after(filled.map_or(Duration::ZERO, pause), name, size);
+        let delay = self.delay(Instant::now());
+        self.prepare_after(delay, name, size);
     }
 
     fn prepared(&mut self, name: &str, size: usize) -> io::Result<()> {

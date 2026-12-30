@@ -3,7 +3,7 @@
 python3 choice.py run КРУГ…   — на машинах 1 и 4 сразу: 14 журналов, H = 1, 300 высот, по прогону каждой программы в круге
 python3 choice.py judge       — ответ по правилу R-5, оно записано до первого прогона
 
-STAND — список машин, как в orvion-x09.18/run.py. OLD и NEW — папки программ: linux/journal.bin и mac/journal.
+STAND и PROGRAMS — список машин и папка программ, как в orvion-x09.18/run.py. OLD и NEW — папки двух программ: linux/journal.bin и mac/journal.
 STAND_CODE — папка orvion-x09.18, если она не рядом.
 Правило: худший p99 пути до голоса (группы 1–3, худший узел) из всех кругов.
   Машина 1: новая не больше 222 мс и меньше нынешней. Машина 4: новая не больше нынешней плюс 10 % и не больше 300 мс.
@@ -25,6 +25,9 @@ def run(rounds):
     for at in map(int, rounds):
         for name in ("old", "new") if at % 2 else ("new", "old"):  # порядок в круге меняют: диск машины 1 замедляется со временем
             def one(n):
+                if (OUT / f"{at}-{name}-{n}.txt").exists():
+                    sys.exit(f"круг {at}, {name}, машина {n}: прогон уже есть, его не заменяют")
+                stand.on(n, f"rm -rf {stand.STAND}/out")
                 program = pathlib.Path(os.environ[name.upper()]) / ("linux/journal.bin" if n < 4 else "mac/journal")
                 subprocess.run(["scp", "-q", str(program), f"{stand.M[n]['ssh']}:{stand.STAND}/"], check=True)
                 text = stand.on(n, f"{'caffeinate -ims ' if n > 3 else ''}python3 {stand.STAND}/disk.py node 1", check=False)
@@ -43,21 +46,25 @@ def path(found):
 
 
 def judge():
-    worst, counts = {}, {}
+    worst, rounds, programs = {}, {}, {}
     for file in sorted(OUT.glob("*-times.txt")):
         at, name, n = re.fullmatch(r"(\d+)-(old|new)-(\d)-times\.txt", file.name).groups()
         found = budget.journals(file.read_text())
-        if len(found) != 14 or any(len(rows) not in (300, 1200) for rows in found.values()):
+        if budget.judge(found, 1)[0] == "журналы неполны":
             sys.exit(f"{file.name}: журналы неполны, прогон не в счёт")
         value = path(found)
         print(f"круг {at}, {name}, машина {n}: {value:.0f} мс")
         worst[name, n] = max(worst.get((name, n), 0), value)
-        counts[name, n] = counts.get((name, n), 0) + 1
-    if len(counts) != 4 or len(set(counts.values())) != 1 or min(counts.values()) not in (3, 6):
-        sys.exit(f"прогонов не поровну или не три и не шесть: {counts}")
+        rounds.setdefault((name, n), set()).add(at)
+        programs.setdefault((name, n), set()).add(re.search(r"SHA-256 journal (\w+)", file.with_name(file.name.replace("-times", "")).read_text())[1])
+    count = len(rounds.get(("old", "1"), ()))
+    if len(rounds) != 4 or any(one != rounds["old", "1"] for one in rounds.values()) or count not in (3, 6):
+        sys.exit(f"круги разные или их не три и не шесть: {rounds}")
+    if any(len(one) != 1 for one in programs.values()) or any(programs["old", n] == programs["new", n] for n in "14"):
+        sys.exit(f"программы в кругах не те: {programs}")
     print("худшие:", {f"{name}, машина {n}": round(value) for (name, n), value in worst.items()})
     if worst["old", "1"] <= 222:
-        print("рывок у нынешней программы не проявился:", "ещё три круга" if min(counts.values()) == 3 else "опыт не решает, вопрос владельцу")
+        print("рывок у нынешней программы не проявился:", "ещё три круга" if count == 3 else "опыт не решает, вопрос владельцу")
         return 2
     good = worst["new", "1"] <= 222 and worst["new", "1"] < worst["old", "1"] and worst["new", "4"] <= min(300, worst["old", "4"] * 1.1)
     print("способ", "годен" if good else "НЕ ГОДЕН")

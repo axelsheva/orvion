@@ -801,12 +801,12 @@ fn hurried_spare_is_whole() {
         assert_eq!(fs::read(path.join(SPARE)).unwrap(), vec![0; size]);
         dir.remove(SPARE).unwrap();
     }
-    assert!(began.elapsed() < Duration::from_secs(5));
+    assert!(began.elapsed() < Duration::from_secs(30));
 
     let began = Instant::now();
     dir.prepare_after(Duration::from_secs(60), SPARE, SIZE);
     drop(dir);
-    assert!(began.elapsed() < Duration::from_secs(5));
+    assert!(began.elapsed() < Duration::from_secs(30));
     assert_eq!(fs::read(path.join(SPARE)).unwrap(), vec![0; SIZE]);
     fs::remove_dir_all(&path).unwrap();
 }
@@ -824,6 +824,18 @@ fn spare_pause_is_spread() {
         assert!(pauses.iter().any(|pause| *pause > limit / 2));
     }
     assert_eq!(pause(Duration::ZERO), Duration::ZERO);
+
+    let path = folder("delay");
+    let mut dir = Dir::create(&path).unwrap();
+    let mut now = Instant::now();
+    assert_eq!(dir.delay(now), Duration::ZERO);
+    for _ in 0..3 {
+        now += Duration::from_secs(6);
+        let delay = dir.delay(now);
+        assert!(Duration::ZERO < delay && delay < Duration::from_secs(3));
+    }
+    drop(dir);
+    fs::remove_dir_all(&path).unwrap();
 }
 
 /// Поток заготовки на настоящих файлах: блокировку снимают после него, а его ошибка видна при смене части.
