@@ -1,0 +1,22 @@
+файл	хеш git
+Cargo.lock	a56c8b235e662c42283fe635d76de502ace1000c
+Cargo.toml	6cd89d7e19697c4c02f67a2eda532c2f34042daa
+LICENSE-APACHE	16fe87b06e802f094b3fbb0894b137bca2b16ef1
+LICENSE-MIT	2ba402fe3d1e1ff3fa76cc1a1a884cad187d5502
+crates/krypton-crypto/Cargo.toml	0887dfd5f2e9bac842530d8babc09a94a401dc42
+crates/krypton-crypto/src/aead.rs	12ab455d412406706e09e87d252470387a4df4f2
+crates/krypton-crypto/src/field.rs	6f53a0113a3e3d8209d1bbecb4cab860b3cdb15d
+crates/krypton-crypto/src/hash.rs	26fdf283329d1ddbc3e9f8f467cb7b9efc8d879c
+crates/krypton-crypto/src/kdf.rs	8f6497c2bd47babc3e0d10314fb5fb9907cf3dc7
+crates/krypton-crypto/src/kem.rs	19c8b1cc195a7c23f6c43209a35ff80c477a55ca
+crates/krypton-crypto/src/lib.rs	5bd39065e9178de3410cfd4d1f5dac97c61d3ad9
+crates/krypton-crypto/src/rescue.rs	5163b6c4313b71aa5b3c8580b94b96818a5b9976
+crates/krypton-crypto/src/sign.rs	f267494622cef54ef29b2a6bc5ceb2720e8e7a2c
+crates/krypton-zk/Cargo.toml	021da2bd67cb92da42a570d1605192aa83550604
+crates/krypton-zk/benches/spend.rs	ffac836126060cdac1b0f75bba866586fffb1629
+crates/krypton-zk/src/air.rs	d72edf66196457c6f34651528b532594ec679982
+crates/krypton-zk/src/layout.rs	c97e3fdf26e7a8d417316f5c3a382571c4adbf98
+crates/krypton-zk/src/lib.rs	2b46ead4b76a5d5331d84215d6bbd7931d9d964f
+crates/krypton-zk/src/prover.rs	682b08b19b4812e438298bff715ad40665653e96
+crates/krypton-zk/src/reader.rs	e8dce3c10af0c54ab9873db64696bb3bba947869
+crates/krypton-core/src/tree.rs	0bef7af14d8ae2bdf91606d0abba555c0972f231

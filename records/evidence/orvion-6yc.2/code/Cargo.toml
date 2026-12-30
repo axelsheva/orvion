@@ -1,0 +1,18 @@
+# Отдельная программа orvion-6yc.2. С crates/ не связана: её пакеты в сборку СБ2 не входят.
+[workspace]
+resolver = "3"
+members = ["prototype", "roots"]
+
+[workspace.package]
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[workspace.dependencies]
+krypton-crypto = { path = "../genoryn/crates/krypton-crypto" }
+krypton-zk = { path = "../genoryn/crates/krypton-zk" }
+
+[profile.release]
+# Библиотека перехватывает панику проверки: с abort подделка уронила бы узел (ADR 0005, #checks).
+panic = "unwind"
