@@ -206,7 +206,7 @@ E1 задаёт пределы на весь вызов: кадры, значе�
 
 | Предел одной функции | Откуда | Что разрешает A13 |
 |---|---|---|
-| До 50 000 локальных, до 1 000 параметров | [`wasmparser` 1.228.0](https://github.com/bytecodealliance/wasm-tools/blob/v1.228.0/crates/wasmparser/src/limits.rs) | Значений до 65 536 на весь вызов, то есть и в одном кадре |
+| До 50 000 локальных, до 1 000 параметров | [`wasmparser` 0.228.0](https://github.com/bytecodealliance/wasm-tools/blob/v1.228.0/crates/wasmparser/src/limits.rs) | Значений до 65 536 на весь вызов, то есть и в одном кадре |
 | До 65 535 ячеек локальных и временных значений | [`wasmi` 2.0.6](https://github.com/wasmi-labs/wasmi/blob/v2.0.6/crates/wasmi/src/engine/translator/func/layout.rs#L86) | То же |
 
 Образ с функцией на 60 000 локальных проходит правила A13, но не проходит допуск. Узлы с одними выпусками согласны между собой, но другой разборщик или выпуск ответил бы иначе. Поэтому предел обязан стоять в `vm_v`. [Core 1.0](https://www.w3.org/TR/wasm-core-1/#a2-implementation-limitations) такие пределы разрешает.
