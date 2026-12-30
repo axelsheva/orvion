@@ -355,7 +355,10 @@ where
             journal = journal.put(first)?;
             layout = journal.lay(&group)?;
         }
-        journal.put(layout)
+        let mut journal = journal.put(layout)?;
+        // Только после принятой группы: рядом с её фиксациями запись целой части задержала бы ответ.
+        journal.disk.prepare(SPARE, journal.size);
+        Ok(journal)
     }
 
     /// Поднять первый нужный файл до `part` и удалить части раньше него.
@@ -468,7 +471,6 @@ where
             })?;
         self.disk.rename(SPARE, &part_name(part))?;
         self.disk.sync_dir()?;
-        self.disk.prepare(SPARE, self.size);
         self.parts.push((part, self.boundary.last_hash));
         self.boundary.end_file = Num::new(part)?;
         self.boundary.end_place = Num::new(0)?;
