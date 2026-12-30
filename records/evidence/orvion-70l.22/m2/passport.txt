@@ -1,0 +1,9 @@
+дата в машине: 2026-12-30T16:51:03Z
+загрузка гостя: fe4c7f64a0c8
+загрузка хоста: 55f04b514622
+система: Ubuntu 24.04.5 LTS, ядро 6.8.0-155-generic
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+BIOS Model name:                         pc-q35-10.2  CPU @ 2.0GHz
+ядер: 4
+Mem:            7941         518        6139           0        1546        7422
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
