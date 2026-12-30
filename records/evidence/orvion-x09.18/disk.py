@@ -2,6 +2,7 @@
 
 python3 disk.py place        — 14 журналов по таблице размещения: каждый пишет группу с паузой 300 мс
 python3 disk.py roles        — то же по ролям: журналы голосов — 300 мс, журналы комитета — 1 000 мс
+python3 disk.py node H       — нагрузка работающего узла: высота каждую секунду, полный блок раз в H секунд, 300 полных
 Порог ADR 0003 — для каждого журнала: 99 из 100 групп и каждая новая часть быстрее 100 мс.
 """
 import hashlib, os, pathlib, shutil, subprocess, sys, time
@@ -48,7 +49,53 @@ def main(part):
     return not good
 
 
+def late(times):
+    return times[-(-len(times) * 99 // 100) - 1]
+
+
+def judge(name, code, rows, heights):
+    """Порог для одного журнала. Полные группы судят и отдельно: малых больше, и они спрятали бы долгие полные."""
+    every = sorted(time for time, _, _ in rows)
+    big = sorted(time for time, kind, _ in rows if kind != "small")
+    parts = sorted(time for time, kind, _ in rows if kind == "part")
+    turns = 4 if name.endswith("голоса") else 1
+    slow = sum(end >= (at // turns + 1) * 1000 for at, (_, _, end) in enumerate(rows))
+    good = code == 0 and len(rows) == heights * turns and late(every) < 100 and late(big) < 100 and parts[-1] < 100 and not slow
+    print(f"{name}: групп {len(every)}, p50 {every[len(every) // 2]:.1f}, p99 {late(every):.1f}; полных {len(big)}, p50 {big[len(big) // 2]:.1f}, p99 {late(big):.1f}, наибольшее {big[-1]:.1f};"
+          f" новых частей {len(parts)}, до {parts[-1]:.1f} мс; высот не успело {slow}", "" if good else "— ПОРОГ НЕ ВЫДЕРЖАН")
+    return good, big[len(big) // 2], late(big), parts
+
+
+def node(every, full=300):
+    work, out, heights = HERE / "work", HERE / "out", every * full
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir()
+    out.mkdir(exist_ok=True)
+    binary = HERE / "journal.bin" if (HERE / "journal.bin").exists() else HERE / "journal"
+    print("начало:", time.strftime("%FT%TZ", time.gmtime()), "| SHA-256 journal", hashlib.sha256(binary.read_bytes()).hexdigest()[:16], "| полный блок раз в", every, "с, высот", heights)
+    print("нагрузка до:", *(f"{value:.1f}" for value in os.getloadavg()))
+    start, running = str(int(time.time() * 1000) + 3000), []  # все журналы начинают высоту в один миг
+    for at, name in enumerate(JOURNALS):
+        output = open(out / f"node-{at + 1:02}.txt", "w")
+        role = "votes" if name.endswith("голоса") else "committee"
+        running.append((name, output, subprocess.Popen([HERE / "journal", "node", work / str(at), role, str(heights), str(every), start], stdout=output, env={**os.environ, "QUIET": "1"})))
+    found = []
+    for name, output, process in running:
+        code = process.wait()
+        rows = [(int(took) / 1000, kind, int(end)) for took, kind, end in map(str.split, pathlib.Path(output.name).read_text().splitlines())]
+        found.append(judge(name, code, rows, heights))
+    print("нагрузка после:", *(f"{value:.1f}" for value in os.getloadavg()))
+    good, parts = all(one[0] for one in found), [value for one in found for value in one[3]]
+    print(f"журналов {len(found)}, полный блок раз в {every} с: p50 полных {sorted(one[1] for one in found)[len(found) // 2]:.1f}, худший p99 полных {max(one[2] for one in found):.1f},",
+          f"новых частей {len(parts)}, дольше 100 мс {sum(value >= 100 for value in parts)}, худшая {max(parts):.1f} мс —", "прошёл" if good else "не прошёл")
+    print("конец:", time.strftime("%FT%TZ", time.gmtime()))
+    shutil.rmtree(work)
+    return not good
+
+
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["node"] and len(sys.argv) == 3:
+        sys.exit(node(int(sys.argv[2])))
     if sys.argv[1:] not in (["place"], ["roles"]):
         sys.exit(__doc__)
     sys.exit(main(sys.argv[1]))

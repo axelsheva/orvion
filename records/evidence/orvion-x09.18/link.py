@@ -15,6 +15,7 @@ import asyncio, concurrent.futures, json, os, random, socket, subprocess, sys, t
 
 CHUNK, WINDOW = 65536, 256  # в очереди одной стороны не больше 16 МиБ
 BLOCK = 1024
+MSS = int(os.environ.get("MSS", 0))  # наибольший сегмент TCP пробы, 0 — выбирает система
 
 
 # --- Пробная программа
@@ -56,8 +57,12 @@ def serve(port):
 
 
 def dial(host, port, kind, timeout):
-    conn = socket.create_connection((host, port), timeout=timeout)
+    conn = socket.socket()
+    conn.settimeout(timeout)
+    if MSS:
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_MAXSEG, MSS)
     conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+    conn.connect((host, port))
     conn.sendall(kind)
     return conn
 
@@ -216,9 +221,9 @@ def faults(ask, order):
     clean = median(ask(50)["rtt_ms"])
     seen = {}
     order("set", "out", "delay=80")
-    one = median(ask(20)["rtt_ms"])
+    one = median(ask(100)["rtt_ms"])
     order("set", "back", "delay=80")
-    two = median(ask(20)["rtt_ms"])
+    two = median(ask(100)["rtt_ms"])
     # Короче заданной задержки обмен быть не может, а «чисто» после простоя Wi-Fi бывает и 20 мс.
     seen["delay"] = clean < 60 and 80 <= one < clean + 130 and 160 <= two < clean + 230
     order("clear")

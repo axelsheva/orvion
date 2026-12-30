@@ -5,6 +5,7 @@ python3 run.py passport         — паспорт каждой машины
 python3 run.py links МЕТКА [серий] — 20 направлений напрямую, затем все машины сразу
 python3 run.py faults ОТКУДА КУДА — помехи через прокси на машине ОТКУДА и контроль правила
 python3 run.py disk МЕТКА [roles] — диск машин 1, 2, 4 и 5 по очереди
+python3 run.py node МЕТКА H      — диск тех же машин сразу под нагрузкой узла, полный блок раз в H секунд
 python3 run.py clean            — сброс всех машин
 python3 run.py compare          — связь и диск «до» и «после» по правилу задачи
 """
@@ -161,6 +162,33 @@ def disk(label, part="place"):
     return bool(bad)
 
 
+def node(label, every):
+    """Нагрузка узла на дисках четырёх машин сразу."""
+    print("машина 5 перед запуском, нагрузка", f"{os.getloadavg()[0]:.1f}", flush=True)
+    if os.getloadavg()[0] > 6:
+        raise SystemExit("нагрузка машины 5 больше 6, прогон не начат")
+    stop, loads = threading.Event(), []
+
+    def watch():
+        while not stop.wait(5):
+            loads.append(f"{time.strftime('%T', time.gmtime())} {os.getloadavg()[0]:.2f}")
+
+    def one(n):
+        text = on(n, f"{'caffeinate -ims ' if n > 3 else ''}python3 {STAND}/disk.py node {every}", check=False)
+        save(f"node-{label}-{every}-{n}.txt", text)
+        save(f"node-{label}-{every}-{n}-times.txt", on(n, f"cd {STAND}/out && for f in node-*.txt; do echo \"== $f\"; cat $f; done"))
+        return next((line for line in text.splitlines() if line.startswith("журналов")), "нет итога")
+    threading.Thread(target=watch, daemon=True).start()
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        last = list(pool.map(one, (1, 2, 4, 5)))
+    stop.set()
+    save(f"node-{label}-{every}-5-load.txt", "\n".join(loads) + "\n")
+    for n, line in zip((1, 2, 4, 5), last):
+        print(f"машина {n}: {line}")
+    clean()
+    return not all(line.endswith("— прошёл") for line in last)
+
+
 def compare():
     read = lambda label: [json.loads(line) for line in (OUT / f"links-{label}.json").read_text().splitlines()]
     before, after, good = read("before"), read("after"), True
@@ -191,5 +219,5 @@ def clean():
 
 
 if __name__ == "__main__":
-    action = {name: globals()[name] for name in ("put", "passport", "links", "faults", "disk", "clean", "compare")}.get(sys.argv[1] if len(sys.argv) > 1 else "")
+    action = {name: globals()[name] for name in ("put", "passport", "links", "faults", "disk", "node", "clean", "compare")}.get(sys.argv[1] if len(sys.argv) > 1 else "")
     sys.exit(action(*sys.argv[2:]) if action else __doc__)

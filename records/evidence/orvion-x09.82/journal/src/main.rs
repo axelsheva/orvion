@@ -24,6 +24,8 @@ const BLOCK: usize = 4_096;
 const PLAIN: u8 = 1;
 const OPENING: u8 = 2;
 const SNAPSHOT: u8 = 3;
+/// Записей в малой группе команды `node`: вместе около 36 КиБ.
+const SMALL: u64 = 300;
 
 type Res<T> = Result<T, Fail>;
 type Node = Journal<NodeData, Faulty>;
@@ -358,6 +360,45 @@ fn measure(path: &Path, count: usize) -> Res<()> {
     Ok(())
 }
 
+/// Журнал работающего узла, orvion-x09.18: высота каждую секунду от времени `start`, миллисекунды Unix.
+/// Полный блок — в каждой `every`-й высоте, в остальных пустой. Журнал голосов пишет четыре группы:
+/// с телом, две малые и ещё одну с телом. Журнал комитета — одну с телом, в конце высоты.
+/// Печатает микросекунды, вид группы и миллисекунду от начала, когда группа принята.
+fn node(path: &Path, votes: bool, heights: u64, every: u64, start: u64) -> Res<()> {
+    let full = vec![block::decided()];
+    // Свои сообщения, кворум и входы. У пустого блока тело такое же малое.
+    let small: Vec<_> = (1..=SMALL).map(|id| plain(id, 1)).collect();
+    let turns: &[(u64, bool)] = match votes {
+        true => &[(0, true), (250, false), (500, false), (750, true)],
+        false => &[(750, true)],
+    };
+    let mut journal: Node = Journal::create(Faulty::new(Dir::create(path)?, path), NUMBER)?;
+    let start = std::time::UNIX_EPOCH + std::time::Duration::from_millis(start);
+    let begun = Instant::now() + start.duration_since(std::time::SystemTime::now())?;
+    for height in 0..heights {
+        for &(at, body) in turns {
+            let big = body && height % every == 0;
+            let group = if big { full.clone() } else { small.clone() };
+            let before = journal.part();
+            let due = begun + std::time::Duration::from_millis(height * 1_000 + at);
+            std::thread::sleep(due.saturating_duration_since(Instant::now()));
+            let from = Instant::now();
+            journal = journal.commit(group, Vec::new)?;
+            let kind = match (journal.part() == before, big) {
+                (false, _) => "part",
+                (true, true) => "group",
+                (true, false) => "small",
+            };
+            println!(
+                "{} {kind} {}",
+                from.elapsed().as_micros(),
+                begun.elapsed().as_millis()
+            );
+        }
+    }
+    Ok(())
+}
+
 fn run() -> Res<()> {
     let args: Vec<String> = env::args().skip(1).collect();
     let words: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -368,7 +409,10 @@ fn run() -> Res<()> {
         ["peek", _] => peek(&path),
         ["damage", _] => damage(&path),
         ["measure", _, count] => measure(&path, count.parse()?),
-        _ => Err("write <каталог> <запуск> <групп> | check <каталог> <ответы> | peek <каталог> | damage <каталог> | measure <каталог> <групп>".into()),
+        ["node", _, role @ ("votes" | "committee"), heights, every, start] => {
+            node(&path, role == "votes", heights.parse()?, every.parse()?, start.parse()?)
+        }
+        _ => Err("write <каталог> <запуск> <групп> | check <каталог> <ответы> | peek <каталог> | damage <каталог> | measure <каталог> <групп> | node <каталог> votes|committee <высот> <полный блок раз в> <начало>".into()),
     }
 }
 

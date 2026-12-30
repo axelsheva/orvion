@@ -1,0 +1,20 @@
+снято: 2026-12-30T07:20:13Z
+архитектура и ядро: arm64, Darwin 27.2.0
+система: macOS 27.2.1 (26B131)
+процессор: Apple M1 Pro
+ядра: 8 быстрых и 2 экономных. Частоты система не называет
+память, МиБ: всего 16384, доступно около 8214
+виртуализация: нет
+диск: Model APPLE SSD AP0512R; TRIM Support Yes
+файловая система: File System Personality APFS; Device Location Internal
+библиотека C: системная libSystem
+сеть: Wi-Fi: PHY Mode 802.11ac; Channel 48 (5GHz, 80MHz); Transmit Rate 866; Signal / Noise -37 dBm / -88 dBm
+экономия питания Wi-Fi: нет: система не называет
+межсетевой экран: Firewall is disabled. (State = 0)
+питание и сон: Now drawing from 'AC Power'; sleep 0 lowpowermode 0
+графический процессор: Chipset Model Apple M1 Pro, в опыте не занят
+место на диске, ГиБ: всего 460, свободно 68
+служба времени: chronyc (chrony) version 4.9, служба не запущена
+Python: 3.9.6
+нагрузка: 3.2 3.5 3.9
+другие заметные программы: 4 занимают больше 5 % ядра, имена не записаны
