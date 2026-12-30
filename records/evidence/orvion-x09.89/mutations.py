@@ -44,7 +44,8 @@ def generated(file, whole, part):
         if m := re.fullmatch(r"if (?!let )(.+) \{", text):
             yield f"{file}:{number(start)} условие всегда ложно: {m[1]}", file, changed(whole, start, text, f"if false && ({m[1]}) {{")
         if text.startswith(("&& ", "|| ")):
-            yield f"{file}:{number(start)} нет слагаемого {text}", file, changed(whole, base + at, line, "")
+            end = ";\n" if text.endswith(";") else ""                     # последнее слагаемое выражения оставляет `;`
+            yield f"{file}:{number(start)} нет слагаемого {text}", file, changed(whole, base + at, line, end)
         for flag in ("bound = true;", "decided = true;", "self.burned = true;", "self.foreign = true;", "self.seen.count += 1;", "self.count += 1;",
                      "prepared |=", "sent |=", "received |=", "self.broken |=", "self.broken ="):
             if text.startswith(flag) and text.endswith(";"):
@@ -61,7 +62,6 @@ HAND = [
     # шаг 1
     one("область не сверена", "snapshot.rs", "(Area::Range(wanted), Scope::Range(range)) => wanted == range,", "(Area::Range(_), Scope::Range(_)) => true,"),
     one("другая область принята", "snapshot.rs", "_ => false,\n        };\n        let holds", "_ => true,\n        };\n        let holds"),
-    one("высота не сверена", "snapshot.rs", "\n            && place.height == wanted.height;", ";"),
     # шаги 2 и 3
     one("номер части в хеше — всегда 0", "snapshot.rs", "part_hash(self.parts as u32, data)", "part_hash(0, data)"),
     one("длину части не сверяют", "snapshot.rs", "data.len() as u64 != left.min(PART as u64)\n            || ", ""),
@@ -116,7 +116,7 @@ HAND = [
     # шаг 5
     one("корни головы не сверяют", "snapshot.rs", "if roots != self.head.roots || !header {", "if !header {"),
     one("корень заголовка не сверяют", "snapshot.rs", "Area::Committee { root } => committee_root(&roots) == *root,", "Area::Committee { .. } => true,"),
-    one("строки без ключей пропущены", "snapshot.rs", "let rows = spans.iter().map(", "let rows = spans.iter().filter(|span| pairs.iter().any(|p| p.0 >= span.start && p.0 < span.end)).map("),
+    one("строки без ключей пропущены", "snapshot.rs", "pairs.sort_unstable_by_key(|pair| pair.0);\n", "pairs.sort_unstable_by_key(|pair| pair.0);\n        let spans: Vec<Span> = spans.into_iter().filter(|span| pairs.iter().any(|p| p.0 >= span.start && p.0 < span.end)).collect();\n"),
     one("служебное дерево без пар", "snapshot.rs", "service: state_root(service),", "service: state_root(Vec::new()),"),
     # дерево и хеши
     one("лист вместо узла", "proof.rs", "pair(0x13, &subtree(left, depth + 1), &subtree(right, depth + 1))", "pair(0x12, &subtree(left, depth + 1), &subtree(right, depth + 1))"),
