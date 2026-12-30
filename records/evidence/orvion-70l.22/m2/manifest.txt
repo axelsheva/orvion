@@ -1,0 +1,39 @@
+Orvion: манифест сборки. Это не выпуск: не подписан и не опубликован.
+
+репозиторий: https://github.com/axelsheva/orvion
+commit: 4f60b2b74f3ae96ccd503cd13685102cfe166048
+версия пакетов: 0.1.0
+цель: x86_64-unknown-linux-gnu
+команда: cargo build --workspace --release --frozen
+среда: исходники /build/orvion, CARGO_HOME /build/cargo, Rust /opt/rust, пакеты ci/crates, LC_ALL=C, AWS_LC_SYS_USE_SYSTEM=0
+инструкция: docs/d2/a18-development.md#repro, сценарий ci/repro.sh
+rustc: rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo: cargo 1.100.1 (3acc79c0c 2026-11-05)
+cc: cc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0
+ld: GNU ld (GNU Binutils for Ubuntu) 2.42
+образ, SHA-256: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+ci/packages.txt, SHA-256: 47dac7b4c0d9d9c5e443bace4b955633d9b58a6c7f171d1eed0267391727bb5b
+ci/rust.txt, SHA-256: 850040123742cf1a5b0c14df4c21c141c448c58cc0d95c761a6ead11a4899485
+Cargo.lock, SHA-256: 56d2af91244df11c2cbe3998b02df19a2a60d1da81aff54a8bb813fe4064dfff
+
+ограничения:
+- сборку повторяют только с этими путями, образом, пакетами и комплектом Rust, другие не проверяли;
+- нет программы узла, кошелька, Compute, CLI, панели, SDK и облачных компонентов;
+- p0 и t07 — программы проверки проекта, не программы для пользователя; библиотеки — промежуточные результаты;
+- сумма не заменяет подпись выпуска (docs/d3/a07-network.md#a07-3).
+
+файлы: SHA-256, байты, путь в target/release
+1920e9884da18bb9b1266e1921adcac1e7da8db64027bba1acfda595b6463f8c 3324398 build/aws-lc-rs/505afea123a27c2c/out/libaws_lc_rs-505afea123a27c2c.rlib
+7f83706c8538128fd7603d050c2969bc15923a5302bd1848a540ff823bc050b4 9799830 build/aws-lc-sys/3778c0f3496e4d90/out/libaws_lc_sys-3778c0f3496e4d90.rlib
+9eebe91a424b20fa46431851cf4ad4f149d9046a059b68645d5b23fe52b7a6c7 545660 build/zeroize/fd101d728769f269/out/libzeroize-fd101d728769f269.rlib
+261712b9b8ea464011b508dd8ab0694e728a922080a6742557962bf58806af57 912668 libeconomy.rlib
+a800657026d72c1f7e6d05d73412d32ea550ed48d87b641d1f6544ed6b18126a 4258566 libformat.rlib
+dd15892b5c05ceccf25c285bfd36de38b3cb691bc1786d2f7b7820408007ff97 2074112 libintegration_tests.rlib
+e3b394c2c785c527aae1dd2256ad9bf609bc773d533215ca4920bc6177745f74 688602 libledger.rlib
+bfd8e618e6da7bf2a7520dce2f573ea8c4ab5b51a1b77ad5abd75ee5c5b00fe1 2249564 libsimulator.rlib
+100907d22043cbb4126b89bb9d3d08043ce00042e57b9db13debccadd28f356b 436474 libstore.rlib
+43f59f9cea69529d0e68be0ac9742a0cf9e74680ed59bef74988846dc18cdd98 99536 libtime.rlib
+bb054b5dbe4aa4072560816963526f10813a64e26e766a892fea4b46542203ca 446164 libtypes.rlib
+1cecfe45dc238460b2bca21db90263481afda97cf489394ab0491901116b3c65 555050 libvotes.rlib
+8b69d01da71a80b741f8ba97906c7722c186646bedf7c9e20f094c514d557ed7 1784440 p0
+c2b6627e2f319a2833b16a422985236e7abf417d9a0b9fe0b637458b5c685c4d 719608 t07

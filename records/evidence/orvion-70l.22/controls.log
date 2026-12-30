@@ -1,0 +1,16 @@
+== годная пара: код 0
+== нет файла: код 1
+СТОП: missing: файлы не те, что заявлены: build/aws-lc-rs/libaws_lc_rs.rlib build/aws-lc-sys/libaws_lc_sys.rlib build/zeroize/libzeroize.rlib libeconomy.rlib libformat.rlib libintegration_tests.rlib libledger.rlib libsimulator.rlib libstore.rlib libtime.rlib libtypes.rlib libvotes.rlib p0 
+== лишний файл: код 1
+СТОП: extra: файлы не те, что заявлены: build/aws-lc-rs/libaws_lc_rs.rlib build/aws-lc-sys/libaws_lc_sys.rlib build/zeroize/libzeroize.rlib extra libeconomy.rlib libformat.rlib libintegration_tests.rlib libledger.rlib libsimulator.rlib libstore.rlib libtime.rlib libtypes.rlib libvotes.rlib p0 t07 
+== пустая папка: код 1
+СТОП: empty: сборка не кончилась успехом
+== изменён байт: код 1
+СТОП: byte: файл не совпал со своим манифестом: p0
+== нет паспорта: код 1
+СТОП: nopassport: в паспорте нет строки «загрузка гостя»
+== один и тот же прогон дважды: код 1
+СТОП: это один и тот же прогон
+== два прогона с одного хоста: код 1
+СТОП: оба прогона с одного хоста
+ВСЕ ОТКАЗЫ ПОЛУЧЕНЫ

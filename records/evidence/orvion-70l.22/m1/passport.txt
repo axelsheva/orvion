@@ -1,0 +1,9 @@
+дата в машине: 2027-02-15T00:00:46Z
+загрузка гостя: 7ee87365e6bd
+загрузка хоста: d25fb1f96824
+система: Ubuntu 24.04.5 LTS, ядро 6.8.0-155-generic
+Model name:                              AMD Ryzen 9 5900X 12-Core Processor
+BIOS Model name:                         pc-q35-7.2  CPU @ 2.0GHz
+ядер: 4
+Mem:            7941         552        6104           0        1548        7388
+пакетов 694, SHA-256 списка b1be530e6ff3ccda9da096e4ad6907b8d8356ee7d5151a647b44cfd58c25c39a
