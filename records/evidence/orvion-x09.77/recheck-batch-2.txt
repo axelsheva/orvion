@@ -1,0 +1,23 @@
+Повтор ведущим задачи, 30 декабря 2026 года, после первого чтения партии 2.
+Команда: env -i PATH="$PATH" HOME=<пустая папка> GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 git -c credential.helper= clone https://github.com/axelsheva/orvion.git
+Код выхода 0. Голова main: ef0c32d400461ca55b6d098e5ad30d331056d838.
+Commit и код HTTP его страницы:
+6f3d50c42c2467e099fdd77ac184699facbc6e8f 200
+f074644671988c45bb95fb13a80d1c5b3276bc3e 200
+0769e660c834a1334346318a74969caec5ce470c 200
+b56a85dcaae7264b35b4c4a49595aee90e3f0b4f 200
+4de5fb420e3e715413773ab2434534c65fba44f0 200
+27317888e31b38218c5a4316fce3131a8bda0bff 200
+bbb1b67ebebdde8b62d496b998bf37ef33a007b1 200
+cc78d58e66dfd39fe8f59721831dd6afe8eeda68 200 (после обновления копии до головы c16950beee48583d28e6394eecc12b4e004f9ffa)
+299e54f443d9cd46424744ed053a309333f51da7 200
+906aec2935bd03059195578650752da30fb8a5f1 200
+20916ab69cb120bb71fb6a4fb05db9e9cf7f0262 200
+8a5c4a45b7f4843a3078801b049fdc165baee526 200
+dedc21d18c299e95077d23bec4a623e41f7e98f6 200
+ad2bdb0273faa0beadeaaf89d3913397db05b486 200
+50905dc133f3fff228a35b54080ff12529c0d98b 200
+8dfc07872db5274d99b2ddfecb492f4f7c585cba 200
+c3a2bc2 нет в копии
+7bdf895 нет в копии
+504f5fc нет в копии
