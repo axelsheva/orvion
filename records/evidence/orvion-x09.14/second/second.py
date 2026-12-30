@@ -357,6 +357,8 @@ role_body = variant(
         ),
         18: ("FREEZE", record(("номер", positive), ("снимок", b32))),
         19: ("CANCEL", record(("номер", positive), ("заморозка", positive))),
+        # Из записей переноса набор задевает только MAP (код 20), остальные берёт orvion-x09.17.
+        20: ("MAP", record(("номер", positive), ("карта", positive), ("граница", reference), ("G", positive), ("снимок", b32))),
     }
 )
 role = record(("store_v", version), ("owner", label), ("seq", positive), ("содержание", role_body))

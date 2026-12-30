@@ -1,6 +1,6 @@
 """Назначенные ответы на особые пары половины 2: их даёт описание, а не программа.
 
-Запуск: python3 -B assigned.py ОТВЕТЫ.jsonl (ответы одной программы на половину 2).
+Запуск: python3 -B assigned.py ОТВЕТЫ.jsonl [ЗАДУМАНО.jsonl] (ответы одной программы на половину 2).
 Значение: "принято" — пришли поля, "отказ X" — вид отказа X, словарь — ответ задания.
 """
 
@@ -55,11 +55,23 @@ def matches(expected, got):
     return all(got.get(k) == v for k, v in expected.items())
 
 
-def main(path):
+def load(path):
     with open(path, encoding="utf-8") as lines:
-        answers = {a["id"]: a for a in map(json.loads, lines)}
+        return {a["id"]: a for a in map(json.loads, lines)}
+
+
+def main(path, meant=None):
+    answers = load(path)
     wrong = [(n, e, answers.get(PREFIX + n, {})) for n, e in TABLE.items() if not matches(e, answers.get(PREFIX + n, {}))]
     print(f"назначенных ответов {len(TABLE)}, не сошлись {len(wrong)}")
+    if meant:
+        planned = load(meant)
+        missed = [
+            (i, e, answers.get(i, {})) for i, e in planned.items()
+            if any(answers.get(i, {}).get(k) != v for k, v in e.items() if k != "id")
+        ]
+        print(f"задуманных ответов {len(planned)}, не сошлись {len(missed)}")
+        wrong += missed
     for name, expected, got in wrong:
         print("не сошёлся:", name, expected, str({k: v for k, v in got.items() if k != "id"})[:200])
     sys.exit(1 if wrong else 0)

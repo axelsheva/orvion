@@ -333,6 +333,30 @@ METHODS = {
 }
 
 
+def move_body(r):
+    raise Refusal("тело переноса вне набора")
+
+
+def move_signed(vote_kind, *extra):
+    """Подписанные сообщения переноса 89, 8a, 8b с номером и подписью (format-move.md#messages)."""
+    message = record(
+        ("вид", named({vote_kind: f"{vote_kind:02x}"})), ("алгоритм", s.algorithm), *s.place[:-1], ("план", positive), *extra,
+        ("снимок", b32),
+    )
+    return record(("сообщение", message), ("номер", s.validator), ("подпись", b3309))
+
+
+# Методы переноса (format-move.md#methods): 19–21 читают целиком, тела 80–93 берёт orvion-x09.17.
+for _code, _klass, _reply, _body in (
+    (19, 1, "нет", move_signed(0x89, ("h", positive))),
+    (20, 1, "нет", move_signed(0x8A, ("h", positive), ("блок", b32))),
+    (21, 1, "нет", move_signed(0x8B)),
+    (80, 4, "нет", None), (81, 4, "нет", None), (90, 5, "нет", None), (91, 5, "да", None), (92, 5, "нет", None),
+    (93, 5, "да", None),
+):
+    METHODS[_code] = (f"метод {_code}", (_klass,), _reply, _body or T(move_body, None))
+
+
 def read_envelope(data, klass, log=None):
     if len(data) > CLASS_LIMITS[klass]:
         raise Refusal("предел")
