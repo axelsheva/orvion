@@ -1,4 +1,5 @@
 //! Байты записей ядра P1: docs/d2/format.md, сети и реестра: docs/d2/format-net.md, переноса: docs/d2/format-move.md. Чтение и запись — функции [`read`] и [`write`].
+//! Снимок целиком проверяет [`snapshot`].
 //!
 //! Чтение проверяет только сами байты. Чего оно не проверяет: docs/d2/format.md#not-read.
 
@@ -10,6 +11,7 @@ pub mod proof;
 pub mod record;
 pub mod registry;
 pub mod root;
+pub mod snapshot;
 pub mod votes;
 mod wire;
 
@@ -23,6 +25,8 @@ mod net_samples;
 mod proof_samples;
 #[cfg(test)]
 mod samples;
+#[cfg(test)]
+mod snapshot_samples;
 
 pub use wire::{Coded, List, Num, Refusal, Rule, Valid};
 
@@ -103,9 +107,16 @@ pub fn write<T: Kind>(value: &T) -> Vec<u8> {
 
 /// SHA-256 от байта назначения и данных: docs/d2/format.md#purposes.
 pub fn hash(purpose: u8, data: &[u8]) -> [u8; 32] {
+    hash_of(purpose, &[data])
+}
+
+/// То же для данных из нескольких кусков: их не склеивают в новый буфер.
+fn hash_of(purpose: u8, pieces: &[&[u8]]) -> [u8; 32] {
     let mut context = Context::new(&SHA256);
     context.update(&[purpose]);
-    context.update(data);
+    for piece in pieces {
+        context.update(piece);
+    }
     let mut out = [0; 32];
     out.copy_from_slice(context.finish().as_ref());
     out

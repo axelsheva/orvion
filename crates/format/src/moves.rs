@@ -495,6 +495,19 @@ macro_rules! elements {
             $($case($key, $value),)*
         }
 
+        impl Element {
+            /// Прочитать только ключ: по его байтам стоят элементы снимка.
+            pub(crate) fn pass_key(input: &mut Input<'_>) -> Result<(), Refusal> {
+                match input.first() {
+                    $(Some($code) => {
+                        input.take(1)?;
+                        <$key>::get(input).map(drop)
+                    })*
+                    _ => Key::get(input).map(drop),
+                }
+            }
+        }
+
         impl Wire for Element {
             fn get(input: &mut Input<'_>) -> Result<Self, Refusal> {
                 match input.first() {
