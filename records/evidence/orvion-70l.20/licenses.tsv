@@ -1,0 +1,281 @@
+имя	версия	источник	сумма	лицензия	текст лицензии	откуда	роль	причина
+Apple clang	21.0.0	Apple Xcode	нет	лицензия Apple	нет данных	orvion-x09.11/components.md	средство сборки	текст лицензии Xcode не читали. Нужен только для сборки на macOS
+Go	1.27.5	Homebrew	нет	BSD-3-Clause	нет данных	orvion-x09.11/components.md	только проверки	в узел не входит. Лицензия взята из перечня ADR 0004, сумму не записывали
+OpenSSL	3.5.10	Homebrew	нет	Apache-2.0	есть: LICENSE.txt в папке установки	orvion-x09.11/components.md	только проверки	в узел не входит. Сумму не записывали
+OpenSSL	4.1.1	Homebrew	нет	Apache-2.0	есть: LICENSE.txt в папке установки	docs/d2/a18-development.md	только проверки	в узел не входит. Сумму не записывали
+Rust, комплект сборки	1.100.1	static.rust-lang.org	5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273	MIT OR Apache-2.0	есть: COPYRIGHT.html комплекта, SHA-256 d5a611d33c23248dec086ca86ce6123ecfc26b2b9666e34beaa4dda012d53e4b	docs/d2/a18-development.md	средство сборки	сумма — у описания канала. Внутри есть части с другими лицензиями, среди них GPL-3.0 и MPL-2.0, список в COPYRIGHT.html
+Rust, стандартная библиотека	1.100.1	static.rust-lang.org	5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273	MIT OR Apache-2.0	есть: COPYRIGHT-library.html комплекта, SHA-256 626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799	docs/d2/a18-development.md	в сборке СБ2	входит в программу. Сумма — у описания канала. Внутри есть части с другими лицензиями, среди них Unicode-3.0, BSD-2-Clause, Zlib и MPL-2.0, список в COPYRIGHT-library.html
+aead	0.5.2	crates.io	d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+aes	0.9.4	crates.io	fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+anyhow	1.0.104	crates.io	330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+arc-malachitebft-core-consensus	0.9.0	crates.io	0f5d557893a8cedf4aff59ff8f920327ba312511fd1d2141c8d19e1edd82bc2d	Apache-2.0	в архиве нет	ADR 0002	только опыт	
+arc-malachitebft-core-driver	0.9.0	crates.io	5d5e4cb92182497c74207f6cc2e65f8670517f0a14e19a253ff46c30238de56d	Apache-2.0	в архиве нет	ADR 0002	только опыт	
+arc-malachitebft-core-state-machine	0.9.0	crates.io	b9d2eb40f8cf11be7c822c3b027afc1b50419028e69dbc5b7a35ad891dc7109d	Apache-2.0	в архиве нет	ADR 0002	только опыт	
+arc-malachitebft-core-types	0.9.0	crates.io	d35174a942ec2735d90f8dae2313eeb73d379217b60293d78df8aa0728468608	Apache-2.0	в архиве нет	ADR 0002	только опыт	
+arc-malachitebft-core-votekeeper	0.9.0	crates.io	9a9d5079ab31e9dc3c188f1dab9fe809da5f2af758e1ba01a305e9094697d253	Apache-2.0	в архиве нет	ADR 0002	только опыт	
+arc-malachitebft-peer	0.9.0	crates.io	8820a93a350c60f75b4e3b13938cc0fc8383aa9591b1d02fbefa8467d4ce21f5	Apache-2.0	в архиве нет	ADR 0002	только опыт	
+argon2	0.5.3	crates.io	3c3610892ee6e0cbce8ae2700349fcf8f98adb0dbfbee85aec3c9179d29cc072	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+arrayvec	0.7.8	crates.io	d3fb67a6e08acf24fdeccbac2cb6ac4305825bd1f117462e0e6f2f193345ad56	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+async-recursion	1.2.0	crates.io	4f8abc12baad266b1c8cec146854c195b5864b4221d4b2ca7296a7ae82d9e451	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+async-trait	0.1.95	crates.io	1e479a42d1e9018dfd6bc42c7c719078ec5a9f697a53520cbdf076569af6fcf9	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+aws-lc-rs	1.20.0	crates.io	2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8	ISC AND (Apache-2.0 OR ISC)	есть: LICENSE	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+aws-lc-sys	0.48.0	crates.io	82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563	ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)	есть: LICENSE, aws-lc/LICENSE, aws-lc/third_party/fiat/LICENSE	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+base-x	0.2.11	crates.io	4cbbc9d0964165b47557570cce6c952866c2678457aca742aafc9fb771d30270	MIT	есть: LICENSE.md	ADR 0002	только опыт	
+base256emoji	1.0.2	crates.io	b5e9430d9a245a77c92176e649af6e275f20839a48389859d1661e9a128d077c	MIT	в архиве нет	ADR 0002	только опыт	
+base45	3.2.0	crates.io	240e56f4d3c453c36faacb695c535a4d5f8c7d23dac175014f32eb0a71012a03	MIT	в архиве нет	ADR 0002	только опыт	
+base64ct	1.8.3	crates.io	2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+binutils	2.42-4ubuntu2.11	Ubuntu	79ca084c77df63e9b4508ca3d92764231115540c0ca4e288a30f0f203807ead3	GPL-3.0-or-later	есть: /usr/share/doc/binutils/copyright	ci/packages.txt	средство сборки	
+binutils-common	2.42-4ubuntu2.11	Ubuntu	8f1c43b47462f3afcf2d68fe444ecbe301272aac76139442204f5afd2ca48f54	GPL-3.0-or-later	есть: /usr/share/doc/binutils-common/copyright	ci/packages.txt	средство сборки	
+binutils-x86-64-linux-gnu	2.42-4ubuntu2.11	Ubuntu	693b6f0278e4627105579535c3ecb6d2594d7b89c25cd2946d499c575a319acb	GPL-3.0-or-later	есть: /usr/share/doc/binutils-common/copyright	ci/packages.txt	средство сборки	
+bitflags	2.13.3	crates.io	3b5a669bcc736fea33ebf6dd91582933f8a3a409fec6b08e0a36d401736a86a6	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0010	выбрана, ещё не в сборке	
+blake2	0.10.6	crates.io	46502ad458c9a52b69d4d4d32775c788b7a1b85e8bc9d482d92250fc0e3f8efe	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+blake3	1.8.7	crates.io	6d9e454fc11f76977dc803893aff6304ed33d6a26efae8696573bea74baa27ae	CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+block-buffer	0.10.4	crates.io	3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+block-buffer	0.12.3	crates.io	43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+bs58	0.5.1	crates.io	bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4	MIT/Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+bumpalo	3.20.3	crates.io	72f5acc6cb2ba439de613abc23857ec3d78374d8ed5ac84e9d11336e87da8649	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+byteorder	1.5.1	crates.io	34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816	Unlicense OR MIT	есть: COPYING, LICENSE-MIT, UNLICENSE	ADR 0002	только опыт	
+bytes	1.12.2	crates.io	776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c	MIT	есть: LICENSE	ADR 0002	только опыт	
+cc	1.11.0	crates.io	375989decec1a0fa424442bed520fa12ede43a48475ce8c7417d2c69b32b5f6b	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+cc	1.16.0	crates.io	7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+cfg-if	1.0.5	crates.io	4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0005, ADR 0006, ADR 0002	в сборке СБ2	
+chacha20	0.9.1	crates.io	c3613f74bd2eac03dad61bd53dbe620703d4371614fe0bc3b9f04dd36fe4e818	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+chacha20poly1305	0.10.1	crates.io	10cd79432192d1c0f4e1a0fef9527696cc039165d729fb41b3f4f4f354c2dc35	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+chrony	4.3	Debian 12	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	records/evidence/orvion-x09.20/probe-1.jsonl	часть системы	машина 1. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
+chrony	4.6.1	Debian 13	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	records/evidence/orvion-x09.18/out/passport-3.txt	часть системы	машина 3. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
+chrony	4.8	Ubuntu 26.04	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	records/evidence/orvion-x09.20/probe-2.jsonl	часть системы	машина 2. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
+chrony	4.9	Homebrew	нет	GPL-2.0	есть: COPYING в папке установки	records/evidence/orvion-x09.20/probe-4.jsonl, probe-5.jsonl	часть системы	машины 4 и 5. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
+cipher	0.4.4	crates.io	773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+cipher	0.5.2	crates.io	e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+cmake	0.1.58	crates.io	c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+cmov	0.5.4	crates.io	0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+const-oid	0.10.3	crates.io	be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+const-str	0.4.3	crates.io	2f421161cb492475f1661ddc9815a745a1c894592070661180fdec3d4872e9c3	MIT	в архиве нет	ADR 0002	только опыт	
+constant_time_eq	0.4.2	crates.io	3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b	CC0-1.0 OR MIT-0 OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+cpp	4:13.2.0-7ubuntu1	Ubuntu	b51f8094760f7b41afdcb1fe1b5a57fc64b75a090859918af17450a10f8c7d31	GPL-2.0-or-later	есть: /usr/share/doc/cpp-x86-64-linux-gnu/copyright	ci/packages.txt	средство сборки	
+cpp-13	13.3.0-6ubuntu2~24.04.2	Ubuntu	5bf207be113f6a6771e5b0aafcb596b31f1ebadecf0ccea6031aff410265e2d5	GPL-3.0-or-later	есть: /usr/share/doc/gcc-13-base/copyright	ci/packages.txt	средство сборки	
+cpp-13-x86-64-linux-gnu	13.3.0-6ubuntu2~24.04.2	Ubuntu	49ed57cca1eec0b6225f97102a2f2de11f2c634357918d8a1c10e8a999fb2cd0	GPL-3.0-or-later	есть: /usr/share/doc/gcc-13-base/copyright	ci/packages.txt	средство сборки	
+cpp-x86-64-linux-gnu	4:13.2.0-7ubuntu1	Ubuntu	85059b30960de3582e8612740614da3dfe47241d0368a28dea686188cf7648dd	GPL-2.0-or-later	есть: /usr/share/doc/cpp-x86-64-linux-gnu/copyright	ci/packages.txt	средство сборки	
+cpubits	0.1.1	crates.io	15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+cpufeatures	0.2.17	crates.io	59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+cpufeatures	0.3.1	crates.io	5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+cpufeatures	0.3.2	crates.io	792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+crossbeam-deque	0.8.8	crates.io	622f3fc73690be383c7214310406f28a90e6edeadc3cea882f9d71e495b9711a	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+crossbeam-epoch	0.9.21	crates.io	dc74980687109a3b14c72fd458107bf0baa1da1a1a805e178d15501ba9b86d9d	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+crossbeam-utils	0.8.23	crates.io	a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+crypto-common	0.1.7	crates.io	78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+crypto-common	0.2.2	crates.io	ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+ctutils	0.4.9	crates.io	46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+curve25519-dalek	4.1.3	crates.io	97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be	BSD-3-Clause	есть: LICENSE	ADR 0005	выбрана, ещё не в сборке	
+curve25519-dalek-derive	0.1.1	crates.io	f46882e17999c6cc590af592290432be3bce0428cb0d5f8b6715e4dc7b383eb3	MIT/Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+data-encoding	2.12.0	crates.io	759826d540d3707afbe81a6bf65c19d99a57c83859d0b79679db04f0513c2a92	MIT	есть: LICENSE	ADR 0002	только опыт	
+data-encoding-macro	0.1.22	crates.io	4ede67fc78f0ea4eac881f5335e4562a5b51bec9b324b4c7269ae61dfdea124e	MIT	есть: LICENSE	ADR 0002	только опыт	
+data-encoding-macro-internal	0.1.20	crates.io	bdde6c5e6e982dc2c4808450ab3c79af70c3d7cfb7b8b4619e8a4399297882d7	MIT	есть: LICENSE	ADR 0002	только опыт	
+derive-where	1.7.0	crates.io	2e2b94854e8576378ccda7c8de8a66ed8b4e8acbd2c50ec3418ea6c8aaf4b567	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+digest	0.10.7	crates.io	9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+digest	0.11.3	crates.io	f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+displaydoc	0.2.7	crates.io	c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+dunce	1.0.5	crates.io	92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813	CC0-1.0 OR MIT-0 OR Apache-2.0	есть: LICENSE	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+either	1.19.0	crates.io	0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+fiat-crypto	0.2.9	crates.io	28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d	MIT OR Apache-2.0 OR BSD-1-Clause	есть: COPYRIGHT, LICENSE-APACHE, LICENSE-BSD-1, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+find-msvc-tools	0.1.15	crates.io	1c66915cc5391097de7a2b0b972e8505aa33c0df401fd3a6811dbdb32881ba48	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+find-msvc-tools	0.1.18	crates.io	4bdf85a5bc8b49a7a104626cda0d7687a65acf630529b5486b88f92a0d1160c1	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+fips203	0.4.3	crates.io	c8bdb6454f692ca2a2b45cd554c6828c639d7f9c968cf83a678899ec4443a280	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+fips204	0.5.1	crates.io	2b675bfcea7ac5503b568793bca3738d270e360390be5627b3798e1b31ce17a9	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+fips205	0.4.1	crates.io	2f5626bf5534df4ebdbd2536465d7eaa8a9dc2cdeb7e036e0ecf291dcc80ffb6	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+form_urlencoded	1.2.3	crates.io	afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+futures	0.3.34	crates.io	9a31d2a3fbaaeb2af2368bbdd904aa8e812d3c04a1ee10d3171f52d556e5d0a3	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+futures-channel	0.3.34	crates.io	b1f9e3d69d39e4862ffed03ed071a76f9a13ba1d9109d355b0f0aa6b15e393c4	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+futures-core	0.3.34	crates.io	92d699e522242e69e3003b94ecc1f960f3a5e015aa7c5d7486e65ad01dd94f5e	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+futures-executor	0.3.34	crates.io	031b47cf1a3c6cc8bc2fc76cd437f521619387907d469316e7c0bc278f1f5432	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+futures-io	0.3.34	crates.io	53c0fa8157de1303bfffdaa1cc2a673bfffb60102f76b0ef4441659124373fed	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+futures-macro	0.3.34	crates.io	9fb9654ba8355388abeb8dcb4fc62f511300867002afc858860463bdd9fe0c44	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+futures-sink	0.3.34	crates.io	1944426bf7d03f1d14f708785e4b33efd750b36d48a157b836b3efc15ede8e1d	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+futures-task	0.3.34	crates.io	cd417de3d1d015fc3bfd2b1ea46dfc7bab72ef86f1cc7cc9c78e728b34a6d1fd	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+futures-util	0.3.34	crates.io	0d50a92467f8ba5dd6e3ee5d4bd04d73ab2e4e1c44474a0674821dfce14b79bc	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+gcc	4:13.2.0-7ubuntu1	Ubuntu	0e0bb8b25153ed1c44ab92bc219eed469fcb5820c5c0bc6454b2fd366a33d3ee	GPL-2.0-or-later	есть: /usr/share/doc/cpp-x86-64-linux-gnu/copyright	ci/packages.txt	средство сборки	
+gcc-13	13.3.0-6ubuntu2~24.04.2	Ubuntu	07f6b710dcaecc2e68e30252b8a568b4c717eda4144ba011f0a7e2447aeab36f	GPL-3.0-or-later	есть: /usr/share/doc/gcc-13-base/copyright	ci/packages.txt	средство сборки	
+gcc-13-base	13.3.0-6ubuntu2~24.04.2	Ubuntu	caa8801348b2db39a319bc4dcbe979aa1974b61de5a4cd7adc806501168917b6	GPL-3.0-or-later	есть: /usr/share/doc/gcc-13-base/copyright	ci/packages.txt	средство сборки	
+gcc-13-x86-64-linux-gnu	13.3.0-6ubuntu2~24.04.2	Ubuntu	473138991ceb188c8e2c8f474221d8c60401ea2875a8765847163958b64da60e	GPL-3.0-or-later	есть: /usr/share/doc/gcc-13-base/copyright	ci/packages.txt	средство сборки	
+gcc-x86-64-linux-gnu	4:13.2.0-7ubuntu1	Ubuntu	72e79089a10e381360bfc6f03c5e5d8c2ff177d6dbac2cd7ffb3cc1383f57591	GPL-2.0-or-later	есть: /usr/share/doc/cpp-x86-64-linux-gnu/copyright	ci/packages.txt	средство сборки	
+genawaiter	0.99.1	crates.io	c86bd0361bcbde39b13475e6e36cb24c329964aa2611be285289d1e4b751c1a0	MIT	в архиве нет	ADR 0002	только опыт	
+genawaiter-macro	0.99.1	crates.io	0b32dfe1fdfc0bbde1f22a5da25355514b5e450c33a6af6770884c8750aedfbc	MIT/Apache-2.0	в архиве нет	ADR 0002	только опыт	
+generic-array	0.14.7	crates.io	85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a	MIT	есть: LICENSE	ADR 0005	выбрана, ещё не в сборке	
+getrandom	0.2.17	crates.io	ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0004, ADR 0005	выбрана, ещё не в сборке	
+getrandom	0.4.3	crates.io	300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+getrandom	0.4.4	crates.io	5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004	в сборке СБ2	
+glibc	2.36	Debian 12	нет	LGPL-2.1-or-later	есть: /usr/share/doc/libc6/copyright	orvion-x09.11/components.md	часть системы	машина 1, узел подключает эту библиотеку. Она часть системы, в выпуск не входит. Лицензия прочитана на машине, сумму не записывали
+glibc	2.41	Debian 13	нет	LGPL-2.1-or-later	есть: /usr/share/doc/libc6/copyright	orvion-x09.11/components.md	часть системы	машина 3, узел подключает эту библиотеку. Она часть системы, в выпуск не входит. Лицензия прочитана на машине, сумму не записывали
+glibc	2.43	Ubuntu 26.04	нет	LGPL-2.1-or-later	есть: /usr/share/doc/libc6/copyright	orvion-x09.11/components.md	часть системы	машина 2, узел подключает эту библиотеку. Она часть системы, в выпуск не входит. Лицензия прочитана на машине, сумму не записывали
+hex	0.4.3	crates.io	7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+hkdf	0.13.0	crates.io	4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+hmac	0.13.0	crates.io	6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+hybrid-array	0.4.16	crates.io	bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+icu_collections	2.4.0	crates.io	fe090a42a0d3140fed8c63263ed1fecc02422cb2f4bfe55cd8de2de1b8e105dd	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+icu_locale_core	2.4.0	crates.io	25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+icu_normalizer	2.4.0	crates.io	404a3b8c486f205c87fe7f23ab6894d84a4ad76d6e4671ae1981ba7def87c599	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+icu_normalizer_data	2.4.0	crates.io	20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+icu_properties	2.4.0	crates.io	2ea83d991c56158f7cf898bf86436c1dfe7c07ee82fe88951f2695c9f37a379f	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+icu_properties_data	2.4.0	crates.io	b98f29af82d02b163fe50161388350e743bb3107cc8e8c2f7314cb505faddfcf	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+icu_provider	2.4.0	crates.io	413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+idna	1.1.0	crates.io	3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+idna_adapter	1.2.2	crates.io	cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+inout	0.1.4	crates.io	879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+inout	0.2.6	crates.io	3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+jobserver	0.1.35	crates.io	1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+jobserver	0.1.36	crates.io	a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+js-sys	0.3.107	crates.io	8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+keccak	0.1.6	crates.io	cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39cfb9d653	Apache-2.0 OR MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+keccak	0.2.4	crates.io	28996985e93b439ec41d932c04b414f8cdfacc0d6b7e98814eee1fe68f1eceb8	Apache-2.0 OR MIT	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+krypton-crypto	1.0.86	git	commit b0bfd44db341, дерево cd29387b798199b97d1b8c08865ad86b84616579	MIT OR Apache-2.0	нет данных	docs/adr/0005-private-outputs.md	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+krypton-zk	1.0.86	git	commit b0bfd44db341, дерево cd29387b798199b97d1b8c08865ad86b84616579	MIT OR Apache-2.0	нет данных	docs/adr/0005-private-outputs.md	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+ld, компоновщик Apple	27037.1	Apple Xcode	нет	лицензия Apple	нет данных	docs/d2/a18-development.md	средство сборки	текст лицензии Xcode не читали. Нужен только для сборки на macOS
+libSystem	1359.40.3	Apple macOS	нет	лицензия Apple	нет данных	orvion-x09.11/components.md	часть системы	текст лицензии macOS не читали. Отдельного файла на диске нет
+libasan8	14.2.0-4ubuntu2~24.04.2	Ubuntu	85a547d2792e3d3507a27432c8f804fdac021f08cf51a61126eb76a51d553695	NCSA OR MIT	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libatomic1	14.2.0-4ubuntu2~24.04.2	Ubuntu	a03c174318368723a3fe1d0425af58f823e87faf8a34570f098c18314317adf3	GPL-3.0-or-later WITH GCC-exception-3.1	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libbinutils	2.42-4ubuntu2.11	Ubuntu	db89b9cbe748872d98619c7b24adcf5c4ec2ea71f10e4695c2d0ffef7c52412b	GPL-3.0-or-later	есть: /usr/share/doc/binutils-common/copyright	ci/packages.txt	средство сборки	
+libc	0.2.191	crates.io	65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006	выбрана, ещё не в сборке	
+libc	0.2.192	crates.io	8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+libc6-dev, glibc	2.39-0ubuntu8.13	Ubuntu	нет	LGPL-2.1	нет данных	orvion-x09.11/components.md	средство сборки	пакет стоит в образе, отдельного файла и суммы в репозитории нет. Лицензия взята из перечня ADR 0004, текст в образе не читали
+libcc1-0	14.2.0-4ubuntu2~24.04.2	Ubuntu	b555fca8f30ef905cd855541abccfe8275245c23258e3d06158dcbf3e9c7dce7	GPL-3.0-or-later	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libctf-nobfd0	2.42-4ubuntu2.11	Ubuntu	989d5582b6aa676c0294e57f5ce2eb5fec5b015af9c487596ba67227deda49ac	GPL-3.0-or-later	есть: /usr/share/doc/libctf-nobfd0/copyright	ci/packages.txt	средство сборки	
+libctf0	2.42-4ubuntu2.11	Ubuntu	d2b4a3a616f6e2ab84746c3d4cae97a01155121337a830807594f515fccffc70	GPL-3.0-or-later	есть: /usr/share/doc/binutils-common/copyright	ci/packages.txt	средство сборки	
+libgcc-13-dev	13.3.0-6ubuntu2~24.04.2	Ubuntu	577669ab6c521d0b874575d0a680b716cbc8bbdcd03840551c61fe249a4b7b4c	GPL-3.0-or-later WITH GCC-exception-3.1	есть: /usr/share/doc/gcc-13-base/copyright	ci/packages.txt	средство сборки	
+libgomp1	14.2.0-4ubuntu2~24.04.2	Ubuntu	cfbb598141bdb90dfb7a76bd15de5c8997d555a77bee979fb3c3081d945c27d4	GPL-3.0-or-later WITH GCC-exception-3.1	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libgprofng0	2.42-4ubuntu2.11	Ubuntu	2c11ce1f8344de57a86e8a351fa74984d53b426486bb14b93420d5aa8ac0e4b0	GPL-3.0-or-later	есть: /usr/share/doc/binutils-common/copyright	ci/packages.txt	средство сборки	
+libhwasan0	14.2.0-4ubuntu2~24.04.2	Ubuntu	a6acaad5943a576e2b4046bbe9b112d65e23b7cd162608af1be03b4fd56e25ee	нет данных	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. В тексте gcc-13-base эта библиотека не названа
+libisl23	0.26-3build1.1	Ubuntu	4e040926e50fb961fae9bf95660189d468336a4a17bc321872c434fc8f777e7f	MIT AND BSD-2-Clause AND LGPL-2.1-or-later	есть: /usr/share/doc/libisl23/copyright	ci/packages.txt	средство сборки	
+libitm1	14.2.0-4ubuntu2~24.04.2	Ubuntu	694c1f1df28ca9bad91ae032095dba94a16ae7f11d86e2aea3f25a9c064e1e97	GPL-3.0-or-later WITH GCC-exception-3.1	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+liblsan0	14.2.0-4ubuntu2~24.04.2	Ubuntu	f06e2b332ff09c8df0daa6a5daba0011ebec0b6184c05c643f049a273236683e	NCSA OR MIT	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libm	0.2.16	crates.io	b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981	MIT	есть: LICENSE.txt	ADR 0005, ADR 0010	выбрана, ещё не в сборке	
+libmpc3	1.3.1-1build1.1	Ubuntu	cebe6098bb3d66fdacac9dc6fe406a651216d9c00f27c3f9c159d15d96cdf864	LGPL-3.0-or-later	есть: /usr/share/doc/libmpc3/copyright	ci/packages.txt	средство сборки	
+libp2p-identity	0.3.1	crates.io	4af6ad75465f6bf26a1001ddbf6f2b6b84a4673bf6de289f68cdbb1430098627	MIT	в архиве нет	ADR 0002	только опыт	
+libquadmath0	14.2.0-4ubuntu2~24.04.2	Ubuntu	ef8be0428c8a6c95fd09c9db486d492b4ac6aced95d39f4614aa1dc00aee8814	LGPL-2.0-or-later AND LGPL-2.1-or-later	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libsframe1	2.42-4ubuntu2.11	Ubuntu	e0bde78ba820853f76a9a7a8748ba8442f35b7d777a6a37c1bf29cbf203fefc0	GPL-3.0-or-later	есть: /usr/share/doc/libsframe1/copyright	ci/packages.txt	средство сборки	
+libtsan2	14.2.0-4ubuntu2~24.04.2	Ubuntu	ff93cd529ba72f2ec382dba0c8a5cb9afeba9f2406c74ff65773f740d274a168	NCSA OR MIT	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+libubsan1	14.2.0-4ubuntu2~24.04.2	Ubuntu	856177a609220daf3ceae87bd31df6945fcc2d930ec4328d2ae00d2bd6a1196e	NCSA OR MIT	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
+litemap	0.8.3	crates.io	47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+log	0.4.35	crates.io	5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+match-lookup	0.1.3	crates.io	549e39695cc0b640f3cb378053832db3d2133422d49e8dcae5c866a2aaf1f730	MIT	в архиве нет	ADR 0002	только опыт	
+memchr	2.8.3	crates.io	cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98	Unlicense OR MIT	есть: COPYING, LICENSE-MIT, UNLICENSE	ADR 0005	выбрана, ещё не в сборке	
+memchr	2.8.4	crates.io	4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36	Unlicense OR MIT	есть: COPYING, LICENSE-MIT, UNLICENSE	ADR 0002	только опыт	
+multiaddr	0.19.1	crates.io	fd707c05eadfb37577f01cbec206726feeecf0b9edea259aee6fc9bc541ee253	MIT	есть: LICENSE	ADR 0002	только опыт	
+multibase	0.9.3	crates.io	7e0e4a371cbf1dfd666b658ba137763edb23c45beb43cfe369b5593cd6b437b6	MIT	есть: LICENSE	ADR 0002	только опыт	
+multihash	0.19.5	crates.io	577c63b00ad74d57e8c9aa870b5fccebf2fd64a308a5aee9f1bb88e4aea19447	MIT	есть: LICENSE	ADR 0002	только опыт	
+once_cell	1.21.4	crates.io	9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0004, ADR 0005	выбрана, ещё не в сборке	
+opaque-debug	0.3.1	crates.io	c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+password-hash	0.5.0	crates.io	346f04948ba92c43e8469c1ee6736c7563d71012b17d40745260fe106aac2166	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+percent-encoding	2.3.2	crates.io	9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+pin-project-lite	0.2.19	crates.io	f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+pkg-config	0.3.34	crates.io	f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0002	в сборке СБ2	
+poly1305	0.8.0	crates.io	8159bd90725d2df49889a078b54f4f79e87f1f8a8444194cdca81d38f5393abf	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+potential_utf	0.1.6	crates.io	d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+ppv-lite86	0.2.21	crates.io	85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+proc-macro2	1.0.107	crates.io	985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006	выбрана, ещё не в сборке	
+proc-macro2	1.0.113	crates.io	00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+quadric-uov	0.3.0	crates.io	b99faf690b99ce28328014c4199aba81badfbb8c0344d285e5109d38ee554369	Apache-2.0	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+quote	1.0.47	crates.io	1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+r-efi	6.0.0	crates.io	f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf	MIT OR Apache-2.0 OR LGPL-2.1-or-later	в архиве нет	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+r-efi	7.2.0	crates.io	985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4	MIT OR Apache-2.0 OR LGPL-2.1-or-later	в архиве нет	Cargo.lock, ADR 0004	в сборке СБ2	
+rand	0.8.8	crates.io	e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+rand_chacha	0.3.1	crates.io	e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+rand_core	0.10.1	crates.io	63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69	MIT OR Apache-2.0	есть: COPYRIGHT, LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006	выбрана, ещё не в сборке	
+rand_core	0.6.4	crates.io	ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c	MIT OR Apache-2.0	есть: COPYRIGHT, LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+rayon	1.12.0	crates.io	fb39b166781f92d482534ef4b4b1b2568f42613b53e5b6c160e24cfbfa30926d	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+rayon-core	1.13.0	crates.io	22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0006	выбрана, ещё не в сборке	
+ring	0.17.14	crates.io	a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7	Apache-2.0 AND ISC	есть: LICENSE, LICENSE-BoringSSL, LICENSE-other-bits, src/polyfill/once_cell/LICENSE-APACHE и ещё 2	ADR 0004	выбрана, ещё не в сборке	
+rustc_version	0.4.1	crates.io	cfcb3a22ef46e85b45de6ee7e79d063319ebb6594faafcf1c225ea92ab6e9b92	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+rustls	0.23.49	crates.io	4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f	Apache-2.0 OR ISC OR MIT	нет данных	ADR 0004	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+rustls-pki-types	1.16.0	crates.io	102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0004	выбрана, ещё не в сборке	
+rustls-webpki	0.103.17	crates.io	e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5	ISC	есть: LICENSE	ADR 0004	выбрана, ещё не в сборке	
+rustversion	1.0.23	crates.io	cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+semver	1.0.28	crates.io	8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+serde	1.0.230	crates.io	8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+serde_core	1.0.230	crates.io	10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+serde_derive	1.0.230	crates.io	b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+sha2	0.10.9	crates.io	a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+sha2	0.11.3	crates.io	820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+sha3	0.10.9	crates.io	77fd7028345d415a4034cf8777cd4f8ab1851274233b45f84e3d955502d93874	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+shake	0.1.0	crates.io	09057cb2149ad4cbd2da1e26b351f9a4c354219421229c69c3063e6f61947c4a	MIT OR Apache-2.0	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+shlex	2.0.1	crates.io	f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0005, ADR 0002	в сборке СБ2	
+side-channel-toolkit	0.2.5	crates.io	99b5f3458b0fa3a1a1845c13504c40fb191132ad79a6f87b4337ae614c954640	Apache-2.0	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+slab	0.4.12	crates.io	0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5	MIT	есть: LICENSE	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
+smallvec	1.16.7	crates.io	a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+spin	0.9.9	crates.io	3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e	MIT	есть: LICENSE	ADR 0010	выбрана, ещё не в сборке	
+sponge-cursor	0.1.0	crates.io	3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620	MIT OR Apache-2.0	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+stable_deref_trait	1.2.1	crates.io	6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+static_assertions	1.1.0	crates.io	a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+subtle	2.6.1	crates.io	13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292	BSD-3-Clause	есть: LICENSE	ADR 0004, ADR 0005, ADR 0006	выбрана, ещё не в сборке	
+syn	2.0.119	crates.io	872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+syn	3.0.12	crates.io	b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+syn	3.0.9	crates.io	d78c8dee4c7bf0e14673097256fed6142ce9d3b85a408189d07482442145823b	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+synstructure	0.14.0	crates.io	901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02	MIT	есть: LICENSE	ADR 0002	только опыт	
+thiserror	2.0.21	crates.io	09e52cb86a36cede5cb101bf8908837b3e4c6e5e59fe7fd85c23fb56200d189e	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+thiserror	2.0.27	crates.io	ea02127266918ef4da7ab8c4599b7fbd21e7bc6627fc2454b9834b3a17cfb7c6	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+thiserror-impl	2.0.21	crates.io	fe5197923287db20a58125f0bc85c062f7f2c892de97b18c356f9efb14b28524	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+thiserror-impl	2.0.27	crates.io	8affb847cf9e2042115052c2c7103652ebffd3a83225849e2434b0266e7a0e1f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+tinystr	0.8.5	crates.io	abc840c238154d58f9e86b2792261edfde565a17696e1cda1a449de27979801a	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+tinyvec	1.13.3	crates.io	fd3ca314f692efd6c868f8408f53fe444634a845f96c028b97d35f6a1f79f0ee	Zlib OR Apache-2.0 OR MIT	есть: LICENSE-APACHE.md, LICENSE-MIT.md, LICENSE-ZLIB.md	ADR 0002	только опыт	
+tokio	1.55.1	crates.io	a24fcb985fb3225094813ef0a31bf46ac93c9cae3c875f0930cf111b55c347ec	MIT	есть: LICENSE	ADR 0002	только опыт	
+tracing	0.1.44	crates.io	63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100	MIT	есть: LICENSE	ADR 0005	выбрана, ещё не в сборке	
+tracing	0.1.45	crates.io	9261c4c33832b1ab2d4467efefbcb48b616461db0bc85dbbb398ef8058d71e77	MIT	есть: LICENSE	ADR 0002	только опыт	
+tracing-attributes	0.1.31	crates.io	7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da	MIT	есть: LICENSE	ADR 0005	выбрана, ещё не в сборке	
+tracing-attributes	0.1.32	crates.io	a1bf18edb3c3149ac77584ae2b04ad490ff938f9acf35a61296cf105509fef64	MIT	есть: LICENSE	ADR 0002	только опыт	
+tracing-core	0.1.36	crates.io	db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a	MIT	есть: LICENSE, src/spin/LICENSE	ADR 0005	выбрана, ещё не в сборке	
+tracing-core	0.1.37	crates.io	35ce68ad442924d0ecb5b35745e9f6c4acff2825ebb76cfccafacef9eed5315f	MIT	есть: LICENSE, src/spin/LICENSE	ADR 0002	только опыт	
+typenum	1.20.1	crates.io	b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20	MIT OR Apache-2.0	есть: LICENSE, LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+unicode-ident	1.0.27	crates.io	a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563	(MIT OR Apache-2.0) AND Unicode-3.0	есть: LICENSE-APACHE, LICENSE-MIT, LICENSE-UNICODE	ADR 0005, ADR 0006, ADR 0002	выбрана, ещё не в сборке	
+universal-hash	0.5.1	crates.io	fc1de2c688dc15305988b563c3854064043356019f97a4b46276fe734c4f07ea	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+unsigned-varint	0.8.0	crates.io	eb066959b24b5196ae73cb057f45598450d2c5f71460e98c49b738086eff9c06	MIT	есть: LICENSE	ADR 0002	только опыт	
+untrusted	0.9.0	crates.io	8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1	ISC	есть: LICENSE.txt	ADR 0004	выбрана, ещё не в сборке	
+url	2.5.9	crates.io	f00cd2407bb42c0ef17be88d4cf020f5cceffd121665bac9b8b9493a369b3b1a	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+utf8_iter	1.1.0	crates.io	af3bd9d3e571c26fcce9d033b87ea5ab061b8d2ffe9b7a5675d810d68f03edf0	Apache-2.0 OR MIT	есть: COPYRIGHT, LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+utf_types	1.0.0	crates.io	3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6	Apache-2.0 OR MIT	есть: COPYRIGHT, LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
+valuable	0.1.1	crates.io	ba73ea9cf16a25df0c8caa16c51acb937d5712a8429db78a3ee29d5dcacd3a65	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+version_check	0.9.5	crates.io	0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a	MIT/Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
+voleith	0.5.0	crates.io	e2fba8e7f8da7653e8b98c51947d0761db35d538148cc1eae01d91e8bf6f9d22	Apache-2.0	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+wasi	0.11.1+wasi-snapshot-preview1	crates.io	ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-Apache-2.0_WITH_LLVM-exception, LICENSE-MIT	ADR 0004, ADR 0005	выбрана, ещё не в сборке	
+wasm-bindgen	0.2.130	crates.io	a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+wasm-bindgen-macro	0.2.130	crates.io	6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+wasm-bindgen-macro-support	0.2.130	crates.io	2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+wasm-bindgen-shared	0.2.130	crates.io	3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e	MIT OR Apache-2.0	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+wasmi	2.0.6	crates.io	f3f534336d3e3b8dbb46536709482591cfecfc1efa060424242c2a7b0ad1a5ce	MIT/Apache-2.0	в архиве нет	ADR 0010	выбрана, ещё не в сборке	
+wasmi_collections	2.0.6	crates.io	8b07dc3cdaeec8e0502b5fb00e92dbf1db10ee8c5324972b7045e68f896289f3	MIT/Apache-2.0	в архиве нет	ADR 0010	выбрана, ещё не в сборке	
+wasmi_core	2.0.6	crates.io	330754f7444461731da70bfb6f675be079745f1489effa33050907dda71a0a4e	MIT/Apache-2.0	в архиве нет	ADR 0010	выбрана, ещё не в сборке	
+wasmi_ir	2.0.6	crates.io	1087dd09108e51ea829e584f80443c1c424b811898eda4a832c660294051a3b0	MIT/Apache-2.0	в архиве нет	ADR 0010	выбрана, ещё не в сборке	
+wasmparser	0.228.0	crates.io	4abf1132c1fdf747d56bbc1bb52152400c70f336870f968b85e89ea422198ae3	Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT	в архиве нет	ADR 0010	выбрана, ещё не в сборке	
+windows-sys	0.52.0	crates.io	282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows-targets	0.52.6	crates.io	9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_aarch64_gnullvm	0.52.6	crates.io	32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_aarch64_msvc	0.52.6	crates.io	09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_i686_gnu	0.52.6	crates.io	8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_i686_gnullvm	0.52.6	crates.io	0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_i686_msvc	0.52.6	crates.io	240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_x86_64_gnu	0.52.6	crates.io	147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_x86_64_gnullvm	0.52.6	crates.io	24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+windows_x86_64_msvc	0.52.6	crates.io	589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec	MIT OR Apache-2.0	есть: license-apache-2.0, license-mit	ADR 0004	выбрана, ещё не в сборке	
+winter-air	0.13.1	crates.io	ef01227f23c7c331710f43b877a8333f5f8d539631eea763600f1a74bf018c7c	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-crypto	0.13.1	crates.io	1cdb247bc142438798edb04067ab72a22cf815f57abbd7b78a6fa986fc101db8	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-fri	0.13.1	crates.io	fd592b943f9d65545683868aaf1b601eb66e52bfd67175347362efff09101d3a	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-math	0.13.1	crates.io	7aecfb48ee6a8b4746392c8ff31e33e62df8528a3b5628c5af27b92b14aef1ea	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-maybe-async	0.13.1	crates.io	6d31a19dae58475d019850e25b0170e94b16d382fbf6afee9c0e80fdc935e73e	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-prover	0.13.1	crates.io	84cc631ed56cd39b78ef932c1ec4060cc6a44d114474291216c32f56655b3048	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-utils	0.13.1	crates.io	9951263ef5317740cd0f49e618db00c72fabb70b75756ea26c4d5efe462c04dd	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winter-verifier	0.13.1	crates.io	0425ea81f8f703a1021810216da12003175c7974a584660856224df04b2e2fdb	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+winterfell	0.13.1	crates.io	43f824ddd5aec8ca6a54307f20c115485a8a919ea94dd26d496d856ca6185f4f	MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+writeable	0.6.4	crates.io	3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+x25519-dalek	2.0.1	crates.io	c7e468321c81fb07fa7f4c636c3972b9100f0346e5b6a9f2bd0603a52f7ed277	BSD-3-Clause	есть: LICENSE	ADR 0005	выбрана, ещё не в сборке	
+yoke	0.8.4	crates.io	417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+yoke-derive	0.8.4	crates.io	ec8ebde2db3681e8c9980cc27822030e68752690ddfa9473e739aeb4dbde6d71	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+zerocopy	0.8.63	crates.io	e5fe1f8f1b06191a00962174c61aa5005e0bb391a6d80d07e24d115c01a92ed8	BSD-2-Clause OR Apache-2.0 OR MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+zerocopy-derive	0.8.63	crates.io	863ad3ac83293fb4d740aedbfdc9240dd8d1a50c1099acd76ce80ce7c7230c7f	BSD-2-Clause OR Apache-2.0 OR MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+zerofrom	0.1.8	crates.io	0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+zerofrom-derive	0.1.8	crates.io	f75b4683f6c7f45248d4d64056a24298c6281e0993356d7d1b4a1a962ef10d4a	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+zeroize	1.9.1	crates.io	e13084392c5e4bc371903e2935a5eaeed24905a7511356b883835e18a78f6879	Apache-2.0 OR MIT	нет данных	ADR 0005	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+zeroize	1.9.2	crates.io	85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004, ADR 0006, ADR 0002	в сборке СБ2	
+zeroize_derive	1.5.0	crates.io	3c50655cbb0fe3fc43170059e702f1ce5e19b84cec58dc87b037a09935c2f328	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0006	выбрана, ещё не в сборке	
+zerotrie	0.2.5	crates.io	4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+zerovec	0.11.9	crates.io	f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+zerovec-derive	0.11.7	crates.io	c3743ddbf47738d929cd1ae2e199d40d0162979dfe31aef8ae646d2bf00bf97a	Unicode-3.0	есть: LICENSE	ADR 0002	только опыт	
+Образ Ubuntu 24.04 для облака	20261213	cloud-images.ubuntu.com	ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2	нет данных	нет данных	docs/d2/a18-development.md	средство сборки	образ — набор пакетов, у каждого своя лицензия в /usr/share/doc. Пакеты образа поимённо не разбирали, в выпуск Orvion образ не входит
+Ядро Linux сборки	6.8.0-155-generic	Ubuntu	нет	GPL-2.0	нет данных	orvion-x09.11/components.md	часть системы	ядро стоит в образе, отдельной суммы нет. Лицензия взята из перечня ADR 0004, текст в образе не читали
