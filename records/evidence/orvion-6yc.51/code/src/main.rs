@@ -305,10 +305,13 @@ fn run(seed: u64) {
                         .filter(|(i, r)| *i == id && *r != Rec::Bind)
                         .map(|(_, r)| r.bytes(x.open_bytes()))
                         .sum();
-                    free.insert(
-                        (name, format!("{point:?}")),
-                        (Rec::Bind.bytes(x.open_bytes()), after),
-                    );
+                    // У вызова записи B другого вида, их байты здесь не считают.
+                    if name == "вывод" {
+                        free.insert(
+                            (name, format!("{point:?}")),
+                            (Rec::Bind.bytes(x.open_bytes()), after),
+                        );
+                    }
                     // Вход свободен: другая операция с ним проходит.
                     if point != ARefuses {
                         assert_eq!(w.bind(&rival), Ok(Answer::Accepted), "{name} {point:?}");
@@ -425,6 +428,8 @@ fn run(seed: u64) {
             p.list.swap(0, 1)
         }),
         ("метки пропали", |p| p.used.clear()),
+        ("занятое обнулено", |p| p.sub.held = 0),
+        ("записи пропали", |p| p.journal.clear()),
     ] {
         let mut bad = w.clone();
         let error = bad.migrate(1, 2, spoil).unwrap_err();

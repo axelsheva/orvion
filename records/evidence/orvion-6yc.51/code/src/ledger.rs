@@ -85,13 +85,14 @@ pub enum Rec {
 }
 
 impl Rec {
-    /// Байты записи по docs/d2/format.md #record, метки наибольшей длины. `intent` — байты полей X.
+    /// Байты записи вывода по docs/d2/format.md #record, оценка сверху: метки, ссылка и проводка наибольшие.
+    /// `intent` — байты полей X. У вызова записи B другие: docs/d2/format-call.md #records.
     /// Доказательство и подпись обращения сюда не входят. Байты P1 закрепит orvion-6yc.18.
     pub fn bytes(self, intent: usize) -> usize {
         let head = 2 + 33 + 8 + 1;
         let op_id = 33 + 32;
         // op_id, намерение, rules_v, epoch, bound_map, два комитета, decider, fee, fee_base
-        let binding = op_id + intent + 2 + 8 + 8 + (1 + 2 * 33) + 33 + 8 + 8;
+        let binding = op_id + intent + 2 + 8 + 8 + (4 + 2 * 33) + 33 + 8 + 8;
         head + match self {
             // ключ запроса: сеть, право, метод, request_id
             Self::Bind | Self::Local => (33 + 32 + 1 + 49) + binding,

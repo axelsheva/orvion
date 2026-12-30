@@ -100,19 +100,22 @@ pub fn restore(rng: &mut Rng, outputs: usize) {
         }
     }
     let spent = *places[0].first().unwrap();
+    // Обманный выход: шифртекст открывается прежним ключом, но сумма в нём не та, что в обязательстве.
+    let decoy = (0..outputs).find(|i| !places[0].contains(i)).unwrap();
     let (mut tree, mut list) = (Tree::new(T), Vec::with_capacity(outputs));
     let mut truth = [BTreeMap::new(), BTreeMap::new()];
     for i in 0..outputs {
         let g = (0..2).find(|g| places[*g].contains(&i));
+        let to = if i == decoy { Some(0) } else { g };
         let (value, rcm) = (1 + rng.next_value(), rng.digest());
-        let (owner, public) = match g {
+        let (owner, public) = match to {
             Some(g) => ([&old, &new][g].owner, &publics[g]),
             None => (foreign.spend.owner, foreign.kem.public()),
         };
         let leaf = note_commitment(&owner, value, &rcm);
         let commitment = digest_to_bytes(&leaf);
         let mut plain = [0; 8 + 32 + 128];
-        plain[..8].copy_from_slice(&value.to_le_bytes());
+        plain[..8].copy_from_slice(&(value + u64::from(i == decoy)).to_le_bytes());
         plain[8..40].copy_from_slice(&digest_to_bytes(&rcm));
         let (mut text, key) = kem::encapsulate_with_rng(public, rng).unwrap();
         text.extend(aead::seal(&key, &[0; 24], &commitment, &plain));
@@ -178,6 +181,7 @@ pub fn restore(rng: &mut Rng, outputs: usize) {
         local_old.0.len(),
         local_new.0.len()
     );
+    println!("{outputs} выходов, местно: выход с ложной суммой в шифртексте своим не признан");
     if outputs <= 1_000 {
         let mut short = Tree::new(T);
         for (c, _) in &list[1..] {
