@@ -618,6 +618,10 @@ def signature_cases(folder):
         out[f"{name}: чужой ключ"] = ({**task, "key": other.public.hex()}, {"valid": False})
         wrong = key.sign(data, s.ctx(0x82))
         out[f"{name}: подпись под чужим назначением"] = ({**task, "signature": wrong.hex()}, None)
+        # те же ошибки в задании подписи, в чтении и внутри конверта той же версии сеанса
+        method, field = {"готовность": (17, "сообщение"), "адрес": (110, "сообщение"), "источник": (75, "сообщение"), "чтение": (52, "чтение")}[name]
+        env = bytes.fromhex(envelope(method, body={**BODIES[method], field: value})["hex"])
+        at = env.index(data)
         for case, changed in (
             ("алгоритм 0", data[:1] + b"\x00" + data[2:]),
             ("алгоритм 2", data[:1] + b"\x02" + data[2:]),
@@ -626,12 +630,8 @@ def signature_cases(folder):
         ):
             out[f"{name}: {case}"] = ({"task": "read", "kind": f"байты {GENITIVE[name]}", "hex": changed.hex()}, None)
             out[f"{name}: {case}, в задании подписи"] = ({**task, "message": changed.hex()}, None)
-        # та же ошибка внутри конверта той же версии сеанса
-        method, field = {"готовность": (17, "сообщение"), "адрес": (110, "сообщение"), "источник": (75, "сообщение"), "чтение": (52, "чтение")}[name]
-        body = {**BODIES[method], field: value}
-        env = bytes.fromhex(envelope(method, body=body)["hex"])
-        at = env.index(data)
-        out[f"{name}: алгоритм 2 в конверте"] = ({**envelope(method), "hex": (env[: at + 1] + b"\x02" + env[at + 2 :]).hex()}, {"refusal": "код"})
+            wrapped = env[:at] + changed + env[at + len(data) :]
+            out[f"{name}: {case} в конверте"] = ({**envelope(method), "hex": wrapped.hex()}, None)
 
     vote = s.encode(s.vote, {**SIGNED_VOTE, "подпись": key.sign(s.encode(n.readiness_bytes, READINESS), s.ctx(0x83)).hex()})
     out["подпись готовности под байтами голоса"] = ({"task": "signature", "of": "голос", "vote": vote.hex(), "key": key.public.hex()}, None)
