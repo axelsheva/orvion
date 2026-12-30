@@ -1,0 +1,33 @@
+diff --git a/crates/store/src/disk.rs b/crates/store/src/disk.rs
+index 48ac4d4..68ce6f1 100644
+--- a/crates/store/src/disk.rs
++++ b/crates/store/src/disk.rs
+@@ -34,6 +34,19 @@ fn create(path: &Path, bytes: &[u8]) -> io::Result<File> {
+     Ok(file)
+ }
+ 
++/// ОПЫТ: заготовка кусками, чтобы не занимать очередь диска рывком.
++fn gently(path: &Path, size: usize) -> io::Result<File> {
++    let mut file = File::create_new(path)?;
++    let piece = vec![0; 1 << 20];
++    for _ in 0..size / piece.len() {
++        file.write_all(&piece)?;
++        file.sync_data()?;
++        thread::sleep(std::time::Duration::from_millis(250));
++    }
++    file.sync_all()?;
++    Ok(file)
++}
++
+ /// Каталог на настоящем диске. Пока он открыт, другой писатель его не откроет.
+ pub struct Dir {
+     path: PathBuf,
+@@ -141,7 +154,7 @@ impl Disk for Dir {
+         // Поток не начался — файл создаст `prepared`.
+         self.spare = thread::Builder::new()
+             .spawn(move || {
+-                create(&path, &vec![0; size]).inspect_err(|error| {
++                gently(&path, size).inspect_err(|error| {
+                     // Остаток держал бы место, которое нужно снимку и запуску. Чужой файл не трогают.
+                     if error.kind() != io::ErrorKind::AlreadyExists {
+                         let _ = fs::remove_file(&path);
