@@ -7,7 +7,7 @@ python3 run.py faults ОТКУДА КУДА — помехи через прок
 python3 run.py disk МЕТКА [roles] — диск машин 1, 2, 4 и 5 по очереди
 python3 run.py node МЕТКА H      — диск тех же машин сразу под нагрузкой узла, полный блок раз в H секунд
 python3 run.py clean            — сброс всех машин
-python3 run.py compare          — связь и диск «до» и «после» по правилу задачи
+python3 run.py compare ИМЯ      — связь и диск «до» и «после» по правилу задачи, диск — прогоны node ИМЯ-before и ИМЯ-after при H = 1
 """
 import concurrent.futures, json, os, pathlib, re, subprocess, sys, threading, time
 
@@ -189,7 +189,9 @@ def node(label, every):
     return subprocess.run([sys.executable, "-B", str(HERE / "cause" / "budget.py"), label]).returncode
 
 
-def compare():
+def compare(name):
+    sys.path.insert(0, str(HERE / "cause"))
+    import budget
     read = lambda label: [json.loads(line) for line in (OUT / f"links-{label}.json").read_text().splitlines()]
     before, after, good = read("before"), read("after"), True
     for a, b in PAIRS:
@@ -199,9 +201,9 @@ def compare():
         print(f"{a} → {b}: обмен {middle(was[0]):.1f} ({min(was[0]):.1f}–{max(was[0]):.1f}) → {middle(now[0]):.1f} ({min(now[0]):.1f}–{max(now[0]):.1f}) мс; "
               f"скорость {middle(was[1]):.0f} ({min(was[1]):.0f}–{max(was[1]):.0f}) → {middle(now[1]):.0f} ({min(now[1]):.0f}–{max(now[1]):.0f}) Мбит/с —", "близко" if right else "НЕ БЛИЗКО")
     for n in (1, 2, 4, 5):
-        texts = [(OUT / f"disk-{label}-{n}.txt").read_text() for label in ("before", "after")]
-        p50 = [float(re.search(r"^журналов .*?p50 ([\d.]+)", text, re.M)[1]) for text in texts]
-        right = all(re.search(r"— прошёл$", text, re.M) for text in texts) and (p50[1] <= 2 * p50[0] or p50[1] <= 20)
+        runs = [OUT / f"node-{name}-{label}-1-{n}" for label in ("before", "after")]
+        p50 = [float(re.search(r"^журналов .*?p50 полных ([\d.]+)", run.with_name(run.name + ".txt").read_text(), re.M)[1]) for run in runs]
+        right = all(budget.judge(budget.journals(run.with_name(run.name + "-times.txt").read_text()), 1)[1] for run in runs) and (p50[1] <= 2 * p50[0] or p50[1] <= 20)
         good &= right
         print(f"диск машины {n}: p50 {p50[0]} → {p50[1]} мс —", "близко" if right else "НЕ БЛИЗКО")
     print("ВСЁ БЛИЗКО" if good else "НЕ ВСЁ БЛИЗКО")
