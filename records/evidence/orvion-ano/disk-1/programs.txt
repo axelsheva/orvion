@@ -1,0 +1,7 @@
+e7738255ce87537db7330599dcc71706a6b2aeebbc01142cf1f9a3dc354fc9b7  journal
+fe6d32f288749c09c8206dde01dc44332dd6adc9a2c6d8ca72fe01a8e4fb2463  journal.bin
+762c680e5d2f5c391602b431e5b6c5ee79ee360bf98b86fdc72863da6e98e0dc  ld-linux-x86-64.so.2
+74e5624e4c170ab0583b76f7dd2ccbb84a97abdfbb3aeccd8b20780d2fcbfbfa  libc.so.6
+e898b75d98406c52d1297317440c172d435f2f2d8edfe0cc067681a990923343  libgcc_s.so.1
+#!/bin/sh
+d=$(dirname "$0"); exec "$d/ld-linux-x86-64.so.2" --library-path "$d" "$d/journal.bin" "$@"
