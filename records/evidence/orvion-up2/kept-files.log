@@ -1,0 +1,33 @@
+образ: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2, изменён 2026-12-26 20:54:02.581122420 -0500
+файлов 30, байт 50499304
+binutils-common_2.42-4ubuntu2.11_amd64.deb: OK
+binutils-x86-64-linux-gnu_2.42-4ubuntu2.11_amd64.deb: OK
+binutils_2.42-4ubuntu2.11_amd64.deb: OK
+cpp-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb: OK
+cpp-13_13.3.0-6ubuntu2~24.04.2_amd64.deb: OK
+cpp-x86-64-linux-gnu_4%3a13.2.0-7ubuntu1_amd64.deb: OK
+cpp_4%3a13.2.0-7ubuntu1_amd64.deb: OK
+gcc-13-base_13.3.0-6ubuntu2~24.04.2_amd64.deb: OK
+gcc-13-x86-64-linux-gnu_13.3.0-6ubuntu2~24.04.2_amd64.deb: OK
+gcc-13_13.3.0-6ubuntu2~24.04.2_amd64.deb: OK
+gcc-x86-64-linux-gnu_4%3a13.2.0-7ubuntu1_amd64.deb: OK
+gcc_4%3a13.2.0-7ubuntu1_amd64.deb: OK
+libasan8_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libatomic1_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libbinutils_2.42-4ubuntu2.11_amd64.deb: OK
+libcc1-0_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libctf-nobfd0_2.42-4ubuntu2.11_amd64.deb: OK
+libctf0_2.42-4ubuntu2.11_amd64.deb: OK
+libgcc-13-dev_13.3.0-6ubuntu2~24.04.2_amd64.deb: OK
+libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libgprofng0_2.42-4ubuntu2.11_amd64.deb: OK
+libhwasan0_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libisl23_0.26-3build1.1_amd64.deb: OK
+libitm1_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+liblsan0_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libmpc3_1.3.1-1build1.1_amd64.deb: OK
+libquadmath0_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libsframe1_2.42-4ubuntu2.11_amd64.deb: OK
+libtsan2_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+libubsan1_14.2.0-4ubuntu2~24.04.2_amd64.deb: OK
+своей папки прогонов на машине 2 нет
