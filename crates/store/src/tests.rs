@@ -11,7 +11,7 @@ use format::votes::{ProposedValue, TimeoutElapsed, Timer, Validity, VoteData};
 use format::{Num, read, write};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use std::{env, fs, io, process};
+use std::{env, fs, io, process, thread};
 
 /// Часть из четырёх блоков: иначе перебор не дойдёт до новой части.
 const SIZE: usize = 4 * BLOCK;
@@ -795,6 +795,8 @@ fn hurried_spare_is_whole() {
     let began = Instant::now();
     for size in [SIZE, 16 << 20] {
         dir.prepare_after(Duration::from_secs(60), SPARE, size);
+        thread::sleep(Duration::from_millis(200));
+        assert!(!path.join(SPARE).exists()); // задержка идёт
         dir.prepared(SPARE, size).unwrap();
         assert_eq!(fs::read(path.join(SPARE)).unwrap(), vec![0; size]);
         dir.remove(SPARE).unwrap();
