@@ -4,14 +4,15 @@
 use crate::block::{
     Body, Header, Quorum, RecordPath, RoundCertificate, RoundVote, Source, VoteMessage,
 };
-use crate::hash;
+use crate::moves::SnapshotHead;
 use crate::record::{
     Algorithm, Content, Funds, Hash, Intent, OpId, Position, Positive, PublicKey, Record,
     RequestKey, Right,
 };
-use crate::root::{Key, KeyProof, Roots, Row, Tail};
+use crate::root::{Key, KeyProof, Roots, Row, Tail, Value};
 use crate::votes::Stop;
 use crate::wire::{Valid, Wire, write};
+use crate::{hash, hash_of};
 use types::Label;
 
 const EMPTY: Hash = [0; 32];
@@ -121,6 +122,15 @@ pub fn body_hash(body: &Body) -> Hash {
 
 pub fn stop_id(stop: &Stop) -> Hash {
     hash(0x42, &write(stop))
+}
+
+pub fn snapshot_hash(head: &Valid<SnapshotHead>) -> Hash {
+    hash(0x23, &write(head))
+}
+
+/// Хеш части снимка: номер с нуля и её байты.
+pub fn part_hash(number: u32, data: &[u8]) -> Hash {
+    hash_of(0x24, &[&number.to_be_bytes(), data])
 }
 
 pub fn committee_root(roots: &Roots) -> Hash {
@@ -236,6 +246,47 @@ pub fn check_path(
             && wanted(&path.record.content),
         PathFault::Record,
     )
+}
+
+/// Пара дерева состояния: путь ключа и хеш значения.
+#[derive(Clone, Copy, Debug)]
+pub struct Leaf {
+    path: Hash,
+    value: Hash,
+}
+
+impl Leaf {
+    pub fn new(key: &Key, value: &Value) -> Self {
+        let mut bytes = Vec::new();
+        value.put(&mut bytes);
+        Self {
+            path: hash(0x10, &write(key)),
+            value: hash(0x11, &bytes),
+        }
+    }
+}
+
+/// Корень дерева из набора пар: docs/adr/0003-node-journal-root.md#root. Ключи у пар разные, иначе это не набор.
+pub fn state_root(mut leaves: Vec<Leaf>) -> Hash {
+    leaves.sort_unstable_by_key(|leaf| leaf.path);
+    assert!(
+        leaves.windows(2).all(|two| two[0].path != two[1].path),
+        "два значения одного ключа"
+    );
+    subtree(&leaves, 0)
+}
+
+/// Пары уже стоят по путям, поэтому пары с битом 0 идут раньше пар с битом 1.
+fn subtree(leaves: &[Leaf], depth: usize) -> Hash {
+    match leaves {
+        [] => EMPTY,
+        [leaf] => pair(0x12, &leaf.path, &leaf.value),
+        _ => {
+            let ones = leaves.partition_point(|leaf| !bit(&leaf.path, depth));
+            let (left, right) = leaves.split_at(ones);
+            pair(0x13, &subtree(left, depth + 1), &subtree(right, depth + 1))
+        }
+    }
 }
 
 /// Первый неверный шаг проверки доказательства: docs/adr/0003-node-journal-root.md#root.
