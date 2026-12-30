@@ -153,8 +153,7 @@ def disk(label, part="place"):
         save(f"disk-{label}-{n}.txt", text)
         if loads:
             save(f"disk-{label}-{n}-load.txt", "\n".join(loads) + "\n")
-        for name in on(n, f"cd {STAND}/out && ls").split():
-            save(f"disk-{label}-{n}-times-{name}", on(n, f"cat {STAND}/out/{name}"))
+        save(f"disk-{label}-{n}-times.txt", on(n, f"cd {STAND}/out && for f in *.txt; do echo \"== $f\"; cat $f; done"))
         last = [line for line in text.splitlines() if line.startswith("журналов")] or ["нет итога"]
         print(f"машина {n}: {last[0]}", flush=True)
         bad += [n] if not last[0].endswith(" прошёл") or "не прошёл" in last[0] else []
