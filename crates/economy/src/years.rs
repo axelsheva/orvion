@@ -47,14 +47,23 @@ pub fn quota(profile: &Profile, mut supply: u128, first: u128, last: u128) -> Re
     for past in 1..year {
         supply = next(profile, supply, past, 0)?;
     }
-    let issue = issue(supply, year);
-    let number = |day| day - DAYS * (year - 1);
-    let sum = issue * number(last) / DAYS - issue * (number(first) - 1) / DAYS;
+    let sum = span(supply, first, last);
     Ok(format!(
         "quota {year} {} {} {sum}\n",
         number(first),
         number(last)
     ))
+}
+
+/// Номер суток в их году.
+fn number(day: u128) -> u128 {
+    (day - 1) % DAYS + 1
+}
+
+/// Квота суток с `first` по `last` по S начала их года.
+pub fn span(supply: u128, first: u128, last: u128) -> u128 {
+    let issue = issue(supply, first.div_ceil(DAYS));
+    issue * number(last) / DAYS - issue * (number(first) - 1) / DAYS
 }
 
 pub fn share(orders: u128, issued: u128, fees: u128) -> String {

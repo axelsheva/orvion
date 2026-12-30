@@ -1,0 +1,80 @@
+поймана | закрыты не все готовые сутки | every_cell_of_the_day_table, k05_downtime_and_years
+поймана | итог учтён дважды | k05_close_of_days
+поймана | часы идут в простое | k07_stake
+поймана | новое назначение не сбросило часы | k07_stake
+поймана | m не сверена с залогом | k07_stake
+поймана | CLOSE при остатке больше базы | k08_close_of_a_right
+поймана | итога не ждут 86400 с, а 86399 | k05_close_of_days
+поймана | итога ждут 86401 с | k05_close_of_days, k05_downtime_and_years, k05_edges
+поймана | итога ждут вечно | k05_close_of_days, k05_downtime_and_years, k05_edges
+поймана | итог за прошлые сутки годится | every_cell_of_the_day_table, examples_from_the_document, k05_close_of_days
+поймана | новый комитет не освобождён | k05_edges
+поймана | комитет после роспуска ждут | k05_edges
+поймана | закрытие через границу года | k05_downtime_and_years
+поймана | конец суток на секунду раньше | k05_edges
+поймана | список на высоту раньше | k05_work_lists, list_due_before_the_calendar_block
+поймана | список на высоту позже | k05_work_lists, list_due_before_the_calendar_block, points_of_the_lists_over_the_limit
+поймана | приёмка не нужна | k05_work_lists
+поймана | в C только принятые | k05_work_lists, points_of_the_lists_over_the_limit
+поймана | закрытие при заморозке | k05_freeze_and_recovery
+поймана | закрытие не обязательно | every_cell_of_the_day_table, k05_close_of_days, k05_downtime_and_years
+поймана | восстановление не кончает заморозку | k05_freeze_and_recovery
+поймана | передача не кончает заморозку | every_cell_of_the_day_table, k05_freeze_and_recovery
+поймана | заявленное не сверено | every_cell_of_the_day_table, k05_close_of_days
+поймана | сжигание итогов не обнулено | k05_edges
+поймана | сжигание реестра пропущено | k05_edges
+поймана | сжигание реестра не копят | k05_edges
+поймана | S года не обновлён | k05_downtime_and_years
+поймана | номер с пропуском принят | every_cell_of_the_day_table, k05_close_of_days
+поймана | итог не обязателен | k05_committee_blocks
+поймана | итог обязателен и второй раз | k05_committee_blocks
+поймана | сжигание итога не сверено | k05_committee_blocks
+поймана | номер итога не сверен | k05_committee_blocks
+поймана | сбор не открыт | examples_from_the_document, k05_committee_blocks
+поймана | роспуск с неотчитанным | k05_edges
+поймана | роспуск без записи реестра | k05_committee_blocks
+поймана | роспуск с открытым сбором | k05_committee_blocks
+поймана | роспуск с начисленным | k05_edges
+поймана | часы блока не растут | refusals_of_the_terms
+поймана | срок на секунду короче | a_late_verdict_is_not_recorded, k07_stake, k07_verifier
+поймана | срок на секунду длиннее | a_late_verdict_is_not_recorded, examples_from_the_document, k07_stake
+поймана | блок даёт больше 60 с | every_cell_of_the_stake_table, k07_stake
+поймана | минимум строже | k07_stake
+поймана | минимума нет | k07_stake
+поймана | план берёт состояние после блока | k07_stake
+поймана | вывод в блоке запроса | k07_stake
+поймана | вывод при подготовленном внесении | k07_stake
+поймана | вывод при обвинении | k07_stake
+поймана | вывод без срока | k07_stake, k07_verifier
+поймана | без назначений всё равно ждут | a_recorded_request_number_gets_the_old_answer, an_accused_exit_waits, every_cell_of_the_stake_table
+поймана | проверяющий без назначений не ждёт | k07_verifier
+поймана | прежний номер принят снова | a_recorded_request_number_gets_the_old_answer, k07_stake
+поймана | второй запрос при открытом | every_cell_of_the_stake_table
+поймана | запрос с пропуском номера | every_cell_of_the_stake_table
+поймана | назначенный не уходит | a_recorded_request_number_gets_the_old_answer, every_cell_of_the_stake_table, examples_from_the_document
+поймана | списано больше лимита | k07_stake
+поймана | внесение изъятому растит залог | every_cell_of_the_stake_table, k07_stake
+поймана | внесение уходящему | every_cell_of_the_stake_table
+поймана | голос нарушителя не снят | k07_stake
+поймана | доказательство после срока | k07_stake, late_proofs
+поймана | ложный вердикт вверх | k07_verifier
+поймана | часы не пущены после назначения | every_cell_of_the_stake_table, examples_from_the_document, k07_stake
+поймана | изъятие оставляет вывод | k07_stake
+поймана | открытая X не мешает | k08_close_of_a_right
+поймана | залог не мешает | k08_close_of_a_right
+поймана | связанное не мешает | k08_close_of_a_right
+поймана | остаток равный базе мешает | k08_close_of_a_right, several_terms_in_one_input
+поймана | Priority принят | k08_close_of_a_right
+поймана | служебное закрывают | a_purse_takes_only_collections, k08_close_of_a_right
+поймана | закрытое принимает | examples_from_the_document, k08_close_of_a_right
+поймана | закрытое платит | k08_close_of_a_right
+поймана | кошелёк принимает зачисление | a_purse_takes_only_collections
+поймана | служебное не принимает зачисление | a_purse_takes_only_collections, k08_close_of_a_right
+поймана | кошелёк закрывают | a_purse_takes_only_collections
+поймана | прошедший срок не считает блок calendar | list_due_before_the_calendar_block, points_of_the_lists_over_the_limit
+поймана | выплата при открытом обвинении | an_accused_exit_waits
+поймана | поздний вердикт записан | a_late_verdict_is_not_recorded, k07_verifier
+поймана | изъятое больше max | seized_over_the_limit
+поймана | итог за сутки раньше прошлых | a_report_of_earlier_days_is_invalid
+поймана | C больше max принят | points_of_the_lists_over_the_limit
+поймано 79 из 79
