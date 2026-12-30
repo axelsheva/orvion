@@ -604,10 +604,9 @@
 }
 .tx-rows.full .tx-row {
   display: grid;
-  grid-template-columns: auto minmax(144px, 1fr) minmax(112px, 0.55fr) minmax(110px, 0.6fr) minmax(
-      140px,
-      0.7fr
-    ) auto;
+  grid-template-columns:
+    auto minmax(144px, 1fr) minmax(112px, 0.55fr) minmax(110px, 0.6fr) minmax(140px, 0.7fr)
+    auto;
   gap: 15px;
   padding-block: 14px;
 }
