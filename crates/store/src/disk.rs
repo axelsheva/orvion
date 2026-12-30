@@ -2,9 +2,12 @@
 
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
+use std::time::{Duration, Instant};
 
 /// Действия с файлами, из которых складывается порядок ADR 0003. Имя — имя файла в каталоге.
 pub trait Disk {
@@ -34,14 +37,26 @@ fn create(path: &Path, bytes: &[u8]) -> io::Result<File> {
     Ok(file)
 }
 
+/// Самая долгая задержка заготовки: после простоя нагрузка может прийти сразу.
+const LONGEST: Duration = Duration::from_secs(10);
+
+/// Случайная задержка, меньше половины времени, за которое заполнилась прошлая часть.
+/// Журналы одной машины меняют части вместе. Без неё все заготовки пошли бы на диск в один миг.
+pub(crate) fn pause(filled: Duration) -> Duration {
+    let limit = (filled / 2).min(LONGEST).as_micros() as u64;
+    Duration::from_micros(RandomState::new().hash_one(()) % limit.max(1))
+}
+
 /// Каталог на настоящем диске. Пока он открыт, другой писатель его не откроет.
 pub struct Dir {
     path: PathBuf,
     folder: File,
     /// Файл и каталог держат открытыми: ошибку фоновой записи ОС сообщает тому, кто открыл их раньше неё.
     open: HashMap<String, File>,
-    /// Поток, который готовит файл.
-    spare: Option<JoinHandle<io::Result<File>>>,
+    /// Поток, который готовит файл. Закрытый канал прерывает его задержку.
+    spare: Option<(Sender<()>, JoinHandle<io::Result<File>>)>,
+    /// Когда начали прошлую заготовку.
+    prepared_at: Option<Instant>,
     _lock: File,
 }
 
@@ -72,8 +87,41 @@ impl Dir {
             folder: File::open(path)?,
             open: HashMap::new(),
             spare: None,
+            prepared_at: None,
             _lock: lock,
         })
+    }
+
+    /// Задержка заготовки, которую начинают в этот миг. У первой её нет.
+    pub(crate) fn delay(&mut self, now: Instant) -> Duration {
+        let before = self.prepared_at.replace(now);
+        before.map_or(Duration::ZERO, |before| pause(now - before))
+    }
+
+    /// Готовить файл в другом потоке после задержки.
+    pub(crate) fn prepare_after(&mut self, delay: Duration, name: &str, size: usize) {
+        let path = self.path.join(name);
+        let (hurry, wait) = channel();
+        // Поток не начался — файл создаст `prepared`.
+        self.spare = thread::Builder::new()
+            .spawn(move || {
+                let _ = wait.recv_timeout(delay);
+                create(&path, &vec![0; size]).inspect_err(|error| {
+                    // Остаток держал бы место, которое нужно снимку и запуску. Чужой файл не трогают.
+                    if error.kind() != io::ErrorKind::AlreadyExists {
+                        let _ = fs::remove_file(&path);
+                    }
+                })
+            })
+            .ok()
+            .map(|thread| (hurry, thread));
+    }
+
+    /// Прервать задержку и дождаться потока.
+    fn finish(&mut self) -> Option<thread::Result<io::Result<File>>> {
+        let (hurry, spare) = self.spare.take()?;
+        drop(hurry);
+        Some(spare.join())
     }
 
     fn file(&mut self, name: &str) -> io::Result<&mut File> {
@@ -137,27 +185,15 @@ impl Disk for Dir {
     }
 
     fn prepare(&mut self, name: &str, size: usize) {
-        let path = self.path.join(name);
-        // Поток не начался — файл создаст `prepared`.
-        self.spare = thread::Builder::new()
-            .spawn(move || {
-                create(&path, &vec![0; size]).inspect_err(|error| {
-                    // Остаток держал бы место, которое нужно снимку и запуску. Чужой файл не трогают.
-                    if error.kind() != io::ErrorKind::AlreadyExists {
-                        let _ = fs::remove_file(&path);
-                    }
-                })
-            })
-            .ok();
+        let delay = self.delay(Instant::now());
+        self.prepare_after(delay, name, size);
     }
 
     fn prepared(&mut self, name: &str, size: usize) -> io::Result<()> {
-        let Some(spare) = self.spare.take() else {
+        let Some(spare) = self.finish() else {
             return self.create(name, &vec![0; size]);
         };
-        let file = spare
-            .join()
-            .map_err(|_| io::Error::other("поток заготовки упал"))??;
+        let file = spare.map_err(|_| io::Error::other("поток заготовки упал"))??;
         self.open.insert(name.into(), file);
         Ok(())
     }
@@ -166,8 +202,6 @@ impl Disk for Dir {
 /// Блокировку снимают после потока: иначе он писал бы в каталог следующего писателя.
 impl Drop for Dir {
     fn drop(&mut self) {
-        if let Some(spare) = self.spare.take() {
-            let _ = spare.join();
-        }
+        let _ = self.finish();
     }
 }

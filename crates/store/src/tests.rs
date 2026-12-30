@@ -1,5 +1,6 @@
 //! Приёмка ADR 0003: перебор сбоев на модели, порча каждого байта и настоящие файлы.
 
+use crate::disk::pause;
 use crate::model::{Extra, Model, State, explore};
 use crate::{
     BLOCK, BOUNDARY, COPIES, Dir, Disk, Error, FRAME, Journal, SPARE, TEMPORARY, part_name,
@@ -9,7 +10,8 @@ use format::record::{Hash, Version};
 use format::votes::{ProposedValue, TimeoutElapsed, Timer, Validity, VoteData};
 use format::{Num, read, write};
 use std::path::PathBuf;
-use std::{env, fs, io, process};
+use std::time::{Duration, Instant};
+use std::{env, fs, io, process, thread};
 
 /// Часть из четырёх блоков: иначе перебор не дойдёт до новой части.
 const SIZE: usize = 4 * BLOCK;
@@ -782,6 +784,68 @@ fn full_size_part_on_real_files() {
     );
     drop(opened.unwrap());
     assert_eq!(seen, [vote(1)]);
+    fs::remove_dir_all(&path).unwrap();
+}
+
+/// Задержку заготовки прерывают и смена части, и закрытие каталога. Файл после этого целый.
+#[test]
+fn hurried_spare_is_whole() {
+    let path = folder("hurry");
+    let mut dir = Dir::create(&path).unwrap();
+    let began = Instant::now();
+    for size in [SIZE, 16 << 20] {
+        dir.prepare_after(Duration::from_secs(60), SPARE, size);
+        thread::sleep(Duration::from_millis(200));
+        assert!(!path.join(SPARE).exists()); // задержка идёт
+        dir.prepared(SPARE, size).unwrap();
+        assert_eq!(fs::read(path.join(SPARE)).unwrap(), vec![0; size]);
+        dir.remove(SPARE).unwrap();
+    }
+    assert!(began.elapsed() < Duration::from_secs(30));
+
+    let began = Instant::now();
+    dir.prepare_after(Duration::from_secs(60), SPARE, SIZE);
+    drop(dir);
+    assert!(began.elapsed() < Duration::from_secs(30));
+    assert_eq!(fs::read(path.join(SPARE)).unwrap(), vec![0; SIZE]);
+    fs::remove_dir_all(&path).unwrap();
+}
+
+/// Задержка разная и меньше половины времени прошлой части. После простоя она не растёт.
+#[test]
+fn spare_pause_is_spread() {
+    for (filled, limit) in [(6_000, 3_000), (100, 50), (3_600_000, 10_000)] {
+        let limit = Duration::from_millis(limit);
+        let pauses: Vec<_> = (0..100)
+            .map(|_| pause(Duration::from_millis(filled)))
+            .collect();
+        assert!(pauses.iter().all(|pause| *pause < limit));
+        assert!(pauses.iter().any(|pause| *pause < limit / 2));
+        assert!(pauses.iter().any(|pause| *pause > limit / 2));
+    }
+    assert_eq!(pause(Duration::ZERO), Duration::ZERO);
+
+    let path = folder("delay");
+    let mut dir = Dir::create(&path).unwrap();
+    let mut now = Instant::now();
+    assert_eq!(dir.delay(now), Duration::ZERO);
+    for _ in 0..3 {
+        now += Duration::from_secs(6);
+        let delay = dir.delay(now);
+        assert!(Duration::ZERO < delay && delay < Duration::from_secs(3));
+    }
+    // `prepare` эту задержку выполняет. Она случайна и бывает почти нулевой, поэтому попыток пять.
+    let waits = (0..5).any(|_| {
+        dir.delay(Instant::now() - Duration::from_secs(20));
+        dir.prepare(SPARE, SIZE);
+        thread::sleep(Duration::from_millis(100));
+        let waits = !path.join(SPARE).exists();
+        dir.prepared(SPARE, SIZE).unwrap();
+        dir.remove(SPARE).unwrap();
+        waits
+    });
+    assert!(waits);
+    drop(dir);
     fs::remove_dir_all(&path).unwrap();
 }
 

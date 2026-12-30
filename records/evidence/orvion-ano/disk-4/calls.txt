@@ -1,0 +1,64 @@
+начало: 2026-12-30T12:49:16Z
+SHA-256 journal 3896f2624341c9ec6ae517ae164601d76950287028f9a1033898fc59b0debea5
+SHA-256 calls.dylib eebf649171543ecbb1aa2cb1c2e6905032f22dd754f4dcd7bd633c67e9199640
+SHA-256 stand.py bb9538c7fbe7accf1e3f0cf053c0b25fee56165472ee0408011072dd91e178d7
+SHA-256 mac.py 9836ce6774564f380245939c5e18cdf11a012b172d704eb347331415ff5a815c
+   unlink part.tmp
+   fullfsync part-2
+   fullfsync boundary-a
+   fullfsync boundary-b
+   fullfsync j
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write part-2
+   fullfsync part-2
+   fullfsync j
+   rename part-3
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   create snapshot.tmp
+   write snapshot.tmp
+   fullfsync snapshot.tmp
+   rename SNAPSHOT
+   fullfsync j
+   write part-3
+   fullfsync part-3
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   write boundary-a
+   fullfsync boundary-a
+   write boundary-b
+   fullfsync boundary-b
+   unlink part-1
+   fullfsync j
+   fullfsync j
+  другой поток: create part.tmp; write part.tmp; fullfsync part.tmp; create part.tmp; write part.tmp; fullfsync part.tmp;
+следующую заготовку начинают после группы, её конца не ждут: True True
+порядок: 44 действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC: True
+намеренная ошибка «нет фиксации записей»: поймана
+намеренная ошибка «нет фиксации каталога»: поймана
+намеренная ошибка «нет фиксации заготовки»: поймана
+намеренная ошибка «fsync вместо F_FULLFSYNC»: поймана
+новый журнал, первой фиксируют папку над ним: True
+вызовов: {'create': 4, 'unlink': 2, 'fullfsync': 26, 'write': 17, 'rename': 2}
+остановок процесса: 51 что застали: {'unfinished=no spare=whole': 7, 'unfinished=no spare=none': 18, 'unfinished=copies spare=none': 5, 'unfinished=copies+removal spare=short': 1, 'unfinished=removal spare=whole': 2, 'unfinished=part spare=none': 4, 'unfinished=copies spare=whole': 1, 'unfinished=copies+removal spare=none': 1, 'unfinished=tail spare=none': 4, 'unfinished=snapshot spare=none': 4, 'unfinished=no spare=short': 2, 'unfinished=tail spare=short': 1, 'unfinished=copies+removal spare=whole': 1}
+рваных записей: 17
+ошибок по заказу: {'create ENOSPC': 4, 'unlink EIO': 2, 'fullfsync EIO': 26, 'write EIO': 17, 'write ENOSPC': 17, 'rename EIO': 2} — после каждой ни ответа, ни вызова главного потока, кроме 4 ошибок второй заготовки: её никто не ждал, работа закончена
+damage: байтов записей 12288, байтов границы 170, записей 43
+конец: 2026-12-30T12:51:47Z
+ВСЁ СОВПАЛО
