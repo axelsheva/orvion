@@ -10,3 +10,7 @@ f953de3179a4dd5c689c6f89ff406ff9567804479e31d5dce3ba88c098f287df  half2-meant.js
 b168222b93eaa986972464121d9aad5a2b5a1891550311c70c762051b8443def  half2.jsonl
 d0f7cd6062784ddbe3bdb61fc510a5fce45b5b099768f292e0aa270d50b9f976  half2-meant.jsonl
 e880c160ea81b12a1dac7550893a3cce5dff5861bc6a948aeebecc60aaf87912  half2-second.jsonl
+# Второе пополнение половины 2 (три пары пределов после замечаний читателя): записано до ответов первой программы.
+88f4449bc51fe5822e88d2df4e400190ab7f661d3e2262693a11db25b80d8c8e  half2.jsonl
+d0f7cd6062784ddbe3bdb61fc510a5fce45b5b099768f292e0aa270d50b9f976  half2-meant.jsonl
+53eb1d4a1eeafb53b5d5a78a08c766bbd755cc77ce91d673ccd5961f85e09919  half2-second.jsonl

@@ -106,6 +106,18 @@ def plan_key(p):
     return bytes([p["вид"]]) + label_bytes(p["комитет"]) + p["номер"].to_bytes(8, "big")
 
 
+def summed(shares):
+    """В остатках genesis — порядок, затем сумма, до следующего поля (format-net.md#refusals)."""
+
+    def read(r):
+        items = shares.read(r)
+        if sum(x["сумма"] for x in items) > MAX:
+            raise Refusal("предел")
+        return items
+
+    return T(read, shares.write)
+
+
 genesis_record = record(
     ("версия", number(2, 1, 1, "версия")),
     ("chain_id", label),
@@ -114,7 +126,7 @@ genesis_record = record(
     ("реестр", label),
     ("комитеты", many(genesis_committee, 2, 64, lambda c: strictly([label_bytes(x["комитет"]) for x in c]))),
     ("карта", s.shard_map),
-    ("остатки", many(share, 0, 65535, lambda items: strictly([x["право"] for x in items]))),
+    ("остатки", summed(many(share, 0, 65535, lambda items: strictly([x["право"] for x in items])))),
     ("планы", many(plan_row, 0, 1024, lambda p: strictly([plan_key(x) for x in p]))),
 )
 
@@ -122,11 +134,8 @@ genesis_record = record(
 def read_genesis(r):
     start = r.pos
     value = genesis_record.read(r)
-    # Порядок остатков проверен списком, сумма — следом (format-net.md#refusals).
     names = [c["комитет"] for c in value["комитеты"]]
     registry = value["реестр"]
-    if sum(x["сумма"] for x in value["остатки"]) > MAX:
-        raise Refusal("предел")
     moved = [p["комитет"] for p in value["планы"] if p["вид"] == 2]
     bad = (
         registry not in names
@@ -419,6 +428,9 @@ def read_task(q):
         return shown(read_envelope(raw, q["class"]))
     if kind not in KINDS:
         return None
+    # Длину сообщения класса 0 сверяют раньше первого поля.
+    if kind in ("приветствие", "подтверждение пары") and len(raw) > CLASS_LIMITS[0]:
+        raise Refusal("предел")
     value = read_genesis_file(raw) if kind == "genesis" else decode(KINDS[kind], raw)
     assert KINDS[kind].write(value) == raw, "запись прочитанного не равна входу"
     return shown(value)

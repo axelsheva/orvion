@@ -65,5 +65,8 @@ for defect in field refusal; do
   caught "первая программа, $defect" "$one" "$two"
 done
 
-echo "== суммы SHA-256"
-(cd "$work" && shasum -a 256 half1.jsonl half1-first.jsonl half1-second.jsonl half2.jsonl half2-meant.jsonl half2-first.jsonl half2-second.jsonl)
+echo "== суммы SHA-256 против sums.txt"
+# Семь строк сумм: пропавшая пара или другой ответ меняют сумму, а пропавшая строка — число строк.
+grep -v '^#' sums.txt > "$work/sums"
+[ "$(wc -l < "$work/sums")" -eq 7 ] || { echo "СТОП: в sums.txt не семь сумм" >&2; exit 1; }
+(cd "$work" && shasum -a 256 -c sums)

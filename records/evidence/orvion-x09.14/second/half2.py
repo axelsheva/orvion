@@ -592,8 +592,11 @@ def special_cases():
     chunk = n.write_stream([(1, b"abc")])
     read("класс 7", "поток кусков", b"\x07" + chunk[1:])
 
-    for label_, network in (("адрес чужой сети, чтение", "other"),):
-        pass
+    for kind, name in (("приветствие", "приветствие"), ("подтверждение пары", "подтверждение пары")):
+        read(f"{name} длиннее предела класса", kind, bytes(n.CLASS_LIMITS[0] + 1))
+    data = s.encode(n.genesis, {**GENESIS_VALUE, "остатки": [{"право": "11" * 32, "сумма": s.MAX}, {"право": "22" * 32, "сумма": 1}]})
+    read("сумма остатков за пределом, планы оборваны", "genesis", data[:-1])
+
     foreign = {**ADDRESS, "genesis_id": blob("other genesis")}
     read("адрес чужой сети, чтение", "байты адреса", s.encode(n.address_bytes, foreign))
     return out
