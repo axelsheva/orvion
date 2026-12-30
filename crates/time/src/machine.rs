@@ -106,7 +106,9 @@ fn poll(chronyd: &[&str], server: &str, extra: &[&str]) -> Option<Answer> {
         .args(["-Q", "-t", "10"])
         // Чужие строки первыми: из двух одинаковых настроек chrony берёт последнюю.
         .args(extra)
-        .arg(format!("server {server} iburst nts maxsamples 4"))
+        // Замеры судят по одному: по нескольким неровным chrony прибавляет к расстоянию возможный уход часов
+        // и отвергает далёкий источник, хотя среди них есть годный.
+        .arg(format!("server {server} iburst nts maxsamples 1"))
         .arg(DISTANCE)
         .output()
         .ok()?;

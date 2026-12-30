@@ -1,0 +1,8 @@
+chronyd (chrony) version 4.8 (+CMDMON +REFCLOCK +RTC +PRIVDROP +SCFILTER +SIGND +NTS +SECHASH +IPV6 -DEBUG)
+TLS handshake with 192.53.103.108:4460 (ptbtime1.ptb.de) failed : Error in the certificate verification. The certificate is NOT trusted. The certificate issuer is unknown. 
+No suitable source for synchronisation
+контроль с сертификатами: System clock wrong by -0.033227 seconds (ignored)
+TLS handshake with 194.58.207.214:4460 (nts.netnod.se) failed : Error in the certificate verification. The certificate is NOT trusted. The certificate issuer is unknown. 
+No suitable source for synchronisation
+контроль с сертификатами: System clock wrong by -0.006330 seconds (ignored)
+ВСЁ СОВПАЛО

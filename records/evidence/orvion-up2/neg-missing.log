@@ -1,0 +1,6 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+sha256sum: libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb: No such file or directory
+libgomp1_14.2.0-4ubuntu2~24.04.2_amd64.deb: FAILED open or read
+sha256sum: WARNING: 1 listed file could not be read
+СТОП: файлы пакетов не совпали с ci/packages.txt: верните нужные файлы или очистите папку
+код 1

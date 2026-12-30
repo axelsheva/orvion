@@ -1,0 +1,164 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -1,6 +1,6 @@
+ # Опыт orvion-x09.9: ядро Malachite 0.9.0 с пакетами votes и store. В пакеты crates/ ядро не входит.
+ [package]
+-name = "bft-recovery"
++name = "time-loss"
+ version = "0.1.0"
+ edition = "2024"
+ license = "Apache-2.0"
+@@ -11,6 +11,7 @@
+ arc-malachitebft-core-types = "=0.9.0"
+ format = { path = "../../../crates/format" }
+ store = { path = "../../../crates/store" }
++time = { path = "../../../crates/time" }
+ types = { path = "../../../crates/types" }
+ votes = { path = "../../../crates/votes" }
+ 
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -148,18 +148,6 @@
+ version = "3.2.0"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "240e56f4d3c453c36faacb695c535a4d5f8c7d23dac175014f32eb0a71012a03"
+-
+-[[package]]
+-name = "bft-recovery"
+-version = "0.1.0"
+-dependencies = [
+- "arc-malachitebft-core-consensus",
+- "arc-malachitebft-core-types",
+- "format",
+- "store",
+- "types",
+- "votes",
+-]
+ 
+ [[package]]
+ name = "block-buffer"
+@@ -874,6 +862,23 @@
+ ]
+ 
+ [[package]]
++name = "time"
++version = "0.1.0"
++
++[[package]]
++name = "time-loss"
++version = "0.1.0"
++dependencies = [
++ "arc-malachitebft-core-consensus",
++ "arc-malachitebft-core-types",
++ "format",
++ "store",
++ "time",
++ "types",
++ "votes",
++]
++
++[[package]]
+ name = "tinystr"
+ version = "0.8.5"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+--- a/src/node.rs
++++ b/src/node.rs
+@@ -52,6 +52,8 @@
+     NoPolkaRequest,
+     /// После остановки историю блоков не откатывают к её точке: ошибка модели, а не узла.
+     KeepHistory,
++    /// Правило времени не проверяют.
++    NoTimeRule,
+ }
+ 
+ impl Bug {
+@@ -187,6 +189,10 @@
+     locked: Option<Point>,
+     candidate: Option<Point>,
+     seen_old: HashSet<Vec<u8>>,
++    /// Ответ пакета time: есть ли точное время.
++    has_time: bool,
++    /// Чужие предложения, на которые узел ответил до своего предголоса: высота, раунд, есть ли `vr`.
++    judged: Vec<(u64, u64, bool)>,
+ }
+ 
+ pub struct Node {
+@@ -942,6 +948,8 @@
+                 locked: None,
+                 candidate: None,
+                 seen_old: HashSet::new(),
++                has_time: true,
++                judged: Vec::new(),
+             },
+             observing: true,
+             records,
+@@ -981,6 +989,14 @@
+                 .map(|(id, r, vr, by)| (Id(*id), r, vr, by))
+                 .collect::<Vec<_>>(),
+         )
++    }
++
++    pub fn judged(&self) -> &[(u64, u64, bool)] {
++        &self.layer.judged
++    }
++
++    pub fn set_time(&mut self, has_time: bool) {
++        self.layer.has_time = has_time || self.layer.config.bug == Bug::NoTimeRule;
+     }
+ 
+     pub fn halt(&self) -> Option<&Halt> {
+@@ -1235,6 +1251,8 @@
+         let block = match self.layer.built.get(&round) {
+             Some(_) if !engine => return,
+             Some(id) => *id,
++            // Без точного времени нового блока нет: A08, «Время высоты».
++            None if !self.layer.has_time => return,
+             None => {
+                 let time = 1_000_000 + self.layer.now * 10 + u64::from(self.layer.me);
+                 let block = block(height, self.layer.parent, time);
+@@ -1270,7 +1288,15 @@
+             return self.next_value();
+         }
+         self.layer.answered.insert((id, round));
+-        let is_valid = is_right(&self.layer.bodies[&id], height, &self.layer.parent);
++        let has_voted = self.layer.own.iter().any(|(message, _)| {
++            matches!(message, Message::Vote(v) if v.kind == VoteKind::Prevote && v.round.get() == round)
++        });
++        if by != self.layer.me && !has_voted {
++            (self.layer.judged).push((height, round, valid_round.is_some()));
++        }
++        // Новый блок без точного времени неверен. Повтор блока с кворумом раунда `vr` время не проверяет.
++        let is_valid = is_right(&self.layer.bodies[&id], height, &self.layer.parent)
++            && (valid_round.is_some() || self.layer.has_time);
+         if is_valid {
+             self.layer.save_body(&id);
+         }
+--- a/src/world.rs
++++ b/src/world.rs
+@@ -192,6 +192,8 @@
+     random: u64,
+     /// Что отправил каждый ключ: место в журнале и подписанные байты.
+     sent: BTreeMap<(u8, Slot), Vec<u8>>,
++    /// Те же сообщения по порядку первой отправки.
++    pub said: Vec<(u8, Message)>,
+     double: bool,
+     /// Нарушитель: какие раунды он уже испортил и что повторил.
+     attacked: BTreeSet<(u64, u64)>,
+@@ -255,6 +257,7 @@
+             pushed: 0,
+             random: scenario.seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1,
+             sent: BTreeMap::new(),
++            said: Vec::new(),
+             double: false,
+             attacked: BTreeSet::new(),
+             echoed: HashSet::new(),
+@@ -378,6 +381,9 @@
+             _ => return,
+         };
+         let bytes = signed_bytes(&message);
++        if !self.sent.contains_key(&(from, slot(&message))) {
++            self.said.push((from, message.clone()));
++        }
+         let kept = self
+             .sent
+             .entry((from, slot(&message)))

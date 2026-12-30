@@ -1,0 +1,34 @@
+проверка источников: Ok(()), точное время: Ok(Time { unix_ms: 1798642432449, error: 101.101687ms })
+ОСТАНОВИТЬ
+проверка источников: Err(Missing), точное время: Err(Missing)
+ВЕРНУТЬ
+проверка источников: Ok(()), точное время: Ok(Time { unix_ms: 1798642460609, error: 101.102303ms })
+узел проверяет время
+  узел 0, до: Part { decided: 12, own_blocks: 3, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 0, без источника: Part { decided: 12, own_blocks: 0, new_yes: 0, new_nil: 6, again_yes: 0, again_nil: 0 }
+  узел 0, после: Part { decided: 12, own_blocks: 4, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 1, до: Part { decided: 12, own_blocks: 4, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 1, без источника: Part { decided: 12, own_blocks: 0, new_yes: 0, new_nil: 6, again_yes: 0, again_nil: 0 }
+  узел 1, после: Part { decided: 12, own_blocks: 5, new_yes: 6, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 2, до: Part { decided: 12, own_blocks: 3, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 2, без источника: Part { decided: 12, own_blocks: 0, new_yes: 0, new_nil: 6, again_yes: 0, again_nil: 0 }
+  узел 2, после: Part { decided: 12, own_blocks: 4, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 3, до: Part { decided: 12, own_blocks: 3, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 3, без источника: Part { decided: 12, own_blocks: 0, new_yes: 0, new_nil: 10, again_yes: 0, again_nil: 0 }
+  узел 3, после: Part { decided: 12, own_blocks: 3, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+контроль: правила времени нет
+  узел 0, до: Part { decided: 12, own_blocks: 3, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 0, без источника: Part { decided: 12, own_blocks: 3, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 0, после: Part { decided: 12, own_blocks: 3, new_yes: 10, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 1, до: Part { decided: 12, own_blocks: 4, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 1, без источника: Part { decided: 12, own_blocks: 3, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 1, после: Part { decided: 12, own_blocks: 4, new_yes: 5, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 2, до: Part { decided: 12, own_blocks: 3, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 2, без источника: Part { decided: 12, own_blocks: 3, new_yes: 7, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 2, после: Part { decided: 12, own_blocks: 4, new_yes: 10, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 3, до: Part { decided: 12, own_blocks: 3, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 3, без источника: Part { decided: 12, own_blocks: 3, new_yes: 9, new_nil: 0, again_yes: 0, again_nil: 0 }
+  узел 3, после: Part { decided: 12, own_blocks: 4, new_yes: 8, new_nil: 0, again_yes: 0, again_nil: 0 }
+повторные предложения без источника, историй 240, None: Part { decided: 2880, own_blocks: 0, new_yes: 0, new_nil: 1933, again_yes: 47, again_nil: 20 }
+повторные предложения без источника, историй 240, NoTimeRule: Part { decided: 2880, own_blocks: 940, new_yes: 2116, new_nil: 60, again_yes: 0, again_nil: 60 }
+ВСЁ СОВПАЛО

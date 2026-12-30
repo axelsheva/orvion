@@ -199,8 +199,8 @@ fn month_ends_follow_the_calendar() {
 /// Знак поправки берёт из переменной `sign`, которую тест ставит перед телом.
 const CLIENT: &str = r#"
 case "$*" in
-"-Q -t 10 extra line server a.test iburst nts maxsamples 4 maxdistance 0.09") fix=3600.020000 ;;
-"-Q -t 10 extra line server b.test iburst nts maxsamples 4 maxdistance 0.09") fix=3600.060000 ;;
+"-Q -t 10 extra line server a.test iburst nts maxsamples 1 maxdistance 0.09") fix=3600.020000 ;;
+"-Q -t 10 extra line server b.test iburst nts maxsamples 1 maxdistance 0.09") fix=3600.060000 ;;
 *) echo "No suitable source for synchronisation" >&2; exit 1 ;;
 esac
 echo "2027-01-15T12:00:00Z chronyd version 4.9 starting" >&2
