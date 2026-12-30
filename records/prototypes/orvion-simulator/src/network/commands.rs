@@ -1,0 +1,243 @@
+use super::*;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Edit {
+    Create {
+        draft: Draft,
+    },
+    Approve {
+        job: u32,
+    },
+    Decline {
+        job: u32,
+    },
+    Cancel {
+        job: u32,
+    },
+    Add {
+        machine: Machine,
+    },
+    Update {
+        node: u32,
+        machine: Machine,
+    },
+    Toggle {
+        node: u32,
+        enabled: bool,
+    },
+    Generate {
+        count: u32,
+        kind: Kind,
+        profile: Profile,
+    },
+}
+
+fn label(s: &str) -> bool {
+    !s.trim().is_empty() && s.chars().count() <= 64 && !s.chars().any(char::is_control)
+}
+fn validate(m: &Machine) -> Checked<()> {
+    if !label(&m.name)
+        || !label(&m.gpu)
+        || !(1..=512).contains(&m.vram)
+        || !(1..=512).contains(&m.cores)
+        || !(1..=4096).contains(&m.ram)
+        || !(1..=1_000_000).contains(&m.disk)
+        || !(1..=1_000_000).contains(&m.mbps)
+        || m.latency > 60_000
+        || !(1..=3600).contains(&m.seconds)
+        || !(1..=10 * UNIT).contains(&m.rate)
+    {
+        return Err("Проверьте параметры ноды и цену.");
+    }
+    Ok(())
+}
+
+impl Experiment {
+    fn job_index(&self, id: u32) -> Checked<usize> {
+        if id == 0 || id as usize > self.orders.len() {
+            return Err("Заказ не найден.");
+        }
+        Ok(id as usize - 1)
+    }
+    fn node(&mut self, id: u32) -> Checked<&mut Node> {
+        self.nodes
+            .get_mut(id.wrapping_sub(1) as usize)
+            .ok_or("Нода не найдена.")
+    }
+
+    pub fn edit(&mut self, change: Edit) -> Checked<()> {
+        match change {
+            Edit::Add { machine } => {
+                validate(&machine)?;
+                if self.nodes.len() >= MAX_NODES {
+                    return Err("В запуске уже 256 нод.");
+                }
+                self.push_node(machine);
+                self.log(Change::Added, 0, 0, self.nodes.len() as u32, 0, 0);
+            }
+            Edit::Generate {
+                count,
+                kind,
+                profile,
+            } => {
+                if count == 0 || count as usize > MAX_NODES - self.nodes.len() {
+                    return Err("В запуске доступно до 256 нод.");
+                }
+                for _ in 0..count {
+                    let id = self.nodes.len() as u32 + 1;
+                    let mut m = machine(&self.plan, id, kind);
+                    m.profile = profile;
+                    if profile == Profile::Expensive {
+                        m.rate = (self.plan.limit * 2).min(10 * UNIT);
+                    }
+                    self.push_node(m);
+                    self.log(Change::Added, 0, 0, id, 0, 0);
+                }
+            }
+            Edit::Update { node, machine } => {
+                validate(&machine)?;
+                let n = self.node(node)?;
+                if n.machine.kind != machine.kind {
+                    return Err("Создайте отдельную ноду для другой роли.");
+                }
+                n.machine = machine;
+                self.log(Change::Updated, 0, 0, node, 0, 0);
+            }
+            Edit::Toggle { node, enabled } => {
+                let n = self.node(node)?;
+                n.enabled = enabled;
+                if enabled {
+                    n.interrupted = false;
+                }
+                self.log(Change::Updated, 0, 0, node, 0, 0);
+            }
+            Edit::Create { draft } => {
+                let d = &draft;
+                if !label(&d.title)
+                    || d.customer == 0
+                    || d.customer > self.plan.customers
+                    || !(1..=10_000).contains(&d.count)
+                    || !(1..=512).contains(&d.vram)
+                    || !matches!(d.resolution, 720 | 1080 | 2160 | 4320)
+                    || !(1..=10 * UNIT).contains(&d.limit)
+                    || d.budget < d.limit * u64::from(d.count)
+                    || d.budget > self.plan.funds
+                    || !(1..=86400).contains(&d.deadline)
+                    || !(1..=3600).contains(&d.lease)
+                    || d.review_pct > 100
+                {
+                    return Err(
+                        "Проверьте параметры заказа. Бюджет должен покрывать максимальную цену всех кадров и укладываться в начальный баланс.",
+                    );
+                }
+                if self.orders.len() >= MAX_ORDERS
+                    || self.orders.iter().map(|o| o.draft.count).sum::<u32>() + d.count > MAX_FRAMES
+                {
+                    return Err("Предел запуска — 100 заказов и 50 000 кадров.");
+                }
+                let id = self.push_job(draft);
+                self.log(Change::Created, id, 0, 0, 0, 0);
+            }
+            Edit::Approve { job } => {
+                self.job_index(job)?;
+                self.fund(job)?;
+            }
+            Edit::Decline { job } => {
+                let j = self.job_index(job)?;
+                if self.orders[j].state != Stage::Approval {
+                    return Err("Заказ уже обработан.");
+                }
+                self.orders[j].state = Stage::Declined;
+                self.log(Change::Declined, job, 0, 0, 0, 0);
+            }
+            Edit::Cancel { job } => {
+                let j = self.job_index(job)?;
+                match self.orders[j].state {
+                    Stage::Approval => self.orders[j].state = Stage::Cancelled,
+                    Stage::Active if self.orders[j].expires > self.time => {
+                        self.orders[j].cancelled = true;
+                        self.stop_order(j);
+                        if self.orders[j].checking == 0 {
+                            self.close(j, Stage::Cancelled);
+                        }
+                    }
+                    _ => return Err("Этот заказ уже закрыт."),
+                }
+                self.log(Change::Cancelled, job, 0, 0, 0, 0);
+            }
+        }
+        self.sync_nodes();
+        self.assign();
+        self.audit()
+    }
+
+    /// Reconcile individual frame records against order totals and the owners'
+    /// wallets. No positive result based on conservation alone.
+    pub fn audit(&self) -> Checked<()> {
+        let b = self.balance();
+        let mut credited = vec![(0u32, 0u64); self.nodes.len()];
+        let mut spent = vec![0; self.customers.len()];
+        let mut paid = 0;
+        for o in &self.orders {
+            if o.frames.is_empty() {
+                if o.reserved + o.spent + o.returned != 0 {
+                    return Err("Резерв без подтверждения.");
+                }
+                continue;
+            }
+            let mut due = 0;
+            let mut leases = 0;
+            let mut count = 0;
+            let mut checking = 0;
+            let mut refunded = 0;
+            for f in &o.frames {
+                match f.state {
+                    Status::Paid => {
+                        let income = &mut credited[f.node as usize - 1];
+                        income.0 += 1;
+                        income.1 += f.rate;
+                        count += 1;
+                        due += f.rate;
+                    }
+                    Status::Leased => leases += 1,
+                    Status::Checking | Status::Disputed => checking += 1,
+                    Status::Refunded => refunded += 1,
+                    Status::Waiting => {}
+                }
+            }
+            if count != o.paid
+                || due != o.spent
+                || leases != o.leased
+                || checking != o.checking
+                || refunded != o.refunded
+                || o.queue.len() as u32 + o.leased + o.checking + o.paid + o.refunded
+                    != o.draft.count
+                || o.returned + o.spent + o.reserved != o.draft.budget
+                || (o.state != Stage::Active
+                    && (o.reserved != 0 || count + refunded != o.draft.count))
+            {
+                return Err("Сверка кадров и резерва не прошла.");
+            }
+            paid += o.paid;
+            spent[o.draft.customer as usize - 1] += o.reserved + o.spent;
+        }
+        if !self
+            .nodes
+            .iter()
+            .zip(credited)
+            .all(|(n, expected)| (n.paid, n.earned) == expected)
+            || !self
+                .customers
+                .iter()
+                .zip(spent)
+                .all(|(c, out)| c.available + out == self.plan.funds)
+            || b.available + b.reserved + b.paid != b.initial
+            || paid != self.stats.paid
+        {
+            return Err("Сверка счетов и выплат не прошла.");
+        }
+        Ok(())
+    }
+}
