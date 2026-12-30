@@ -1,7 +1,8 @@
 имя	версия	источник	сумма	лицензия	текст лицензии	откуда	роль	причина
 Apple clang	21.0.0	Apple Xcode	нет	лицензия Apple	нет данных	orvion-x09.11/components.md	средство сборки	текст лицензии Xcode не читали. Нужен только для сборки на macOS
 Go	1.27.5	Homebrew	нет	BSD-3-Clause	нет данных	orvion-x09.11/components.md	только проверки	в узел не входит. Лицензия взята из перечня ADR 0004, сумму не записывали
-OpenSSL	3.5.10	Homebrew	нет	Apache-2.0	нет данных	orvion-x09.11/components.md	только проверки	в узел не входит. Лицензия взята из перечня ADR 0004, сумму не записывали
+OpenSSL	3.5.10	Homebrew	нет	Apache-2.0	есть: LICENSE.txt в папке установки	orvion-x09.11/components.md	только проверки	в узел не входит. Сумму не записывали
+OpenSSL	4.1.1	Homebrew	нет	Apache-2.0	есть: LICENSE.txt в папке установки	docs/d2/a18-development.md	только проверки	в узел не входит. Сумму не записывали
 Rust, комплект сборки	1.100.1	static.rust-lang.org	5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273	MIT OR Apache-2.0	есть: COPYRIGHT.html комплекта, SHA-256 d5a611d33c23248dec086ca86ce6123ecfc26b2b9666e34beaa4dda012d53e4b	docs/d2/a18-development.md	средство сборки	сумма — у описания канала. Внутри есть части с другими лицензиями, среди них GPL-3.0 и MPL-2.0, список в COPYRIGHT.html
 Rust, стандартная библиотека	1.100.1	static.rust-lang.org	5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273	MIT OR Apache-2.0	есть: COPYRIGHT-library.html комплекта, SHA-256 626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799	docs/d2/a18-development.md	в сборке СБ2	входит в программу. Сумма — у описания канала. Внутри есть части с другими лицензиями, среди них Unicode-3.0, BSD-2-Clause, Zlib и MPL-2.0, список в COPYRIGHT-library.html
 aead	0.5.2	crates.io	d122413f284cf2d62fb1b7db97e02edb8cda96d769b16e443a4f6195e35662b0	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
@@ -41,7 +42,7 @@ cfg-if	1.0.5	crates.io	4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904
 chacha20	0.9.1	crates.io	c3613f74bd2eac03dad61bd53dbe620703d4371614fe0bc3b9f04dd36fe4e818	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
 chacha20poly1305	0.10.1	crates.io	10cd79432192d1c0f4e1a0fef9527696cc039165d729fb41b3f4f4f354c2dc35	Apache-2.0 OR MIT	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
 chrony	4.3	Debian 12	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	records/evidence/orvion-x09.20/probe-1.jsonl	часть системы	машина 1. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
-chrony	4.6.1	Debian 13	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	ответ chronyd --version 30 декабря 2026 года	часть системы	машина 3. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
+chrony	4.6.1	Debian 13	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	records/evidence/orvion-x09.18/out/passport-3.txt	часть системы	машина 3. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
 chrony	4.8	Ubuntu 26.04	нет	GPL-2.0	есть: /usr/share/doc/chrony/copyright	records/evidence/orvion-x09.20/probe-2.jsonl	часть системы	машина 2. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
 chrony	4.9	Homebrew	нет	GPL-2.0	есть: COPYING в папке установки	records/evidence/orvion-x09.20/probe-4.jsonl, probe-5.jsonl	часть системы	машины 4 и 5. Отдельная программа на машине валидатора, в выпуск Orvion не входит. Сумму не записывали
 cipher	0.4.4	crates.io	773f3b9af64447d2ce9850330c473515014aa235e6a783b02db81ff39e4a3dad	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
@@ -103,6 +104,9 @@ generic-array	0.14.7	crates.io	85649ca51fd72272d7821adaf274ad91c288277713d9c1882
 getrandom	0.2.17	crates.io	ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0004, ADR 0005	выбрана, ещё не в сборке	
 getrandom	0.4.3	crates.io	300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005, ADR 0002	выбрана, ещё не в сборке	
 getrandom	0.4.4	crates.io	5f75376cdd048a779756122d303fbc591883b726d51683b0d6f681990d188f3f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	Cargo.lock, ADR 0004	в сборке СБ2	
+glibc	2.36	Debian 12	нет	LGPL-2.1-or-later	есть: /usr/share/doc/libc6/copyright	orvion-x09.11/components.md	часть системы	машина 1, узел подключает эту библиотеку. Она часть системы, в выпуск не входит. Лицензия прочитана на машине, сумму не записывали
+glibc	2.41	Debian 13	нет	LGPL-2.1-or-later	есть: /usr/share/doc/libc6/copyright	orvion-x09.11/components.md	часть системы	машина 3, узел подключает эту библиотеку. Она часть системы, в выпуск не входит. Лицензия прочитана на машине, сумму не записывали
+glibc	2.43	Ubuntu 26.04	нет	LGPL-2.1-or-later	есть: /usr/share/doc/libc6/copyright	orvion-x09.11/components.md	часть системы	машина 2, узел подключает эту библиотеку. Она часть системы, в выпуск не входит. Лицензия прочитана на машине, сумму не записывали
 hex	0.4.3	crates.io	7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0005	выбрана, ещё не в сборке	
 hkdf	0.13.0	crates.io	4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
 hmac	0.13.0	crates.io	6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f	MIT OR Apache-2.0	есть: LICENSE-APACHE, LICENSE-MIT	ADR 0002	только опыт	
@@ -125,6 +129,7 @@ keccak	0.1.6	crates.io	cb26cec98cce3a3d96cbb7bced3c4b16e3d13f27ec56dbd62cbc8f39c
 keccak	0.2.4	crates.io	28996985e93b439ec41d932c04b414f8cdfacc0d6b7e98814eee1fe68f1eceb8	Apache-2.0 OR MIT	нет данных	ADR 0006	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
 krypton-crypto	1.0.86	git	commit b0bfd44db341, дерево cd29387b798199b97d1b8c08865ad86b84616579	MIT OR Apache-2.0	нет данных	docs/adr/0005-private-outputs.md	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
 krypton-zk	1.0.86	git	commit b0bfd44db341, дерево cd29387b798199b97d1b8c08865ad86b84616579	MIT OR Apache-2.0	нет данных	docs/adr/0005-private-outputs.md	выбрана, ещё не в сборке	архива на диске нет, скачивать его эта задача не вправе
+ld, компоновщик Apple	27037.1	Apple Xcode	нет	лицензия Apple	нет данных	docs/d2/a18-development.md	средство сборки	текст лицензии Xcode не читали. Нужен только для сборки на macOS
 libSystem	1359.40.3	Apple macOS	нет	лицензия Apple	нет данных	orvion-x09.11/components.md	часть системы	текст лицензии macOS не читали. Отдельного файла на диске нет
 libasan8	14.2.0-4ubuntu2~24.04.2	Ubuntu	85a547d2792e3d3507a27432c8f804fdac021f08cf51a61126eb76a51d553695	NCSA OR MIT	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
 libatomic1	14.2.0-4ubuntu2~24.04.2	Ubuntu	a03c174318368723a3fe1d0425af58f823e87faf8a34570f098c18314317adf3	GPL-3.0-or-later WITH GCC-exception-3.1	нет данных	ci/packages.txt	средство сборки	ссылается на gcc-14-base из образа, среди 30 файлов его нет. Лицензия прочитана по тексту gcc-13-base
