@@ -74,11 +74,12 @@ def node(every, full=300):
     binary = HERE / "journal.bin" if (HERE / "journal.bin").exists() else HERE / "journal"
     print("начало:", time.strftime("%FT%TZ", time.gmtime()), "| SHA-256 journal", hashlib.sha256(binary.read_bytes()).hexdigest()[:16], "| полный блок раз в", every, "с, высот", heights)
     print("нагрузка до:", *(f"{value:.1f}" for value in os.getloadavg()))
-    start, running = str(int(time.time() * 1000) + 3000), []  # все журналы начинают высоту в один миг
+    start, running = int(time.time() * 1000) + 3000, []
+    spread = int(os.environ.get("SPREAD", 0))  # 0 — все журналы начинают высоту в один миг, иначе по очереди в пределах SPREAD мс
     for at, name in enumerate(JOURNALS):
         output = open(out / f"node-{at + 1:02}.txt", "w")
         role = "votes" if name.endswith("голоса") else "committee"
-        running.append((name, output, subprocess.Popen([HERE / "journal", "node", work / str(at), role, str(heights), str(every), start], stdout=output, env={**os.environ, "QUIET": "1"})))
+        running.append((name, output, subprocess.Popen([HERE / "journal", "node", work / str(at), role, str(heights), str(every), str(start + at * spread // len(JOURNALS))], stdout=output, env={**os.environ, "QUIET": "1"})))
     found = []
     for name, output, process in running:
         code = process.wait()
