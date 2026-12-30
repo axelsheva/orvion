@@ -1,0 +1,21 @@
+# Отдельная программа orvion-6yc.51. Модули node, tree и wallet берёт из прототипа orvion-6yc.2 по пути.
+[workspace]
+
+[package]
+name = "two"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+krypton-crypto = { path = "../genoryn/crates/krypton-crypto" }
+krypton-zk = { path = "../genoryn/crates/krypton-zk" }
+fips205 = "0.4.1"
+rand_core = "0.6"
+winter-utils = "0.13.1"
+winterfell = "0.13.1"
+
+[profile.release]
+# Библиотека перехватывает панику проверки: с abort подделка уронила бы узел (ADR 0005, #checks).
+panic = "unwind"
