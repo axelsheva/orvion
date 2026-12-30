@@ -1,29 +1,40 @@
-"""Сколько времени высоты уходит на записи: журналы голосов, сырые времена прогонов node.
+"""Сколько времени высоты уходит на записи: сырые времена прогонов node, каждый узел отдельно.
 
-python3 budget.py  — по всем out/node-*-times.txt: сумма трёх групп до голоса и сумма всех четырёх групп высоты.
-Высоты с полным блоком считают и отдельно: малых больше, и они спрятали бы долгие.
+python3 budget.py [метка]  — по out/node-<метка>-*-times.txt, без метки по всем.
+Узел — журнал голосов и журнал его комитета. Группы голосов: 1 — с телом, 2 и 3 — малые, 4 — с телом, вместе с ней пишет журнал комитета.
+Печатает худший из пяти узлов машины. Группы 1–3 и 2–4 — два прочтения бюджета ADR 0003 «три группы занимают 0,3 с».
 """
-import pathlib, re
+import pathlib, re, sys
 
 OUT = pathlib.Path(__file__).resolve().parent.parent / "out"
+# Порядок файлов в прогоне задаёт JOURNALS в disk.py: журнал голосов, журнал своего комитета.
+NODES = [(1, 2), (4, 5), (7, 8), (10, 11), (13, 14)]
 
 
 def late(values):
     return sorted(values)[-(-len(values) * 99 // 100) - 1]
 
 
-print("прогон, H, машина: высот; три группы до голоса: p99, p99 с полным блоком, наибольшее, дольше 300 мс; вся высота: p99, наибольшее, дольше 1000 мс")
-for file in sorted(OUT.glob("node-*-times.txt")):
-    label, every, machine = re.fullmatch(r"node-(.+)-(\d+)-(\d+)-times\.txt", file.name).groups()
-    three, full, whole = [], [], []
-    for journal in file.read_text().split("== ")[1:]:
-        times = [int(line.split()[0]) / 1000 for line in journal.splitlines()[1:]]
-        if len(times) != 4 * 300 * int(every):
-            continue  # журнал комитета: одна группа на высоту
-        for height in range(0, len(times) // 4):
-            groups = times[4 * height:4 * height + 4]
-            three.append(sum(groups[:3]))
-            whole.append(sum(groups))
-            if height % int(every) == 0:
-                full.append(three[-1])
-    print(f"{label}, {every}, {machine}: {len(three)}; {late(three):.0f}, {late(full):.0f}, {max(three):.0f}, {sum(value > 300 for value in three)} ({sum(value > 300 for value in three) / len(three):.2%}); {late(whole):.0f}, {max(whole):.0f}, {sum(value > 1000 for value in whole)}")
+def journals(text):
+    return {int(name): [int(line.split()[0]) / 1000 for line in rows.splitlines()] for name, rows in re.findall(r"== node-(\d+)\.txt\n((?:[^=].*\n)*)", text)}
+
+
+def main(label="*"):
+    print("прогон, H, машина: худший узел, p99: группы 1–3; они же с полным блоком; группы 2–4; высота с комитетом. Наибольшие: группы 1–3; высота; группа комитета. Высот дольше 300 мс, в скольких секундах")
+    for file in sorted(OUT.glob(f"node-{label}-*-times.txt")):
+        name, every, machine = re.fullmatch(r"node-(.+)-(\d+)-(\d+)-times\.txt", file.name).groups()
+        found, heights = journals(file.read_text()), 300 * int(every)
+        assert len(found) == 14 and all(len(rows) in (heights, 4 * heights) for rows in found.values()), file
+        rows, over = [], []
+        for votes, committee in NODES:
+            groups = [found[votes][4 * at:4 * at + 4] for at in range(heights)]
+            first, second = [sum(one[:3]) for one in groups], [sum(one[1:]) for one in groups]
+            whole = [sum(one[:3]) + max(one[3], own) for one, own in zip(groups, found[committee])]
+            rows.append((late(first), late(first[::int(every)]), late(second), late(whole), max(first), max(whole)))
+            over += [at for at, value in enumerate(first) if value > 300]
+        worst = [max(column) for column in zip(*rows)]
+        slow = max(max(rows) for rows in found.values() if len(rows) == heights)
+        print(f"{name}, {every}, {machine}: {worst[0]:.0f}; {worst[1]:.0f}; {worst[2]:.0f}; {worst[3]:.0f}. {worst[4]:.0f}; {worst[5]:.0f}; {slow:.0f}. {len(over)} из {5 * heights}, {len(set(over))}")
+
+
+main(*sys.argv[1:])
