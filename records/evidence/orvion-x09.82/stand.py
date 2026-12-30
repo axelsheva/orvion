@@ -87,10 +87,34 @@ def strace(*options):
     return ["strace", "-qq", "-y", "-e", f"trace={CALLS}", *options]
 
 
-# Как называется действие в сверке порядка: вызов и файл.
-def steps(trace):
-    out = []
+def threads(trace):
+    """Вызовы `strace -f` по потокам: главный и потоки заготовки. Вызов, который прервал чужой, склеен.
+    Ответ — строки главного, строки заготовки и правда ли, что переименование ждало фиксацию."""
+    main, spare, open_, done, waited = None, [], {}, 0, True
+    own = {}
     for line in pathlib.Path(trace).read_text(errors="replace").splitlines():
+        thread, text = re.match(r"(\d+) +(.*)", line).groups()
+        main = main or thread
+        if text.startswith("<... "):
+            text = open_.pop(thread) + text.partition(" resumed>")[2]
+            own[thread][-1] = text
+        else:
+            own.setdefault(thread, []).append(text)
+            if text.startswith("rename(") and f"/{SPARE}" in text:
+                waited &= done == 1
+            if text.endswith("<unfinished ...>"):
+                open_[thread] = text.removesuffix("<unfinished ...>")
+                continue
+        done += thread != main and text.startswith("fsync(") and text.endswith("= 0")
+    for thread, lines in own.items():
+        spare += lines if thread != main else []
+    return own[main], spare, waited
+
+
+# Как называется действие в сверке порядка: вызов и файл.
+def steps(lines):
+    out = []
+    for line in lines:
         call, _, rest = line.partition("(")
         if f"{WORK}/" not in rest:
             continue
@@ -111,33 +135,40 @@ def GROUP(part):
     return [f"write part-{part}", f"fdatasync part-{part}", *COPIES]
 def CREATE(name):
     return [f"openat {name}", f"write {name}", f"fsync {name}"]
+SPARE = "part.tmp"
 START = ["fdatasync part-2", "fdatasync boundary-a", "fdatasync boundary-b", "fsync j", *SWAPPED,
-         "write part-2", "fdatasync part-2", "fsync j"]
+         "write part-2", "fdatasync part-2", f"unlink {SPARE}", "fsync j"]
 # Запуск, группа с новой частью и её первой группой, снимок, группа снимка, граница удаления, удаление.
-ORDER = [*START, *CREATE("part-3"), "fsync j", *GROUP(3), *GROUP(3),
+ORDER = [*START, "rename part-3", "fsync j", *GROUP(3), *GROUP(3),
          *CREATE("snapshot.tmp"), "rename SNAPSHOT", "fsync j", *GROUP(3), *COPIES, "unlink part-1", "fsync j", "fsync j"]
+# Другой поток: заготовка части 3 после запуска и заготовка части 4 после смены.
+SPARE_ORDER = CREATE(SPARE) * 2
 
 
 def order(skip=""):
     fresh()
-    code, text = journal("write", WORK / "j", 1, 1, prefix=strace("-o", WORK / "trace"), SKIP=skip)
+    code, text = journal("write", WORK / "j", 1, 1, prefix=strace("-f", "-o", WORK / "trace"), SKIP=skip)
     assert code == 0, text
-    return [re.sub(r"^rename snapshot-\d+$", "rename SNAPSHOT", step) for step in steps(WORK / "trace")]
+    main, spare, waited = threads(WORK / "trace")
+    return [re.sub(r"^rename snapshot-\d+$", "rename SNAPSHOT", step) for step in steps(main)], steps(spare), waited
 
 
 def host():
     base()
-    found = order()
+    found, spare, waited = order()
     for step in found:
         say("  ", step)
+    say("  другой поток:", *(f"{step};" for step in spare))
+    expect(spare == SPARE_ORDER and waited, "порядок вызовов заготовки", spare, waited)
+    say("переименование начинается после конца фиксации заготовки:", waited)
     expect(found == ORDER, "порядок вызовов", [pair for pair in zip(found, ORDER) if pair[0] != pair[1]][:3], len(found), len(ORDER))
     say(f"порядок: {len(found)} действий, как в ADR 0003:", found == ORDER)
-    for skip in ("records", "dir"):
-        caught = order(skip) != ORDER
+    for skip in ("records", "dir", "spare"):
+        caught = order(skip)[:2] != (ORDER, SPARE_ORDER)
         expect(caught, "сверка не заметила сборку без фиксации", skip)
         say(f"намеренная ошибка «нет фиксации: {skip}» — сверка порядка:", "поймана" if caught else "ПРОПУЩЕНА")
 
-    # Остановка перед каждым вызовом. Номер — по порядку вызовов этого вида.
+    # Остановка перед каждым вызовом. Номер — по порядку вызовов этого вида. Без -f strace видит только главный поток.
     counts = {}
     fresh()
     journal("write", WORK / "j", 1, 1, prefix=strace("-o", WORK / "trace"))
@@ -155,6 +186,27 @@ def host():
             states[state] = states.get(state, 0) + 1
             total += 1
     say("остановок процесса:", total, "что застали:", states)
+
+    # Другой поток: вызовы выбирают по имени файла. strace считает их в каждом потоке отдельно, поэтому это первая заготовка.
+    aside = lambda rule: strace("-f", "-P", WORK / "j" / SPARE, "-o", WORK / "trace", "-e", f"inject={rule}:when=1")
+    states = {}
+    for call in ("openat", "write", "fsync"):
+        given = fresh()
+        code, text = journal("write", WORK / "j", 1, 1, prefix=aside(f"{call}:signal=KILL"))
+        expect("answer" not in text and "open" in text, "остановка заготовки не сработала", call, code, text)
+        state = verdict(f"остановка заготовки {call}", given + answers_of(text))
+        states[state] = states.get(state, 0) + 1
+    say("остановок в потоке заготовки:", sum(states.values()), "что застали:", states)
+    failed = 0
+    for call, error in (("openat", "ENOSPC"), ("openat", "EIO"), ("write", "ENOSPC"), ("write", "EIO"), ("fsync", "EIO")):
+        given = fresh()
+        code, text = journal("write", WORK / "j", 1, 1, prefix=aside(f"{call}:error={error}"))
+        lines = (WORK / "trace").read_text(errors="replace")
+        expect(code == 1 and "error Disk" in text and "answer" not in text and "(INJECTED)" in lines and "rename(" not in lines,
+               "ошибка заготовки", call, error, text.strip()[-100:])
+        verdict(f"ошибка заготовки {call} {error}", given + answers_of(text))
+        failed += 1
+    say("ошибок в потоке заготовки, после каждой ни ответа, ни переименования:", failed)
 
     torn = 0
     while True:
@@ -185,7 +237,8 @@ def host():
     WORK.mkdir()
     # У запуска 5 группы малы: 40 и 3 записи. На каждый байт журнал открывают заново.
     code, text = journal("write", WORK / "small", 5, 2)
-    code, text = journal("damage", WORK / "small")
+    # Порчу читают из файла, поэтому фиксации и заготовка здесь пропущены: иначе вышли бы сотни гигабайт записи.
+    code, text = journal("damage", WORK / "small", SKIP="all")
     expect(code == 0, "порча", text)
     say(text.strip())
     shutil.rmtree(WORK)
@@ -370,7 +423,7 @@ def resets(count=100, env="", name="resets"):
         extras += bool(extra)
         with open(given, "a") as file:
             file.write(extra)
-    unfinished = sum(n for state, n in states.items() if state != "unfinished=no")
+    unfinished = sum(n for state, n in states.items() if state.split()[0] != "unfinished=no")
     say(f"сбросов {life}, ответов {answers}, застали незаконченную запись {unfinished}, принятую группу без ответа {extras}, провалов {lost}")
     say("что застали:", states)
     return unfinished, lost
@@ -400,7 +453,7 @@ def vm():
         boot = wait_boot(boot)
         state, text = remote_check("/mnt/j/case", given)
         expect(text.strip().splitlines()[-1].startswith("ok"), "шаги 5 и 6", turn, text)
-        traces += state != "unfinished=no" or "extra=0" not in text
+        traces += state.split()[0] != "unfinished=no" or "extra=0" not in text
         say(f"между шагами 5 и 6, раз {turn}: {state}, {text.strip().splitlines()[-1]}")
 
     say("новая группа оставила след на диске, раз:", traces)
@@ -429,16 +482,17 @@ def vm():
     guest("rm /mnt/small/fill")
     text = guest("QUIET=1 journal write /mnt/small/j 3 400", check=False)
     given.write_text(given.read_text() + answers_of(checked) + answers_of(text))
-    expect("part 2" in text, "полный диск, место освободили", text[-200:])
+    expect("part 3" in text, "полный диск, место освободили", text[-200:])
     checked = remote_check("/mnt/small/j", given)[1]
     expect(checked.strip().splitlines()[-1].startswith("ok"), "полный диск, сверка после освобождения", checked)
-    say(f"полный диск: внутри готовой части принято групп {inside}, затем «{last}», запуск {state}; место освободили — часть 2 создана")
+    say(f"полный диск: внутри готовой части принято групп {inside}, затем «{last}», запуск {state}; место освободили — часть 3 создана")
     guest("sudo umount /mnt/small; rm /mnt/j/small.img")
 
     # Полный диск при снимке: место кончается, когда часть 3 уже есть.
     guest("truncate -s 260M /mnt/j/small.img; mkfs.ext4 -q -m 0 /mnt/j/small.img; sudo mount -o loop /mnt/j/small.img /mnt/small; sudo chown ubuntu /mnt/small")
     free = int(guest("df --output=avail -B1 /mnt/small | tail -1"))
     part = int(guest("stat -c %s /mnt/j/case/part-000000000001"))
+    # Заготовке части 4 места уже нет: её ошибка не видна, отказ получает снимок.
     room = free - 3 * part - 100_000
     guest(f"fallocate -l {room} /mnt/small/fill; sync")
     text = guest("QUIET=1 journal write /mnt/small/j 1 2000", check=False)
@@ -446,7 +500,7 @@ def vm():
     last = text.strip().splitlines()[-1]
     expect("part 3" in text and last.startswith("error Disk") and "StorageFull" in last, "полный диск, снимок", last)
     state, checked = remote_check("/mnt/small/j", given)
-    expect(state.endswith("snapshot") and checked.strip().splitlines()[-1].startswith("ok"), "полный диск при снимке, запуск", state, checked)
+    expect(state.split()[0].endswith("snapshot") and checked.strip().splitlines()[-1].startswith("ok"), "полный диск при снимке, запуск", state, checked)
     say(f"полный диск при снимке: «{last}», запуск: {state}, {checked.strip().splitlines()[-1]}")
     left = guest("ls /mnt/small/j; rm /mnt/small/fill")
     expect("snapshot.tmp" not in left, "недописанный снимок остался", left)

@@ -1,7 +1,9 @@
 //! Приёмка ADR 0003: перебор сбоев на модели, порча каждого байта и настоящие файлы.
 
 use crate::model::{Extra, Model, State, explore};
-use crate::{BLOCK, BOUNDARY, COPIES, Dir, Disk, Error, FRAME, Journal, TEMPORARY, part_name};
+use crate::{
+    BLOCK, BOUNDARY, COPIES, Dir, Disk, Error, FRAME, Journal, SPARE, TEMPORARY, part_name,
+};
 use format::node::{Boundary, NodeData, Snapshot};
 use format::record::{Hash, Version};
 use format::votes::{ProposedValue, TimeoutElapsed, Timer, Validity, VoteData};
@@ -550,8 +552,15 @@ fn missing_and_extra_files() {
     for name in [part_name(2), TEMPORARY.into()] {
         model.clone().create(&name, &[1; 9]).unwrap();
     }
+    // Заготовку прошлого запуска удаляют и начинают новую.
+    model.clone().remove(SPARE).unwrap();
+    model.clone().create(SPARE, &[1; 9]).unwrap();
     open_node(&model).unwrap();
     assert_eq!(model.list().unwrap(), before);
+    let journal = open_node(&model).unwrap().0;
+    let journal = journal.commit((2..122).map(node).collect(), Vec::new);
+    assert_eq!(journal.unwrap().part(), 2);
+    let model = with_groups(&[1]);
     for size in [SIZE - BLOCK, SIZE + BLOCK] {
         replace(&model, &part_name(1), &vec![0; size]);
         assert_eq!(lost(open_node(&model)), "длина части не та");
@@ -610,8 +619,9 @@ fn read_errors_are_not_a_loss() {
 #[test]
 fn wrong_calls_write_nothing() {
     let model = with_groups(&[1]);
-    let before = model.run.borrow().state.clone();
-    // Починка пишет то же самое, поэтому сравнивают после неё.
+    let state = || model.run.borrow().state.clone().compact();
+    let before = state();
+    // Починка пишет то же самое и начинает такую же заготовку, поэтому сравнивают после неё.
     let open = || open_node(&model).unwrap().0;
     open();
     assert!(Journal::<NodeData, _>::create_sized(model.clone(), NUMBER, SIZE).is_err());
@@ -622,13 +632,13 @@ fn wrong_calls_write_nothing() {
         open().commit((1..200).map(node).collect(), Vec::new)
     ));
     assert!(refused(open().drop_before(2)));
-    assert!(model.run.borrow().state == before);
+    assert!(state() == before);
     // Первая группа новой части и сама группа вместе больше части.
     let big = || (2..82).map(node).collect::<Vec<_>>();
     let journal = open().commit(big(), Vec::new).unwrap();
-    let before = model.run.borrow().state.clone();
+    let before = state();
     assert!(refused(journal.commit(big(), big)));
-    assert!(model.run.borrow().state == before);
+    assert!(state() == before);
 }
 
 /// До конца блока осталось меньше четырёх байт: запись начинают со следующего блока.
@@ -731,8 +741,12 @@ fn real_files_match_the_model() {
         .collect();
     assert_eq!(seen, want);
     let mut names = journal.disk.list().unwrap();
+    // Поток мог ещё не создать заготовку. Байты её до смены части никто не читает.
+    names.retain(|name| name != SPARE);
     names.sort();
-    assert_eq!(names, model.list().unwrap());
+    let mut want = model.list().unwrap();
+    want.retain(|name| name != SPARE);
+    assert_eq!(names, want);
     assert_eq!(
         names,
         [
@@ -768,5 +782,48 @@ fn full_size_part_on_real_files() {
     );
     drop(opened.unwrap());
     assert_eq!(seen, [vote(1)]);
+    fs::remove_dir_all(&path).unwrap();
+}
+
+/// Поток заготовки на настоящих файлах: блокировку снимают после него, а его ошибка видна при смене части.
+#[test]
+fn spare_part_of_real_files() {
+    let path = folder("spare");
+    let open = || {
+        let dir = Dir::open(&path).unwrap();
+        Journal::<NodeData, _>::open_sized(dir, Some(NUMBER), SIZE, |_, _| {})
+    };
+    let big = |from: u64| (from..from + 80).map(node).collect::<Vec<_>>();
+    let journal = Journal::create_sized(Dir::create(&path).unwrap(), NUMBER, SIZE).unwrap();
+    let journal = journal.commit(big(1), Vec::new).unwrap();
+    // Удаление старых частей идёт рядом с живой заготовкой, готовой и нет.
+    let mut journal = journal.commit(big(81), Vec::new).unwrap();
+    for part in 2..12 {
+        assert_eq!(journal.part(), part);
+        journal = journal.drop_before(part).unwrap();
+        journal = journal.commit(big(part * 80 + 1), Vec::new).unwrap();
+    }
+    drop(journal);
+    // Поток закончен: заготовка целая, и после закрытия её никто не пишет.
+    assert_eq!(fs::read(path.join(SPARE)).unwrap(), vec![0; SIZE]);
+
+    // На месте заготовки каталог: создать её нельзя. Запуск его не удалит, и это ошибка диска.
+    fs::remove_file(path.join(SPARE)).unwrap();
+    fs::create_dir(path.join(SPARE)).unwrap();
+    assert!(matches!(open(), Err(Error::Disk(_))));
+    fs::remove_dir(path.join(SPARE)).unwrap();
+
+    // Файл с тем же именем появился раньше потока: принятое цело, смена части возвращает ошибку.
+    let mut dir = Dir::open(&path).unwrap();
+    fs::write(path.join(SPARE), [1]).unwrap();
+    dir.prepare(SPARE, SIZE);
+    assert_eq!(
+        dir.prepared(SPARE, SIZE).unwrap_err().kind(),
+        io::ErrorKind::AlreadyExists
+    );
+    drop(dir);
+    let journal = open().unwrap();
+    assert_eq!(journal.part(), 12);
+    drop(journal);
     fs::remove_dir_all(&path).unwrap();
 }

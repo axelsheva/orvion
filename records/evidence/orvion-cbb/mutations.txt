@@ -1,0 +1,9 @@
+УЦЕЛЕЛА: control
+поймана: start-keeps-spare —     tests::copies_follow_the_start_table    tests::forgotten_tail_is_not_read_after_a_shorter_group    tests::forgotten_tail_is_not_read_before_a_new_part    tests::kill_before_the_last_sync_then_power_loss    tests::missing_and_extra_files    tests::new_part_snapshot_and_removal_survive_faults    tests::one_lost_copy_is_restored_through_faults    tests::read_errors_are_not_a_loss    tests::record_does_not_start_where_its_length_does_not_fit    tests::records_must_match_the_boundary    tests::repair_starts_with_the_copy_that_can_be_torn    tests::spare_part_of_real_files    tests::wrong_calls_write_nothing
+поймана: clean-removes-live-spare —     tests::new_part_snapshot_and_removal_survive_faults    tests::spare_part_of_real_files
+поймана: no-directory-sync —     tests::new_part_snapshot_and_removal_survive_faults
+поймана: no-rename —     tests::forgotten_tail_is_not_read_after_a_shorter_group    tests::forgotten_tail_is_not_read_before_a_new_part    tests::missing_and_extra_files    tests::new_part_snapshot_and_removal_survive_faults    tests::real_files_match_the_model    tests::spare_part_of_real_files
+поймана: full-disk-is-disk-error —     tests::write_errors_take_the_number_and_a_full_disk_does_not
+поймана: drop-does-not-wait —     tests::full_size_part_on_real_files    tests::spare_part_of_real_files
+поймана: thread-error-is-lost —     tests::spare_part_of_real_files
+поймана: short-spare —     tests::real_files_match_the_model    tests::spare_part_of_real_files

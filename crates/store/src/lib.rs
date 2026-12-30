@@ -29,6 +29,8 @@ const BOUNDARY: usize = 170;
 const PARTS: &str = "part-";
 const SNAPSHOTS: &str = "snapshot-";
 const TEMPORARY: &str = "snapshot.tmp";
+/// Следующая часть, пока её готовят.
+const SPARE: &str = "part.tmp";
 
 #[derive(Debug)]
 pub enum Error {
@@ -163,6 +165,7 @@ where
             disk.create(name, &write(&boundary))?;
         }
         disk.sync_dir()?;
+        disk.prepare(SPARE, size);
         Ok(Self {
             disk,
             boundary,
@@ -199,6 +202,7 @@ where
         };
         journal.check(&mut each)?;
         journal.repair(order)?;
+        journal.disk.prepare(SPARE, size);
         Ok(journal)
     }
 
@@ -296,6 +300,10 @@ where
             self.disk
                 .write(&end, tail as u64, &vec![0; self.size - tail])?;
             self.disk.sync(&end)?;
+        }
+        // Заготовка прошлого запуска могла быть не дописана. `clean` её не трогает: он идёт и рядом с живой.
+        if names.iter().any(|name| name == SPARE) {
+            self.disk.remove(SPARE)?;
         }
         self.clean()
     }
@@ -449,16 +457,18 @@ where
         Ok(())
     }
 
-    /// Пустая часть. До первой границы в ней это хвост.
+    /// Пустая часть из заготовки. До первой границы в ней это хвост.
     fn start_part(mut self) -> Result<Self, Error> {
         let part = self.part() + 1;
         self.disk
-            .create(&part_name(part), &vec![0; self.size])
+            .prepared(SPARE, self.size)
             .map_err(|error| match error.kind() {
                 ErrorKind::StorageFull => Error::Full(error),
                 _ => Error::Disk(error),
             })?;
+        self.disk.rename(SPARE, &part_name(part))?;
         self.disk.sync_dir()?;
+        self.disk.prepare(SPARE, self.size);
         self.parts.push((part, self.boundary.last_hash));
         self.boundary.end_file = Num::new(part)?;
         self.boundary.end_place = Num::new(0)?;

@@ -56,6 +56,8 @@ struct Inode {
     disk: Vec<u32>,
     /// Блоки, которые ОС ещё должна диску. После ошибки фиксации их здесь нет, хотя на диске старое.
     dirty: BTreeSet<usize>,
+    /// Файл ещё пишет другой поток: его байты могут быть любыми.
+    unready: bool,
 }
 
 impl Inode {
@@ -155,7 +157,7 @@ pub struct State {
 
 impl State {
     /// Нужные файлы по порядку имён, без следов прежней нумерации.
-    fn compact(mut self) -> Self {
+    pub fn compact(mut self) -> Self {
         let mut inodes = Vec::new();
         let mut moved = HashMap::new();
         for names in [&mut self.cache, &mut self.disk] {
@@ -218,11 +220,12 @@ impl State {
             .iter()
             .flat_map(|d| directories.iter().map(move |n| (d, n)))
         {
-            let inodes = (disk.iter())
-                .map(|disk| Inode {
+            let inodes = (disk.iter().zip(&self.inodes))
+                .map(|(disk, file)| Inode {
                     cache: disk.clone(),
                     disk: disk.clone(),
                     dirty: BTreeSet::new(),
+                    unready: file.unready,
                 })
                 .collect();
             out.push(Self {
@@ -408,6 +411,8 @@ impl Disk for Model {
         if run.unreadable.contains(&name) {
             return broken();
         }
+        // Заготовку другого потока читать нельзя: на настоящем диске она бывает не дописана.
+        assert!(!run.state.inodes[inode].unready, "читают заготовку {name}");
         let blocks = run.state.inodes[inode].cache.iter();
         Ok(blocks.flat_map(|id| block(*id).to_vec()).collect())
     }
@@ -421,6 +426,7 @@ impl Disk for Model {
             cache: blocks[..count].to_vec(),
             disk: Vec::new(),
             dirty: (0..count).collect(),
+            unready: false,
         };
         let mut run = self.run.borrow_mut();
         let failure = run.begin(self.dir);
@@ -549,6 +555,39 @@ impl Disk for Model {
         }
         drop(run);
         self.change(Change::Remove(self.path(name)));
+        Ok(())
+    }
+
+    /// Другой поток пишет файл рядом с любыми действиями журнала. Байты до конца не важны: их никто не читает.
+    /// Поэтому до `prepared` файл пуст, а имя его на диске может быть и не быть.
+    fn prepare(&mut self, name: &str, _size: usize) {
+        assert!(self.inode(name).is_err(), "файл {name} уже есть");
+        let mut run = self.run.borrow_mut();
+        let inode = run.state.inodes.len();
+        run.state.inodes.push(Inode {
+            unready: true,
+            ..Inode::default()
+        });
+        drop(run);
+        self.change(Change::Add(self.path(name), inode));
+    }
+
+    fn prepared(&mut self, name: &str, size: usize) -> io::Result<()> {
+        let inode = self.inode(name)?;
+        let mut run = self.run.borrow_mut();
+        if let Some(outcome) = run.begin(self.dir) {
+            run.pick(vec![()], outcome);
+            return if run.full {
+                Err(ErrorKind::StorageFull.into())
+            } else {
+                broken()
+            };
+        }
+        let blocks: Vec<u32> = vec![0; size].chunks(BLOCK).map(id).collect();
+        let file = &mut run.state.inodes[inode];
+        file.cache = blocks.clone();
+        file.disk = blocks;
+        file.unready = false;
         Ok(())
     }
 }
