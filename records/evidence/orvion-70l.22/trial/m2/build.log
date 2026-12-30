@@ -1,0 +1,57 @@
+== Сеть до сборки, дата в машине 2026-12-30
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:   52856     740    0    0    0     0          0         0    52856     740    0    0    0     0       0          0
+curl: (6) Could not resolve host: static.rust-lang.org
+проба https://static.rust-lang.org/: не прошла
+curl: (7) Failed to connect to 1.1.1.1 port 443 after 0 ms: Couldn't connect to server
+проба https://1.1.1.1/: не прошла
+сверено: устройство только lo, проба наружу не прошла
+== Пакеты и Rust
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+== Сборка commit 038bb3db4dfce387c1324c6ea4b7c7a2a3815f6e
+   Unpacking aws-lc-rs v1.20.0 (registry `/build/orvion/ci/crates`)
+   Unpacking aws-lc-sys v0.48.0 (registry `/build/orvion/ci/crates`)
+   Unpacking cc v1.16.0 (registry `/build/orvion/ci/crates`)
+   Unpacking cmake v0.1.58 (registry `/build/orvion/ci/crates`)
+   Unpacking dunce v1.0.5 (registry `/build/orvion/ci/crates`)
+   Unpacking find-msvc-tools v0.1.18 (registry `/build/orvion/ci/crates`)
+   Unpacking jobserver v0.1.36 (registry `/build/orvion/ci/crates`)
+   Unpacking libc v0.2.192 (registry `/build/orvion/ci/crates`)
+   Unpacking pkg-config v0.3.34 (registry `/build/orvion/ci/crates`)
+   Unpacking shlex v2.0.1 (registry `/build/orvion/ci/crates`)
+   Unpacking zeroize v1.9.2 (registry `/build/orvion/ci/crates`)
+   Compiling libc v0.2.192
+   Compiling find-msvc-tools v0.1.18
+   Compiling shlex v2.0.1
+   Compiling pkg-config v0.3.34
+   Compiling dunce v1.0.5
+   Compiling types v0.1.0 (/build/orvion/crates/types)
+   Compiling jobserver v0.1.36
+   Compiling aws-lc-rs v1.20.0
+   Compiling cc v1.16.0
+   Compiling zeroize v1.9.2
+   Compiling ledger v0.1.0 (/build/orvion/crates/ledger)
+   Compiling cmake v0.1.58
+   Compiling aws-lc-sys v0.48.0
+   Compiling simulator v0.1.0 (/build/orvion/crates/simulator)
+   Compiling integration-tests v0.1.0 (/build/orvion/crates/integration-tests)
+   Compiling economy v0.1.0 (/build/orvion/crates/economy)
+   Compiling time v0.1.0 (/build/orvion/crates/time)
+   Compiling format v0.1.0 (/build/orvion/crates/format)
+   Compiling store v0.1.0 (/build/orvion/crates/store)
+   Compiling votes v0.1.0 (/build/orvion/crates/votes)
+    Finished `release` profile [optimized] target(s) in 30.41s
+== Сеть после сборки, дата в машине 2026-12-30
+1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000\    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+Inter-|   Receive                                                |  Transmit
+ face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed
+    lo:   54384     760    0    0    0     0          0         0    54384     760    0    0    0     0       0          0
+curl: (6) Could not resolve host: static.rust-lang.org
+проба https://static.rust-lang.org/: не прошла
+curl: (7) Failed to connect to 1.1.1.1 port 443 after 0 ms: Couldn't connect to server
+проба https://1.1.1.1/: не прошла
+сверено: устройство только lo, проба наружу не прошла
+СБОРКА ГОТОВА

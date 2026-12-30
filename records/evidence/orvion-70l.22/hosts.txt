@@ -1,0 +1,26 @@
+== Машина 1
+QEMU emulator version 7.2.22 (Debian 1:7.2+dfsg-7+deb12u18+b3)
+Model name:                              AMD Ryzen 9 5900X 12-Core Processor
+Linux 6.1.0-58-amd64
+               total        used        free      shared  buff/cache   available
+Mem:           48076        7062       16334          26       25290       41013
+диски (вращение, шина):
+   0 sata   disk
+   0 usb    disk
+   0 nvme   disk
+   0 nvme   disk
+папка прогонов (всего, свободно):
+ 137G   75G
+== Машина 2
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.4)
+Model name:                              AMD Ryzen 9 8945HS w/ Radeon 780M Graphics
+Linux 7.0.0-48-generic
+               total        used        free      shared  buff/cache   available
+Mem:           28381        5969        9029         946       14746       22412
+диски (вращение, шина):
+0 nvme   disk
+папка прогонов (всего, свободно):
+ 456G   81G
+== Сохранённые пакеты, машина 2: файлов и байт
+30
+50499304
