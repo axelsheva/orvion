@@ -1,0 +1,13 @@
+diff --git a/ci/vm.sh b/ci/vm.sh
+index 8aa1911..54ce7ac 100644
+--- a/ci/vm.sh
++++ b/ci/vm.sh
+@@ -63,6 +63,8 @@ for _ in $(seq 60); do guest true < /dev/null 2> /dev/null && break; sleep 2; do
+ guest cloud-init status --wait < /dev/null
+ 
+ echo "== Пакеты и Rust"
++# Только для AC-1: адрес сервера снимков закрыт внутри гостевой машины.
++guest "printf '%s snapshot.ubuntu.com\\n' 127.0.0.1 ::1 | sudo tee -a /etc/hosts > /dev/null; getent ahosts snapshot.ubuntu.com; curl -sS -m 10 -o /dev/null https://snapshot.ubuntu.com/ || true" < /dev/null
+ # Только файлы из списка: лишние в папке в машину не попадают.
+ [ -z "$saved" ] || tar -C "$ORVION_PACKAGES" -chf - $saved | guest 'mkdir debs && tar -C debs -xf -'
+ guest 'cat > setup.sh' <<'END'

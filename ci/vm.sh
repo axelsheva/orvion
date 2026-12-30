@@ -2,6 +2,7 @@
 # Машина СБ1 (docs/d2/a18-development.md#toolchain) для одной проверки: ci/vm.sh [ошибка]. Проверяет HEAD этой копии.
 # Нужны Linux x86-64 с KVM, qemu-system-x86, qemu-utils, cloud-image-utils. Прав администратора не нужно.
 # ORVION_IMAGE — путь к сохранённому образу, если не хотите скачивать его. ORVION_PORT — свой порт для второй машины рядом.
+# ORVION_PACKAGES — папка файлов пакетов (A18, linker). Пустую сценарий заполнит, с файлами сервер снимков не нужен.
 # Диск машины лежит в TMPDIR, обычно это /tmp, и растёт до 3 ГБ. Если места нет, команды внутри машины падают
 # с «Input/output error». Тогда задайте TMPDIR на диске, где место есть.
 set -euo pipefail
@@ -20,6 +21,24 @@ image=${ORVION_IMAGE:-$vm/base.img}
 [ -n "${ORVION_IMAGE:-}" ] || curl -fsS --retry 5 --retry-all-errors -o "$image" "$image_url"
 echo "$image_sha  $image" | sha256sum -c --quiet
 echo "сверено: SHA-256 образа: $image_sha"
+
+saved=  # имена сохранённых файлов пакетов; пусто — пакеты берут из снимка
+if [ -n "${ORVION_PACKAGES:-}" ]; then
+  [ -d "$ORVION_PACKAGES" ] || { echo "СТОП: ORVION_PACKAGES не называет папку" >&2; exit 1; }
+  # Сначала cd: знаки [ ] * ? в пути папки не должны стать шаблоном.
+  if (cd "$ORVION_PACKAGES" && compgen -G '*.deb' > /dev/null); then
+    list=$(git show HEAD:ci/packages.txt)
+    (cd "$ORVION_PACKAGES" && sha256sum -c --quiet --strict) <<< "$list" ||
+      { echo "СТОП: файлы пакетов не совпали с ci/packages.txt: верните нужные файлы или очистите папку" >&2; exit 1; }
+    saved=$(awk '{print $2}' <<< "$list")
+    echo "сверено: SHA-256 файлов пакетов: $(wc -l <<< "$list")"
+  fi
+fi
+if [ -n "$saved" ]; then
+  echo "пакеты: из сохранённых файлов, сервер снимков не нужен"
+else
+  echo "пакеты: из снимка архива${ORVION_PACKAGES:+, файлы будут сохранены в ORVION_PACKAGES}"
+fi
 
 ssh-keygen -q -t ed25519 -N '' -f "$vm/key"
 echo 'instance-id: orvion-ci' > "$vm/meta-data"
@@ -44,19 +63,33 @@ for _ in $(seq 60); do guest true < /dev/null 2> /dev/null && break; sleep 2; do
 guest cloud-init status --wait < /dev/null
 
 echo "== Пакеты и Rust"
+# Только файлы из списка: лишние в папке в машину не попадают.
+[ -z "$saved" ] || tar -C "$ORVION_PACKAGES" -chf - $saved | guest 'mkdir debs && tar -C debs -xf -'
 guest 'cat > setup.sh' <<'END'
 set -euo pipefail
 snapshot=20261213T000000Z
 export DEBIAN_FRONTEND=noninteractive
-sudo apt-get update -q -o Acquire::Retries=5 --snapshot $snapshot
-sudo -E apt-get install -yq -o Acquire::Retries=5 --no-install-recommends --snapshot $snapshot \
-  gcc=4:13.2.0-7ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 binutils=2.42-4ubuntu2.11 libc6-dev=2.39-0ubuntu8.13
+if [ -d debs ]; then
+  sudo -E dpkg -i debs/*.deb  # у dpkg нет сети, а неполный список даёт ошибку зависимости
+else
+  sudo apt-get update -q -o Acquire::Retries=5 --snapshot $snapshot
+  sudo -E apt-get install -yq -o Acquire::Retries=5 --no-install-recommends --snapshot $snapshot \
+    gcc=4:13.2.0-7ubuntu1 gcc-13=13.3.0-6ubuntu2~24.04.2 binutils=2.42-4ubuntu2.11 libc6-dev=2.39-0ubuntu8.13
+fi
 curl -fsS --retry 5 https://static.rust-lang.org/dist/channel-rust-1.100.1.toml -o channel.toml
 echo '5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273  channel.toml' | sha256sum -c
 curl -fsS --retry 5 https://static.rust-lang.org/rustup/rustup-init.sh -o rustup-init.sh
 sh rustup-init.sh -y --profile minimal --default-toolchain 1.100.1 -c clippy -c rustfmt
 END
 guest 'bash setup.sh > setup.log 2>&1 || { tail -40 setup.log; exit 1; }; grep channel.toml setup.log' < /dev/null
+if [ -n "${ORVION_PACKAGES:-}" ] && [ -z "$saved" ]; then
+  # apt-get оставляет скачанные файлы в своём кэше.
+  guest 'cd /var/cache/apt/archives && tar -cf - *.deb' < /dev/null | tar -C "$ORVION_PACKAGES" -xf -
+  echo "файлы пакетов сохранены в ORVION_PACKAGES"
+  # Не остановка: после смены снимка список создают из этих файлов.
+  (export LC_ALL=C; cd "$ORVION_PACKAGES" && sha256sum *.deb) | diff <(git show HEAD:ci/packages.txt) - ||
+    echo "ВНИМАНИЕ: сохранённые файлы расходятся с ci/packages.txt (A18, linker)" >&2
+fi
 
 git bundle create -q "$vm/orvion.bundle" HEAD
 git show HEAD:ci/check.sh > "$vm/check.sh"

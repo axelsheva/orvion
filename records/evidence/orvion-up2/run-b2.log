@@ -1,0 +1,52 @@
+сверено: SHA-256 образа: ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
+пакеты: из снимка архива
+status: done
+== Пакеты и Rust
+::1             STREAM snapshot.ubuntu.com
+::1             DGRAM  
+::1             RAW    
+127.0.0.1       STREAM 
+127.0.0.1       DGRAM  
+127.0.0.1       RAW    
+curl: (7) Failed to connect to snapshot.ubuntu.com port 443 after 0 ms: Couldn't connect to server
+Get:50 http://archive.ubuntu.com/ubuntu noble-backports/universe amd64 c-n-f Metadata [1588 B]
+Get:51 http://archive.ubuntu.com/ubuntu noble-backports/restricted amd64 Components [212 B]
+Get:52 http://archive.ubuntu.com/ubuntu noble-backports/restricted amd64 c-n-f Metadata [116 B]
+Get:53 http://archive.ubuntu.com/ubuntu noble-backports/multiverse amd64 Packages [748 B]
+Get:54 http://archive.ubuntu.com/ubuntu noble-backports/multiverse Translation-en [340 B]
+Get:55 http://archive.ubuntu.com/ubuntu noble-backports/multiverse amd64 Components [212 B]
+Get:56 http://archive.ubuntu.com/ubuntu noble-backports/multiverse amd64 c-n-f Metadata [116 B]
+Ign:1 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble InRelease
+Ign:2 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates InRelease
+Ign:3 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-backports InRelease
+Ign:4 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-security InRelease
+Ign:1 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble InRelease
+Ign:2 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates InRelease
+Ign:3 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-backports InRelease
+Ign:4 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-security InRelease
+Err:1 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble InRelease
+  Could not connect to snapshot.ubuntu.com:443 (::1). - connect (111: Connection refused) Could not connect to snapshot.ubuntu.com:443 (127.0.0.1). - connect (111: Connection refused)
+Err:2 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-updates InRelease
+  Unable to connect to snapshot.ubuntu.com:https:
+Err:3 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-backports InRelease
+  Unable to connect to snapshot.ubuntu.com:https:
+Err:4 https://snapshot.ubuntu.com/ubuntu/20261213T000000Z noble-security InRelease
+  Unable to connect to snapshot.ubuntu.com:https:
+Fetched 39.3 MB in 31s (1264 kB/s)
+Reading package lists...
+W: Failed to fetch https://snapshot.ubuntu.com/ubuntu/20261213T000000Z/dists/noble/InRelease  Could not connect to snapshot.ubuntu.com:443 (::1). - connect (111: Connection refused) Could not connect to snapshot.ubuntu.com:443 (127.0.0.1). - connect (111: Connection refused)
+W: Failed to fetch https://snapshot.ubuntu.com/ubuntu/20261213T000000Z/dists/noble-updates/InRelease  Unable to connect to snapshot.ubuntu.com:https:
+W: Failed to fetch https://snapshot.ubuntu.com/ubuntu/20261213T000000Z/dists/noble-backports/InRelease  Unable to connect to snapshot.ubuntu.com:https:
+W: Failed to fetch https://snapshot.ubuntu.com/ubuntu/20261213T000000Z/dists/noble-security/InRelease  Unable to connect to snapshot.ubuntu.com:https:
+W: Some index files failed to download. They have been ignored, or old ones used instead.
+Reading package lists...
+Building dependency tree...
+Reading state information...
+Package binutils is not available, but is referred to by another package.
+This may mean that the package is missing, has been obsoleted, or
+is only available from another source
+
+E: Unable to locate package gcc
+E: Unable to locate package gcc-13
+E: Version '2.42-4ubuntu2.11' for 'binutils' was not found
+код 1
