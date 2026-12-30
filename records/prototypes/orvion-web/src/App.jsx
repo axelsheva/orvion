@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState, useRef, useMemo } from 'react'
+import { SimulatorEntry } from '../../orvion-simulator/ui/session.jsx'
 import {
   PlanetIcon,
   StackIcon,
@@ -178,6 +179,7 @@ function Navigation({ mobile = false }) {
         )}
       </nav>
       <div className="nav-foot">
+        <SimulatorEntry app="web" />
         <button type="button" className="nav-item" onClick={() => show('help')}>
           <QuestionIcon size={20} />
           <span>Справка</span>

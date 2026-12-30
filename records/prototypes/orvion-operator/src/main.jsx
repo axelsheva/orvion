@@ -5,9 +5,19 @@ import '@fontsource/ibm-plex-mono/latin-400.css'
 import '@fontsource/ibm-plex-mono/cyrillic-400.css'
 import './styles.css'
 import { App } from './App.jsx'
+import { Simulator, mode } from '../../orvion-simulator/ui/session.jsx'
+import { Shared } from './Shared.jsx'
+import '../../orvion-simulator/ui/simulator.css'
+const role = mode('operator')
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <App />
+    {role ? (
+      <Simulator role={role}>
+        <Shared />
+      </Simulator>
+    ) : (
+      <App />
+    )}
   </React.StrictMode>,
 )

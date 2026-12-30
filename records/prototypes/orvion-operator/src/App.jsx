@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { SimulatorEntry } from '../../orvion-simulator/ui/session.jsx'
 import {
   PlanetIcon,
   SidebarSimpleIcon,
@@ -102,6 +103,7 @@ function Sidebar({ mobile = false }) {
         </div>
       </nav>
       <div className="nav-foot">
+        <SimulatorEntry app="operator" />
         <button className="nav-item" onClick={() => modal('help')} title="Справка">
           <QuestionIcon size={20} />
           <span>Справка</span>
