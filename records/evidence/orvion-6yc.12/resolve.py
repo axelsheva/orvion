@@ -156,7 +156,8 @@ def resolve():
                 todo.extend(table[f])
             elif f in names:
                 on.add(f)
-        for dep, sub in weak:
+        for dep, sub in weak:  # Cargo locks and downloads a weak dependency even when it does not build it
+            on.add(dep)
             dep_feats.setdefault(dep, set()).add(sub)
         for d in entry["deps"]:
             if d["kind"] == "dev" or (d["optional"] and d["name"] not in on):

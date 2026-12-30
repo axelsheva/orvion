@@ -1,0 +1,14 @@
+# Пробная сборка ADR 0010. Свой workspace, в сборку проекта не входит.
+# Без `std`: с ним Cargo требует ещё 13 пакетов, которые не собирает (слабые ссылки на indexmap и string-interner).
+[package]
+name = "probe-wasmi"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+wasmi = { version = "=2.0.6", default-features = false, features = ["auto-dispatch", "stable", "validate"] }
+wasmparser = { version = "=0.228.0", default-features = false, features = ["features", "validate"] }
+
+[workspace]

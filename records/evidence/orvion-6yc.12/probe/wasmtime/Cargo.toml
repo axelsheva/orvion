@@ -1,0 +1,13 @@
+# Пробная сборка ADR 0010. Свой workspace, в сборку проекта не входит.
+[package]
+name = "probe-wasmtime"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[dependencies]
+wasmtime = { version = "=52.0.1", default-features = false, features = ["cranelift", "runtime", "std"] }
+wasmparser = { version = "=0.264.0", default-features = false, features = ["features", "std", "validate"] }
+
+[workspace]
