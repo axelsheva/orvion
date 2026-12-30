@@ -137,6 +137,8 @@ check() {
     grep -q '^проверок [1-9][0-9]*, ошибок 0,' "$work/out" || stop "команда 10: образцы сети"
     run 11 python3 -B records/evidence/orvion-x09.15/reader.py docs/d2/format-move-samples.json
     grep -q '^checks: [1-9][0-9]*, errors: 0$' "$work/out" || stop "команда 11: образцы переноса"
+    run 12 python3 -B records/evidence/orvion-6yc.13/reader.py docs/d2
+    grep -q '^образцов вызова: [1-9][0-9]*; .*расхождений: 0$' "$work/out" || stop "команда 12: образцы вызова"
   fi
   clean
   echo; echo "ВСЁ СОВПАЛО"
