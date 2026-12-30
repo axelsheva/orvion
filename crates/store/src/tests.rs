@@ -834,6 +834,17 @@ fn spare_pause_is_spread() {
         let delay = dir.delay(now);
         assert!(Duration::ZERO < delay && delay < Duration::from_secs(3));
     }
+    // `prepare` эту задержку выполняет. Она случайна и бывает почти нулевой, поэтому попыток пять.
+    let waits = (0..5).any(|_| {
+        dir.delay(Instant::now() - Duration::from_secs(20));
+        dir.prepare(SPARE, SIZE);
+        thread::sleep(Duration::from_millis(100));
+        let waits = !path.join(SPARE).exists();
+        dir.prepared(SPARE, SIZE).unwrap();
+        dir.remove(SPARE).unwrap();
+        waits
+    });
+    assert!(waits);
     drop(dir);
     fs::remove_dir_all(&path).unwrap();
 }
