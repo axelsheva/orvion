@@ -1,0 +1,5 @@
+# SHA-256. Ожидаемые ответы половины 2 записаны до первого сравнения (вход строит second/half2.py).
+# half2-meant — ответы, задуманные при построении заданий; half2-second — ответы второй программы.
+365f1b03de738de1f2d02bc5aefa25bba0fbfc3ba44a1292169fffec328755b3  half2.jsonl
+f953de3179a4dd5c689c6f89ff406ff9567804479e31d5dce3ba88c098f287df  half2-meant.jsonl
+0583816d032f934b3fdd179d14212ba366abafe8253eb98829f787bd47bab26f  half2-second.jsonl
