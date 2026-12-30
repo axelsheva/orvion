@@ -1,6 +1,7 @@
 //! Виды и задания orvion-x09.14: сеть и реестр. Чтение даёт `crates/format`, здесь форма ответа и проверки подписей.
 
 use crate::json::Json;
+use crate::moves::PartAnswer;
 use crate::net::{Class, Joiner, Message, Method};
 use crate::proof::{self, Purpose};
 use crate::record::{Algorithm, PublicKey, Signature};
@@ -77,6 +78,12 @@ pub fn envelope(task: &Json, bytes: &[u8]) -> Result<Json, Fail> {
         Method::Block(_) => *body = record("блок", body.clone()),
         Method::Reject(_) | Method::RelayAnswer(_) => *body = record("код", body.clone()),
         Method::Relayed(relayed) => *at(body, "данные") = summary(relayed.data.as_slice()),
+        Method::Part(PartAnswer::Part(part)) => {
+            let Json::List(pair) = body else {
+                panic!("не вариант")
+            };
+            *at(&mut pair[1], "данные") = summary(part.data.as_slice());
+        }
         _ => {}
     }
     Ok(fields)

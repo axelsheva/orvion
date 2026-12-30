@@ -22,6 +22,8 @@ pub mod record;
 pub mod registry;
 #[path = "../../../../../../crates/format/src/root.rs"]
 pub mod root;
+#[path = "../../../../../../crates/format/src/snapshot.rs"]
+pub mod snapshot;
 #[path = "../../../../../../crates/format/src/votes.rs"]
 pub mod votes;
 #[path = "../../../../../../crates/format/src/wire.rs"]
@@ -29,6 +31,7 @@ mod wire;
 
 mod journal;
 mod lines;
+mod movekinds;
 mod netkinds;
 
 use aws_lc_rs::digest::{Context, SHA256};
@@ -38,7 +41,7 @@ use json::Json;
 use proof::{Purpose, Trusted};
 use record::{Content, OpId, Permit, Positive, PublicKey, RequestKey};
 use types::Label;
-use wire::{Refusal, Wire, write};
+use wire::{Refusal, Valid, Wire, write};
 
 /// Копия `hash` из crates/format/src/lib.rs: модули берут её из корня.
 pub fn hash(purpose: u8, data: &[u8]) -> [u8; 32] {
@@ -216,6 +219,12 @@ fn read_kind(kind: &str, bytes: &[u8]) -> Result<Json, Fail> {
         "байты адреса" => attempt::<net::AddressMessage>,
         "байты источника" => attempt::<net::SourceMessage>,
         "байты чтения" => attempt::<net::SliceQuestion>,
+        "вход" => attempt::<block::Entry>,
+        "голова снимка" => attempt::<Valid<moves::SnapshotHead>>,
+        "элемент снимка" => attempt::<Valid<moves::Element>>,
+        "байты сверки" => attempt::<moves::CheckedMessage>,
+        "байты переноса" => attempt::<moves::MovingMessage>,
+        "байты копии" => attempt::<moves::CopyMessage>,
         "genesis" => netkinds::genesis_fields,
         "приветствие" => netkinds::hello,
         "подтверждение пары" => netkinds::agree,
@@ -333,6 +342,11 @@ fn signature(task: &Json) -> Result<String, Fail> {
         "адрес" => netkinds::signed::<net::AddressMessage>(task, Purpose::Address)?,
         "источник" => netkinds::signed::<net::SourceMessage>(task, Purpose::Source)?,
         "чтение" => netkinds::signed::<net::SliceQuestion>(task, Purpose::Slice)?,
+        "снимок сверен" => netkinds::signed::<moves::CheckedMessage>(task, Purpose::Checked)?,
+        "готовность к переносу" => {
+            netkinds::signed::<moves::MovingMessage>(task, Purpose::Moving)?
+        }
+        "копия проверена" => netkinds::signed::<moves::CopyMessage>(task, Purpose::Copy)?,
         other => return Err(Fail::Error(format!("неизвестное of: {other}"))),
     };
     let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
@@ -410,6 +424,8 @@ fn answer(task: &Json) -> Result<String, Fail> {
         "signature" => signature(task)?,
         "genesis-id" => netkinds::genesis_id(task)?,
         "node-id" => netkinds::node_id(task)?,
+        "entry-signed" => movekinds::entry_signed(task)?,
+        "snapshot" => movekinds::snapshot(task)?,
         "address-check" => result(netkinds::address_check(task)?),
         other => return Err(Fail::Error(format!("неизвестное задание: {other}"))),
     })
