@@ -145,11 +145,11 @@ package = a.Rec(("соль", b32), ("входы", a.List(a.Rec(("unit_id", u32p)
 # ---------------------------------------------------------------- действия
 
 cause = a.Code(**{n: i for i, n in enumerate(("нет", "критерий", "формат", "размер", "номер", "файл недоступен", "вход недоступен"))})
-rating = a.Rec(("вердикт", pos), ("файл", a.Code("прошёл", "не прошёл", "не показан", "не оценивал")),
+rating = a.Rec(("запись", pos), ("файл", a.Code("прошёл", "не прошёл", "не показан", "не оценивал")),
                ("сравнение", a.Code("следует", "не следует", "не проверил")))
 reply = Checked(lambda v: link((v["причина"] == "нет") == (v["исход"] == "верно")),
                 ("исход", a.Code("верно", "неверно")), ("причина", cause), ("файл", a.Option(b32)),
-                ("оценки", a.List(rating, 8, 0, rising(lambda x: x["вердикт"]))))
+                ("оценки", a.List(rating, 8, 0, rising(lambda x: x["запись"]))))
 
 
 def verdict_links(v):
@@ -367,6 +367,9 @@ ids = lambda high: a.List(b32, high, 0, increasing)
 order_state = a.Code("открыт", "закрыт", "закончен")
 assignment = a.Rec(("исполнитель", b32), ("p", pos), ("заявка", b32), ("аренда", num))
 submission = a.Rec(("итог", a.Code("результат", "вход неверен")), ("хеш", b32), ("размер", pos))
+yes = a.Code(нет=0, да=1)
+open_x = a.Code(**{"нет": 0, "есть X": 1})
+abort = a.Rec(("высота", num), ("по_сроку", a.Code(отказ=0, срок=1)))
 STATES = ("FUNDED", "LEASED", "SUBMITTED", "DISPUTED", "ACCEPTED", "PAID", "REFUNDED")
 
 
@@ -376,7 +379,6 @@ def unit_links(v):
     link((v["сдача"] is not None) == (3 <= at <= 6))
 
 
-yes = a.Code(нет=0, да=1)
 extend(a.pair_key,
        заказ=(6, a.Rec(("позиция", order_place))),
        единица=(7, a.Rec(("позиция", order_place), unit)),
@@ -387,14 +389,17 @@ extend(a.pair_key,
           "отметки": (22, a.Rec(("ключ", b32), ("вид", flag)))})
 VALUES = {
     "заказ": a.Rec(("карта", b32), ("условия", terms), ("b0", num), ("Z", num), ("W", num), ("связано", num), ("состояние", order_state),
-                   ("открыт", num), ("закрыт", a.Option(num)), ("нерабочих", num), ("хранители", a.Option(b32)), ("вход", ids(2))),
+                   ("открыт", num), ("закрыт", a.Option(num)), ("нерабочих", num), ("номер_возврата", u32), ("открыт_возврат", open_x),
+                   ("abort_возврата", a.Option(abort)), ("хранители", a.Option(b32)), ("вход", ids(2))),
     "единица": Checked(unit_links, ("вход", b32), ("объём", u32p), ("состояние", a.Code(*STATES)), ("u", num), ("попытка", u32),
                        ("назначение", a.Option(assignment)), ("сдача", a.Option(submission)), ("c1", num), ("c2", num), ("phi", num),
                        ("срок", a.Option(num)), ("число_до", a.Option(num)),
                        ("спор", a.Code("нет", "ждёт", "идёт", "верно", "неверно", "апелляция", "закрыт")),
+                       ("открыл", a.Code("не было", "вердикт", "возражение")),
                        ("довыбор", a.Code("не было", "идёт", "кончился")), ("молчали", ids(2)), ("сорвали", ids(64)), ("новичкам_нет", yes),
-                       ("номер_расчёта", u32), ("открыт_расчёт", yes), ("обращение", a.Option(num))),
-    "долг": a.Rec(("сумма", pos), ("номер", u32), ("открыта", a.Code(**{"нет": 0, "есть X": 1}))),
+                       ("номер_расчёта", u32), ("открыт_расчёт", yes), ("обращение", a.Option(num)),
+                       ("abort", a.Option(abort))),
+    "долг": a.Rec(("сумма", pos), ("номер", u32), ("открыта", open_x)),
     "отбор": a.Rec(("высота", num), ("следующая", u32p)),
     "открытые заказы": a.Rec(("конец", b33), ("заказы", a.List(job, 4096, 1, rising(job.put)))),
     "история": a.Rec(("a", u32), ("b", u32), ("v", u32), ("объёмы", volumes)),
@@ -542,8 +547,8 @@ ADMISSION = {"класс": "Blender", "режим": "Public", "профиль": 
 HISTORY = {"a": 40, "b": 2, "v": 1, "h": 3, "время": 1_798_329_000_000, "источник": BLOCK}
 result_hash = salted("RESULT", sha("TEST result"))
 ANSWER = {"исход": "неверно", "причина": "критерий", "файл": salted("FILE", sha("TEST judge file")),
-          "оценки": [{"вердикт": 120, "файл": "прошёл", "сравнение": "следует"},
-                     {"вердикт": 125, "файл": "не показан", "сравнение": "не проверил"}]}
+          "оценки": [{"запись": 120, "файл": "прошёл", "сравнение": "следует"},
+                     {"запись": 125, "файл": "не показан", "сравнение": "не проверил"}]}
 NONCE = h("TEST nonce")
 commitment = a.H("обязательство", job.put(JOB), (1).to_bytes(4, "big"), (1).to_bytes(4, "big"), bytes.fromhex(key_id(JUDGE)),
                  reply.put(ANSWER), bytes.fromhex(NONCE)).hex()
@@ -635,15 +640,16 @@ ENTRIES = {
 
 # Ключи корня: значения, диапазоны и три комитета
 ORDER_VALUE = {"карта": CARD_HASH, "условия": CARD["условия"], "b0": 10, "Z": 1280, "W": 130, "связано": 1400, "состояние": "закрыт",
-               "открыт": 120, "закрыт": 400, "нерабочих": 2, "хранители": h("TEST number keepers"), "вход": sorted([key_id(INPUT_KEEPER), key_id(CHECKER)])}
+               "открыт": 120, "закрыт": 400, "нерабочих": 2, "номер_возврата": 1, "открыт_возврат": "нет",
+               "abort_возврата": {"высота": 390, "по_сроку": "отказ"}, "хранители": h("TEST number keepers"), "вход": sorted([key_id(INPUT_KEEPER), key_id(CHECKER)])}
 UNIT_VALUE = {"вход": CARD["единицы"][0]["вход"], "объём": 1000, "состояние": "DISPUTED", "u": 900, "попытка": 1,
               "назначение": {"исполнитель": key_id(WORKER), "p": 700, "аренда": 900,
                              # хеш 0a: job_id и поля заявки без разрешения
                              "заявка": a.H("заявка", job.put(JOB), *(t.put(OFFER[n]) for n, t in ACTIONS["заявка"][1].fields[:-1])).hex()},
               "сдача": {"итог": "результат", "хеш": result_hash, "размер": 4_000_000}, "c1": 39, "c2": 360, "phi": 100, "срок": 1300,
-              "число_до": 1000, "спор": "идёт", "довыбор": "кончился", "молчали": [key_id(CHECKER)],
+              "число_до": 1000, "спор": "идёт", "открыл": "вердикт", "довыбор": "кончился", "молчали": [key_id(CHECKER)],
               "сорвали": sorted([key_id(WORKER), key_id(INTERNAL)]), "новичкам_нет": "да", "номер_расчёта": 0, "открыт_расчёт": "нет",
-              "обращение": 1200}
+              "обращение": 1200, "abort": {"высота": 1250, "по_сроку": "срок"}}
 
 
 def jobs():
@@ -713,6 +719,90 @@ def open_jobs():
             "ответ open_jobs: конец значения не равен концу строки": (wrong_end(0), end_root, EDGES[0], 2)}
 
 
+# Хеши и подписанные байты: назначение, поля по строке таблицы и значения. Это вычисление, порчей у них нет.
+class Raw:
+    """Значение под солью: байты без длины."""
+    def put(self, v):
+        return bytes.fromhex(v)
+
+
+offer_fields = a.Rec(*ACTIONS["заявка"][1].fields[:-1])
+FIELDS = {                                                               # имена — из таблицы «Имена в данные»
+    "07": (("соль", b32), ("метка", a.lab), ("значение", Raw())),
+    "08": (("job_id", job), unit, attempt, ("ключ", b32), ("ответ", reply), ("случайное", b32)),
+    "09": (("ключ", b32), number),
+    "0a": (("job_id", job), ("заявка", offer_fields)),
+    "0b": (("карточка", card),),
+    "8d": event.cases["снимок принят"].fields[:-1],
+    "8e": registry.cases["заявка внутренней работы"].fields[:-1],
+}
+action_code = a.Code(**{n: c for n, (c, _) in ACTIONS.items()}, доступность=18)
+DOWNLOAD = (unit, attempt, ("хеш", b32), ("размер", pos))               # поля действия 18
+
+
+def parts(purpose, data):
+    """Пары «имя, байты» по порядку строки таблицы назначений."""
+    if purpose == "8c":
+        kind = data["код"]
+        fields_ = a.Rec(*(DOWNLOAD if kind == "доступность" else ACTIONS[kind][1].fields[:-1]))
+        data_fields = (("job_id", job), ("код", action_code), ("поля", fields_))
+    else:
+        data_fields = FIELDS[purpose]
+    assert list(data) == [n for n, _ in data_fields], (purpose, list(data))
+    return [(n, t.put(data[n])) for n, t in data_fields]
+
+
+def compute(purpose, body_, genesis=GENESIS):
+    """Хеш (назначения 07–0b) или подписанные байты (8c–8e, алгоритм 1)."""
+    head = bytes([int(purpose, 16)])
+    if purpose < "80":
+        return hashlib.sha256(head + body_).digest()
+    return head + b"\1" + genesis + body_
+
+
+def calc(purpose, data):
+    return compute(purpose, b"".join(x for _, x in parts(purpose, data)))
+
+
+def pick(v, data_fields):
+    return {n: v[n] for n, _ in data_fields}
+
+
+def calculations():
+    salted_values = {"INPUT": PACKAGE["входы"][0]["файл"], "IMAGE": PACKAGE["образ"]["файл"], "VERSIONS": VERSIONS.hex(),
+                     "CRITERION": PACKAGE["критерий"], "RESULT": sha("TEST result").hex(), "FILE": sha("TEST judge file").hex(),
+                     "ADMISSION": b"TEST evidence".hex()}
+    hashes = {f"хеш 07: {n}": ("07", {"соль": SALT, "метка": n, "значение": v}) for n, v in salted_values.items()}
+    hashes.update({
+        "хеш 08: обязательство решающего": ("08", {"job_id": JOB, **U1, "ключ": key_id(JUDGE), "ответ": ANSWER, "случайное": NONCE}),
+        "хеш 09: replay_key платы роли": ("09", {"ключ": key_id(CHECKER), "номер": 1}),
+        "хеш 0a: цена входа новичка": ("0a", {"job_id": JOB, "заявка": pick(OFFER, offer_fields.fields)}),
+        "хеш 0b: карточка": ("0b", {"карточка": CARD}),
+    })
+    # те же значения стоят в других образцах
+    got = {p: calc(p, d).hex() for p, d in hashes.values()}
+    assert got["08"] == commitment and got["0b"] == CARD_HASH and got["0a"] == UNIT_VALUE["назначение"]["заявка"]
+    assert got["09"][:32] == PAYS["плата роли"]["replay_key"] and calc(*hashes["хеш 07: RESULT"]).hex() == result_hash
+    verdict = ORDER_ACTS["вердикт"][1]
+    signatures = {
+        "подписанные байты 8c: вердикт": ("8c", {"job_id": JOB, "код": "вердикт", "поля": pick(verdict, ACTIONS["вердикт"][1].fields[:-1])}),
+        "подписанные байты 8c: доступность, действие 18": ("8c", {"job_id": JOB, "код": "доступность", "поля": {**U1, "хеш": result_hash, "размер": 4_000_000}}),
+        "подписанные байты 8d: снимок получен": ("8d", pick(EVENTS["снимок принят"][1], FIELDS["8d"])),
+        "подписанные байты 8e: заявка на внутреннюю работу": ("8e", pick(ENTRIES["заявка внутренней работы"][1], FIELDS["8e"])),
+    }
+    return {**{n: ("хеш", v) for n, v in hashes.items()}, **{n: ("подписанные байты", v) for n, v in signatures.items()}}
+
+
+CALC = ("хеш", "подписанные байты")
+
+
+def calc_fields(kind, purpose, data):
+    pairs = [[n, pack(x.hex())] for n, x in parts(purpose, data)]
+    if kind == "хеш":
+        return {"назначение": purpose, "данные": pairs}
+    return {"назначение": purpose, "алгоритм": 1, "genesis_id": GENESIS.hex(), "данные": pairs}
+
+
 def samples():
     out = {}
     add = lambda n, kind, v: out.__setitem__(n, (kind, v))
@@ -759,6 +849,8 @@ def samples():
         add(VALUE_NAMES[n], VALUE_NAMES[n], v)
     for n, v in open_jobs().items():
         add(n, "ответ open_jobs", v)
+    for n, (kind, v) in calculations().items():
+        add(n, kind, v)
     return out
 
 
@@ -784,6 +876,9 @@ def samples_file():
             b = a.key_proof.put(proof)
             assert jobs_answer(b, root, start) == answer, (n, jobs_answer(b, root, start))
             fields = {"корень": root, "начало": start, "ответ": answer}
+        elif kind in CALC:
+            b = calc(*v)
+            fields = calc_fields(kind, *v)
         else:
             b = TYPES[kind].put(v)
             assert a.read(TYPES[kind], b) == v, n
@@ -889,6 +984,7 @@ CASES = {
         ("ACT, причина вызова 6", "код", on_body(причина="VERSION")),
         ("ACT, причина вызова 10", "код", on_body(причина="PROOF_INVALID")),
         ("перевод с причиной 11", "код", lambda v: (as_kind(v, transfer(), 1), body(v).update(причина="NOT_READY"))),
+        ("вызов с причиной 23", "код", lambda v: (as_kind(v, call.W, 1), body(v).update(причина="TOO_LATE"))),
     ],
     "EVIDENCE: новая причина NOT_ADMITTED": [
         ("verdict 23", "принято", on_body(verdict="TOO_LATE")),
@@ -929,7 +1025,7 @@ CASES = {
         ("верно с причиной", "связь", lambda v: act(v)["ответ"].update(исход="верно")),
         ("неверно без причины", "связь", lambda v: act(v)["ответ"].update(причина="нет")),
         ("оценки не по порядку", "порядок", lambda v: act(v)["ответ"]["оценки"].reverse()),
-        ("оценка одного вердикта дважды", "порядок", lambda v: act(v)["ответ"].update(оценки=act(v)["ответ"]["оценки"][:1] * 2)),
+        ("оценка одной записи дважды", "порядок", lambda v: act(v)["ответ"].update(оценки=act(v)["ответ"]["оценки"][:1] * 2)),
         ("оценок нет", "принято", lambda v: act(v)["ответ"].update(оценки=[])),
     ],
     "ORDER_EVENT: число проверки": [
@@ -1027,6 +1123,24 @@ BYTES = {
     "EVIDENCE: новая причина NOT_ADMITTED": [("verdict 24", "содержание/EVIDENCE/verdict", bytes([24]), "код")],
     "ACT_REFUSE: OFFERS_FULL": [("причина 24", "содержание/ACT_REFUSE/причина", bytes([24]), "код")],
 }
+def overlap(v):
+    v["корни"]["строки"][1]["начало"] = "0470" + "00" * 31
+
+
+def other_range(i):
+    return lambda v: (v.clear(), v.update(committee(LIST)[1](i)))
+
+
+CASES["ответ open_jobs: полный список"].append(("строки диапазонов пересекаются", "порядок", overlap))
+CASES["ответ open_jobs: заказов нет, конец «пусто»"] = [
+    ("строки диапазонов пересекаются", "порядок", overlap),
+    ("доказательство другого диапазона", 1, other_range(0)),
+]
+CASES["ответ open_jobs: конец значения не равен концу строки"] = [
+    ("строки диапазонов пересекаются", "порядок", overlap),
+    ("конец значения исправлен, корень прежний", 1, lambda v: v["конец"][1].update(конец=EDGES[1])),
+    ("доказательство другого диапазона", 1, other_range(1)),
+]
 UNCHANGED = "ответ open_jobs: в списке комитета заказ вне диапазона"
 done, seen, fields_seen, context = set(), set(), set(), {}
 
@@ -1067,6 +1181,7 @@ def build(samples_path, refusals_path):
     done.clear(), seen.clear(), fields_seen.clear()
     context["samples"] = samples()
     data = json.load(open(samples_path, encoding="utf-8"))
+    data["образцы"] = {n: v for n, v in data["образцы"].items() if v["вид"] not in CALC}
     types, context["types"] = dict(TYPES), {}
     for n, v in data["образцы"].items():
         v["hex"] = unpack(v["hex"]).hex()
@@ -1111,6 +1226,11 @@ def read_back():
         if v["вид"] == "ответ open_jobs":
             t = Answer(f["корень"], f["начало"])
             assert jobs_answer(b, t.root, t.start) == f["ответ"], n
+        elif v["вид"] in CALC:
+            body_ = b"".join(unpack(x) for _, x in f["данные"])
+            assert compute(f["назначение"], body_, bytes.fromhex(f.get("genesis_id", ""))) == b and n not in refusals_, n
+            assert f.get("алгоритм", 1) == 1, n
+            continue
         else:
             t = TYPES[v["вид"]]
             assert a.short(a.read(t, b)) == f and t.put(a.read(t, b)) == b, n
