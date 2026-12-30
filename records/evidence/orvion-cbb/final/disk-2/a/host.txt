@@ -1,0 +1,61 @@
+начало: 2026-12-30T05:50:30Z
+   unlink part.tmp
+   fdatasync part-2
+   fdatasync boundary-a
+   fdatasync boundary-b
+   fsync j
+   write boundary-b
+   fdatasync boundary-b
+   write boundary-a
+   fdatasync boundary-a
+   write part-2
+   fdatasync part-2
+   fsync j
+   rename part-3
+   fsync j
+   write part-3
+   fdatasync part-3
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   write part-3
+   fdatasync part-3
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   openat snapshot.tmp
+   write snapshot.tmp
+   fsync snapshot.tmp
+   rename SNAPSHOT
+   fsync j
+   write part-3
+   fdatasync part-3
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   write boundary-a
+   fdatasync boundary-a
+   write boundary-b
+   fdatasync boundary-b
+   unlink part-1
+   fsync j
+   fsync j
+  другой поток: openat part.tmp; write part.tmp; fsync part.tmp; openat part.tmp; write part.tmp; fsync part.tmp;
+переименование ждёт конца фиксации заготовки, следующую начинают после группы: True True
+порядок: 44 действий, как в ADR 0003: True
+намеренная ошибка «нет фиксации: records» — сверка порядка: поймана
+намеренная ошибка «нет фиксации: dir» — сверка порядка: поймана
+намеренная ошибка «нет фиксации: spare» — сверка порядка: поймана
+намеренная ошибка «нет фиксации: wait» — сверка порядка: поймана
+вызовов: {'openat': 21, 'unlink': 2, 'fdatasync': 17, 'fsync': 7, 'write': 21, 'rename': 2}
+остановок процесса: 70 что застали: {'unfinished=no spare=whole': 17, 'unfinished=no spare=none': 27, 'unfinished=part spare=none': 5, 'unfinished=removal spare=whole': 1, 'unfinished=removal spare=short': 2, 'unfinished=copies spare=none': 6, 'unfinished=tail spare=none': 4, 'unfinished=copies+removal spare=none': 1, 'unfinished=snapshot spare=none': 3, 'unfinished=no spare=short': 3, 'unfinished=copies+removal spare=short': 1}
+остановок в потоке заготовки: 3 что застали: {'unfinished=no spare=none': 1, 'unfinished=no spare=short': 1, 'unfinished=no spare=whole': 1}
+ошибок в потоке заготовки, после каждой ни ответа, ни переименования: 5
+рваных записей: 17
+ошибок по заказу, после каждой ни ответа, ни записи: {'write EIO': 15, 'write ENOSPC': 15, 'fdatasync EIO': 17, 'fsync EIO': 7, 'rename EIO': 2, 'unlink EIO': 2}
+damage: байтов записей 12288, байтов границы 170, записей 43
+конец: 2026-12-30T05:52:58Z
+ВСЁ СОВПАЛО

@@ -1,0 +1,24 @@
+== до, 2026-12-30T05:51:02Z
+File System Personality: APFS
+Protocol: Apple Fabric
+Device Location: Internal
+Solid State: Yes
+FileVault: Yes
+занято 90%, свободно 44Gi
+Now drawing from 'AC Power'
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Time Machine: Running=0
+== после, 2026-12-30T05:54:44Z
+File System Personality: APFS
+Protocol: Apple Fabric
+Device Location: Internal
+Solid State: Yes
+FileVault: Yes
+занято 90%, свободно 44Gi
+Now drawing from 'AC Power'
+Note: No thermal warning level has been recorded
+Note: No performance warning level has been recorded
+Note: No CPU power status has been recorded
+Time Machine: Running=0
