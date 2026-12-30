@@ -400,7 +400,7 @@ UNIT_VALUE = REC(
     ("довыбор", NC("не было", "идёт", "кончился")), ("молчали", IDS(2)), ("сорвали", IDS(64)),
     ("новичкам_нет", YESNO), ("номер_расчёта", U32), ("открыт_расчёт", YESNO), ("обращение", OPT(U64)),
     ("abort", OPT(ABORT)), check=_unit_state)
-DEBT_VALUE = REC(("сумма", U64P), ("номер", U32), ("открыта", OPEN_X))
+DEBT_VALUE = REC(("сумма", U64), ("номер", U32), ("открыта", OPEN_X))
 PICK_VALUE = REC(("высота", U64), ("следующая", U32P))
 OPEN_VALUE = REC(("конец", B33), ("заказы", ORDERED(JOB, 1, 4096, lambda j: JOB[1](j))))
 HISTORY_VALUE = REC(("a", U32), ("b", U32), ("v", U32), ("объёмы", LIST(U32P, 0, 99)))
