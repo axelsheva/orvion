@@ -22,7 +22,7 @@ rows() { grep -E '^[0-9a-f]{64} [0-9]+ ' "$1/manifest.txt"; }
 
 compare() {
   [ $# = 2 ] || stop "compare: нужны две папки вывода"
-  local a=$1 b=$2 d names sum size rel failed=
+  local a=$1 b=$2 d name names sum size rel failed=
   for d in "$a" "$b"; do
     [ "$(tail -1 "$d/build.log" 2> /dev/null)" = "СБОРКА ГОТОВА" ] || stop "$d: сборка не кончилась успехом"
     names=$(cd "$d/files" && find . -type f | sed 's|^\./||; s|/[0-9a-f]\{16\}/out/|/|; s|-[0-9a-f]\{16\}\.rlib$|.rlib|' | sort | tr '\n' ' ')
@@ -32,6 +32,10 @@ compare() {
       [ "$(wc -c < "$d/files/$rel")" -eq "$size" ] && [ "$(sha256sum < "$d/files/$rel")" = "$sum  -" ] ||
         stop "$d: файл не совпал со своим манифестом: $rel"
     done < <(rows "$d")
+    # Без паспорта сравнения «тот же прогон» и «тот же хост» ниже прошли бы на пустых строках.
+    for name in "загрузка гостя" "загрузка хоста"; do
+      [ -n "$(field "$d/passport.txt" "$name" 2> /dev/null)" ] || stop "$d: в паспорте нет строки «$name»"
+    done
   done
   [ "$(field "$a/manifest.txt" commit)" = "$(field "$b/manifest.txt" commit)" ] || stop "разные commit"
   [ "$(field "$a/passport.txt" "загрузка гостя")" != "$(field "$b/passport.txt" "загрузка гостя")" ] ||
@@ -162,6 +166,7 @@ cd /build/orvion
 # В манифесте нет ничего про этот прогон: у двух независимых сборщиков он равен байт в байт.
 {
   echo "Orvion: манифест сборки. Это не выпуск: не подписан и не опубликован."
+  [ "$defect" = none ] || echo "НАМЕРЕННАЯ ОШИБКА ($defect): исходники изменены, это не манифест commit."
   echo
   echo "репозиторий: https://github.com/axelsheva/orvion"
   echo "commit: $commit"
