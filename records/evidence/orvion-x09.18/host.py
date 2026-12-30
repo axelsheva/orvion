@@ -1,7 +1,7 @@
 """Одна машина стенда P1. Имён машин, адресов и имён сетей не печатает.
 
 python3 host.py passport — свойства машины для паспорта A04
-python3 host.py clean    — остановить всё, что запущено из папки стенда, удалить папку и назвать остаток
+python3 host.py clean    — остановить всё, что запущено из папки стенда, удалить в ней всё, кроме программ, и назвать остаток
 """
 import os, pathlib, platform, re, shutil, signal, socket, subprocess, sys, time
 
@@ -68,6 +68,8 @@ def passport():
     say("место на диске, ГиБ", f"всего {free.total >> 30}, свободно {free.free >> 30}")
     clock = run("chronyc -N sources")
     say("служба времени", run("chronyc --version").split(" (+")[0] + ("" if "MS Name" in clock else ", служба не запущена"))
+    if MAC:
+        say("  часы ведёт", f"timed, {run('launchctl print system/com.apple.timed | grep -m1 state')}, источник: {run('cat /etc/ntp.conf')}")
     for line in clock.splitlines()[2:]:
         say("  источник", " ".join(line.split()[:3]))
     say("Python", platform.python_version())
@@ -75,14 +77,28 @@ def passport():
     say("другие заметные программы", run("ps -Ao pcpu,comm -r 2>/dev/null | sed 1d | head -4 | awk '$1 > 5' | wc -l" if MAC else "ps -eo pcpu,comm --sort=-pcpu | sed 1d | head -4 | awk '$1 > 5' | wc -l") + " занимают больше 5 % ядра, имена не записаны")
 
 
+def places():
+    """Рабочая папка каждого процесса этого пользователя."""
+    if MAC:
+        return {int(pid): place for pid, place in re.findall(r"^p(\d+)\n(?:f.*\n)?n(.*)$", run(f"lsof -a -d cwd -u {os.getuid()} -Fpn"), re.M)}
+    found = {}
+    for link in pathlib.Path("/proc").glob("[0-9]*/cwd"):
+        try:
+            found[int(link.parent.name)] = os.readlink(link)
+        except OSError:  # чужой или уже закончился
+            pass
+    return found
+
+
 def ours():
     """Процессы, у которых в команде или рабочей папке стоит папка стенда. Свои предки не в счёт."""
     table = {int(pid): (int(parent), text) for pid, parent, text in re.findall(r"^\s*(\d+)\s+(\d+)\s+(.*)$", run("ps -Awwo pid,ppid,args"), re.M)}
+    where, here = places(), str(HERE).removeprefix("/private")
     mine, at = set(), os.getpid()
     while at in table:
         mine.add(at)
         at = table[at][0]
-    return [pid for pid, (parent, text) in table.items() if pid not in mine and parent not in (os.getpid(),) and str(HERE).removeprefix("/private") in text
+    return [pid for pid, (parent, text) in table.items() if pid not in mine and parent not in (os.getpid(),) and here in f"{text} {where.get(pid, '')}"
             and not re.match(r"(\S*/)?ssh ", text)]  # на macOS /var — ссылка на /private/var; ssh — это управление другими машинами, а не опыт
 
 

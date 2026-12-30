@@ -1,0 +1,26 @@
+снято: 2026-12-30T13:41:19Z
+архитектура и ядро: x86_64, Linux 6.12.113+deb13-amd64
+система: Debian GNU/Linux 13 (trixie)
+процессор: Model name Intel(R) Xeon(R) CPU E5-1680 v2 @ 3.00GHz
+ядра: CPU(s) 16; Core(s) per socket 8; Thread(s) per core 2; CPU max MHz 3900.0000; CPU min MHz 1200.0000
+память, МиБ: всего 64279, доступно 59948
+виртуализация: нет
+диск: APPLE SSD SM1024 sata   931.8G
+файловая система: ext4 rw,relatime,errors=remount-ro
+библиотека C: ldd (Debian GLIBC 2.41-12+deb13u6) 2.41
+сеть: беспроводная, драйвер wl, freq 5240.0
+экономия питания Wi-Fi: off
+межсетевой экран: выключен
+питание и сон: сеть
+графический процессор: VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Tahiti LE [Radeon HD 7870 XT]; VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Tahiti LE [Radeon HD 7870 XT], в опыте не занят
+контейнеры: Docker active, работает контейнеров: 2
+место на диске, ГиБ: всего 101, свободно 30
+служба времени: chronyc (chrony) version 4.6.1
+  источник: ^+ 2.debian.pool.ntp.org 2
+  источник: ^* 2.debian.pool.ntp.org 1
+  источник: ^- 2.debian.pool.ntp.org 2
+  источник: ^- 2.debian.pool.ntp.org 2
+  источник: ^+ адрес 3
+Python: 3.15.3
+нагрузка: 0.6 0.5 0.6
+другие заметные программы: 1 занимают больше 5 % ядра, имена не записаны
