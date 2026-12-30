@@ -1,8 +1,8 @@
-# SHA-256 итогового прогона run.sh (входы, ответы первой и второй программы).
+# SHA-256 итогового прогона run.sh (входы, ответы первой и второй программы). run.sh сверяет с ними.
 172514d89faa055b9b853b3bd0cca808818fc901d8ccbbe5e27b0d8bea436c26  half1.jsonl
 9ba5caa1ba0d4d411d8458418d6aac5d74fca4c54681d34c472ca8c54791527d  half1-first.jsonl
 4840f5dcaa58e10f58a2c35356ea0e8f7d0275e9f8e98f2c25eaaedf1a44986a  half1-second.jsonl
-b168222b93eaa986972464121d9aad5a2b5a1891550311c70c762051b8443def  half2.jsonl
+88f4449bc51fe5822e88d2df4e400190ab7f661d3e2262693a11db25b80d8c8e  half2.jsonl
 d0f7cd6062784ddbe3bdb61fc510a5fce45b5b099768f292e0aa270d50b9f976  half2-meant.jsonl
-e82a948585faa6c526220860c34e342fe05f8cec3542b26862c2eb8ff0ee72ee  half2-first.jsonl
-e880c160ea81b12a1dac7550893a3cce5dff5861bc6a948aeebecc60aaf87912  half2-second.jsonl
+0079a707b7ccf45d5d0fe025a5daf1962b21b27c4d7088d84016c6fc783be3bf  half2-first.jsonl
+53eb1d4a1eeafb53b5d5a78a08c766bbd755cc77ce91d673ccd5961f85e09919  half2-second.jsonl
