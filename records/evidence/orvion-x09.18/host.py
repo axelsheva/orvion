@@ -82,10 +82,13 @@ def ours():
     while at in table:
         mine.add(at)
         at = table[at][0]
-    return [pid for pid, (parent, text) in table.items() if pid not in mine and parent not in (os.getpid(),) and str(HERE).removeprefix("/private") in text]  # на macOS /var — ссылка на /private/var
+    return [pid for pid, (parent, text) in table.items() if pid not in mine and parent not in (os.getpid(),) and str(HERE).removeprefix("/private") in text
+            and not re.match(r"(\S*/)?ssh ", text)]  # на macOS /var — ссылка на /private/var; ssh — это управление другими машинами, а не опыт
 
 
 def clean():
+    if HERE.name != "orvion-stand":  # рядом с исходником лежат свидетельства, их удалять нельзя
+        sys.exit(f"сброс работает только в папке стенда orvion-stand, а не в {HERE.name}")
     for pid in ours():
         os.kill(pid, signal.SIGKILL)
     time.sleep(0.5)
