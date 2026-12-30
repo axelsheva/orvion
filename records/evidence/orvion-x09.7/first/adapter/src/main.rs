@@ -8,12 +8,18 @@
 pub mod block;
 #[path = "../../../../../../crates/format/src/json.rs"]
 mod json;
+#[path = "../../../../../../crates/format/src/moves.rs"]
+pub mod moves;
+#[path = "../../../../../../crates/format/src/net.rs"]
+pub mod net;
 #[path = "../../../../../../crates/format/src/node.rs"]
 pub mod node;
 #[path = "../../../../../../crates/format/src/proof.rs"]
 pub mod proof;
 #[path = "../../../../../../crates/format/src/record.rs"]
 pub mod record;
+#[path = "../../../../../../crates/format/src/registry.rs"]
+pub mod registry;
 #[path = "../../../../../../crates/format/src/root.rs"]
 pub mod root;
 #[path = "../../../../../../crates/format/src/votes.rs"]
