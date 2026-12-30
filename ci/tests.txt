@@ -9,7 +9,7 @@ ledger src/lib.rs 76
 ledger doc 0
 simulator src/lib.rs 225
 simulator doc 0
-format src/lib.rs 49
+format src/lib.rs 52
 format doc 0
 types src/lib.rs 24
 types doc 1
@@ -19,6 +19,6 @@ votes src/lib.rs 13
 votes doc 0
 time src/lib.rs 16
 time doc 0
-economy src/lib.rs 21
+economy src/lib.rs 44
 economy doc 0
 t07 src/bin/t07.rs 1

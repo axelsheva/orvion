@@ -1,6 +1,8 @@
 //! Буквы K01, K04, K06, K13 и K14 — docs/d3/a14-examples.md#inputs, шаги T07 — docs/d4/a19-catalog.md#t07.
 //! Ожидаемые числа взяты из документов или посчитаны вручную, а не этой программой.
 
+mod terms;
+
 use crate::answer;
 
 const FORMAT: &str = include_str!("../../../docs/d3/a14-t07-format.md");

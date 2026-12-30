@@ -1,0 +1,722 @@
+== t07 sha256=e9ad6b1841a02e1c код=0
+points P1 300
+points P2 300
+points P3 100
+points P4 300
+points P5 300
+points P6 0
+payout P1 23076923076923
+payout P2 23076923076923
+payout P3 7692307692307
+payout P4 23076923076923
+payout P5 23076923076923
+payout P6 0
+supply 99999999999999 rest 1
+member P1 O1 1000
+member P2 O2 1000
+member P3 O3 1000
+member P4 O4 1000
+member P5 O5 1000
+members 5 5000
+capture skipped
+price 170
+year 1 1/20 4999999999999 104999999999998
+year 2 17/400 4462499999999 109462499999997
+year 3 289/8000 3954332812499 113416832812496
+year 4 4913/160000 3482605622548 116899438435044
+year 5 83521/3200000 3051111874229 119950550309273
+year 6 1419857/64000000 2661134820476 122611685129749
+year 7 24137569/1280000000 2312146882832 124923832012581
+year 8 410338673/25600000000 2002385916176 126926217928757
+year 9 6975757441/512000000000 1729309588231 128655527516988
+year 10 118587876497/10240000000000 1489940020296 130145467537284
+year 11 1/100 1301454675372 131446922212656
+year 12 1/100 1314469222126 132761391434782
+year 13 1/100 1327613914347 134089005349129
+year 14 1/100 1340890053491 135429895402620
+year 15 1/100 1354298954026 136784194356646
+year 16 1/100 1367841943566 138152036300212
+year 17 1/100 1381520363002 139533556663214
+year 18 1/100 1395335566632 140928892229846
+year 19 1/100 1409288922298 142338181152144
+year 20 1/100 1423381811521 143761562963665
+year 1 1/20 4999999999999 103999999999998
+year 2 17/400 4419999999999 107419999999997
+year 3 289/8000 3880547499999 110300547499996
+year 4 4913/160000 3386916186671 112687463686667
+year 5 83521/3200000 2941178017054 114628641703721
+year 6 1419857/64000000 2543066864430 116171708568151
+year 7 24137569/1280000000 2190705180790 117362413748941
+year 8 410338673/25600000000 1881185043664 118243598792605
+year 9 6975757441/512000000000 1611013015875 118854611808480
+year 10 118587876497/10240000000000 1376437111937 119231048920417
+year 11 1/100 1192310489204 119423359409621
+year 12 1/100 1194233594096 119617593003717
+year 13 1/100 1196175930037 119813768933754
+year 14 1/100 1198137689337 120011906623091
+year 15 1/100 1200119066230 120212025689321
+year 16 1/100 1202120256893 120414145946214
+year 17 1/100 1204141459462 120618287405676
+year 18 1/100 1206182874056 120824470279732
+year 19 1/100 1208244702797 121032714982529
+year 20 1/100 1210327149825 121243042132354
+state 99999999999999 0 94999999999999 0 5000000000000 0 0 0 0 0
+charged 14 5 6 3
+state 99999999999999 5 94999999999985 0 5000000000000 0 0 9 0 0
+charged 15 7 8 0
+state 99999999999999 12 94999999999970 0 5000000000000 0 0 17 0 0
+== example-launch sha256=afb46e4de4ba55ea код=0
+points P1 100
+points P2 0
+payout P1 100000000000000
+payout P2 0
+supply 100000000000000 rest 0
+members none
+quota 1 1 1 13698630136
+share 3/10
+state 1000 40 700 50 150 0 20 10 20 10
+charged 14 5 6 3
+state 1000 45 686 50 150 0 20 19 20 10
+state 1000 45 686 69 150 0 20 0 20 10
+state 1000 45 686 50 150 0 20 0 32 17
+paid validator v1 466 21
+paid validator v2 233 10
+paid worker e1 75 4
+issued 700 301 774
+state 1729 0 1495 50 150 0 20 0 1 13
+== years-1e14 sha256=295dbde0f4b4e1f5 код=0
+year 1 1/20 5000000000000 105000000000000
+year 2 17/400 4462500000000 109462500000000
+year 3 289/8000 3954332812500 113416832812500
+year 4 4913/160000 3482605622548 116899438435048
+year 5 83521/3200000 3051111874229 119950550309277
+year 6 1419857/64000000 2661134820476 122611685129753
+year 7 24137569/1280000000 2312146882832 124923832012585
+year 8 410338673/25600000000 2002385916176 126926217928761
+year 9 6975757441/512000000000 1729309588231 128655527516992
+year 10 118587876497/10240000000000 1489940020297 130145467537289
+year 11 1/100 1301454675372 131446922212661
+year 12 1/100 1314469222126 132761391434787
+year 13 1/100 1327613914347 134089005349134
+year 14 1/100 1340890053491 135429895402625
+year 15 1/100 1354298954026 136784194356651
+year 16 1/100 1367841943566 138152036300217
+year 17 1/100 1381520363002 139533556663219
+year 18 1/100 1395335566632 140928892229851
+year 19 1/100 1409288922298 142338181152149
+year 20 1/100 1423381811521 143761562963670
+year 1 1/20 5000000000000 104000000000000
+year 2 17/400 4420000000000 107420000000000
+year 3 289/8000 3880547500000 110300547500000
+year 4 4913/160000 3386916186671 112687463686671
+year 5 83521/3200000 2941178017054 114628641703725
+year 6 1419857/64000000 2543066864430 116171708568155
+year 7 24137569/1280000000 2190705180790 117362413748945
+year 8 410338673/25600000000 1881185043664 118243598792609
+year 9 6975757441/512000000000 1611013015875 118854611808484
+year 10 118587876497/10240000000000 1376437111937 119231048920421
+year 11 1/100 1192310489204 119423359409625
+year 12 1/100 1194233594096 119617593003721
+year 13 1/100 1196175930037 119813768933758
+year 14 1/100 1198137689337 120011906623095
+year 15 1/100 1200119066230 120212025689325
+year 16 1/100 1202120256893 120414145946218
+year 17 1/100 1204141459462 120618287405680
+year 18 1/100 1206182874056 120824470279736
+year 19 1/100 1208244702797 121032714982533
+year 20 1/100 1210327149825 121243042132358
+== quota sha256=9a5d520097c038c0 код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+member B O-B 1
+member E5 O-E5 1
+member a O-a 1
+member c_1 O-c_1 1
+member d-2 O-d-2 1
+members 5 5
+capture skipped
+price 170
+year 1 1/20 5000000000000 105000000000000
+year 2 17/400 4462500000000 109462500000000
+year 3 289/8000 3954332812500 113416832812500
+year 4 4913/160000 3482605622548 116899438435048
+year 5 83521/3200000 3051111874229 119950550309277
+year 6 1419857/64000000 2661134820476 122611685129753
+year 7 24137569/1280000000 2312146882832 124923832012585
+year 8 410338673/25600000000 2002385916176 126926217928761
+year 9 6975757441/512000000000 1729309588231 128655527516992
+year 10 118587876497/10240000000000 1489940020297 130145467537289
+year 11 1/100 1301454675372 131446922212661
+year 12 1/100 1314469222126 132761391434787
+year 13 1/100 1327613914347 134089005349134
+year 14 1/100 1340890053491 135429895402625
+year 15 1/100 1354298954026 136784194356651
+year 16 1/100 1367841943566 138152036300217
+year 17 1/100 1381520363002 139533556663219
+year 18 1/100 1395335566632 140928892229851
+year 19 1/100 1409288922298 142338181152149
+year 20 1/100 1423381811521 143761562963670
+quota 1 1 1 13698630136
+share none
+quota 2 1 365 4462500000000
+burned 7
+quota 20 1 365 1423381811521
+share 1/1
+year 1 1/20 0 1
+year 2 17/400 0 1
+year 3 289/8000 0 1
+year 4 4913/160000 0 1
+year 5 83521/3200000 0 1
+year 6 1419857/64000000 0 1
+year 7 24137569/1280000000 0 1
+year 8 410338673/25600000000 0 1
+year 9 6975757441/512000000000 0 1
+year 10 118587876497/10240000000000 0 1
+year 11 1/100 0 1
+year 12 1/100 0 1
+year 13 1/100 0 1
+year 14 1/100 0 1
+year 15 1/100 0 1
+year 16 1/100 0 1
+year 17 1/100 0 1
+year 18 1/100 0 1
+year 19 1/100 0 1
+year 20 1/100 0 1
+year 1 1/20 0 0
+year 2 17/400 0 0
+year 3 289/8000 0 0
+year 4 4913/160000 0 0
+year 5 83521/3200000 0 0
+year 6 1419857/64000000 0 0
+year 7 24137569/1280000000 0 0
+year 8 410338673/25600000000 0 0
+year 9 6975757441/512000000000 0 0
+year 10 118587876497/10240000000000 0 0
+year 11 1/100 0 0
+year 12 1/100 0 0
+year 13 1/100 0 0
+year 14 1/100 0 0
+year 15 1/100 0 0
+year 16 1/100 0 0
+year 17 1/100 0 0
+year 18 1/100 0 0
+year 19 1/100 0 0
+year 20 1/100 0 0
+== journal sha256=449eb6b33049e3e1 код=0
+points p1 100
+points p2 0
+points p3 0
+points p4 0
+points p5 0
+payout p1 100000000000000
+payout p2 0
+payout p3 0
+payout p4 0
+payout p5 0
+supply 100000000000000 rest 0
+members none
+== members sha256=949eb28183d3063a код=0
+points B 300
+points E5 300
+points a 300
+points c_1 300
+points d-2 300
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+member B O-B 1
+member E5 O-E5 1
+member a O-a 1
+member c_1 O-c_1 1
+member d-2 O-d-2 1
+members 5 5
+capture skipped
+price 170
+state 100000000000000 0 99995000000000 0 5000000000 0 0 0 0 0
+charged 14 5 6 3
+state 100000000000000 5 99994999999986 0 5000000000 0 0 9 0 0
+charged 15 7 8 0
+state 100000000000000 12 99994999999971 0 5000000000 0 0 17 0 0
+state 100000000000000 12 99994999999971 17 5000000000 0 0 0 0 0
+state 100000000000000 12 99994999999971 0 5000000000 0 0 0 10 7
+paid validator a 70 10
+issued 70 30 70
+state 100000000000070 12 99995000000051 0 5000000000 0 0 0 0 7
+== members-operator sha256=e70ff081f4dfce8d код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+members none
+== members-unsynced sha256=d0b22dc60ad0d7e6 код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+members none
+== members-over-payout sha256=e852e9d64245768b код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+members none
+== members-small-stake sha256=acf4c1a3306dd54e код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+members none
+== launch-none sha256=564155e4c7259864 код=0
+points a 0
+points b 0
+launch none
+== launch-empty sha256=f93bdea9b27d2d21 код=0
+launch none
+== launch-zero-pool sha256=3b75421d615c65ff код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 0
+payout E5 0
+payout a 0
+payout c_1 0
+payout d-2 0
+supply 0 rest 0
+members none
+== events sha256=809aed6b9292b3c2 код=0
+state 100000 500 62924 1000 20000 7 3 8566 5000 2000
+charged 14 5 6 3
+state 100000 505 62910 1000 20000 7 3 8575 5000 2000
+charged 16 7 8 1
+state 100000 512 62894 1000 20000 7 3 8584 5000 2000
+state 100000 512 62894 1082 20000 7 3 8502 5000 2000
+charged 9 4 5 0
+state 100000 516 62885 1082 20000 7 3 8507 5000 2000
+state 100000 516 62885 1000 20000 7 3 8589 5000 2000
+state 100000 516 62885 1087 20000 7 3 8502 5000 2000
+state 100000 516 62885 9477 20000 7 3 112 5000 2000
+state 100000 516 62885 9390 20000 7 3 112 5046 2041
+state 100000 516 62885 1000 20000 7 3 112 9436 6041
+state 100000 516 62885 1000 16000 7 4003 112 9436 6041
+paid validator v1 4666 6328
+paid validator v2 2333 3164
+paid worker e1 1500 3047
+paid worker e2 750 1523
+issued 7000 3001 9249
+state 108849 116 86196 1000 16000 7 4003 2 0 1525
+paid validator z 4 0
+issued 4 3 4
+state 108853 116 86200 1000 16000 7 4003 2 0 1525
+paid worker e1 300000 1525
+issued 700000 300000 300000
+state 408853 116 387725 1000 16000 7 4003 2 0 0
+charged 1 0 1 0
+state 408853 116 387724 1000 16000 7 4003 3 0 0
+== events-alpha sha256=5588dc65d41375ee код=0
+state 100000 500 62924 1000 20000 7 3 8566 5000 2000
+charged 14 5 6 3
+state 100000 505 62910 1000 20000 7 3 8575 5000 2000
+charged 16 7 8 1
+state 100000 512 62894 1000 20000 7 3 8584 5000 2000
+state 100000 512 62894 1082 20000 7 3 8502 5000 2000
+charged 9 4 5 0
+state 100000 516 62885 1082 20000 7 3 8507 5000 2000
+state 100000 516 62885 1000 20000 7 3 8589 5000 2000
+state 100000 516 62885 1087 20000 7 3 8502 5000 2000
+state 100000 516 62885 9477 20000 7 3 112 5000 2000
+state 100000 516 62885 9390 20000 7 3 112 5087 2000
+state 100000 516 62885 1000 20000 7 3 112 13477 2000
+state 100000 516 62885 1000 16000 7 4003 112 13477 2000
+paid validator v1 0 9058
+paid validator v2 0 4529
+paid worker e1 5000 1000
+paid worker e2 2500 500
+issued 0 10001 7500
+state 107100 116 85472 1000 16000 7 4003 2 0 500
+paid validator z 0 0
+issued 0 7 0
+state 107100 116 85472 1000 16000 7 4003 2 0 500
+paid worker e1 1000000 500
+issued 0 1000000 1000000
+state 1107100 116 1085972 1000 16000 7 4003 2 0 0
+charged 1 0 1 0
+state 1107100 116 1085971 1000 16000 7 4003 3 0 0
+== no-parts sha256=0ae0b59f4082df97 код=0
+== comments sha256=265bac3b7dcf1895 код=0
+== price-zero sha256=94f7d764d86da68c код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+member B O-B 1
+member E5 O-E5 1
+member a O-a 1
+member c_1 O-c_1 1
+member d-2 O-d-2 1
+members 5 5
+capture skipped
+price 0
+== quota-big sha256=c36833cd21dd6516 код=1
+refused 12 OVERFLOW quota
+== quota-big-year1 sha256=011ee0391b885ffc код=0
+quota 1 1 365 50
+== edge-objection-limit sha256=e740760801a3d760 код=0
+points K 0
+points L 100
+payout K 0
+payout L 100000000000000
+supply 100000000000000 rest 0
+members none
+== edge-void-from-last sha256=b856cd9a573163d1 код=0
+points K 600
+points L 100
+payout K 85714285714285
+payout L 14285714285714
+supply 99999999999999 rest 1
+members none
+== edge-objector-without-points sha256=88faa15b1cf93ad7 код=0
+points M 0
+points N 100
+payout M 0
+payout N 100000000000000
+supply 100000000000000 rest 0
+members none
+== edge-first-stake-wins sha256=264c31693af9ce99 код=0
+points a 100
+points b 100
+points c 100
+points d 100
+points e 100
+points f 100
+payout a 16666666666666
+payout b 16666666666666
+payout c 16666666666666
+payout d 16666666666666
+payout e 16666666666666
+payout f 16666666666666
+supply 99999999999996 rest 4
+member b O-b 1
+member c O-c 1
+member d O-d 1
+member e O-e 1
+member f O-f 1
+members 5 5
+capture skipped
+price 170
+== edge-stake-is-payout sha256=d23805e535f00dc1 код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+member B O-B 20000
+member E5 O-E5 20000
+member a O-a 20000
+member c_1 O-c_1 20000
+member d-2 O-d-2 20000
+members 5 100000
+capture skipped
+price 170
+== edge-charge-and-seize-all sha256=7ced571e0a1dcb53 код=0
+state 100 0 60 0 40 0 0 0 0 0
+charged 60 30 30 0
+state 100 30 0 0 40 0 0 30 0 0
+state 100 30 0 0 0 0 40 30 0 0
+== edge-burned-all sha256=c07049c764968b28 код=0
+burned 0
+== edge-quota-mid-year sha256=4662f39daa9d6cf2 код=0
+quota 1 100 200 1383561643836
+== edge-share-no-orders sha256=be842107b3e2d46a код=0
+share 0/1
+== edge-year-at-max sha256=8f8fc73577eb34ea код=0
+year 1 1/20 5 105
+year 2 17/400 4 109
+year 3 289/8000 3 112
+year 4 4913/160000 3 115
+year 5 83521/3200000 3 118
+year 6 1419857/64000000 2 120
+year 7 24137569/1280000000 2 122
+year 8 410338673/25600000000 1 123
+year 9 6975757441/512000000000 1 124
+year 10 118587876497/10240000000000 1 125
+year 11 1/100 1 126
+year 12 1/100 1 127
+year 13 1/100 1 128
+year 14 1/100 1 129
+year 15 1/100 1 130
+year 16 1/100 1 131
+year 17 1/100 1 132
+year 18 1/100 1 133
+year 19 1/100 1 134
+year 20 1/100 1 135
+== refused-read-first sha256=d007471d2131f2de код=1
+refused 14 FORM ?
+== refused-empty-space sha256=12ba73f15dd36c0f код=1
+refused 12 FORM ?
+== refused-double-space sha256=b97e17d472ac9ec0 код=1
+refused 12 FORM share
+== refused-trailing-space sha256=9c9f5b51d26b5b08 код=1
+refused 12 FORM launch
+== refused-leading-space sha256=916ba81a4f12eeeb код=1
+refused 12 FORM ?
+== refused-unknown sha256=a8a0a4ab3dcce519 код=1
+refused 12 FORM ?
+== refused-end-word sha256=209c7a1b1c6145f0 код=1
+refused 12 FORM end
+== refused-no-lf sha256=77d8dbb78238e911 код=1
+refused 12 FORM launch
+== refused-no-lf-comment sha256=2683a4960bde36fe код=1
+refused 12 FORM ?
+== refused-non-ascii sha256=8ff0e29ac798e28e код=1
+refused 12 FORM ?
+== refused-non-ascii-word sha256=e060719d8accf328 код=1
+refused 12 FORM share
+== refused-crlf sha256=f82bdbc5b6ff167f код=1
+refused 12 FORM ?
+== refused-tab sha256=3e3ecddad156e269 код=1
+refused 12 FORM ?
+== refused-leading-zero sha256=5c2a8d730a9581ef код=1
+refused 12 FORM share
+== refused-19-digits sha256=cc3db1232d96b997 код=1
+refused 12 FORM share
+== refused-sign sha256=c51e5789345367b7 код=1
+refused 12 FORM share
+== refused-fields sha256=46cedd2eb115c7f9 код=1
+refused 12 FORM share
+== refused-name-long sha256=cb80fc8dde846f0c код=1
+refused 15 FORM synced
+== refused-name-char sha256=d0038747074b8059 код=1
+refused 15 FORM synced
+== refused-list-order sha256=8d0cfefb439124f4 код=1
+refused 15 FORM receipt
+== refused-list-repeat sha256=6047459777aec3ba код=1
+refused 15 FORM receipt
+== refused-list-empty sha256=3870fb56a8d78d00 код=1
+refused 15 FORM receipt
+== refused-header-2 sha256=3e100f103b0a9d4a код=1
+refused 1 FORM orvion-economy
+== refused-state-fields sha256=117117171abfe5f1 код=1
+refused 12 FORM state
+== refused-fraction-form sha256=41e60fa475da367b код=1
+refused 7 FORM profile
+== refused-profile-name sha256=8e617840b13e9064 код=1
+refused 2 FORM profile
+== refused-empty-file sha256=e3b0c44298fc1c14 код=1
+refused 1 ORDER end
+== refused-only-comment sha256=fd99dedae7c3f753 код=1
+refused 2 ORDER end
+== refused-short-profile sha256=f8a309dceb253538 код=1
+refused 3 ORDER end
+== refused-no-header sha256=80b42f47c3ce9fc1 код=1
+refused 1 ORDER profile
+== refused-profile-order sha256=8a0292b177a0fefe код=1
+refused 2 ORDER profile
+== refused-profile-11 sha256=78efd90da36cae4a код=1
+refused 12 ORDER profile
+== refused-header-twice sha256=57848e92f804d783 код=1
+refused 12 ORDER orvion-economy
+== refused-launch-twice sha256=fe49ade98f33f968 код=1
+refused 13 ORDER launch
+== refused-class-after-receipt sha256=bb9895933c866e75 код=1
+refused 15 ORDER class
+== refused-class-outside sha256=388ae1a4fb0268ad код=1
+refused 12 ORDER class
+== refused-launch-after-years sha256=9ff543afe81244fc код=1
+refused 13 ORDER launch
+== refused-class-after-years sha256=e9e670489641bc54 код=1
+refused 14 ORDER class
+== refused-state-twice sha256=c788b56a59fdce76 код=1
+refused 13 ORDER state
+== refused-years-after-state sha256=a41404dabe16bab8 код=1
+refused 13 ORDER years
+== refused-accrued-late sha256=d6016df5a6f7d034 код=1
+refused 14 ORDER accrued
+== refused-charge-before-state sha256=bb6e4d44c8df90bf код=1
+refused 12 ORDER charge
+== refused-validator-alone sha256=c28f4a20d813c86f код=1
+refused 13 ORDER validator
+== refused-validator-after-worker sha256=a7c3270dbf88ec9b код=1
+refused 15 ORDER validator
+== refused-over-max sha256=360c8276f80ffc49 код=1
+refused 12 RANGE share
+== refused-pool-over-max sha256=4c86779067ad94f4 код=1
+refused 4 RANGE profile
+== refused-unit-zero sha256=53fd256fa1815bcf код=1
+refused 2 RANGE profile
+== refused-max-zero sha256=9095f15de1be67a3 код=1
+refused 3 RANGE profile
+== refused-batch-zero sha256=41214f3b1c5938a7 код=1
+refused 5 RANGE profile
+== refused-sample-zero sha256=8e3767e3b6c31054 код=1
+refused 6 RANGE profile
+== refused-sample-over sha256=4160a722974921fa код=1
+refused 6 RANGE profile
+== refused-alpha-over sha256=2bfba29cfcc62e1a код=1
+refused 7 RANGE profile
+== refused-beta-zero sha256=9c78cae2072387ab код=1
+refused 8 RANGE profile
+== refused-weight-zero sha256=164ef87d9c2039e4 код=1
+refused 9 RANGE profile
+== refused-minimum-low sha256=eb1fa94fb206c638 код=1
+refused 10 RANGE profile
+== refused-class-zero sha256=927ccdbdf5c622e5 код=1
+refused 13 RANGE class
+== refused-number-zero sha256=ca19cf6774257f87 код=1
+refused 15 RANGE receipt
+== refused-sample-short sha256=50d68fc98c8b9b73 код=1
+refused 15 RANGE receipt
+== refused-sample-dash sha256=b182415d19df6d1a код=1
+refused 15 RANGE receipt
+== refused-unit-101 sha256=628ac1892ebae05e код=1
+refused 15 RANGE receipt
+== refused-unit-0 sha256=8d34cfe49b4db478 код=1
+refused 15 RANGE receipt
+== refused-wrong-101 sha256=6bbd0822e3fb23a5 код=1
+refused 15 RANGE receipt
+== refused-objection-unit sha256=f4fad12a290ed587 код=1
+refused 15 RANGE objection
+== refused-objection-number sha256=0e73e1e03f2cde76 код=1
+refused 15 RANGE objection
+== refused-quota-zero sha256=18af582112a857c6 код=1
+refused 12 RANGE quota
+== refused-quota-7301 sha256=920d74a76dfc000b код=1
+refused 12 RANGE quota
+== refused-quota-years sha256=af0ed16b9f367b3f код=1
+refused 12 RANGE quota
+== refused-quota-reverse sha256=335e8a0e07d93bd7 код=1
+refused 12 RANGE quota
+== refused-burned-over sha256=6e7bfe6763fecb2d код=1
+refused 12 RANGE burned
+== refused-validator-zero sha256=67e328cd4e98abc9 код=1
+refused 14 RANGE validator
+== refused-worker-zero sha256=69d11d57514673c0 код=1
+refused 14 RANGE worker
+== refused-workers-over-c sha256=386487872f4aa2e6 код=1
+refused 15 RANGE worker
+== refused-worker-again-over-c sha256=454d599ac2141ed2 код=1
+refused 15 RANGE worker
+== refused-class-repeat sha256=0d3f6c6b41d784e7 код=1
+refused 14 REPEAT class
+== refused-receipt-sample sha256=93546d06e464cc5c код=1
+refused 15 REPEAT receipt
+== refused-accrued-repeat sha256=655af38abe709ba3 код=1
+refused 14 REPEAT accrued
+== refused-validator-repeat sha256=e6b420b741984c09 код=1
+refused 15 REPEAT validator
+== refused-worker-repeat sha256=9867f71c5b778fe3 код=1
+refused 15 REPEAT worker
+== refused-no-class sha256=2eb30485c6546279 код=1
+refused 13 REFERENCE receipt
+== refused-no-receipt sha256=fdc1576a6a493657 код=1
+refused 15 REFERENCE objection
+== refused-self-objection sha256=b9cada590ea4d05b код=1
+refused 15 REFERENCE objection
+== refused-years-launch sha256=9afd3c47abad7ebc код=1
+refused 12 REFERENCE years
+== refused-quota-launch sha256=a9d9348b85e01bc9 код=1
+refused 12 REFERENCE quota
+== refused-state-launch sha256=0dd695d5aff8d560 код=1
+refused 12 REFERENCE state
+== refused-collect-registry sha256=29a4435bb7d93a09 код=1
+refused 13 REFERENCE collect
+== refused-collected-registry sha256=5602f75fdbc2dcff код=1
+refused 13 REFERENCE collected
+== refused-returned-registry sha256=7190fecc03a77cf0 код=1
+refused 13 REFERENCE returned
+== refused-charge-poor sha256=7a1065e67236318a код=1
+refused 13 STATE charge
+== refused-collect-empty sha256=3d501b046b3e4430 код=1
+refused 13 STATE collect
+== refused-collect-zero sha256=09bee4d9d9365305 код=1
+refused 14 STATE collect
+== refused-collect-open sha256=03a38d98d6975c0f код=1
+refused 16 STATE collect
+== refused-collected-closed sha256=e0a4a01faf127a6e код=1
+refused 13 STATE collected
+== refused-returned-closed sha256=19df3de42bd535fb код=1
+refused 13 STATE returned
+== refused-seize-poor sha256=db1b2f1398e1bba2 код=1
+refused 13 STATE seize
+== refused-close-burn sha256=ea4dd0d33066f2e8 код=1
+refused 13 STATE close
+== refused-year-burn sha256=b5dd631e07ed1947 код=1
+refused 12 STATE years
+== refused-years-no-launch sha256=1b1dcb9404bbb2dd код=1
+refused 13 STATE years
+== refused-quota-no-launch sha256=220dc9d49ade9142 код=1
+refused 13 STATE quota
+== refused-state-no-members sha256=41c80280215dea6b код=1
+refused 13 STATE state
+== refused-state-unsafe sha256=2016294cc7923136 код=1
+refused 17 STATE state
+== refused-points-over sha256=3ecedb45bfe6436d код=1
+refused 12 OVERFLOW launch
+== refused-year-over sha256=ef0abd0218aa26ca код=1
+refused 12 OVERFLOW years
+== refused-year-over-by-1 sha256=f5ab56fdda6d1f31 код=1
+refused 12 OVERFLOW years
+== refused-weights-over sha256=76f37c6bcd370d76 код=1
+refused 13 OVERFLOW close
+== refused-close-over sha256=e5eee61b2d9b6171 код=1
+refused 13 OVERFLOW close
+== refused-sum-state sha256=16e9fedd4d706a5f код=1
+refused 12 SUM state
+== refused-sum-accrued sha256=f54f95896e5ef38f код=1
+refused 12 SUM state
+== refused-sum-burn sha256=b935e519662eeae1 код=1
+refused 12 SUM state

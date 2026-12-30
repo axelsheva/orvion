@@ -3,6 +3,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::days::Calendar;
 use crate::input::{Close, Event, Profile, REGISTRY, State};
 use crate::launch::Started;
 use crate::{Code, Refusal, within};
@@ -10,9 +11,10 @@ use crate::{Code, Refusal, within};
 /// Остаток базы и надбавка. По одной сумме их не разделить.
 type Fee = (u128, u128);
 
-#[derive(Default)]
-struct Books<'a> {
-    supply: u128,
+#[derive(Clone, Default)]
+pub(crate) struct Books<'a> {
+    pub(crate) calendar: Option<Calendar<'a>>,
+    pub(crate) supply: u128,
     /// Сжигание, которое ещё не вошло в закрытие.
     burned: u128,
     free: u128,
@@ -22,9 +24,9 @@ struct Books<'a> {
     seized: u128,
     validators: u128,
     work: u128,
-    accrued: BTreeMap<&'a str, Fee>,
+    pub(crate) accrued: BTreeMap<&'a str, Fee>,
     /// Открытые сборы. Их деньги уже стоят в `bound`.
-    open: BTreeMap<&'a str, Fee>,
+    pub(crate) open: BTreeMap<&'a str, Fee>,
 }
 
 pub fn run<'a>(
@@ -51,6 +53,9 @@ pub fn run<'a>(
             Event::Returned(committee) => ("returned", books.returned(committee)),
             Event::Seize(amount) => ("seize", books.seize(*amount)),
             Event::Close(close) => ("close", books.close(profile, close)),
+            Event::Block(block) => ("block", books.block(profile, block)),
+            Event::Seal(committee, time, report) => ("seal", books.seal(committee, *time, *report)),
+            Event::Boundary(from, to) => ("boundary", books.boundary(from, to)),
         };
         let refuse = |code| Refusal {
             line: *line,
@@ -106,6 +111,7 @@ impl<'a> Books<'a> {
             books.stake = started.stakes;
             books.free = books.supply - books.stake;
         }
+        books.calendar = state.calendar.clone();
         books.accrued = state
             .accrued
             .iter()
@@ -162,6 +168,7 @@ impl<'a> Books<'a> {
         let burned = base / 2;
         let rest = base - burned;
         self.burned += burned;
+        self.burn(committee, burned);
         self.accrue(committee, (rest, extra));
         Ok(format!(
             "charged {} {burned} {rest} {extra}\n",
@@ -174,7 +181,7 @@ impl<'a> Books<'a> {
         *own = (own.0 + rest, own.1 + extra);
     }
 
-    fn collect(&mut self, committee: &'a str) -> Result<String, Code> {
+    pub(crate) fn collect(&mut self, committee: &'a str) -> Result<String, Code> {
         let fee = self.accrued.get(committee).copied().unwrap_or_default();
         if fee == (0, 0) || self.open.contains_key(committee) {
             return Err(Code::State);
@@ -217,12 +224,14 @@ impl<'a> Books<'a> {
         Ok(String::new())
     }
 
-    fn close(&mut self, profile: &Profile, close: &Close) -> Result<String, Code> {
+    pub(crate) fn close(&mut self, profile: &Profile, close: &Close) -> Result<String, Code> {
         take(&mut self.burned, close.burned)?;
         take(&mut self.supply, close.burned)?;
         // Сначала своя комиссия реестра, потом раздача.
         let own = self.accrued.remove(REGISTRY).unwrap_or_default();
         self.fill(profile, own);
+        // C из списков по суткам чтение не проверяло; выплаты ниже считают с C не больше max.
+        within(close.works, profile.max)?;
 
         let validators = close.quota * profile.alpha.0 / profile.alpha.1;
         let work = close.quota - validators;
