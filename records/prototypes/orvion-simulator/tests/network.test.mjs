@@ -95,6 +95,13 @@ test(
     const next = await send(command(s, { type: 'run', plan, play: true }))
     const final = await until((s) => s.summary.complete)
     const second = await get('report/' + next.run)
+    // The report is a replay. Check each live state against that independent reconstruction.
+    assert.deepEqual(s.net, first.net)
+    assert.deepEqual(final.net, second.net)
+    assert.deepEqual(s.summary.balance, first.balance)
+    assert.deepEqual(final.summary.balance, second.balance)
+    assert.deepEqual(s.recent, first.events.slice(-60))
+    assert.deepEqual(final.recent, second.events.slice(-60))
     assert.deepEqual(first.events, second.events)
     assert.deepEqual(first.balance, second.balance)
     assert.deepEqual(first.net, second.net)

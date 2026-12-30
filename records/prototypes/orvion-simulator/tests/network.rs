@@ -337,3 +337,140 @@ fn editing_a_profile_does_not_change_work_already_under_lease() {
     assert_eq!(net.orders[0].frames[1].state, Status::Waiting);
     net.audit().unwrap();
 }
+
+#[test]
+fn the_last_frame_arriving_at_deadline_only_holds_its_frozen_rate() {
+    for scenario in [Scenario::Dispute, Scenario::Invalid, Scenario::Normal] {
+        let mut net = Experiment::new(Plan {
+            orders: 1,
+            customers: 1,
+            frames: 1,
+            nodes: 1,
+            support: 0,
+            min_rate: 150_000,
+            max_rate: 150_000,
+            deadline: 6,
+            review_pct: 100,
+            ..Plan::preset(scenario)
+        })
+        .unwrap();
+        let due = net.nodes[0].active.unwrap().due;
+        assert_eq!(due, net.orders[0].expires);
+        net.advance(due).unwrap();
+        assert_eq!(net.orders[0].checking, 1);
+        assert_eq!(net.balance().reserved, 150_000, "{scenario:?}");
+        assert_eq!(net.balance().returned, 50_000);
+        net.advance(1).unwrap();
+        assert_eq!(net.balance().returned, 50_000);
+        net.advance(12).unwrap();
+        assert_eq!(net.balance().reserved, 0);
+        assert_eq!(
+            net.balance().paid,
+            if scenario == Scenario::Invalid {
+                0
+            } else {
+                150_000
+            }
+        );
+        assert_eq!(net.balance().returned + net.balance().paid, 200_000);
+        net.audit().unwrap();
+    }
+}
+
+#[test]
+fn a_full_archive_preserves_the_source_of_repeat_and_branch() {
+    for action in [
+        Action::Branch { source: 1, time: 3 },
+        Action::Repeat { source: 1 },
+    ] {
+        let mut lab = Lab::open(None).unwrap();
+        let before = lab.net.events.clone();
+        let mut plan = Plan::preset(Scenario::Normal);
+        plan.orders = 0;
+        for id in 1..=15 {
+            let req = lab.command(
+                Role::Simulator,
+                Action::Run {
+                    plan: plan.clone(),
+                    play: false,
+                },
+                &format!("new-{id}"),
+            );
+            lab.submit(req).unwrap();
+        }
+        let copy = lab.command(Role::Simulator, action, "copy");
+        lab.submit(copy).unwrap();
+        assert_eq!(lab.record(lab.run()).unwrap().parent, Some(1));
+        assert_eq!(lab.record(1).unwrap().restore().unwrap().events, before);
+        assert!(lab.record(2).is_err());
+        assert_eq!(lab.snapshot()["history"].as_array().unwrap().len(), 15);
+    }
+}
+
+#[test]
+fn control_after_restart_has_the_same_live_events_as_an_uninterrupted_experiment() {
+    let path = std::env::temp_dir().join(format!("orvion-control-{}.json", std::process::id()));
+    let plan = Plan::preset(Scenario::Control);
+    let mut reference = Experiment::new(plan.clone()).unwrap();
+    reference.advance(plan.deadline).unwrap();
+    {
+        let mut lab = Lab::open(Some(path.clone())).unwrap();
+        let req = lab.command(Role::Simulator, Action::Run { plan, play: true }, "start");
+        lab.submit(req).unwrap();
+        lab.tick(10).unwrap();
+        assert!(lab.net.nodes.iter().any(|n| n.active.is_some()));
+        assert!(lab.net.balance().reserved > 0);
+    }
+    {
+        let mut lab = Lab::open(Some(path.clone())).unwrap();
+        assert_eq!(lab.net.time, 10);
+        let resume = lab.command(Role::Simulator, Action::Play, "resume");
+        lab.submit(resume).unwrap();
+        for _ in 0..200 {
+            if !lab.playing() {
+                break;
+            }
+            lab.tick(20).unwrap();
+        }
+        assert!(lab.net.complete());
+        assert_eq!(lab.net.events, reference.events);
+        assert_eq!(lab.net.balance(), reference.balance());
+        lab.net.audit().unwrap();
+    }
+    std::fs::remove_file(&path).unwrap();
+    std::fs::remove_file(path.with_extension("json.lock")).unwrap();
+}
+
+#[test]
+fn an_invalid_verdict_after_the_deadline_releases_only_its_own_rate() {
+    let mut net = Experiment::new(Plan {
+        orders: 1,
+        customers: 1,
+        frames: 3,
+        nodes: 1,
+        support: 0,
+        min_rate: 150_000,
+        max_rate: 150_000,
+        deadline: 18,
+        review_pct: 0,
+        ..Plan::preset(Scenario::Normal)
+    })
+    .unwrap();
+    // The first lease is already fixed. The next two will fail at t=24 and t=30.
+    let mut machine = net.nodes[0].machine.clone();
+    machine.profile = Profile::Invalid;
+    net.edit(Edit::Update { node: 1, machine }).unwrap();
+    net.advance(18).unwrap();
+    assert_eq!(net.orders[0].checking, 2);
+    assert_eq!(net.balance().reserved, 300_000);
+    net.advance(6).unwrap();
+    assert_eq!(net.orders[0].checking, 1);
+    assert_eq!(net.balance().reserved, 150_000);
+    assert_eq!(net.balance().returned, 300_000);
+    net.audit().unwrap();
+    net.advance(6).unwrap();
+    assert_eq!(net.balance().returned, 450_000);
+    assert_eq!(net.balance().paid, 150_000);
+    assert_eq!(net.balance().reserved, 0);
+    net.audit().unwrap();
+}

@@ -422,7 +422,9 @@ impl Experiment {
             disputed,
         } = review;
         if invalid {
-            let order = &mut self.orders[lease.job as usize - 1];
+            let j = lease.job as usize - 1;
+            let order = &mut self.orders[j];
+            let already_stopped = self.time > order.expires;
             order.checking -= 1;
             let frame = &mut order.frames[lease.frame as usize - 1];
             if self.time >= order.expires {
@@ -441,6 +443,10 @@ impl Experiment {
                 lease.attempt,
                 0,
             );
+            // On the deadline itself stop_order will release the unclaimed amount.
+            if already_stopped {
+                self.refund(j, lease.rate);
+            }
             return Ok(());
         }
         if disputed {
@@ -486,16 +492,20 @@ impl Experiment {
         Ok(())
     }
 
-    pub(super) fn close(&mut self, j: usize, state: Stage) {
+    fn refund(&mut self, j: usize, amount: u64) {
+        if amount == 0 {
+            return;
+        }
         let o = &mut self.orders[j];
-        o.state = state;
-        let amount = o.reserved;
         self.customers[o.draft.customer as usize - 1].available += amount;
         o.returned += amount;
-        o.reserved = 0;
-        if amount > 0 {
-            self.log(Change::Refund, j as u32 + 1, 0, 0, 0, amount);
-        }
+        o.reserved -= amount;
+        self.log(Change::Refund, j as u32 + 1, 0, 0, 0, amount);
+    }
+
+    pub(super) fn close(&mut self, j: usize, state: Stage) {
+        self.orders[j].state = state;
+        self.refund(j, self.orders[j].reserved);
         self.log(Change::Finished, j as u32 + 1, 0, 0, 0, 0);
     }
 
@@ -518,12 +528,7 @@ impl Experiment {
             }
         }
         let release = order.reserved - hold;
-        if release > 0 {
-            order.reserved = hold;
-            order.returned += release;
-            self.customers[order.draft.customer as usize - 1].available += release;
-            self.log(Change::Refund, j as u32 + 1, 0, 0, 0, release);
-        }
+        self.refund(j, release);
     }
 
     // Keep submitted frames and their individual reserves until the verdict.
@@ -595,7 +600,8 @@ impl Experiment {
                 } else if o.paid == o.draft.count {
                     self.close(j, Stage::Paid);
                 } else if self.time >= o.expires {
-                    if o.leased > 0 || !o.queue.is_empty() {
+                    // The last frame can enter review on this tick with an empty queue.
+                    if self.time == o.expires {
                         self.stop_order(j);
                     }
                     if self.orders[j].checking == 0 {

@@ -191,6 +191,7 @@ impl Experiment {
             let mut leases = 0;
             let mut count = 0;
             let mut checking = 0;
+            let mut held = 0;
             let mut refunded = 0;
             for f in &o.frames {
                 match f.state {
@@ -202,7 +203,10 @@ impl Experiment {
                         due += f.rate;
                     }
                     Status::Leased => leases += 1,
-                    Status::Checking | Status::Disputed => checking += 1,
+                    Status::Checking | Status::Disputed => {
+                        checking += 1;
+                        held += f.rate;
+                    }
                     Status::Refunded => refunded += 1,
                     Status::Waiting => {}
                 }
@@ -211,6 +215,7 @@ impl Experiment {
                 || due != o.spent
                 || leases != o.leased
                 || checking != o.checking
+                || (self.time >= o.expires && o.reserved != held)
                 || refunded != o.refunded
                 || o.queue.len() as u32 + o.leased + o.checking + o.paid + o.refunded
                     != o.draft.count

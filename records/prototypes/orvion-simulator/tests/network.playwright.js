@@ -52,8 +52,24 @@ async (page) => {
     operator = await newTab(nodePath.slice(url.length))
   await all(old)
   await wait(operator, 'dialog', 'Atlas 01')
-  await click(dialog(operator), 'Закрыть окно')
-  await click(dialog(page), 'Закрыть окно')
+  // Two open editors must not overwrite one another after a live update.
+  await click(dialog(operator), 'Изменить')
+  await click(dialog(page), 'Изменить')
+  await fill(dialog(page), 'Название', 'Atlas — черновик')
+  await fill(dialog(operator), 'Ставка за кадр', 0.19)
+  await click(dialog(operator), 'Сохранить изменения')
+  await wait(operator, '.nl-node-row', '0,19')
+  await wait(page, 'dialog', 'Параметры изменились')
+  expect(await btn(dialog(page), 'Сохранить изменения').isDisabled(), 'Stale form can overwrite a newer rate')
+  await click(dialog(page), 'Загрузить актуальные параметры')
+  expect(
+    (await dialog(page).getByLabel('Ставка за кадр', { exact: false }).inputValue()) === '0.19',
+    'Stale price after reload',
+  )
+  await fill(dialog(page), 'Название', 'Atlas — тест')
+  await click(dialog(page), 'Сохранить изменения')
+  await wait(operator, '.nl-node-row', 'Atlas — тест')
+  expect((await snapshot()).net.nodes[0].rate === 190000, 'Concurrent price change was lost')
   await link(page, 'Сценарии')
   await click(page, 'Штатная работа')
   await fill(page, 'Вычислительные ноды', 2)

@@ -181,20 +181,24 @@ const defaults = {
   seconds: 3,
   rate: 150000,
 }
+const machineFields = ['name', ...Object.keys(defaults)]
+const machineOf = (node) => Object.fromEntries(machineFields.map((k) => [k, node[k]]))
+
 function NodeForm({ close, node, generate }) {
   const { send, ready, state: s } = useSim()
+  const [source, setSource] = useState(() => (node ? machineOf(node) : null))
+  const outdated = node && machineFields.some((k) => source[k] !== node[k])
   const [draft, set] = useState(() =>
     generate
       ? { count: 10, kind: 'compute', profile: 'reliable' }
-      : node
-        ? Object.fromEntries(['name', ...Object.keys(defaults)].map((k) => [k, node[k]]))
-        : { ...defaults, name: 'Orvion ' + (s.net.nodes.length + 1) },
+      : (source ?? { ...defaults, name: 'Orvion ' + (s.net.nodes.length + 1) }),
   )
   const field = (key, title, props = {}) => (
     <Field title={title} value={draft[key]} set={(x) => set({ ...draft, [key]: x })} {...props} />
   )
   const submit = async (e) => {
     e.preventDefault()
+    if (outdated) return
     const edit = generate
       ? { type: 'generate', ...draft }
       : node
@@ -215,7 +219,7 @@ function NodeForm({ close, node, generate }) {
           </button>
           <button
             className="btn primary"
-            disabled={!ready || (s.net.nodes.length >= 256 && !node)}
+            disabled={!ready || outdated || (s.net.nodes.length >= 256 && !node)}
             type="submit"
             form="machine"
           >
@@ -225,6 +229,22 @@ function NodeForm({ close, node, generate }) {
       }
     >
       <form className="nl-form" id="machine" onSubmit={submit}>
+        {outdated && (
+          <div className="nl-full nl-hint" role="alert">
+            Параметры изменились в другом окне. При загрузке вы потеряете несохранённые изменения.{' '}
+            <button
+              type="button"
+              className="nl-jump"
+              onClick={() => {
+                const current = machineOf(node)
+                setSource(current)
+                set(current)
+              }}
+            >
+              Загрузить актуальные параметры
+            </button>
+          </div>
+        )}
         {generate
           ? field('count', 'Количество', { min: 1, max: 256 - s.net.nodes.length })
           : field('name', 'Название', { type: 'text', maxLength: 64 })}
@@ -273,7 +293,7 @@ function NodeForm({ close, node, generate }) {
             />
             <p className="nl-full nl-note">
               {compute
-                ? 'Новые параметры действуют со следующей аренды.'
+                ? 'Профиль доступности действует сразу. Новая ставка и время на кадр действуют со следующей аренды.'
                 : 'В этом выпуске роль видна на карте и в списке. Работу и выплаты моделируют только вычислительные ноды.'}
             </p>
           </>

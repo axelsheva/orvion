@@ -196,8 +196,16 @@ impl Lab {
             record: self.journal.record.clone(),
             summary: self.summary(),
         };
-        self.journal.previous.push_front(previous);
-        self.journal.previous.truncate(15);
+        let history = &mut self.journal.previous;
+        history.push_front(previous);
+        if history.len() > 15 {
+            // A repeat or branch can start from the oldest run in a full archive.
+            let oldest = history
+                .iter()
+                .rposition(|past| Some(past.record.id) != record.parent)
+                .expect("at most one run is the source");
+            history.remove(oldest);
+        }
         self.net = next;
         self.journal.record = record;
         self.journal.accepted.clear();
