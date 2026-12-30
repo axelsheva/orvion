@@ -17,7 +17,7 @@ around "до" > out/around.txt
 grep -q 'Device Location: Internal' out/around.txt || { echo "СТОП: папка не на внутреннем диске" >&2; exit 2; }
 ( while :; do echo "$(date -u +%T) $(sysctl -n vm.loadavg)"; sleep 5; done ) > out/load.txt &
 load=$!
+trap 'kill $load 2> /dev/null' EXIT
 for part in measure paced; do python3 mac.py $part; echo "код $part: $?" >> out/codes.txt; done
-kill $load
 around "после" >> out/around.txt
 cat out/codes.txt

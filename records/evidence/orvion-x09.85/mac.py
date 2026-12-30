@@ -41,21 +41,26 @@ def order(**env):
         step = f"{call} " + ("SNAPSHOT" if call == "rename" and name.startswith("snapshot-") else re.sub(r"0*(\d+)$", r"\1", name))
         if not (call == "write" and out and out[-1] == step):
             out.append(step)
-    return found["main"], found["spare"], collections.Counter((call, pathlib.Path(path).name) for call, path, *_ in trace)
+    # Следующую заготовку начинают после обеих групп смены части.
+    rows = [(line[0], pathlib.Path(line[1]).name) for line in trace]
+    begin, second = rows.index(("rename", stand.SPARE)), [i for i, row in enumerate(rows) if row == ("create", stand.SPARE)][-1]
+    later = rows[begin:second].count(("fullfsync", "boundary-b")) == 2
+    return found["main"], found["spare"], later, collections.Counter((call, pathlib.Path(path).name) for call, path, *_ in trace)
 
 
 def calls():
     stand.base()
-    found, spare, counts = order()
+    found, spare, later, counts = order()
     for step in found:
         say("  ", step)
     say("  другой поток:", *(f"{step};" for step in spare))
-    expect(spare == SPARE_ORDER, "порядок вызовов заготовки", spare)
+    expect(spare == SPARE_ORDER and later, "порядок вызовов заготовки", spare, later)
+    say("следующую заготовку начинают после группы:", later)
     expect(found == ORDER, "порядок вызовов", [pair for pair in zip(found, ORDER) if pair[0] != pair[1]][:3], len(found), len(ORDER))
     say(f"порядок: {len(found)} действий, как в ADR 0003, каждая фиксация — F_FULLFSYNC:", found == ORDER)
     for name, env in (("нет фиксации записей", {"SKIP": "records"}), ("нет фиксации каталога", {"SKIP": "dir"}), ("нет фиксации заготовки", {"SKIP": "spare"}),
                       ("fsync вместо F_FULLFSYNC", {"WEAK": 1})):
-        caught = order(**env)[:2] != (ORDER, SPARE_ORDER)
+        caught = order(**env)[:2] != (ORDER, SPARE_ORDER)  # ожидание фиксации сверяет стенд Linux: здесь трасса пишется до вызова
         expect(caught, "сверка не заметила намеренную ошибку:", name)
         say(f"намеренная ошибка «{name}»:", "поймана" if caught else "ПРОПУЩЕНА")
     # Новый журнал: каталог фиксируют в папке над ним раньше, чем в нём появятся файлы.
@@ -106,6 +111,8 @@ def calls():
                     good, late = code == 0 and "done" in text, late + 1
                 else:
                     good = code == 1 and "error" in text and not after
+                if trace[at][3] == "spare":
+                    expect(not (WORK / "j" / stand.SPARE).exists(), "недописанная заготовка держит место", call, n)
                 expect(good, "ошибка", call, name, n, code, text.strip()[-100:], after[:2])
                 verdict(f"ошибка {call} {name} {error} {n}", given + answers_of(text))
                 errors[f"{call} {NAMES[error]}"] += 1
@@ -134,7 +141,8 @@ def full():
         return state, journal("check", small / "j", answers)[1].strip().splitlines()[-1]
 
     # Часть с копией (clone): APFS пишет в неё на новое место. Снимок Time Machine не проверен, от него ждём того же.
-    # Поэтому запас внутри готовой части пропадает, и на полном диске журнал не запускается, пока место не освободят.
+    # Поэтому запас внутри готовой части пропадает, и на полном диске запуск может отказать, пока место не освободят.
+    # Место от удалённой заготовки ему иногда хватает, иногда нет: APFS отдаёт его не сразу. Данные целы в обоих случаях.
     # Снимок журнала: место кончается перед первой записью в его файл. Файл уже создан, запуск обязан его убрать.
     stand.base()
     for case, copied in (("обычная часть", False), ("часть с копией", True), ("снимок журнала", False)):
@@ -161,10 +169,10 @@ def full():
                 text = journal("write", small / "j", 2, 1000)[1]
             given += answers_of(text)
             inside, last = text.count("answer"), text.strip().splitlines()[-1]
-            expect(last.startswith("error Disk") and "StorageFull" in last and (inside == 0) == copied, case, inside, last)
+            expect(last.startswith("error Disk") and "StorageFull" in last and (inside > 0 or copied), case, inside, last)
             state, checked = check(given)
             expect(state.split()[0] == "unfinished=snapshot" or case != "снимок журнала", case, "недописанного снимка не было", state)
-            expect("StorageFull" in checked if copied else checked.startswith("ok"), case, "запуск на полном диске", state, checked)
+            expect(checked.startswith("ok") or copied and "StorageFull" in checked, case, "запуск на полном диске", state, checked)
             say(f"полный диск, {case}: принято групп {inside}, затем «{last}»; запуск на полном диске: {state}, «{checked}»")
             (small / "fill").unlink()
             state, checked = check(given)

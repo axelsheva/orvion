@@ -89,8 +89,9 @@ def strace(*options):
 
 def threads(trace):
     """Вызовы `strace -f` по потокам: главный и потоки заготовки. Вызов, который прервал чужой, склеен.
-    Ответ — строки главного, строки заготовки и правда ли, что переименование ждало фиксацию."""
-    main, spare, open_, done, waited = None, [], {}, 0, True
+    Ответ — строки главного, строки заготовки и две правды: переименование ждало конца фиксации заготовки,
+    а следующую заготовку начали после обеих групп смены части."""
+    main, spare, open_, done, waited, groups, later = None, [], {}, 0, True, None, False
     own = {}
     for line in pathlib.Path(trace).read_text(errors="replace").splitlines():
         thread, text = re.match(r"(\d+) +(.*)", line).groups()
@@ -102,13 +103,18 @@ def threads(trace):
             own.setdefault(thread, []).append(text)
             if text.startswith("rename(") and f"/{SPARE}" in text:
                 waited &= done == 1
+                groups = 0
+            if text.startswith("openat(") and f"/{SPARE}" in text and groups is not None:
+                later = groups == 2
             if text.endswith("<unfinished ...>"):
                 open_[thread] = text.removesuffix("<unfinished ...>")
                 continue
         done += thread != main and text.startswith("fsync(") and text.endswith("= 0")
+        if groups is not None and thread == main and text.startswith("fdatasync(") and "/boundary-b>" in text:
+            groups += 1
     for thread, lines in own.items():
         spare += lines if thread != main else []
-    return own[main], spare, waited
+    return own[main], spare, (waited, later)
 
 
 # Как называется действие в сверке порядка: вызов и файл.
@@ -136,8 +142,8 @@ def GROUP(part):
 def CREATE(name):
     return [f"openat {name}", f"write {name}", f"fsync {name}"]
 SPARE = "part.tmp"
-START = ["fdatasync part-2", "fdatasync boundary-a", "fdatasync boundary-b", "fsync j", *SWAPPED,
-         "write part-2", "fdatasync part-2", f"unlink {SPARE}", "fsync j"]
+START = [f"unlink {SPARE}", "fdatasync part-2", "fdatasync boundary-a", "fdatasync boundary-b", "fsync j", *SWAPPED,
+         "write part-2", "fdatasync part-2", "fsync j"]
 # Запуск, группа с новой частью и её первой группой, снимок, группа снимка, граница удаления, удаление.
 ORDER = [*START, "rename part-3", "fsync j", *GROUP(3), *GROUP(3),
          *CREATE("snapshot.tmp"), "rename SNAPSHOT", "fsync j", *GROUP(3), *COPIES, "unlink part-1", "fsync j", "fsync j"]
@@ -149,22 +155,22 @@ def order(skip=""):
     fresh()
     code, text = journal("write", WORK / "j", 1, 1, prefix=strace("-f", "-o", WORK / "trace"), SKIP=skip)
     assert code == 0, text
-    main, spare, waited = threads(WORK / "trace")
-    return [re.sub(r"^rename snapshot-\d+$", "rename SNAPSHOT", step) for step in steps(main)], steps(spare), waited
+    main, spare, times = threads(WORK / "trace")
+    return [re.sub(r"^rename snapshot-\d+$", "rename SNAPSHOT", step) for step in steps(main)], steps(spare), times
 
 
 def host():
     base()
-    found, spare, waited = order()
+    found, spare, times = order()
     for step in found:
         say("  ", step)
     say("  другой поток:", *(f"{step};" for step in spare))
-    expect(spare == SPARE_ORDER and waited, "порядок вызовов заготовки", spare, waited)
-    say("переименование начинается после конца фиксации заготовки:", waited)
+    expect(spare == SPARE_ORDER and times == (True, True), "порядок вызовов заготовки", spare, times)
+    say("переименование ждёт конца фиксации заготовки, следующую начинают после группы:", *times)
     expect(found == ORDER, "порядок вызовов", [pair for pair in zip(found, ORDER) if pair[0] != pair[1]][:3], len(found), len(ORDER))
     say(f"порядок: {len(found)} действий, как в ADR 0003:", found == ORDER)
-    for skip in ("records", "dir", "spare"):
-        caught = order(skip)[:2] != (ORDER, SPARE_ORDER)
+    for skip in ("records", "dir", "spare", "wait"):
+        caught = order(skip) != (ORDER, SPARE_ORDER, (True, True))
         expect(caught, "сверка не заметила сборку без фиксации", skip)
         say(f"намеренная ошибка «нет фиксации: {skip}» — сверка порядка:", "поймана" if caught else "ПРОПУЩЕНА")
 
@@ -193,7 +199,7 @@ def host():
     for call in ("openat", "write", "fsync"):
         given = fresh()
         code, text = journal("write", WORK / "j", 1, 1, prefix=aside(f"{call}:signal=KILL"))
-        expect("answer" not in text and "open" in text, "остановка заготовки не сработала", call, code, text)
+        expect(code == -9 and "answer" not in text, "остановка заготовки не сработала", call, code, text)
         state = verdict(f"остановка заготовки {call}", given + answers_of(text))
         states[state] = states.get(state, 0) + 1
     say("остановок в потоке заготовки:", sum(states.values()), "что застали:", states)
@@ -204,6 +210,7 @@ def host():
         lines = (WORK / "trace").read_text(errors="replace")
         expect(code == 1 and "error Disk" in text and "answer" not in text and "(INJECTED)" in lines and "rename(" not in lines,
                "ошибка заготовки", call, error, text.strip()[-100:])
+        expect(not (WORK / "j" / SPARE).exists(), "недописанная заготовка держит место", call, error)
         verdict(f"ошибка заготовки {call} {error}", given + answers_of(text))
         failed += 1
     say("ошибок в потоке заготовки, после каждой ни ответа, ни переименования:", failed)

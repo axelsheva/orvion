@@ -140,7 +140,14 @@ impl Disk for Dir {
         let path = self.path.join(name);
         // Поток не начался — файл создаст `prepared`.
         self.spare = thread::Builder::new()
-            .spawn(move || create(&path, &vec![0; size]))
+            .spawn(move || {
+                create(&path, &vec![0; size]).inspect_err(|error| {
+                    // Остаток держал бы место, которое нужно снимку и запуску. Чужой файл не трогают.
+                    if error.kind() != io::ErrorKind::AlreadyExists {
+                        let _ = fs::remove_file(&path);
+                    }
+                })
+            })
             .ok();
     }
 

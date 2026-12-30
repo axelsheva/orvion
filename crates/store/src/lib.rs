@@ -270,6 +270,11 @@ where
     /// Починка при каждом запуске: на диске может быть не то, что прочитано из кэша ОС.
     fn repair(&mut self, order: [&str; 2]) -> Result<(), Error> {
         let names = self.disk.list().map_err(Error::Unread)?;
+        // Заготовка прошлого запуска могла быть не дописана. Её удаляют первой: на полном диске починке нужно место.
+        // `clean` её не трогает: он идёт и рядом с живой.
+        if names.iter().any(|name| name == SPARE) {
+            self.disk.remove(SPARE)?;
+        }
         let end = part_name(self.boundary.end_file.get());
         self.disk.sync(&end)?;
         for name in COPIES {
@@ -300,10 +305,6 @@ where
             self.disk
                 .write(&end, tail as u64, &vec![0; self.size - tail])?;
             self.disk.sync(&end)?;
-        }
-        // Заготовка прошлого запуска могла быть не дописана. `clean` её не трогает: он идёт и рядом с живой.
-        if names.iter().any(|name| name == SPARE) {
-            self.disk.remove(SPARE)?;
         }
         self.clean()
     }

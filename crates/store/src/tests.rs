@@ -821,6 +821,7 @@ fn spare_part_of_real_files() {
         dir.prepared(SPARE, SIZE).unwrap_err().kind(),
         io::ErrorKind::AlreadyExists
     );
+    assert_eq!(fs::read(path.join(SPARE)).unwrap(), [1]);
     drop(dir);
     let journal = open().unwrap();
     assert_eq!(journal.part(), 12);

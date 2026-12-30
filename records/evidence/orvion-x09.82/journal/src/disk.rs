@@ -17,9 +17,9 @@ pub struct Faulty {
     kill_dir: Option<usize>,
     /// PAUSE=N: перед N-й фиксацией файла ждать, пока не появится файл /dev/shm/go.
     pause: Option<usize>,
-    /// SKIP=all, records, dir или spare: какие фиксации не делать.
+    /// SKIP=all, records, dir или spare: какие фиксации не делать. SKIP=wait: не ждать фиксацию заготовки.
     skip: String,
-    /// Поток, который пишет заготовку без фиксации, SKIP=spare.
+    /// Поток, который пишет заготовку неверно: SKIP=spare и SKIP=wait.
     unsynced: Option<JoinHandle<io::Result<()>>>,
     writes: usize,
     syncs: usize,
@@ -135,12 +135,26 @@ impl Disk for Faulty {
             "spare" => {
                 self.unsynced = Some(thread::spawn(move || fs::write(path, vec![0; size])));
             }
+            "wait" => {
+                self.unsynced = Some(thread::spawn(move || {
+                    let mut file = fs::File::create(path)?;
+                    file.write_all(&vec![0; size])?;
+                    file.sync_all()
+                }));
+            }
             _ => self.dir.prepare(name, size),
         }
     }
 
     fn prepared(&mut self, name: &str, size: usize) -> io::Result<()> {
         match self.unsynced.take() {
+            Some(_) if self.skip == "wait" => {
+                let file = self.path.join(name);
+                while fs::metadata(&file).map_or(0, |file| file.len()) < size as u64 {
+                    thread::yield_now();
+                }
+                Ok(())
+            }
             Some(thread) => thread.join().expect("поток заготовки"),
             None if self.skip == "all" => fs::write(self.path.join(name), vec![0; size]),
             None => self.dir.prepared(name, size),
