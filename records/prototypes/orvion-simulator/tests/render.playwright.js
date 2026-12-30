@@ -1,6 +1,8 @@
 async page => {
   // This test only runs on the ephemeral instance created by scripts/check-ui.sh.
-  const url = page.url()
+  const url = new URL(page.url()).origin + '/'
+  await page.setViewportSize({width:1360,height:900})
+  await page.goto(url + '?b101=1')
   const errors = []
   const requireTrue = (condition, message) => {
     if (!condition) throw new Error(message)
@@ -17,7 +19,7 @@ async page => {
   const app = async (role) => {
     const p = await tabs.newPage()
     observe(p)
-    await p.goto(url + role)
+    await p.goto(url + role + '?b101=1')
     return p
   }
   const button = (scope, name) => scope.getByRole('button', { name, exact: true })

@@ -5,7 +5,9 @@ const marker = document.documentElement.dataset.orvion
 const query = new URLSearchParams(location.search)
 export const native = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost'
 const local = native || location.hostname === '127.0.0.1'
-const endpoint = marker ? location.origin : 'http://127.0.0.1:5187'
+export const legacy = query.get('b101') === '1'
+export const endpoint = marker ? location.origin : 'http://127.0.0.1:5188'
+const api = endpoint + (legacy ? '/api/' : '/api/network/')
 
 export function mode(app) {
   if (!local || query.get('standalone') === '1') return null
@@ -13,8 +15,8 @@ export function mode(app) {
 }
 
 export const address = (app, page = '') =>
-  endpoint + '/' + (app === 'simulator' ? '' : app) + (page ? '#/' + page : '')
-export const standalone = (app) => (marker ? address(app) + '?standalone=1' : location.pathname)
+  endpoint + '/' + (app === 'simulator' ? '' : app) + (legacy ? '?b101=1' : '') + (page ? '#/' + page : '')
+export const standalone = (app) => (marker ? endpoint + '/' + app + '?standalone=1' : location.pathname)
 export const resultUrl = (state, file) => endpoint + '/api/results/' + state.sessionId + '/' + file
 
 // Standalone demos make no requests. The user must choose this entry point.
@@ -45,17 +47,18 @@ export function Simulator({ role, children }) {
   const [attempt, reconnect] = useState(0)
   const latest = useRef(null)
   const inflight = useRef(false)
+  const key = (s) => (legacy ? s?.sessionId : s?.workspace)
   const receive = (next, commandSession) => {
     const prior = latest.current
-    if (prior && commandSession && prior.sessionId !== commandSession) return
-    if (prior?.sessionId === next.sessionId && prior.revision > next.revision) return
-    if (prior && prior.sessionId !== next.sessionId) setError('')
+    if (prior && commandSession && key(prior) !== commandSession) return
+    if (prior && key(prior) === key(next) && prior.revision > next.revision) return
+    if (prior && (key(prior) !== key(next) || prior.run !== next.run)) setError('')
     latest.current = next
     setState(next)
   }
   useEffect(() => {
     let active = true
-    const feed = new EventSource(endpoint + '/api/events')
+    const feed = new EventSource(api + 'events')
     feed.onmessage = (message) => {
       if (!active) return
       receive(JSON.parse(message.data))
@@ -70,18 +73,20 @@ export function Simulator({ role, children }) {
     }
   }, [attempt])
   async function send(action) {
-    if (!online || inflight.current || state.sessionId !== latest.current.sessionId) return false
+    if (!online || inflight.current || key(state) !== key(latest.current) || state.run !== latest.current.run)
+      return false
     inflight.current = true
     setBusy(true)
     setError('')
     const { sessionId, revision } = state
     try {
-      const response = await fetch(endpoint + '/api/commands', {
+      const response = await fetch(api + 'commands', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          sessionId,
-          revision,
+          ...(legacy
+            ? { sessionId, revision }
+            : { workspace: state.workspace, run: state.run, version: state.version }),
           role: action === 'reset' ? 'simulator' : role,
           action,
           requestId: crypto.randomUUID(),
@@ -93,7 +98,7 @@ export function Simulator({ role, children }) {
         setError(result.message || 'Команда не прошла. Проверьте текущий этап.')
         return false
       }
-      receive(result, sessionId)
+      receive(result, key(state))
       return true
     } catch {
       setOnline(false)
@@ -106,13 +111,15 @@ export function Simulator({ role, children }) {
     }
   }
   const retry = () => reconnect((n) => n + 1)
-  const status = (online === false || error) && (
+  const status = (online === false || error || state?.error) && (
     <div className="sim-connection" role="alert">
       <WarningCircleIcon size={20} />
       <span>
-        {!online ? 'Нет связи с Orvion Simulator. Ждём подключения к ' + endpoint + '.' : error}
+        {!online
+          ? 'Нет связи с Orvion Simulator. Ждём подключения к ' + endpoint + '.'
+          : error || state?.error}
       </span>
-      {online ? (
+      {online && error ? (
         <button onClick={() => setError('')}>Закрыть</button>
       ) : (
         <button onClick={retry}>
@@ -131,7 +138,12 @@ export function Simulator({ role, children }) {
     )
   return (
     <Context.Provider value={{ state, role, ready: online && !busy, online, send, setError, status }}>
-      <div key={state.sessionId} className={'sim-run sim-' + role} data-phase={state.phase}>
+      <div
+        key={legacy ? state.sessionId : state.workspace + '-' + state.run}
+        className={'sim-run sim-' + role + (legacy ? '' : ' lab')}
+        data-phase={state.phase}
+        data-run={state.run}
+      >
         {children}
       </div>
     </Context.Provider>

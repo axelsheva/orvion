@@ -18,7 +18,7 @@ import {
   QuestionIcon,
   ClockIcon,
 } from '@phosphor-icons/react'
-import { address, native, standalone, useSim } from './session.jsx'
+import { address, native, standalone, useSim, legacy, endpoint } from './session.jsx'
 import { apps, finished, step } from './scenario.js'
 
 const icons = {
@@ -42,7 +42,7 @@ export function usePage(pages) {
   return Object.hasOwn(pages, page) ? page : Object.keys(pages)[0]
 }
 
-export function Dialog({ title, children, close, footer }) {
+export function Dialog({ title, children, close, footer, cls = '' }) {
   const { status } = useSim()
   const ref = useRef()
   const id = useId()
@@ -53,7 +53,7 @@ export function Dialog({ title, children, close, footer }) {
   }, [])
   return (
     <dialog
-      className="sr-dialog"
+      className={'sr-dialog ' + cls}
       ref={ref}
       aria-labelledby={id}
       onClick={(e) => {
@@ -133,8 +133,7 @@ export function Next({ children }) {
   const local = role === target
   let action = children
   if (!action && finished(s) && role === 'simulator') action = <Reset label="Новый запуск" />
-  if (!action && !local)
-    action = <LinkTo app={target} page={s.phase === 'paid' ? 'earnings' : undefined} />
+  if (!action && !local) action = <LinkTo app={target} page={s.phase === 'paid' ? 'earnings' : undefined} />
   return (
     <div className={'sr-next' + (finished(s) ? ' is-finished' : '')}>
       <span className="sr-symbol">
@@ -230,7 +229,7 @@ function preferredTheme() {
     return false
   }
 }
-export function Workspace({ pages, page, children }) {
+export function Workspace({ pages, page, children, toolbar }) {
   const { state: s, role, online, status } = useSim()
   const [dark, setDark] = useState(preferredTheme)
   const [info, setInfo] = useState(false)
@@ -272,7 +271,7 @@ export function Workspace({ pages, page, children }) {
       </nav>
       {!native && (
         <nav aria-label="Приложения">
-          <h2>Общий запуск</h2>
+          <h2>{legacy ? 'Общий запуск' : 'Приложения'}</h2>
           {Object.keys(apps)
             .filter((a) => a !== role)
             .map((a) => {
@@ -297,21 +296,46 @@ export function Workspace({ pages, page, children }) {
           <QuestionIcon size={19} />
           Как это работает
         </button>
+        <a
+          className="lab-mode-link"
+          href={
+            native
+              ? legacy
+                ? '?sim=1'
+                : '?sim=1&b101=1'
+              : endpoint + '/' + (role === 'simulator' ? '' : role) + (legacy ? '' : '?b101=1')
+          }
+        >
+          <FlaskIcon size={19} />
+          {legacy ? 'Сеть и сценарии' : 'Демо B101'}
+        </a>
         {role === 'simulator' ? (
-          <Reset className="sr-reset" />
+          legacy && <Reset className="sr-reset" />
         ) : (
           <a href={standalone(role)}>
             <ArrowSquareOutIcon size={19} />
             Автономное демо
           </a>
         )}
-        <div className="sr-user">
-          <b>{role === 'operator' ? 'GP' : 'NS'}</b>
-          <div>
-            {role === 'operator' ? 'Atlas и Vega' : 'Nova Studio'}
-            <small>{role === 'operator' ? 'Два исполнителя' : 'Заказчик'}</small>
+        {!legacy ? (
+          <div className="sr-user lab-user">
+            <b>
+              <PlanetIcon weight="fill" size={19} />
+            </b>
+            <div>
+              Запуск №{s.run}
+              <small>Simulator 0.2 · Мок-данные</small>
+            </div>
           </div>
-        </div>
+        ) : (
+          <div className="sr-user">
+            <b>{role === 'operator' ? 'GP' : 'NS'}</b>
+            <div>
+              {role === 'operator' ? 'Atlas и Vega' : 'Nova Studio'}
+              <small>{role === 'operator' ? 'Два исполнителя' : 'Заказчик'}</small>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   )
@@ -333,10 +357,11 @@ export function Workspace({ pages, page, children }) {
             <CaretRightIcon size={12} />
             <b>{title}</b>
           </div>
+          {toolbar}
           <div className="sr-controls">
             <button className={'sr-live' + (online ? '' : ' lost')} onClick={() => setInfo(true)}>
               <i />
-              {online ? 'Демо · На связи' : 'Связь потеряна'}
+              {online ? (legacy ? 'Демо · На связи' : 'Запуск №' + s.run + ' · На связи') : 'Связь потеряна'}
             </button>
             <button
               className="sr-tool"
@@ -354,21 +379,45 @@ export function Workspace({ pages, page, children }) {
       </div>
       {info && (
         <Dialog title="Общий запуск" close={() => setInfo(false)}>
-          <p>
-            Orvion Simulator хранит в памяти один тестовый заказ. Можно перейти между приложениями или
-            открыть их в отдельных вкладках.
-          </p>
-          <ol className="sr-how">
-            <li>В Web отправьте заказ на 100 кадров.</li>
-            <li>В Desktop подтвердите резерв.</li>
-            <li>В Operator начните рендер и выберите сценарий сбоя.</li>
-            <li>В Web проверьте кадры и завершите срок спора.</li>
-            <li>Сверьте выплаты в Operator и возврат в Desktop.</li>
-          </ol>
-          <p>
-            Все суммы и кадры условные. Симулятор не запускает Blender и не использует ключи. После
-            остановки сервера данные исчезнут.
-          </p>
+          {!legacy ? (
+            <>
+              <p>
+                Simulator 0.2 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
+                {s.run}.
+              </p>
+              <ol className="sr-how">
+                <li>Выберите готовый сценарий или создайте заказ в Web.</li>
+                <li>Подтвердите новый заказ в Desktop. Готовые сценарии уже имеют резерв.</li>
+                <li>Запустите часы в Simulator. Управляйте нодами в Operator.</li>
+                <li>Откройте историю, чтобы изучить кадр или продолжить с выбранной секунды.</li>
+                <li>Сравните запуски и сохраните результаты в JSON или CSV.</li>
+              </ol>
+              <p>
+                {s.persistent
+                  ? 'После перезапуска сервер восстановит сеть на паузе.'
+                  : 'Этот запуск хранится только в памяти процесса.'}{' '}
+                Кадры и ORV тестовые. Демо B101 использует отдельное состояние.
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                Orvion Simulator хранит в памяти один тестовый заказ. Можно перейти между приложениями или
+                открыть их в отдельных вкладках.
+              </p>
+              <ol className="sr-how">
+                <li>В Web отправьте заказ на 100 кадров.</li>
+                <li>В Desktop подтвердите резерв.</li>
+                <li>В Operator начните рендер и выберите сценарий сбоя.</li>
+                <li>В Web проверьте кадры и завершите срок спора.</li>
+                <li>Сверьте выплаты в Operator и возврат в Desktop.</li>
+              </ol>
+              <p>
+                Все суммы и кадры условные. Симулятор не запускает Blender и не использует ключи. После
+                остановки сервера данные исчезнут.
+              </p>
+            </>
+          )}
           <div className="sr-flex">
             <PlugsConnectedIcon size={17} />
             Локальный симулятор на Rust

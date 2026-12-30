@@ -1,4 +1,5 @@
 //! B101 is a local prototype. The mock contract never accesses a real wallet.
+pub mod network;
 mod results;
 pub mod service;
 use serde::{Deserialize, Serialize};
