@@ -25,8 +25,8 @@ def place(name):
 variant, folder, mode = sys.argv[1], sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else ""
 if variant not in ("wasmi", "wasmtime") or mode not in ("", "--index-only", "--list"):
     raise SystemExit(__doc__)
-with (HERE.parent / "download-list.tsv").open(encoding="utf-8", newline="") as f:
-    rows = [r for r in csv.DictReader(f, delimiter="\t") if variant in r["варианты"].split("+")]
+with (HERE.parent / f"download-list-{variant}.tsv").open(encoding="utf-8", newline="") as f:
+    rows = list(csv.DictReader(f, delimiter="\t"))
 if mode == "--list":
     for r in rows:
         print(r["пакет"], r["версия"], r["байт"], r["sha256"], sep="\t")
