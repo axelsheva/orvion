@@ -191,7 +191,7 @@ SERVICE_KINDS = (
 NEW_KEYS = {
     32: ("диапазон", record(("начало", position33))),
     33: ("операция", record(("op_id", s.op_id))),
-    34: ("запрос", s.request_key),
+    34: ("запрос", record(("запрос", s.request_key))),
     35: ("служебная", record(("seq", positive))),
 }
 new_key = variant(NEW_KEYS)
@@ -363,9 +363,9 @@ def links_hold(head, found):
                 if not inside({"код": 1, "право": value["получатель"]} if receiving else x["позиция"]):
                     return False
         if name == "запрос":
-            if value[0] == "запись" and value[1]["запись"]["содержание"][1]["запрос"] != key:
+            if value[0] == "запись" and value[1]["запись"]["содержание"][1]["запрос"] != key["запрос"]:
                 return False
-            if not inside(key["request_id"]["позиция"]):
+            if not inside(key["запрос"]["request_id"]["позиция"]):
                 return False
         if name == "служебная" and value["запись"]["seq"] != key["seq"]:
             return False
