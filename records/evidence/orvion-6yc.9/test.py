@@ -3,7 +3,7 @@
 import re
 from fractions import Fraction
 
-from cases import HEAD, REFUSALS, ROOT, T07, head
+from cases import BOUNDARIES, HEAD, REFUSALS, ROOT, T07, head
 from t07 import answer
 
 
@@ -60,6 +60,11 @@ assert k06[1:6] == [
     "issued 700 301 999",
 ]
 assert k06[6].split()[-2:] == ["1", "0"]
+# Границы: строки, посчитанные вручную по A14 и формату.
+for name, (text, wanted) in BOUNDARIES.items():
+    got = out(text)
+    assert all(line in got for line in wanted), (name, got)
+
 # Каждый случай отказа даёт свой код, и есть все восемь кодов.
 assert set(REFUSALS) == {"FORM", "ORDER", "RANGE", "REPEAT", "REFERENCE", "STATE", "OVERFLOW", "SUM"}
 for wanted, rows in REFUSALS.items():

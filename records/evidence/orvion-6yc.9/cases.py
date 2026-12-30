@@ -76,8 +76,41 @@ CASES = {
     "quota-big-year1": head(max=1000, pool=1000) + "quota 1000 1 365\n",
 }
 
-# Отказы по кодам: test.py проверяет, что вторая программа отвечает именно этим кодом.
 SMALL = dict(weight=1, minimum=1, price=1, batch=10)
+# Границы, на которые указал независимый читатель: (вход, строки ответа, посчитанные вручную).
+def receipts(*rows):
+    return HEAD + "launch\nclass a 1\nclass b 5\nclass c 7\n" + "".join(row + "\n" for row in rows)
+
+
+SIX = ["a", "b", "c", "d", "e", "f"]
+BOUNDARIES = {
+    "objection-limit": (
+        receipts("receipt K a 1 1,2 -", "receipt L a 1 1,2 5", "objection K L a 1 9", "objection K L a 1 5"),
+        ["points K 0", "points L 100"]),
+    "void-from-last": (
+        receipts("receipt K a 1 1,2 -", "receipt K b 1 1,2 -", "receipt K c 1 1,2 -", "receipt L a 1 1,2 -",
+                 "objection K L a 1 9"),
+        ["points K 600", "points L 100"]),
+    "objector-without-points": (
+        receipts("receipt M a 1 1,2 2", "receipt N a 1 1,2 7", "objection M N a 1 7"),
+        ["points M 0", "points N 100"]),
+    "first-stake-wins": (
+        HEAD + launch(SIX).replace("stake a ", "stake a 100000000000000 O-a\nstake a "),
+        ["member b O-b 1", "members 5 5"]),
+    "stake-is-payout": (
+        HEAD + launch(FIVE, stake=20000000000000),
+        ["members 5 100000"]),
+    "charge-and-seize-all": (
+        HEAD + "state 100 0 60 0 40 0 0 0 0\ncharge c 60 0\nseize 40\n",
+        ["charged 60 30 30 0", "state 100 30 0 0 40 0 0 30 0 0", "state 100 30 0 0 0 0 40 30 0 0"]),
+    "burned-all": (HEAD + "burned 5 5\n", ["burned 0"]),
+    "quota-mid-year": (HEAD + "quota 100000000000000 100 200\n", ["quota 1 100 200 1383561643836"]),
+    "share-no-orders": (HEAD + "share 0 5 5\n", ["share 0/1"]),
+    "year-at-max": (head(max=135, pool=0, unit=1, **SMALL) + "years 100 0\n", ["year 20 1/100 1 135"]),
+}
+
+
+# Отказы по кодам: test.py проверяет, что вторая программа отвечает именно этим кодом.
 BASE = HEAD + "launch\nclass cpu 1\nreceipt P1 cpu 1 1,2 -\n"
 STATE0 = HEAD + "state 1000 0 1000 0 0 0 0 0 0\n"
 REFUSALS = {
@@ -141,6 +174,7 @@ REFUSALS = {
         ("points-over", head(max=100, pool=100, unit=1, **SMALL) + "launch\nclass cpu 60\n"
          "receipt a cpu 1 1,2 -\nreceipt a cpu 2 1,2 -\n"),
         ("year-over", head(max=1000, pool=0) + "years 1000 0\n"),
+        ("year-over-by-1", head(max=134, pool=0, unit=1, **SMALL) + "years 100 0\n"),
         ("weights-over", head(max=100, pool=100, **SMALL) + "state 0 0 0 0 0 0 0 0 0\nclose 0 0 0\nvalidator a 60\nvalidator b 60\n"),
         ("close-over", head(max=1000, pool=0) + "state 1000 0 1000 0 0 0 0 0 0\nclose 10 0 0\nvalidator a 1\n"),
     ], "SUM": [
@@ -149,5 +183,6 @@ REFUSALS = {
         ("sum-burn", HEAD + "state 10 20 0 0 0 0 0 0 0\n"),
     ],
 }
+CASES.update({f"edge-{name}": text for name, (text, _) in BOUNDARIES.items()})
 CASES.update({f"refused-{name}": text for rows in REFUSALS.values() for name, text in rows})
 CASES = {name: text if isinstance(text, bytes) else text.encode() for name, text in CASES.items()}

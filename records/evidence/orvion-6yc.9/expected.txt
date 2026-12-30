@@ -409,6 +409,101 @@ price 0
 refused 12 OVERFLOW quota
 == quota-big-year1 sha256=011ee0391b885ffc код=0
 quota 1 1 365 50
+== edge-objection-limit sha256=e740760801a3d760 код=0
+points K 0
+points L 100
+payout K 0
+payout L 100000000000000
+supply 100000000000000 rest 0
+members none
+== edge-void-from-last sha256=b856cd9a573163d1 код=0
+points K 600
+points L 100
+payout K 85714285714285
+payout L 14285714285714
+supply 99999999999999 rest 1
+members none
+== edge-objector-without-points sha256=88faa15b1cf93ad7 код=0
+points M 0
+points N 100
+payout M 0
+payout N 100000000000000
+supply 100000000000000 rest 0
+members none
+== edge-first-stake-wins sha256=264c31693af9ce99 код=0
+points a 100
+points b 100
+points c 100
+points d 100
+points e 100
+points f 100
+payout a 16666666666666
+payout b 16666666666666
+payout c 16666666666666
+payout d 16666666666666
+payout e 16666666666666
+payout f 16666666666666
+supply 99999999999996 rest 4
+member b O-b 1
+member c O-c 1
+member d O-d 1
+member e O-e 1
+member f O-f 1
+members 5 5
+capture skipped
+price 170
+== edge-stake-is-payout sha256=d23805e535f00dc1 код=0
+points B 100
+points E5 100
+points a 100
+points c_1 100
+points d-2 100
+payout B 20000000000000
+payout E5 20000000000000
+payout a 20000000000000
+payout c_1 20000000000000
+payout d-2 20000000000000
+supply 100000000000000 rest 0
+member B O-B 20000
+member E5 O-E5 20000
+member a O-a 20000
+member c_1 O-c_1 20000
+member d-2 O-d-2 20000
+members 5 100000
+capture skipped
+price 170
+== edge-charge-and-seize-all sha256=7ced571e0a1dcb53 код=0
+state 100 0 60 0 40 0 0 0 0 0
+charged 60 30 30 0
+state 100 30 0 0 40 0 0 30 0 0
+state 100 30 0 0 0 0 40 30 0 0
+== edge-burned-all sha256=c07049c764968b28 код=0
+burned 0
+== edge-quota-mid-year sha256=4662f39daa9d6cf2 код=0
+quota 1 100 200 1383561643836
+== edge-share-no-orders sha256=be842107b3e2d46a код=0
+share 0/1
+== edge-year-at-max sha256=8f8fc73577eb34ea код=0
+year 1 1/20 5 105
+year 2 17/400 4 109
+year 3 289/8000 3 112
+year 4 4913/160000 3 115
+year 5 83521/3200000 3 118
+year 6 1419857/64000000 2 120
+year 7 24137569/1280000000 2 122
+year 8 410338673/25600000000 1 123
+year 9 6975757441/512000000000 1 124
+year 10 118587876497/10240000000000 1 125
+year 11 1/100 1 126
+year 12 1/100 1 127
+year 13 1/100 1 128
+year 14 1/100 1 129
+year 15 1/100 1 130
+year 16 1/100 1 131
+year 17 1/100 1 132
+year 18 1/100 1 133
+year 19 1/100 1 134
+year 20 1/100 1 135
 == refused-read-first sha256=d007471d2131f2de код=1
 refused 14 FORM ?
 == refused-empty-space sha256=12ba73f15dd36c0f код=1
@@ -612,6 +707,8 @@ refused 17 STATE state
 == refused-points-over sha256=3ecedb45bfe6436d код=1
 refused 12 OVERFLOW launch
 == refused-year-over sha256=ef0abd0218aa26ca код=1
+refused 12 OVERFLOW years
+== refused-year-over-by-1 sha256=f5ab56fdda6d1f31 код=1
 refused 12 OVERFLOW years
 == refused-weights-over sha256=76f37c6bcd370d76 код=1
 refused 13 OVERFLOW close

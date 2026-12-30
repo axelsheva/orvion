@@ -18,6 +18,16 @@
 == price-zero sha256=94f7d764d86da68c код=0 равно
 == quota-big sha256=c36833cd21dd6516 код=1 равно
 == quota-big-year1 sha256=011ee0391b885ffc код=0 равно
+== edge-objection-limit sha256=e740760801a3d760 код=0 равно
+== edge-void-from-last sha256=b856cd9a573163d1 код=0 равно
+== edge-objector-without-points sha256=88faa15b1cf93ad7 код=0 равно
+== edge-first-stake-wins sha256=264c31693af9ce99 код=0 равно
+== edge-stake-is-payout sha256=d23805e535f00dc1 код=0 равно
+== edge-charge-and-seize-all sha256=7ced571e0a1dcb53 код=0 равно
+== edge-burned-all sha256=c07049c764968b28 код=0 равно
+== edge-quota-mid-year sha256=4662f39daa9d6cf2 код=0 равно
+== edge-share-no-orders sha256=be842107b3e2d46a код=0 равно
+== edge-year-at-max sha256=8f8fc73577eb34ea код=0 равно
 == refused-read-first sha256=d007471d2131f2de код=1 равно
 == refused-empty-space sha256=12ba73f15dd36c0f код=1 равно
 == refused-double-space sha256=b97e17d472ac9ec0 код=1 равно
@@ -120,12 +130,13 @@
 == refused-state-unsafe sha256=2016294cc7923136 код=1 равно
 == refused-points-over sha256=3ecedb45bfe6436d код=1 равно
 == refused-year-over sha256=ef0abd0218aa26ca код=1 равно
+== refused-year-over-by-1 sha256=f5ab56fdda6d1f31 код=1 равно
 == refused-weights-over sha256=76f37c6bcd370d76 код=1 равно
 == refused-close-over sha256=e5eee61b2d9b6171 код=1 равно
 == refused-sum-state sha256=16e9fedd4d706a5f код=1 равно
 == refused-sum-accrued sha256=f54f95896e5ef38f код=1 равно
 == refused-sum-burn sha256=b935e519662eeae1 код=1 равно
-входов 127, различий 0
+входов 138, различий 0
 # случайные входы: python3 fuzz.py <программа читателя> 3000 7
 seed 7, входов 3000, различий 0
 FORM 729; ORDER 462; OVERFLOW 13; RANGE 209; REFERENCE 436; REPEAT 2; STATE 499; SUM 27; принят 623; строка burned 185; строка capture 36; строка charged 148; строка issued 120; строка launch 51; строка member 202; строка members 407; строка paid 230; строка payout 1879; строка points 1918; строка price 36; строка quota 253; строка share 171; строка state 529; строка supply 407; строка year 3920
