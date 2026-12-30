@@ -31,12 +31,17 @@ probe() {
   rustc -Vv; cargo -V; cc --version | sed -n 1p
 
   [ -f Cargo.lock ] || cargo generate-lockfile --offline
-  local code=0
-  echo; echo "== cargo build --locked --offline -j 2"
-  cargo build --locked --offline -j 2 || code=$?
-  echo "код $code"; echo "Cargo.lock: $(sum Cargo.lock)"
-  [ "$code" = 0 ] || return "$code"
-  echo "программа: $(sum "$CARGO_TARGET_DIR/debug/probe-${variant##*/}")"
+  local code profile release
+  # Выпускная сборка идёт по другому коду, чем отладочная, поэтому нужны обе.
+  for profile in debug release; do
+    release=; [ $profile = debug ] || release=--release
+    code=0
+    echo; echo "== cargo build $release --locked --offline -j 2"
+    cargo build $release --locked --offline -j 2 || code=$?
+    echo "код $code"; echo "Cargo.lock: $(sum Cargo.lock)"
+    [ "$code" = 0 ] || return "$code"
+    echo "программа $profile: $(sum "$CARGO_TARGET_DIR/$profile/probe-${variant##*/}")"
+  done
   cargo metadata --locked --offline --format-version 1 > "$out/metadata.json"
   python3 -I "$here/inventory.py" "$out/metadata.json" Cargo.lock > "$out/packages.tsv"
   echo "пакетов: $(($(wc -l < "$out/packages.tsv") - 1))"
