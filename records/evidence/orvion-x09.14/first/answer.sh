@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # bash answer.sh INPUT.jsonl OUTPUT.jsonl — собрать адаптер без сети и ответить на каждую строку.
 # FIRST_WORK — папка сборки (CARGO_HOME и target). Без неё — временная папка системы.
-# DEFECT=field или DEFECT=refusal — намеренная ошибка: сборка из копии в FIRST_WORK с одной изменённой строкой.
+# DEFECT=field, refusal, open или links — намеренная ошибка: сборка из копии в FIRST_WORK с одной изменённой строкой.
 set -euo pipefail
 [ $# = 2 ] || { echo "нужно: bash answer.sh INPUT.jsonl OUTPUT.jsonl" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
@@ -16,9 +16,12 @@ input=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 output=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
 adapter=$here/adapter
 if [ -n "${DEFECT:-}" ]; then
+  source=wire.rs
   case $DEFECT in
     field) old='Json::Number(self.0)' new='Json::Number(self.0 + u64::from(self.0 == 25))' ;;
     refusal) old='Err(Refusal::Extra)' new='Err(Refusal::Cut)' ;;
+    open) source=snapshot.rs old='(mut prepared, mut received) = (false, false)' new='(mut prepared, mut received) = (false, true)' ;;
+    links) source=snapshot.rs old='value.record.record.seq != key.seq' new='value.record.record.seq < key.seq' ;;
     *) echo "неизвестный DEFECT: $DEFECT" >&2; exit 2 ;;
   esac
   copy=$work/defect-$DEFECT
@@ -28,7 +31,7 @@ if [ -n "${DEFECT:-}" ]; then
   mkdir -p "$(dirname "$adapter")"
   cp -R "$root/crates" "$root/Cargo.toml" "$root/Cargo.lock" "$root/rust-toolchain.toml" "$copy/"
   cp -R "$here/adapter" "$adapter"
-  file=$copy/crates/format/src/wire.rs
+  file=$copy/crates/format/src/$source
   [ "$(grep -cF "$old" "$file")" = 1 ] || { echo "DEFECT=$DEFECT: строка не найдена ровно один раз" >&2; exit 1; }
   sed "s|$old|$new|" "$file" > "$file.new"
   mv "$file.new" "$file"
