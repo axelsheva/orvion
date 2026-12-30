@@ -1,0 +1,381 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import {
+  ArrowClockwiseIcon,
+  ArrowRightIcon,
+  ArrowSquareOutIcon,
+  CheckIcon,
+  FlaskIcon,
+  GlobeHemisphereWestIcon,
+  ListIcon,
+  MoonIcon,
+  PlanetIcon,
+  PlugsConnectedIcon,
+  SunIcon,
+  XIcon,
+  DesktopIcon,
+  GraphicsCardIcon,
+  CaretRightIcon,
+  QuestionIcon,
+  ClockIcon,
+} from '@phosphor-icons/react'
+import { address, native, standalone, useSim } from './session.jsx'
+import { apps, finished, step } from './scenario.js'
+
+const icons = {
+  simulator: FlaskIcon,
+  web: GlobeHemisphereWestIcon,
+  desktop: DesktopIcon,
+  operator: GraphicsCardIcon,
+}
+export function usePage(pages) {
+  const read = () => location.hash.replace(/^#\//, '').split('/')[0]
+  const [page, setPage] = useState(read)
+  useEffect(() => {
+    const onChange = () => {
+      setPage(read())
+      window.scrollTo(0, 0)
+      document.querySelector('.sr-main')?.focus({ preventScroll: true })
+    }
+    window.addEventListener('hashchange', onChange)
+    return () => window.removeEventListener('hashchange', onChange)
+  }, [])
+  return Object.hasOwn(pages, page) ? page : Object.keys(pages)[0]
+}
+
+export function Dialog({ title, children, close, footer }) {
+  const { status } = useSim()
+  const ref = useRef()
+  const id = useId()
+  useEffect(() => {
+    const dialog = ref.current
+    dialog.showModal()
+    return () => dialog.close()
+  }, [])
+  return (
+    <dialog
+      className="sr-dialog"
+      ref={ref}
+      aria-labelledby={id}
+      onClick={(e) => {
+        if (e.target === ref.current) close()
+      }}
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+    >
+      <section>
+        <header>
+          <h2 id={id}>{title}</h2>
+          <button className="sr-tool" aria-label="Закрыть окно" onClick={close}>
+            <XIcon size={18} />
+          </button>
+        </header>
+        <div className="sr-dialog-body">
+          {status}
+          {children}
+        </div>
+        {footer && <footer>{footer}</footer>}
+      </section>
+    </dialog>
+  )
+}
+
+export function LinkTo({ app, page, children, primary = true }) {
+  const href = address(app, page)
+  if (native && app !== 'desktop') return <span className="sr-url">В браузере · {href}</span>
+  return (
+    <a href={href} className={'btn ' + (primary ? 'primary' : '')}>
+      {children || 'Открыть ' + apps[app]}
+      <ArrowRightIcon size={16} weight="bold" />
+    </a>
+  )
+}
+
+export function Reset({ label = 'Сбросить запуск', className = 'btn' }) {
+  const { send, ready } = useSim()
+  const [show, setShow] = useState(false)
+  const close = () => setShow(false)
+  return (
+    <>
+      <button className={className} onClick={() => setShow(true)} disabled={!ready}>
+        <ArrowClockwiseIcon size={17} />
+        {label}
+      </button>
+      {show && (
+        <Dialog
+          title="Сбросить общий запуск?"
+          close={close}
+          footer={
+            <>
+              <button className="btn" onClick={close}>
+                Отмена
+              </button>
+              <button className="btn primary" disabled={!ready} onClick={() => send('reset')}>
+                Сбросить во всех приложениях
+              </button>
+            </>
+          }
+        >
+          <p>
+            Симулятор удалит заказ B101, кадры и журнал. Все три приложения вернут начальные балансы.
+            Скачанные файлы сохранятся.
+          </p>
+        </Dialog>
+      )}
+    </>
+  )
+}
+
+export function Next({ children }) {
+  const { role, state: s } = useSim()
+  const { target, title, body } = step(s)
+  const local = role === target
+  let action = children
+  if (!action && finished(s) && role === 'simulator') action = <Reset label="Новый запуск" />
+  if (!action && !local)
+    action = <LinkTo app={target} page={s.phase === 'paid' ? 'earnings' : undefined} />
+  return (
+    <div className={'sr-next' + (finished(s) ? ' is-finished' : '')}>
+      <span className="sr-symbol">
+        {finished(s) ? (
+          <CheckIcon size={21} weight="bold" />
+        ) : local ? (
+          <ClockIcon size={20} />
+        ) : (
+          <ArrowRightIcon size={20} />
+        )}
+      </span>
+      <div>
+        <strong>{title}</strong>
+        <p>{body}</p>
+      </div>
+      {action && <div className="sr-actions">{action}</div>}
+    </div>
+  )
+}
+export function Header({ title, subtitle, children }) {
+  return (
+    <div className="sr-heading">
+      <div>
+        <h1>{title}</h1>
+        {subtitle && <p>{subtitle}</p>}
+      </div>
+      {children && <div className="sr-actions">{children}</div>}
+    </div>
+  )
+}
+export function Card({ title, extra, children, cls = '' }) {
+  return (
+    <section className={'sr-card ' + cls}>
+      {title && (
+        <header>
+          <h2>{title}</h2>
+          {extra}
+        </header>
+      )}
+      {children}
+    </section>
+  )
+}
+export function Badge({ children, tone = 'blue' }) {
+  return <span className={'sr-badge tone-' + tone}>{children}</span>
+}
+
+export function Phase() {
+  const { state: s } = useSim()
+  return (
+    <Badge
+      tone={
+        s.phase === 'paid'
+          ? 'green'
+          : ['idle', 'cancelled', 'declined'].includes(s.phase)
+            ? 'grey'
+            : ['offline', 'disputed', 'checking', 'checkpoint', 'approval'].includes(s.phase)
+              ? 'orange'
+              : 'blue'
+      }
+    >
+      {step(s).label}
+    </Badge>
+  )
+}
+
+export function Progress() {
+  const { state: s } = useSim()
+  const { index } = step(s)
+  const names = ['Заказ', 'Кошелёк', 'Ноды', 'Рендер', 'Проверка', 'Выплата']
+  return (
+    <ol aria-label="Этапы заказа" className="sr-steps">
+      {names.map((name, i) => {
+        const done = i < index || s.phase === 'paid'
+        return (
+          <li
+            key={name}
+            className={done ? 'done' : i === index ? 'current' : ''}
+            aria-current={i === index ? 'step' : undefined}
+          >
+            <span>{done ? <CheckIcon size={13} weight="bold" /> : i + 1}</span>
+            {name}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
+function preferredTheme() {
+  try {
+    return localStorage.getItem('orvion-simulator-theme') === 'dark'
+  } catch {
+    return false
+  }
+}
+export function Workspace({ pages, page, children }) {
+  const { state: s, role, online, status } = useSim()
+  const [dark, setDark] = useState(preferredTheme)
+  const [info, setInfo] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const title = pages[page][0]
+  useLayoutEffect(() => {
+    const theme = dark ? 'dark' : 'light'
+    document.documentElement.dataset.theme = theme
+    try {
+      localStorage.setItem('orvion-simulator-theme', theme)
+    } catch {
+      /* private browser */
+    }
+  }, [dark])
+  useEffect(() => {
+    document.title = title + ' · Orvion ' + apps[role]
+  }, [title, role])
+  const nav = (
+    <div className="sr-nav">
+      <a className="sr-brand" href={'#/' + Object.keys(pages)[0]} onClick={() => setMenu(false)}>
+        <PlanetIcon size={37} weight="fill" />
+        <span>
+          Orvion<small>{apps[role]}</small>
+        </span>
+      </a>
+      <nav aria-label="Разделы">
+        {Object.entries(pages).map(([key, [name, Icon, count]]) => (
+          <a
+            key={key}
+            href={'#/' + key}
+            aria-current={key === page ? 'page' : undefined}
+            onClick={() => setMenu(false)}
+          >
+            <Icon weight={key === page ? 'duotone' : 'regular'} size={20} />
+            {name}
+            {!!count && <b>{count}</b>}
+          </a>
+        ))}
+      </nav>
+      {!native && (
+        <nav aria-label="Приложения">
+          <h2>Общий запуск</h2>
+          {Object.keys(apps)
+            .filter((a) => a !== role)
+            .map((a) => {
+              const Icon = icons[a]
+              return (
+                <a key={a} href={address(a)}>
+                  <Icon size={20} />
+                  Orvion {apps[a]}
+                  <CaretRightIcon className="sr-end" size={13} />
+                </a>
+              )
+            })}
+        </nav>
+      )}
+      <div className="sr-nav-foot">
+        <button
+          onClick={() => {
+            setMenu(false)
+            setInfo(true)
+          }}
+        >
+          <QuestionIcon size={19} />
+          Как это работает
+        </button>
+        {role === 'simulator' ? (
+          <Reset className="sr-reset" />
+        ) : (
+          <a href={standalone(role)}>
+            <ArrowSquareOutIcon size={19} />
+            Автономное демо
+          </a>
+        )}
+        <div className="sr-user">
+          <b>{role === 'operator' ? 'GP' : 'NS'}</b>
+          <div>
+            {role === 'operator' ? 'Atlas и Vega' : 'Nova Studio'}
+            <small>{role === 'operator' ? 'Два исполнителя' : 'Заказчик'}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+  return (
+    <div className="sr-shell">
+      <aside className="sr-side">{nav}</aside>
+      {menu && (
+        <Dialog title="Меню" close={() => setMenu(false)}>
+          {nav}
+        </Dialog>
+      )}
+      <div className="sr-content">
+        <header className="sr-bar">
+          <button className="sr-tool sr-menu" aria-label="Открыть меню" onClick={() => setMenu(true)}>
+            <ListIcon size={22} />
+          </button>
+          <div className="sr-crumb">
+            <span>Orvion {apps[role]}</span>
+            <CaretRightIcon size={12} />
+            <b>{title}</b>
+          </div>
+          <div className="sr-controls">
+            <button className={'sr-live' + (online ? '' : ' lost')} onClick={() => setInfo(true)}>
+              <i />
+              {online ? 'Демо · На связи' : 'Связь потеряна'}
+            </button>
+            <button
+              className="sr-tool"
+              aria-label={dark ? 'Светлая тема' : 'Тёмная тема'}
+              onClick={() => setDark(!dark)}
+            >
+              {dark ? <SunIcon size={20} /> : <MoonIcon size={20} />}
+            </button>
+          </div>
+        </header>
+        <main className="sr-main" tabIndex={-1}>
+          {status}
+          {children}
+        </main>
+      </div>
+      {info && (
+        <Dialog title="Общий запуск" close={() => setInfo(false)}>
+          <p>
+            Orvion Simulator хранит в памяти один тестовый заказ. Можно перейти между приложениями или
+            открыть их в отдельных вкладках.
+          </p>
+          <ol className="sr-how">
+            <li>В Web отправьте заказ на 100 кадров.</li>
+            <li>В Desktop подтвердите резерв.</li>
+            <li>В Operator начните рендер и выберите сценарий сбоя.</li>
+            <li>В Web проверьте кадры и завершите срок спора.</li>
+            <li>Сверьте выплаты в Operator и возврат в Desktop.</li>
+          </ol>
+          <p>
+            Все суммы и кадры условные. Симулятор не запускает Blender и не использует ключи. После
+            остановки сервера данные исчезнут.
+          </p>
+          <div className="sr-flex">
+            <PlugsConnectedIcon size={17} />
+            Локальный симулятор на Rust
+          </div>
+          <small>Текущая версия · {s.revision}</small>
+        </Dialog>
+      )}
+    </div>
+  )
+}
