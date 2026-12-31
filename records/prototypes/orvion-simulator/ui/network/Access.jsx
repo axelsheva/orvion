@@ -166,20 +166,23 @@ function Journey({ node: n, open }) {
   const first = a.firstLease
   const paid = a.firstPaid
   const reviewed = a.firstCheck
-  const classic = first && !s.net.orders[first.job - 1]?.terms
-  const attempted = a.lastRejection || a.eligibleAt
+  const classicLease = first && !s.net.orders[first.job - 1]?.terms ? first : null
+  const admission = a.eligibleAt || classicLease
+  const refusal = a.lastRejection
   const steps = [
     ['Подключение ноды', n.gpu + ' · ' + n.vram + ' ГБ VRAM', { time: a.joined }],
     [
       'Допуск к заказу',
-      a.eligibleAt
-        ? 'Условия заказа выполнены'
-        : attempted
-          ? reasons[attempted.bid?.reason]
+      admission
+        ? a.eligibleAt
+          ? 'Условия заказа выполнены'
+          : 'Допуск подтверждён арендой'
+        : refusal
+          ? reasons[refusal.bid?.reason]
           : finishedOrders(s.net)
             ? 'Допуска к завершённым заказам нет'
             : 'Ждём подходящий заказ',
-      a.eligibleAt || (classic && first),
+      admission,
     ],
     [
       'Первая аренда',
@@ -635,8 +638,9 @@ export function FirstJob({ open }) {
   const n = nodes.find((n) => n.id === routeId(2)) || fresh[0] || (s.net.orders.length ? nodes[0] : null)
   const a = n?.access
   const manual = s.net.orders.filter((o) => o.terms && o.id > s.net.plan.orders)
+  const branchable = manual.filter((o) => o.state !== 'approval')
   const [selected, select] = useState(0)
-  const job = manual.find((o) => o.id === Number(selected)) || manual.at(-1)
+  const job = branchable.find((o) => o.id === Number(selected)) || branchable.at(-1)
   const parent = s.history.find((h) => h.id === s.summary.parent)
   const arm = role === 'simulator'
   return (
@@ -723,7 +727,7 @@ export function FirstJob({ open }) {
         n={n}
         open={open}
         setup={show}
-        canBranch={job && job.state !== 'approval'}
+        canBranch={!!job}
         canConnect={ready && !!catalog && s.net.nodes.length < 256}
       />
       {!n && (
@@ -785,20 +789,22 @@ export function FirstJob({ open }) {
             <Journey node={n} open={open} />
             <div className="fa-stack">
               <Decision n={n} key={n.id} />
-              {arm && job && job.state !== 'approval' && (
+              {arm && job && (
                 <>
-                  {manual.length > 1 && (
+                  {branchable.length > 1 && (
                     <Field
                       title="Заказ для ветки"
                       value={job.id}
-                      values={Object.fromEntries(manual.map((o) => [o.id, jobId(o.id) + ' · ' + o.title]))}
+                      values={Object.fromEntries(
+                        branchable.map((o) => [o.id, jobId(o.id) + ' · ' + o.title]),
+                      )}
                       set={select}
                     />
                   )}
                   <ChangeRule key={job.id} job={job} />
                 </>
               )}
-              {(!arm || !job || job.state === 'approval') && (
+              {(!arm || !job) && (
                 <Card title="Общий запуск" extra={<Badge tone="grey">№{s.run}</Badge>}>
                   <div className="fa-stack">
                     <div className="nl-pair">
@@ -808,7 +814,7 @@ export function FirstJob({ open }) {
                       <b>Ставка · {cash(n.rate)}</b>
                     </div>
                     <p className="mx-note">
-                      {arm && !job
+                      {arm && !manual.length
                         ? 'Ветку с новым правилом можно создать для заказа из Web. В новом опыте доступен готовый пример на 100 кадров.'
                         : 'Ставка меняется в Operator. Запросы на резерв и выплаты видны в Desktop.'}
                     </p>

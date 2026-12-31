@@ -51,8 +51,28 @@ async (page) => {
   const desktop = await tab('desktop#/first/1')
   await selected(desktop).waitFor()
   expect((await selected(desktop).inputValue()) === '1', 'Explicit node link')
+  // The server accepts GPU 31. Deliver the reply only after the next run arrived over SSE.
+  await open('first')
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  await desktop.route(
+    '**/api/network/commands',
+    async (route) => {
+      const response = await route.fetch()
+      await held
+      await route.fulfill({ response })
+    },
+    { times: 1 },
+  )
+  await click(desktop, 'Подключить GPU')
+  await click(dialog(desktop), 'Добавить ноду')
+  await wait(page, '.fa-next', 'Включите приём заказов')
   await start(false)
   await wait(desktop, '.fa-next', 'Подключите ноду')
+  release()
+  await button(desktop, 'Подключить GPU').click({ trial: true })
   expect(
     desktop.url().endsWith('#/first') && !(await selected(desktop).count()),
     'A node number from an unrelated run selected another GPU',
@@ -167,6 +187,8 @@ async (page) => {
   await click(dialog(web), 'Отправить в Desktop')
   await wait(web, 'dialog', 'Запрос отправлен')
   await click(dialog(web), 'Закрыть окно')
+  await wait(page, '.fa-next', 'B202 · нужен резерв')
+  expect(await page.locator('.fa-change-rule').filter({ hasText: 'B201' }).isVisible(), 'B202 hid B201')
   await approve('Пробный доступ', 2000)
   const tenthRow = '.fa-timeline li:last-child'
   for (const p of clients) {

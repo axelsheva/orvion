@@ -108,11 +108,14 @@ export function Simulator({ role, children }) {
       })
       const result = await response.json()
       if (!response.ok) {
-        setError(result.message || 'Команда не прошла. Проверьте текущий этап.')
+        if (key(state) === key(latest.current) && state.run === latest.current.run)
+          setError(result.message || 'Команда не прошла. Проверьте текущий этап.')
         return false
       }
       receive(result, key(state))
-      return true
+      // SSE can switch runs before this reply arrives. A newer revision in the
+      // same run is fine, but a stale action must not navigate in another run.
+      return key(result) === key(latest.current) && result.run === latest.current.run
     } catch {
       setOnline(false)
       setError('Нет ответа от симулятора. Сверьте состояние перед повтором.')

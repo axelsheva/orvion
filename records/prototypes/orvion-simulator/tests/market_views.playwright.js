@@ -129,8 +129,8 @@ async (page) => {
     await shared.close()
   }
   // Seed the isolated server through its command API. The browser then drives the transitions.
-  const startCases = async (cancel) =>
-    page.evaluate(async (cancel) => {
+  const startCases = async (mode) =>
+    page.evaluate(async (mode) => {
       let state = await (await fetch('/api/network/state')).json()
       const send = async (action) => {
         const { workspace, run, version } = state
@@ -159,20 +159,22 @@ async (page) => {
         maxRate: 180000,
         reviewPct: 100,
       })
-      Object.assign(plan.market, { invalid: 100, unstable: 0, novices: 0 })
+      if (mode === 'classic') plan.market = null
+      else Object.assign(plan.market, { invalid: 100, unstable: 0, novices: 0 })
       await send({ type: 'run', plan, play: false })
-      if (cancel) await send({ type: 'edit', edit: { type: 'cancel', job: 1 } })
+      if (mode === 'cancel') await send({ type: 'edit', edit: { type: 'cancel', job: 1 } })
       else for (let t = 0; t < 6; t++) await send({ type: 'step' })
-    }, cancel)
+      return state.net.nodes.find((n) => n.access.firstLease)?.id
+    }, mode)
   // A cancellation at time zero still has a reservation and a complete frame history.
-  await startCases(true)
+  await startCases('cancel')
   await page.goto(base + '#/auction/1/57')
   await page.getByText('Кадр без назначения', { exact: true }).first().waitFor()
   await click('Кадр в заказе')
   await page.locator('dialog .nl-frame[aria-pressed="true"]').filter({ hasText: /^57$/ }).waitFor()
   await page.keyboard.press('Escape')
   // Closing the last dispute on page two must reveal the ten remaining disputes.
-  await startCases(false)
+  await startCases('disputes')
   await page.goto(base + '#/checks')
   await click('Открытые споры')
   await page.getByText('1–10 из 11', { exact: true }).waitFor()
@@ -183,6 +185,12 @@ async (page) => {
   await page.locator('.mx-case').getByText('Нет решения', { exact: true }).first().waitFor()
   await page.locator('button.mx-check').nth(9).waitFor()
   check((await page.getByLabel('Статус проверки').inputValue()) === 'active', 'Lost dispute filter')
+  const leased = await startCases('classic')
+  check(leased, 'Classic queue did not issue a frame')
+  await page.goto(base + '#/first/' + leased)
+  const admission = page.locator('.fa-timeline li').nth(1)
+  await admission.locator('a').waitFor()
+  check((await admission.textContent()).includes('Допуск подтверждён арендой'), 'Missing classic admission')
   check(!errors.length, errors.slice(0, 4).join('\n'))
   return 'MARKET_VIEWS_UI_OK'
 }
