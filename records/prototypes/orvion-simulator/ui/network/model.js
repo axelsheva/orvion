@@ -73,6 +73,8 @@ export const eventNames = {
   cancelled: 'Заказ отменён',
   added: 'Нода добавлена',
   updated: 'Параметры ноды',
+  readinessFee: 'Пробы готовности',
+  retryFee: 'Срыв аренды',
   checkFee: 'Плата за проверку',
   panelFee: 'Плата за решение спора',
   commission: 'Комиссия',
@@ -83,7 +85,7 @@ export const eventNames = {
   reinstated: 'Апелляция принята',
   denied: 'Апелляция отклонена',
 }
-export const financial = ['reserve', 'payment', 'refund', 'closed', 'checkFee', 'panelFee', 'commission']
+export const financial = ['reserve', 'payment', 'refund', 'closed', 'readinessFee', 'retryFee', 'checkFee', 'panelFee', 'commission']
 export const unit = 1_000_000
 export const number = (n) =>
   Number(n)

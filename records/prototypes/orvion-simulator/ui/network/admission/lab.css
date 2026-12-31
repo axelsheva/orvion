@@ -1,0 +1,857 @@
+/* Admission Lab shares the clients' typography, spacing and theme tokens. */
+.lab .sr-side .sr-brand {
+  background: var(--nav);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.al-lab,
+.al-pair,
+.al-run {
+  display: grid;
+  align-items: start;
+  gap: var(--sr-gap);
+  grid-template-columns: minmax(0, 1fr);
+}
+.al-lab {
+  font-variant-numeric: tabular-nums;
+}
+.al-pair {
+  grid-template-columns: minmax(0, 1.62fr) minmax(320px, 1fr);
+  align-items: stretch;
+}
+.al-equal {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.al-run {
+  grid-template-columns: minmax(345px, 1fr) minmax(0, 1.48fr);
+}
+.al-lab p,
+.al-lab small {
+  line-height: 1.55;
+}
+.al-lab p {
+  margin: 0;
+}
+.al-lab .sr-rows {
+  margin: 6px 0;
+}
+.al-line,
+.al-legend,
+.al-foot,
+.al-steps,
+.al-inspect-info,
+.al-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.al-line,
+.al-foot {
+  justify-content: space-between;
+}
+.al-line .nl-jump {
+  margin-left: 12px;
+}
+.al-foot {
+  padding: 0 2px;
+}
+.al-foot small {
+  flex: 1 1 320px;
+}
+.al-right {
+  margin-left: auto;
+}
+.al-line .nl-jump svg {
+  width: 15px;
+  height: 15px;
+}
+.lab .al-lab .nl-jump {
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.al-note {
+  background: var(--blue-wash);
+  padding: 12px 15px;
+  border-radius: 11px;
+  font-size: 0.92rem;
+}
+.al-note > span {
+  flex: 1 1 300px;
+}
+.al-error {
+  background: var(--red-wash);
+  color: var(--red-text);
+  border-radius: 10px;
+  padding: 12px;
+}
+.al-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.al-lab .sr-card .nl-field select {
+  width: 100%;
+}
+.al-lab .sr-card > header:has(select) {
+  gap: 10px;
+}
+.al-lab .sr-card > header select {
+  max-width: min(100%, 315px);
+}
+.al-lab .al-setup fieldset,
+.al-lab fieldset.al-edit {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.al-tools {
+  min-height: 40px;
+}
+.lab .al-tools select {
+  min-width: 205px;
+}
+.al-workflow {
+  border-radius: 13px;
+  background: var(--blue-wash);
+  padding: 17px 20px;
+}
+.al-steps {
+  font-size: 0.89rem;
+  color: var(--soft);
+  margin-bottom: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--blue) 15%, transparent);
+  padding-bottom: 14px;
+}
+.al-steps > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.al-steps > div:not(:last-child) {
+  flex-grow: 1;
+}
+.al-steps > div:not(:last-child):after {
+  content: '';
+  height: 1px;
+  min-width: 7px;
+  flex: 1;
+  margin-left: 4px;
+  background: var(--control);
+}
+.al-steps > div > span {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  width: 24px;
+  height: 24px;
+  border-radius: 100%;
+  font-size: 0.83rem;
+}
+.al-steps .here {
+  color: var(--link);
+  font-weight: 620;
+}
+.al-steps .here > span {
+  color: white;
+  background: var(--primary);
+}
+.al-steps .done > span {
+  color: var(--teal-text);
+  background: var(--teal-wash);
+}
+.al-workflow .al-line > div {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.al-workflow .al-line .btn {
+  min-height: 34px;
+}
+.lab .al-rail {
+  display: flex;
+  gap: 6px;
+  margin: 14px 0 16px;
+}
+.al-rail button {
+  flex: 1;
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  display: flex;
+  gap: 6px;
+  padding: 7px 4px;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.92rem;
+  font-weight: 570;
+  color: var(--body);
+}
+.al-rail button:hover,
+.al-grid button:hover,
+.al-graph button:hover {
+  box-shadow: 0 0 0 1px var(--link);
+}
+.al-rail i {
+  display: block;
+  height: 4px;
+  border-radius: 3px;
+  background: linear-gradient(to right, var(--orange) var(--portion), var(--teal) var(--portion));
+  width: 85%;
+}
+.al-rail button[aria-pressed='true'],
+.al-topologies button[aria-pressed='true'],
+.al-graph button[aria-pressed='true'] {
+  background: var(--blue-wash);
+  border-color: var(--primary);
+  color: var(--link);
+}
+.al-round-info {
+  font-size: 0.88rem;
+  color: var(--soft);
+  gap: 8px;
+}
+.al-round-info span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.al-grid {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 5px;
+  margin: 21px 0 16px;
+}
+.al-grid button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  border-radius: 5px;
+  font-size: 0.8rem;
+  aspect-ratio: 1;
+  min-height: 24px;
+  font-weight: 540;
+}
+.al-grid button[aria-pressed='true'] {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+.al-grid .paid,
+.al-legend .paid {
+  background: color-mix(in srgb, var(--teal) 21%, var(--surface));
+  color: var(--teal-text);
+}
+.al-grid .retry,
+.al-legend .retry {
+  background: var(--purple-wash);
+  color: var(--purple-text);
+}
+.al-grid .lost,
+.al-legend .lost {
+  background: color-mix(in srgb, var(--orange) 25%, var(--surface));
+  color: var(--orange-text);
+}
+.al-grid .current,
+.al-legend .current {
+  background: var(--blue-wash);
+  color: var(--link);
+}
+.al-grid .waiting,
+.al-legend .waiting {
+  background: var(--panel, var(--base));
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--soft);
+}
+.al-legend {
+  font-size: 0.85rem;
+  color: var(--soft);
+  gap: 7px 14px;
+}
+.al-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.al-legend i,
+.al-waterfall i {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+.al-hint,
+.al-inspect-info {
+  padding: 13px 15px;
+  background: color-mix(in srgb, var(--break) 42%, var(--surface));
+  border-radius: 10px;
+  margin-top: 16px;
+  font-size: 0.92rem;
+  color: var(--soft);
+}
+.al-inspect-info {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 14px 0;
+}
+.al-inspector .mx-note {
+  margin-top: 6px;
+}
+.al-inspector > small {
+  display: block;
+  margin-top: 12px;
+}
+.al-inspector .al-line .nl-jump {
+  margin: 0;
+}
+.al-filters .nl-find {
+  flex: 1 1 200px;
+}
+.al-filters .nl-find input {
+  width: 100%;
+}
+.al-table {
+  font-size: 0.94rem;
+  margin: 14px 0 8px;
+}
+.al-table :is(button, .al-columns) {
+  align-items: center;
+  gap: 12px;
+  display: grid;
+  text-align: right;
+  grid-template-columns: minmax(154px, 1.7fr) repeat(4, minmax(80px, 1fr));
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--body);
+  background: transparent;
+}
+.al-table .al-columns {
+  color: var(--soft);
+  font-size: 0.86rem;
+  padding-top: 2px;
+}
+.al-table :is(button, .al-columns) > :first-child,
+.al-table strong {
+  text-align: left;
+}
+.al-table button:hover,
+.al-worst button:hover {
+  background: color-mix(in srgb, var(--blue-wash) 52%, var(--surface));
+}
+.al-table button[aria-pressed='true'] {
+  background: var(--blue-wash);
+  border-radius: 7px;
+  border-color: transparent;
+}
+.al-table button[aria-pressed='true'] strong {
+  color: var(--link);
+}
+.al-entries :is(button, .al-columns) {
+  grid-template-columns: 0.6fr 1.5fr 1fr 0.6fr minmax(145px, 1.3fr);
+}
+.al-entries .al-columns span:nth-child(2) {
+  text-align: left;
+}
+.al-tests :is(button, .al-columns) {
+  grid-template-columns: 1.2fr 1fr 0.65fr 1fr;
+}
+.al-table strong small {
+  display: block;
+  font-weight: 430;
+  margin-top: 4px;
+}
+.al-topologies {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.al-topologies button,
+.al-graph button,
+.al-group {
+  padding: 11px 8px;
+  border: 1px solid var(--control);
+  background: var(--surface);
+  color: var(--body);
+  font-weight: 510;
+  border-radius: 9px;
+  font-size: 0.91rem;
+}
+.al-topologies button:hover {
+  border-color: var(--primary);
+}
+.al-map {
+  margin: 20px 0 12px;
+}
+.al-graph {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(112px, 1fr) 40% minmax(112px, 1fr);
+  align-items: stretch;
+}
+.al-graph > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+}
+.al-graph svg {
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+}
+.al-graph button svg {
+  width: 15px;
+  height: 15px;
+}
+.al-graph button,
+.al-graph .al-group {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px;
+}
+.al-graph .truth {
+  background: var(--purple-wash);
+  color: var(--purple-text);
+  border-color: transparent;
+}
+.al-graph .observed {
+  background: var(--teal-wash);
+  color: var(--teal-text);
+  border-color: transparent;
+}
+.al-probe {
+  width: min(290px, 95%);
+  margin: 12px auto;
+}
+.al-probe svg {
+  width: 100%;
+  display: block;
+}
+.al-probe text {
+  fill: var(--soft);
+  text-anchor: middle;
+  font-size: 10px;
+}
+.al-probe .main {
+  font-size: 24px;
+  letter-spacing: -0.04em;
+  font-weight: 640;
+  fill: var(--ink);
+}
+.al-waterfall > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 0;
+}
+.al-waterfall i,
+.al-stackbar > span {
+  background: var(--tone);
+}
+.al-stackbar > span {
+  height: 100%;
+}
+.al-waterfall b,
+.al-total strong + strong {
+  margin-left: auto;
+}
+.al-total {
+  border-top: 1px solid var(--line);
+  margin: 8px 0;
+}
+.al-waterfall .al-stackbar {
+  height: 19px;
+  border-radius: 6px;
+  overflow: hidden;
+  gap: 0;
+  padding: 0;
+  margin: 12px 0 19px;
+  background: var(--break);
+}
+.nl-held {
+  --tone: var(--subtle);
+}
+.al-spend,
+.al-hist {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 6px;
+}
+.al-spend {
+  margin: 16px 0;
+}
+.al-spend button,
+.al-hist > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  gap: 7px;
+  flex: 1;
+  min-height: 158px;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--soft);
+  font-size: 0.79rem;
+}
+.al-spend i,
+.al-hist i {
+  display: block;
+  width: 80%;
+  max-width: 56px;
+  background: var(--blue);
+  border-radius: 5px 5px 1px 1px;
+}
+.al-spend i.refused {
+  background: var(--orange);
+}
+.al-spend button:hover i {
+  background: var(--purple);
+}
+.al-spend button span {
+  font-size: 0.79rem;
+  writing-mode: vertical-lr;
+  transform: rotate(180deg);
+}
+.al-line + .nl-bar {
+  margin-top: 8px;
+}
+.al-range {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.al-range > div {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.lab .al-range select {
+  width: 100%;
+  min-height: 34px;
+  border-radius: 8px;
+  padding: 7px;
+  border: 1px solid var(--control);
+  background: var(--surface);
+  color: var(--ink);
+}
+.al-rules {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.al-rules label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 0.91rem;
+  cursor: pointer;
+}
+.al-rules input {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--primary);
+}
+.al-spec {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+}
+.al-spec b {
+  line-height: 38px;
+}
+.al-hist {
+  gap: 3px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 4px;
+}
+.al-hist i {
+  width: 100%;
+}
+.al-hist i.full {
+  background: var(--teal);
+}
+.al-hist > div {
+  font-size: 0.82rem;
+}
+.al-hist span {
+  height: 1.3em;
+}
+.al-quant {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.al-quant > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: color-mix(in srgb, var(--break) 45%, var(--surface));
+  border-radius: 9px;
+  padding: 10px;
+}
+.al-worst {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 3px;
+}
+.al-worst button {
+  display: grid;
+  grid-template-columns: 1fr 1fr 0.6fr 20px;
+  align-items: center;
+  border: none;
+  padding: 9px 5px;
+  color: var(--soft);
+  background: transparent;
+  font-size: 0.92rem;
+  text-align: left;
+}
+.al-worst button b {
+  color: var(--link);
+}
+@media (max-width: 1310px) {
+  .al-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .al-grid button {
+    aspect-ratio: auto;
+    height: 28px;
+  }
+  .al-topologies {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .al-steps {
+    row-gap: 9px;
+  }
+}
+@media (max-width: 1120px) {
+  .al-pair,
+  .al-run {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .al-grid {
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+  }
+}
+@media (max-width: 830px) {
+  .al-grid {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  .al-grid button {
+    height: 32px;
+  }
+  .al-topologies {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .al-steps > div:not(:last-child) {
+    flex-grow: 0;
+  }
+  .al-steps > div:not(:last-child):after {
+    display: none;
+  }
+  .al-steps {
+    gap: 10px 16px;
+  }
+  .al-right {
+    margin-left: 0;
+  }
+}
+@media (max-width: 660px) {
+  .al-table .al-columns {
+    display: none;
+  }
+  .lab .al-table button {
+    display: flex;
+    flex-wrap: wrap;
+    text-align: left;
+    gap: 6px 12px;
+    padding: 12px 9px;
+  }
+  .al-table button > strong {
+    flex: 1 0 100%;
+    order: -1;
+  }
+  .al-table button > span[data-label] {
+    font-size: 0.9rem;
+  }
+  .al-table button > span[data-label]:before {
+    content: attr(data-label) ' ';
+    color: var(--soft);
+  }
+  .lab .al-rail {
+    gap: 3px;
+  }
+  .al-steps > div:not(.done, .here) {
+    display: none;
+  }
+  .al-steps > div.done {
+    font-size: 0;
+    gap: 0;
+  }
+  .al-steps {
+    gap: 7px;
+  }
+  .al-workflow {
+    padding: 13px;
+  }
+  .al-workflow .al-line .nl-jump {
+    margin-left: 0;
+  }
+  .al-graph {
+    grid-template-columns: minmax(83px, 1fr) 22% minmax(83px, 1fr);
+  }
+  .al-graph button,
+  .al-graph .al-group {
+    font-size: 0.81rem;
+  }
+  .al-graph button svg {
+    display: none;
+  }
+  .al-filters .nl-switch {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .al-filters .nl-switch button {
+    flex: auto;
+    padding: 7px;
+  }
+  .al-quant,
+  .al-rules {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .al-worst button {
+    font-size: 0.84rem;
+    grid-template-columns: 1.1fr 1fr 0.5fr 17px;
+  }
+  .al-range > div {
+    gap: 4px;
+  }
+  .al-spend {
+    gap: 3px;
+  }
+}
+@media (max-width: 460px) {
+  .al-grid {
+    gap: 3px;
+    margin: 14px 0;
+  }
+  .al-grid button {
+    height: 25px;
+    font-size: 0.73rem;
+  }
+  .al-rail button {
+    font-size: 0.8rem;
+    padding: 6px 1px;
+  }
+  .al-fields,
+  .al-rules {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab .al-tools select {
+    min-width: auto;
+  }
+  .al-steps {
+    gap: 5px;
+  }
+  .al-steps > div > span {
+    width: 18px;
+    height: 18px;
+    font-size: 0.7rem;
+  }
+  .al-steps > div.here {
+    font-size: 0.83rem;
+  }
+  .al-hist {
+    gap: 2px;
+  }
+  .al-hist span {
+    font-size: 0.72rem;
+  }
+  .al-workflow .al-line {
+    font-size: 0.93rem;
+  }
+  .al-lab .sr-badge {
+    max-width: 100%;
+    white-space: normal;
+  }
+  .al-foot {
+    gap: 12px;
+  }
+  .al-spec b {
+    line-height: 1.2;
+  }
+}
+
+.al-cohort {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 6px;
+  margin: 14px 0 18px;
+}
+.al-cohort button {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 9px 1px;
+  background: var(--base);
+  color: var(--soft);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.84rem;
+}
+.al-cohort b {
+  color: var(--teal);
+  font-size: 1.12rem;
+}
+.al-cohort button[data-missed='true'] b {
+  color: var(--orange);
+}
+.al-cohort button:hover {
+  border-color: var(--link);
+}
+.al-cohort button[aria-pressed='true'] {
+  background: var(--blue-wash);
+  color: var(--link);
+  border-color: var(--primary);
+}
+.al-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 26px;
+  margin: 8px 0;
+}
+.al-reasons button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 6px 0;
+}
+@media (max-width: 1140px) {
+  .al-cohort {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 520px) {
+  .al-cohort {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 380px) {
+  .al-cohort {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}

@@ -4,6 +4,18 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    PrepareAdmission {
+        spec: admission::Spec,
+    },
+    LabConnect,
+    LabTest,
+    LabBid {
+        rate: u64,
+    },
+    LabOrder {
+        rule: admission::Rule,
+        risk: u64,
+    },
     Connect {
         machine: Machine,
     },
@@ -89,11 +101,19 @@ impl Experiment {
     }
 
     pub fn edit(&mut self, change: Edit) -> Checked<()> {
+        if self.admission.is_some() && !matches!(change, Edit::Decline { .. } | Edit::Cancel { .. })
+        {
+            return self.edit_lab(change);
+        }
         let terms = match &change {
             Edit::Buy { terms, .. } => Some(*terms),
             _ => None,
         };
         match change {
+            Edit::PrepareAdmission { spec } => return self.prepare_lab(spec),
+            Edit::LabConnect | Edit::LabTest | Edit::LabBid { .. } | Edit::LabOrder { .. } => {
+                return Err("Сначала создайте запуск допуска.");
+            }
             Edit::Challenge { id } => self.challenge(id)?,
             Edit::Rule { id, ruling } => self.rule(id, ruling)?,
             Edit::Appeal { node } => {
@@ -260,6 +280,9 @@ impl Experiment {
     /// Reconcile individual frame records against order totals and the owners'
     /// wallets. No positive result based on conservation alone.
     pub fn audit(&self) -> Checked<()> {
+        if let Some(ref live) = self.admission {
+            live.audit(self)?;
+        }
         let b = self.balance();
         let mut credited = vec![(0u32, 0u64); self.nodes.len()];
         let mut spent = vec![0; self.customers.len()];

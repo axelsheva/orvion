@@ -401,6 +401,8 @@ pub enum Change {
     Expired,
     Late,
     Duplicate,
+    ReadinessFee,
+    RetryFee,
     CheckFee,
     PanelFee,
     Commission,

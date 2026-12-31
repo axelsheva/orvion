@@ -271,6 +271,8 @@ export function Confirm({ close, title, children, action, label, after, danger }
 }
 const eventStyle = {
   payment: [CoinsIcon, 'green'],
+  readinessFee: [GraphicsCardIcon, 'teal'],
+  retryFee: [CoinsIcon, 'orange'],
   checkFee: [ShieldCheckIcon, 'purple'],
   panelFee: [CoinsIcon, 'purple'],
   commission: [CoinsIcon, 'teal'],

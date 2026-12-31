@@ -78,14 +78,22 @@ export function Nodes({ open }) {
         title={role === 'operator' ? 'Мои ноды' : 'Ноды'}
         subtitle="Четыре роли · Задания Blender получают вычислительные ноды"
       >
-        <button className="btn" onClick={() => open('generate')}>
-          <StackPlusIcon size={18} />
-          Сгенерировать
-        </button>
-        <button className="btn primary" onClick={() => open('newNode')}>
-          <PlusIcon size={17} />
-          Добавить ноду
-        </button>
+        {s.net.admission ? (
+          <a className="btn primary" href="#/admission">
+            К условиям допуска
+          </a>
+        ) : (
+          <>
+            <button className="btn" onClick={() => open('generate')}>
+              <StackPlusIcon size={18} />
+              Сгенерировать
+            </button>
+            <button className="btn primary" onClick={() => open('newNode')}>
+              <PlusIcon size={17} />
+              Добавить ноду
+            </button>
+          </>
+        )}
       </Header>
       <KPI
         items={[
@@ -313,7 +321,7 @@ export function NodeOverlay({ type, id, open, close }) {
   const n = s.net.nodes[id - 1]
   if (type !== 'node') return <NodeForm node={n} generate={type === 'generate'} close={close} />
   const a = n.active
-  const canManage = role === 'operator' || role === 'simulator'
+  const canManage = !s.net.admission && (role === 'operator' || role === 'simulator')
   const profileDown = n.enabled && !n.online && !n.interrupted
   const change = () => send({ type: 'edit', edit: { type: 'toggle', node: n.id, enabled: !n.online } })
   return (

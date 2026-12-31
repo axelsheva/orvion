@@ -14,7 +14,7 @@ import { useSim } from '../session.jsx'
 import { Bar, Empty, EventLine, Export, Glyph, Jump, KPI, Listing, More } from './parts.jsx'
 import { OrderList } from './Orders.jsx'
 import { charges } from './trading.js'
-import { cash, pct, number, financial } from './model.js'
+import { cash, pct, number, financial, jobId } from './model.js'
 
 const extra = (orders) => orders.reduce((sum, o) => sum + charges(o), 0)
 const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0)
@@ -85,6 +85,14 @@ export function Wallet({ open }) {
   const account = customers[id - 1]
   const own = orders.filter((o) => o.customer === id)
   const pending = orders.filter((o) => o.state === 'approval').reverse()
+  const first = s.net.nodes
+    .filter(
+      (n) =>
+        n.access?.initialOk === 0 &&
+        n.access.firstPaid &&
+        orders[n.access.firstPaid.job - 1]?.customer === id,
+    )
+    .sort((a, b) => a.access.firstPaid.time - b.access.firstPaid.time || a.id - b.id)
   const balance = account.available
   return (
     <>
@@ -124,17 +132,53 @@ export function Wallet({ open }) {
               ['Доступно', cash(s.summary.balance.available)],
               ['Резерв', cash(s.summary.balance.reserved)],
               ['Исполнителям', cash(s.summary.balance.paid)],
-              ['Проверки, споры, комиссии', cash(s.summary.balance.charges || 0)],
+              [
+                s.net.admission ? 'Пробы, срывы, проверки и комиссии' : 'Проверки, споры, комиссии',
+                cash(s.summary.balance.charges || 0),
+              ],
             ]}
           />
         </Card>
       </div>
+      {!!first.length && (
+        <Card title="Первые выплаты новым нодам" extra={<small>По этому счёту в запуске</small>}>
+          <Listing items={first} limit={5}>
+            {(list) =>
+              list.map((n) => {
+                const payment = n.access.firstPaid
+                return (
+                  <button
+                    key={n.id}
+                    className="nl-earner"
+                    onClick={() => open('order', payment.job, payment.frame)}
+                  >
+                    <span>
+                      <b>{n.name}</b>
+                      <small>
+                        {jobId(payment.job)} · кадр {payment.frame}
+                      </small>
+                    </span>
+                    <span>Попытка {payment.attempt}</span>
+                    <strong>{cash(payment.amount)}</strong>
+                    <CaretRightIcon size={14} />
+                  </button>
+                )
+              })
+            }
+          </Listing>
+        </Card>
+      )}
       <Card cls="nl-data" title="Запросы всех заказчиков" extra={<More to="approvals">Все запросы</More>}>
         {pending.length ? (
           <OrderList items={pending} open={open} limit={4} />
         ) : (
           <Empty>
-            Новых запросов нет. <Jump to="web/orders">Создать заказ в Web</Jump>
+            Новых запросов нет.{' '}
+            {s.net.admission ? (
+              <More to="admission">К условиям допуска</More>
+            ) : (
+              <Jump to="web/orders">Создать заказ в Web</Jump>
+            )}
           </Empty>
         )}
       </Card>
@@ -256,6 +300,12 @@ export function Economy({ open }) {
                 'Споры · ' + number(net.stats.disputes),
                 cash(net.orders.reduce((sum, o) => sum + o.costs.panels, 0)),
               ],
+              ...(net.admission
+                ? [
+                    ['Пробы GPU', cash(net.orders[0]?.costs.readiness || 0)],
+                    ['Срывы аренды', cash(net.orders[0]?.costs.retries || 0)],
+                  ]
+                : []),
               ['Комиссии', cash(net.orders.reduce((sum, o) => sum + o.costs.fees, 0))],
             ]}
           />

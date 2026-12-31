@@ -71,7 +71,7 @@ export const ranking = (strategy) => (a, b) => {
   }
   return order || a.tie - b.tie || a.node - b.node
 }
-export const charges = (o) => o.costs.checks + o.costs.panels + o.costs.fees
+export const charges = (o) => o.costs.checks + o.costs.panels + o.costs.fees + (o.costs.readiness || 0) + (o.costs.retries || 0)
 export const overhead = (terms) => (terms ? Number(terms.check) + Number(terms.panel) + Number(terms.fee) : 0)
 export const fraction = (num, den, decimals = 1) =>
   den ? ((100 * num) / den).toLocaleString('ru-RU', { maximumFractionDigits: decimals }) + ' %' : '—'
