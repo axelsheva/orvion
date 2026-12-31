@@ -31,8 +31,14 @@ def observe(tasks):
     return [int(line) for line in run.stdout.split()]
 
 
-def series(name, rule, groups, lost=LOST, limit=None):
-    """groups: (увиденное, кандидаты, номер верного). Возвращает число верных догадок."""
+def conclusion(right, missing):
+    if missing > MOST_LOST * GROUPS:
+        return "вывода нет: пропусков больше 5 %"
+    return "связь различима" if right > LIMIT else "этим правилом не найдена"
+
+
+def series(name, rule, groups, lost=LOST):
+    """groups: (увиденное, кандидаты, номер верного). Возвращает число верных догадок и вывод."""
     tasks, truth = [], []
     for seen, candidates, right in groups:
         assert rule == "ответ" or set(seen) <= SEEN, "в наблюдении лишнее поле"
@@ -46,19 +52,22 @@ def series(name, rule, groups, lost=LOST, limit=None):
     guesses = observe(tasks)
     assert len(guesses) == len(truth) == GROUPS, "знаменатель не 1 000"
     right = sum(g == t for g, t in zip(guesses, truth))
-    # Контрольная доля: метки внутри группы переставлены случайно.
+    # Контрольная доля: метки внутри группы переставлены случайно. Около 100 у любого наблюдателя: ошибок она не ловит.
     control = sorted(sum(g == rnd.randrange(SIZE) for g in guesses) for _ in range(SHUFFLES))
     missing = sum(t["seen"] is None for t in tasks)
-    if missing > MOST_LOST * GROUPS:
-        verdict = "вывода нет: пропусков больше 5 %"
-    else:
-        verdict = "связь различима" if right > LIMIT else "этим правилом не найдена"
+    verdict = conclusion(right, missing)
     print(f"{name} | {right} | {round(statistics.mean(control))}, до {control[-1]} | {missing} | {verdict}", flush=True)
-    return right
+    return right, verdict
 
 
-def journal(rate, delay, to_all, together=False):
-    """Одна независимая группа: 10 соседних операций журнала и канал клиента одной из них."""
+def leader_of(block):
+    return block % VALIDATORS
+
+
+def journal(rate, delay, to_all, together=False, by_id=False):
+    """Одна независимая группа: 10 соседних операций журнала и канал клиента одной из них.
+
+    by_id — другое чтение очереди A14: ждали одинаковое число высот, значит порядок по op_id, то есть случайный."""
     link = lambda: delay * rnd.uniform(1 - SPREAD, 1 + SPREAD)
     span = 40 / rate
     if together:
@@ -79,15 +88,16 @@ def journal(rate, delay, to_all, together=False):
     written, waiting, block = [], ops[:], 0
     while waiting:
         block += 1
-        leader = block % VALIDATORS
+        leader = leader_of(block)
         ready = [o for o in waiting if o["arrive"][leader] < block]
-        ready.sort(key=lambda o: o["tie"] if together else o["arrive"][leader])
+        wait = (lambda o: (int(o["arrive"][leader]), o["tie"])) if by_id else lambda o: o["arrive"][leader]
+        ready.sort(key=lambda o: o["tie"] if together else wait(o))
         for rank, o in enumerate(ready[:FULL + together]):
             o.update(block=block, rank=rank, count=len(ready[:FULL + together]))
             written.append(o)
         waiting = [o for o in waiting if "block" not in o]
     if len(written) < 3 * SIZE and not together:
-        return journal(rate, delay, to_all)
+        return journal(rate, delay, to_all, by_id=by_id)
     # Цель — из середины, её место среди десяти случайно.
     target = rnd.randrange(SIZE, len(written) - SIZE) if not together else rnd.randrange(SIZE)
     start = target - rnd.randrange(SIZE) if not together else 0
@@ -100,20 +110,54 @@ def journal(rate, delay, to_all, together=False):
     return seen, shown, target - start
 
 
+# Задания с одним верным ответом у каждого правила: увиденное, кандидаты, ответ.
+EXACT = [
+    ("время", {"sent": 5.0, "delay": 1.5}, [{"block": b, "rank": 0, "count": 1} for b in (5, 6, 7, 8)], 2),
+    ("время", {"sent": 5.0, "delay": 1.5}, [{"block": 7, "rank": k, "count": 5} for k in range(5)], 2),
+    ("путь", {"entry": 2}, [{"entry": e} for e in (0, 1, 3, 2)], 3),
+    ("размер", {"packet": 90001}, [{"packet": n} for n in (90000, 90001, 90002)], 1),
+    ("длина", {"proof": 90000}, [{"proof": n} for n in (80000, 95000, 89000, 90900)], 3),
+    ("вместе", {"sent": 5.0, "delay": 1.5, "entry": 1, "packet": 9},
+     [{"block": b, "rank": 0, "count": 1, "entry": e, "packet": p} for b, e, p in ((7, 0, 9), (7, 1, 8), (9, 1, 9), (3, 1, 9))], 2),
+]
+
+
 def self_check(lengths):
     print("== Самопроверка модели и счёта")
-    groups = [({"proof": g[-1]}, [{"proof": n} for n in g[:SIZE]], rnd.randrange(SIZE)) for g in lengths]
+    answers = observe([{"rule": rule, "seen": seen, "candidates": c} for rule, seen, c, _ in EXACT])
+    wave = [journal(1, 0.1, False, True) for _ in range(GROUPS)]
+    late = [seen["sent"] - 20 for seen, _, _ in wave]
+    flat = lengths[0] * 100
     results = {
-        "случайная догадка": series("случайная догадка", "случайно", groups) <= LIMIT,
-        "всегда первая": series("всегда первая", "первая", groups) <= LIMIT,
-        "знающий ответ": series("знающий ответ", "ответ", groups, lost=0) == GROUPS,
-        "вписанная связь": series("вписанная связь", "длина", planted(groups)) > LIMIT,
-        "редкие операции": series("редкие операции, время", "время", [journal(0.02, 0.1, False) for _ in range(GROUPS)]) >= 900,
-        "одна волна": series("одна волна, порядок случаен", "время", [journal(1, 0.1, False, True) for _ in range(GROUPS)]) <= LIMIT,
+        "задания с одним ответом": answers == [right for *_, right in EXACT],
+        "пределы": [conclusion(130, 50), conclusion(131, 50), conclusion(1000, 51)]
+        == ["этим правилом не найдена", "связь различима", "вывода нет: пропусков больше 5 %"],
+        "ошибка часов": 0.2 < max(late) <= CLOCK and -CLOCK <= min(late) < -0.2,
+        "ведущий меняется": len({leader_of(b) for b in range(VALIDATORS)}) == VALIDATORS,
+        "сдвиг длины": compare("сдвиг длины на 900", flat, [n + 900 for n in flat]) == "различие есть",
+        "сдвига нет": compare("сдвига нет", flat, flat) == "различие не найдено",
+    }
+    groups = [({"proof": g[-1]}, [{"proof": n} for n in g[:SIZE]], rnd.randrange(SIZE)) for g in lengths]
+    count = lambda name, *rest, **more: series(name, *rest, **more)[0]
+    # Длина, которую задаёт владелец: проверяет, что новая операция взята у верного владельца.
+    fake = owners(lambda lines: [(88000 + int(line.split()[-1]) % 7000, 0) for line in lines])
+    # Доля пути: верный и ещё Bin(9, 1/4) кандидатов с тем же входом, около 375 с пропусками. Допуск — 4 разброса.
+    results |= {
+        "случайная догадка": count("случайная догадка", "случайно", groups) <= LIMIT,
+        "всегда первая": count("всегда первая", "первая", groups) <= LIMIT,
+        "знающий ответ": count("знающий ответ", "ответ", groups, lost=0) == GROUPS,
+        "всё пропущено": count("всё пропущено", "ответ", groups, lost=1) <= LIMIT,
+        "вписанная связь": count("вписанная связь", "длина", planted(groups)) > LIMIT,
+        "длина от владельца": count("длина от владельца", "длина", by_owner(fake)) >= 900,
+        "размер": count("размер, все разные", "размер", [({"packet": c[r]["proof"]}, [{"packet": x["proof"]} for x in c], r) for _, c, r in groups]) >= 900,
+        "путь": 314 <= count("путь", "путь", [journal(1, 0.1, False) for _ in range(GROUPS)]) <= 436,
+        "редкие операции": count("редкие операции, время", "время", [journal(0.02, 0.1, False) for _ in range(GROUPS)]) >= 900,
+        "одна волна": count("одна волна, порядок случаен", "время", wave) <= LIMIT,
     }
     bad = [name for name, good in results.items() if not good]
     if bad:
         raise SystemExit(f"самопроверка не сошлась: {bad}")
+    print(f"сошлось проверок: {len(results)}")
 
 
 def planted(groups):
@@ -167,28 +211,37 @@ def compare(name, a, b):
     p, q = (mean_hits + 1) / (rounds + 1), (shape_hits + 1) / (rounds + 1)
     verdict = "различие есть" if min(p, q) < THRESHOLD else "различие не найдено"
     print(f"{name} | {len(a)} и {len(b)} | {gap:+.0f} ± {error:.0f} | {p:.4f} | {q:.4f} | {verdict}", flush=True)
+    return verdict
 
 
-def main(program, workers):
+def owners(make):
+    """Группы вопроса о владельце: 10 прежних операций и новая у одного из десяти. make — строки в пары длин."""
     profiles = [(1 + i % 2, 10 ** (2 + 2 * (i // 2))) for i in range(SIZE)]
     lines = []
     for _ in range(GROUPS):
-        owners = [owner() for _ in range(SIZE)]
+        keys = [owner() for _ in range(SIZE)]
         target = rnd.randrange(SIZE)
         for i in [*range(SIZE), target]:
-            lines.append(f"transfer {profiles[i][0]} {profiles[i][1]} 0 {owners[i]}")
+            lines.append(f"transfer {profiles[i][0]} {profiles[i][1]} 0 {keys[i]}")
         lines.append(target)
-    made = iter(prove(program, [x for x in lines if isinstance(x, str)], workers))
+    made = iter(make([x for x in lines if isinstance(x, str)]))
     groups = []
     for target in (x for x in lines if isinstance(x, int)):
         group = [next(made) for _ in range(SIZE + 1)]
         groups.append((group, target))
-    del lines
+    return groups
+
+
+def by_owner(groups):
+    return [({"proof": g[SIZE][0]}, [{"proof": p} for p, _ in g[:SIZE]], t) for g, t in groups]
+
+
+def main(program, workers):
+    groups = owners(lambda lines: prove(program, lines, workers))
     self_check([[p for p, _ in g] for g, _ in groups])
 
     print("== Серии: верных из 1 000 | контроль | пропусков | вывод")
-    series("длина доказательства и владелец", "длина",
-           [({"proof": g[SIZE][0]}, [{"proof": p} for p, _ in g[:SIZE]], t) for g, t in groups])
+    series("длина доказательства и владелец", "длина", by_owner(groups))
     sizes = [[tls(p + o) for p, o in g[:SIZE]] for g, _ in groups]
     for name, pad in (("размер пакета", None), ("размер пакета, дополнение", 1)):
         shown = [[pad or n for n in s] for s in sizes]
@@ -207,6 +260,9 @@ def main(program, workers):
                 full = [({**s, "packet": z[r]}, [{**c, "packet": n} for c, n in zip(cs, z)], r)
                         for (s, cs, r), z in zip(flow, sizes)]
                 series(f"вместе | {title}", "вместе", full)
+    for rate in RATES:
+        series(f"время, порядок по op_id | подача одному, 100 мс, {rate} в секунду", "время",
+               [journal(rate, 0.1, False, by_id=True) for _ in range(GROUPS)])
     everything = [p for g, _ in groups for p, _ in g]
     print(f"длин доказательства: {len(set(everything))} разных на {len(everything)}, от {min(everything)} до {max(everything)}")
     del groups
@@ -260,15 +316,16 @@ def faults():
 
     first = [(s, c, 0) for s, c, _ in groups]
     kept, rnd = rnd, Still()
-    right = series("цель всегда первая и не перемешана", "первая", first)
+    right, _ = series("цель всегда первая и не перемешана", "первая", first)
     rnd = kept
     if right <= LIMIT:
         raise SystemExit("не поймано: цель всегда первая")
     print("поймано: цель всегда первая: контроль «всегда первая» больше 130")
-    if series("та же цель после перемешивания", "первая", first) > LIMIT:
+    if series("та же цель после перемешивания", "первая", first)[0] > LIMIT:
         raise SystemExit("перемешивание не помогло")
-    if series("пропусков 10 %", "длина", groups, lost=0.10) is None:
-        raise SystemExit("нет ответа")
+    if not series("пропусков 10 %", "длина", groups, lost=0.10)[1].startswith("вывода нет"):
+        raise SystemExit("не поймано: пропусков 10 %")
+    print("поймано: пропусков 10 %: вывода нет")
     print("ВСЕ ОШИБКИ ПОЙМАНЫ")
 
 
