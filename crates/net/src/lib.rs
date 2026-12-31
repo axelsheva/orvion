@@ -121,7 +121,8 @@ impl Node {
         self.tls.key()
     }
 
-    /// Новых сеансов с этим ключом не будет. Открытые закрывает вызывающий.
+    /// Новых сеансов с этим ключом не будет, и начатые открытия его не примут. Открытые сеансы закрывает
+    /// вызывающий. Отзыв он сверяет ещё раз, когда вносит сеанс в свой список: ключ могли отозвать между ними.
     pub fn revoke(&self, key: &PublicKey) {
         self.tls.revoke(key);
     }
@@ -134,8 +135,14 @@ impl Node {
     ) -> Result<Session, Closed> {
         let end = Instant::now() + OPENING;
         let _place = self.place()?;
-        let socket = TcpStream::connect_timeout(&address, OPENING).map_err(link::closed)?;
-        let session = open(socket, self.tls.client(known.as_ref())?, &self.hello, end)?;
+        let socket = TcpStream::connect_timeout(&address, OPENING).map_err(|error| {
+            if error.kind() == ErrorKind::TimedOut {
+                Closed::Late
+            } else {
+                link::closed(error)
+            }
+        })?;
+        let session = self.open(socket, self.tls.client(known.as_ref())?, end)?;
         known.get_or_insert_with(|| session.peer.clone());
         Ok(session)
     }
@@ -144,7 +151,21 @@ impl Node {
     pub fn accept(&self, socket: TcpStream) -> Result<Session, Closed> {
         let end = Instant::now() + OPENING;
         let _place = self.place()?;
-        open(socket, self.tls.server()?, &self.hello, end)
+        self.open(socket, self.tls.server()?, end)
+    }
+
+    fn open(
+        &self,
+        socket: TcpStream,
+        tls: rustls::Connection,
+        end: Instant,
+    ) -> Result<Session, Closed> {
+        let session = open(socket, tls, &self.hello, end)?;
+        // Ключ могли отозвать после рукопожатия, а сеанса у вызывающего ещё нет.
+        if self.tls.is_revoked(&session.peer) {
+            return Err(Closed::Key(KeyRefusal::Revoked));
+        }
+        Ok(session)
     }
 
     fn place(&self) -> Result<Place<'_>, Closed> {
@@ -164,6 +185,8 @@ fn open(
     end: Instant,
 ) -> Result<Session, Closed> {
     let end = Some(end);
+    // На macOS принятый сокет наследует режим слушателя, а срок здесь ждут в самом вызове.
+    socket.set_nonblocking(false).map_err(link::closed)?;
     let mut link = Link::new(socket, tls);
     link.handshake(end)?;
     let actual = tls::protection(&link.tls).ok_or(Closed::Mismatch)?;

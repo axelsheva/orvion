@@ -130,6 +130,11 @@ impl Own {
         revoked.insert(spki(key));
     }
 
+    pub fn is_revoked(&self, key: &PublicKey) -> bool {
+        let revoked = self.revoked.read().unwrap_or_else(PoisonError::into_inner);
+        revoked.contains(&spki(key))
+    }
+
     #[cfg(test)]
     pub fn settings(&self) -> String {
         let clients = self.clients.lock().unwrap();

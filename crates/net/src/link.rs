@@ -17,8 +17,10 @@ pub struct Link {
 
 pub fn closed(error: io::Error) -> Closed {
     match error.kind() {
-        ErrorKind::TimedOut | ErrorKind::WouldBlock => Closed::Late,
-        ErrorKind::ConnectionReset
+        // InvalidInput: так macOS отвечает на настройку сокета, который пир уже сбросил.
+        ErrorKind::InvalidInput
+        | ErrorKind::TimedOut
+        | ErrorKind::ConnectionReset
         | ErrorKind::ConnectionAborted
         | ErrorKind::BrokenPipe
         | ErrorKind::NotConnected => Closed::Cut,
@@ -46,11 +48,13 @@ fn left(end: Option<Instant>) -> Result<Option<Duration>, Closed> {
     }
 }
 
-/// Сигнал прервал вызов: его повторяют.
+/// Вызов прервал сигнал или вышло время ожидания: его повторяют, срок проверит [`left`].
 fn again(result: io::Result<usize>) -> Result<Option<usize>, Closed> {
     match result {
         Ok(count) => Ok(Some(count)),
-        Err(error) if error.kind() == ErrorKind::Interrupted => Ok(None),
+        Err(error) if [ErrorKind::Interrupted, ErrorKind::WouldBlock].contains(&error.kind()) => {
+            Ok(None)
+        }
         Err(error) => Err(closed(error)),
     }
 }

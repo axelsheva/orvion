@@ -3,6 +3,7 @@
 use super::*;
 use crate::greeting::{PAIRS, check, choose, hello};
 use crate::hostile::{Peer, client, private, server, weak};
+use format::Num;
 use format::net::{Agree, pieces};
 use rustls::CertificateError::{BadSignature, UnsupportedSignatureAlgorithmForPublicKeyContext};
 use rustls::crypto::aws_lc_rs as library;
@@ -125,6 +126,113 @@ fn honest_nodes_open_and_talk() {
     assert_eq!(y.receive(), Err(Closed::Cut));
 }
 
+/// Приветствие и подтверждение верного пира, готовые байты.
+fn introduction() -> Vec<u8> {
+    let hello = greet(&PAIRS);
+    let agree = Agree {
+        kind: format::net::AgreeKind::Agree,
+        chosen: hello.pairs.as_slice()[0].clone(),
+        sent: hello.pairs.clone(),
+        received: hello.pairs.clone(),
+    };
+    [format::write(&hello), format::write(&agree)]
+        .iter()
+        .flat_map(|message| pieces(Class::Hello, message).unwrap().flatten())
+        .collect()
+}
+
+/// Рукопожатие пира с узлом. Дальше пир делает что хочет.
+fn shaken(socket: TcpStream, is_client: bool) -> Link {
+    let mut link = Link::new(socket, Peer::honest(FRIEND).end(!is_client));
+    link.handshake(Some(soon())).unwrap();
+    link
+}
+
+/// Числа N1: docs/d3/a07-network.md#n1.
+#[test]
+fn limits_are_those_of_n1() {
+    assert_eq!((OPENING, OPENINGS), (Duration::from_secs(10), 16));
+}
+
+#[test]
+fn a_key_revoked_during_the_opening_gives_no_session() {
+    for is_client in [true, false] {
+        let own = node(OWN);
+        let mut known = None;
+        let (result, _link) = meet(&own, is_client, &mut known, |socket| {
+            let mut link = shaken(socket, is_client);
+            own.revoke(&node(FRIEND).key());
+            link.tls.writer().write_all(&introduction()).unwrap();
+            link.handshake(Some(soon())).unwrap();
+            link
+        });
+        assert_eq!(result.err(), Some(Closed::Key(KeyRefusal::Revoked)));
+        assert_eq!(known, None);
+    }
+}
+
+/// Пир ушёл: посреди рукопожатия, сразу после своего приветствия или прощанием TLS.
+#[test]
+fn a_peer_that_leaves_is_a_cut() {
+    let own = node(OWN);
+    let hello = format::write(&greet(&PAIRS));
+    for is_client in [true, false] {
+        let (result, ()) = meet(&own, is_client, &mut None, |mut socket| {
+            if is_client {
+                // Узел начал рукопожатие, ответа не будет.
+                assert!(socket.read(&mut [0; 100]).unwrap() > 0);
+            } else {
+                let mut first = Vec::new();
+                Peer::honest(FRIEND)
+                    .end(true)
+                    .write_tls(&mut first)
+                    .unwrap();
+                socket.write_all(&first).unwrap();
+                assert!(socket.read(&mut [0; 100]).unwrap() > 0);
+            }
+        });
+        assert_eq!(result.err(), Some(Closed::Cut));
+        // Подтверждение узла пир не читает, поэтому соединение сбрасывается.
+        for _ in 0..30 {
+            let (result, ()) = meet(&own, is_client, &mut None, |socket| {
+                let mut link = shaken(socket, is_client);
+                link.send(Class::Hello, &hello, Some(soon())).unwrap();
+            });
+            assert_eq!(result.err(), Some(Closed::Cut));
+        }
+        let begin = Instant::now();
+        let (result, ()) = meet(&own, is_client, &mut None, |socket| {
+            let mut link = shaken(socket, is_client);
+            link.tls.send_close_notify();
+            link.handshake(Some(soon())).unwrap();
+            // Сокет открыт: узел обязан понять прощание сам.
+            let _ = link.socket.read_to_end(&mut Vec::new());
+        });
+        assert_eq!(result.err(), Some(Closed::Cut));
+        assert!(begin.elapsed() < OPENING / 2);
+        unharmed(&own, is_client);
+    }
+}
+
+/// На macOS принятый сокет наследует режим слушателя.
+#[test]
+fn a_nonblocking_socket_is_accepted() {
+    let own = node(OWN);
+    let (listener, address) = local();
+    let hello = greet(&PAIRS);
+    scope(|threads| {
+        let peer = threads.spawn(|| {
+            let socket = TcpStream::connect(address).unwrap();
+            sleep(Duration::from_millis(50));
+            open(socket, Peer::honest(FRIEND).end(true), &hello, soon())
+        });
+        let socket = listener.accept().unwrap().0;
+        socket.set_nonblocking(true).unwrap();
+        let mut ours = own.accept(socket).unwrap();
+        talks(&mut ours, &mut peer.join().unwrap().unwrap());
+    });
+}
+
 /// N11: docs/d3/a07-examples.md. Пара — `wire_v`, `protection_v`.
 #[test]
 fn n11() {
@@ -164,6 +272,8 @@ fn n11() {
     for theirs in [
         hello(G, label("OTHER"), &PAIRS),
         hello(H, label("ORVION_TEST"), &PAIRS),
+        // Сеть сверяют раньше версий.
+        hello(H, label("ORVION_TEST"), &[(9, 9)]),
     ] {
         assert_eq!(check(&ours, &theirs, 1), Err(Closed::OtherNetwork));
     }
@@ -274,8 +384,23 @@ fn a_revoked_pair_is_neither_offered_nor_taken() {
 #[test]
 fn other_limits_close_the_session() {
     let own = node(OWN);
+    let greeting = greet(&PAIRS);
+    for at in 0..6 {
+        let mut other = greeting.clone();
+        let limits = &mut other.limits;
+        let limit = [
+            &mut limits.consensus,
+            &mut limits.settlement,
+            &mut limits.client,
+            &mut limits.history,
+            &mut limits.bulk,
+            &mut limits.address,
+        ];
+        *limit[at] = Num::new(1).unwrap();
+        assert_eq!(check(&greeting, &other, 1), Err(Closed::NoVersion));
+    }
     for is_client in [true, false] {
-        let mut other = greet(&PAIRS);
+        let mut other = greeting.clone();
         other.limits.address = other.limits.client;
         let peer = Peer::honest(FRIEND).end(!is_client);
         let (result, _) = meet(&own, is_client, &mut None, |socket| {
@@ -457,6 +582,11 @@ fn a_key_is_checked_before_it_is_remembered() {
     let stranger = Peer::honest(STRANGER);
     refused(&own, true, Some(&friend), &stranger, KeyRefusal::Other);
     unharmed(&own, true);
+    // Ключ сверяют целиком: у ожидаемого другой только последний байт.
+    let mut near = friend.clone();
+    near[1951] ^= 1;
+    let honest = Peer::honest(FRIEND);
+    refused(&own, true, Some(&near), &honest, KeyRefusal::Other);
     // Первый сеанс запомнил друга: теперь его ключ с чужой подписью и чужой ключ не проходят.
     let mut known = None;
     let (first, _) = against(&own, true, &mut known, Peer::honest(FRIEND).end(false));
@@ -510,6 +640,10 @@ fn sessions_are_never_resumed() {
         };
         assert_eq!(inner.handshake_kind(), Some(HandshakeKind::Full));
         assert!(inner.tls13_tickets_received() > 0 && !inner.is_early_data_accepted());
+        let Connection::Server(inner) = &theirs.link.tls else {
+            panic!("пир — сервер");
+        };
+        assert_eq!(inner.server_name(), None);
     }
     // Контроль: два щедрых пира сеанс возобновляют.
     let hello = greet(&PAIRS);
@@ -612,6 +746,31 @@ fn other_protocols_are_refused() {
         });
         assert!(matches!(result.err(), Some(Closed::Tls(_))), "{bytes:?}");
         unharmed(&own, is_client);
+    }
+}
+
+/// Кусок другого класса закрывает сеанс сразу, а не по сроку: иначе узел копил бы шесть сообщений.
+#[test]
+fn a_foreign_class_ends_the_opening_at_once() {
+    let own = node(OWN);
+    let hello = format::write(&greet(&PAIRS));
+    let hello: Vec<u8> = pieces(Class::Hello, &hello).unwrap().flatten().collect();
+    for is_client in [true, false] {
+        for class in [Class::Consensus, Class::Bulk, Class::Address] {
+            for before in [&[][..], &hello] {
+                let part = pieces(class, &[1; 20_000]).unwrap().next().unwrap();
+                let begin = Instant::now();
+                let (result, ()) = meet(&own, is_client, &mut None, |socket| {
+                    let mut link = shaken(socket, is_client);
+                    link.tls.writer().write_all(before).unwrap();
+                    link.tls.writer().write_all(&part).unwrap();
+                    let _ = link.handshake(Some(soon()));
+                    let _ = link.socket.read_to_end(&mut Vec::new());
+                });
+                assert_eq!(result.err(), Some(Closed::Early));
+                assert!(begin.elapsed() < OPENING / 2);
+            }
+        }
     }
 }
 
@@ -743,11 +902,19 @@ fn an_extra_opening_is_refused_before_the_handshake() {
     };
     scope(|threads| {
         let mut silent = Vec::new();
-        for _ in 0..OPENINGS {
-            silent.push(TcpStream::connect(address).unwrap());
-            let socket = listener.accept().unwrap().0;
+        for at in 0..OPENINGS {
             let own = &own;
-            threads.spawn(move || assert_eq!(own.accept(socket).err(), Some(Closed::Cut)));
+            if at % 2 == 0 {
+                silent.push(TcpStream::connect(address).unwrap());
+                let socket = listener.accept().unwrap().0;
+                threads.spawn(move || assert_eq!(own.accept(socket).err(), Some(Closed::Cut)));
+            } else {
+                threads.spawn(move || {
+                    let result = own.connect(address, &mut None);
+                    assert_eq!(result.err(), Some(Closed::Cut));
+                });
+                silent.push(listener.accept().unwrap().0);
+            }
         }
         wait(OPENINGS);
         let (result, said) = meet(&own, false, &mut None, |mut socket| {

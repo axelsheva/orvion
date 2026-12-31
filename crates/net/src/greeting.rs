@@ -99,7 +99,12 @@ impl<'a> Greeting<'a> {
 
     /// Взять из `stream` следующее сообщение пира.
     pub fn next(&mut self, stream: &mut &[u8]) -> Result<Step, Closed> {
-        let Some((class, bytes)) = self.joiner.next(stream).map_err(Closed::Form)? else {
+        let message = self.joiner.next(stream).map_err(Closed::Form)?;
+        // И кусок другого класса рано: незаконченные сообщения копились бы до срока.
+        if !self.joiner.is_only(Class::Hello) {
+            return Err(Closed::Early);
+        }
+        let Some((class, bytes)) = message else {
             return Ok(Step::More);
         };
         if class != Class::Hello {
@@ -110,8 +115,6 @@ impl<'a> Greeting<'a> {
             if (&agree.chosen, &agree.sent, &agree.received) != (pair, pairs, &self.ours.pairs) {
                 return Err(Closed::Mismatch);
             }
-            // Кусок другого класса мог прийти раньше подтверждения.
-            self.joiner.finish(&[]).map_err(|_| Closed::Early)?;
             return Ok(Step::Open(pair.clone()));
         }
         let hello: Hello = format::read(&bytes).map_err(Closed::Form)?;
