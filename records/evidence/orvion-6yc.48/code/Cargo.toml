@@ -1,0 +1,24 @@
+# Отдельная программа orvion-6yc.48. Модули прототипа берёт по пути: node, tree и wallet — orvion-6yc.2, ledger — orvion-6yc.51.
+[workspace]
+
+[package]
+name = "bid"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "Apache-2.0"
+
+[dependencies]
+krypton-crypto = { path = "../genoryn/crates/krypton-crypto" }
+krypton-zk = { path = "../genoryn/crates/krypton-zk" }
+fips205 = "0.4.1"
+rand_core = "0.6"
+sha2 = "0.10"
+sha3 = "0.10"
+voleith = { version = "0.5.0", default-features = false, features = ["std", "zeroize"] }
+winter-utils = "0.13.1"
+winterfell = "0.13.1"
+
+[profile.release]
+# Обе библиотеки доказательств перехватывают панику проверки: с abort подделка уронила бы узел (ADR 0005, #checks).
+panic = "unwind"
