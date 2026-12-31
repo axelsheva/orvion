@@ -27,10 +27,17 @@ pub struct Record {
 
 impl Record {
     pub fn restore(&self) -> Checked<Experiment> {
+        self.restore_with(None)
+    }
+    pub fn auction(&self, job: u32, frame: u32, attempt: u32) -> Checked<AuctionResult> {
+        self.restore_with(Some((job, frame, attempt)))?
+            .inspect_frame(job, frame, attempt)
+    }
+    fn restore_with(&self, watch: Option<(u32, u32, u32)>) -> Checked<Experiment> {
         if self.time > 10_000_000 || self.edits.len() > 4096 {
             return Err("Вход за пределами модели.");
         }
-        let mut net = Experiment::new(self.plan.clone())?;
+        let mut net = Experiment::start(self.plan.clone(), false, watch)?;
         for input in &self.edits {
             if input.time > self.time || input.time < net.time {
                 return Err("Нарушен порядок команд в журнале.");

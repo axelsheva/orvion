@@ -1,14 +1,8 @@
 use super::model::*;
+use super::pricing::*;
+use super::verification::*;
 use serde::Serialize;
 use std::collections::BTreeMap;
-
-#[derive(Debug, Clone, Copy)]
-struct Review {
-    index: usize,
-    lease: Lease,
-    invalid: bool,
-    disputed: bool,
-}
 
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct Stats {
@@ -35,14 +29,35 @@ pub struct Experiment {
     #[serde(skip)]
     pub events: Vec<Event>,
     #[serde(skip)]
-    next_job: usize,
+    pub(super) next_job: usize,
+    pub prices: std::collections::VecDeque<Point>,
     #[serde(skip)]
-    reviews: BTreeMap<u32, Vec<Review>>,
+    pub cases: Vec<Case>,
+    #[serde(skip)]
+    pub(super) watch: Option<(u32, u32, u32)>,
+    #[serde(skip)]
+    pub(super) auction: Option<Auction>,
+    #[serde(skip)]
+    pub(super) batch: bool,
+    #[serde(skip)]
+    pub(super) meter: super::study::Meter,
+    #[serde(skip)]
+    pub(super) last_close: u32,
+    #[serde(skip)]
+    pub(super) market_enabled: bool,
+    #[serde(skip)]
+    pub(super) reviews: BTreeMap<u32, Vec<Review>>,
 }
 
 impl Experiment {
     pub fn new(plan: Plan) -> Checked<Self> {
-        plan.validate()?;
+        Self::start(plan, false, None)
+    }
+
+    pub(super) fn start(plan: Plan, batch: bool, watch: Option<(u32, u32, u32)>) -> Checked<Self> {
+        if !batch {
+            plan.validate()?;
+        }
         let customers = (1..=plan.customers)
             .map(|id| Customer {
                 id,
@@ -51,7 +66,15 @@ impl Experiment {
             })
             .collect();
         let mut s = Self {
+            market_enabled: plan.market.is_some(),
             plan,
+            batch,
+            meter: Default::default(),
+            last_close: 0,
+            watch,
+            auction: None,
+            cases: vec![],
+            prices: Default::default(),
             customers,
             time: 0,
             stats: Stats::default(),
@@ -71,32 +94,43 @@ impl Experiment {
                 s.push_node(machine(&s.plan, s.nodes.len() as u32 + 1, kind));
             }
         }
+        s.prepare_market();
         s.log(Change::Started, 0, 0, 0, 0, 0);
-        for i in 0..s.plan.orders {
-            let title = [
-                "Лунный мост",
-                "Полярная станция",
-                "Берег океана",
-                "Сад камней",
-                "Затмение",
-                "Долина",
-            ][i as usize % 6];
-            let id = s.push_job(Draft {
+        if !batch {
+            for i in 0..s.plan.orders {
+                s.schedule(i, 8)?;
+            }
+            s.assign();
+        }
+        Ok(s)
+    }
+
+    pub(super) fn schedule(&mut self, i: u32, vram: u32) -> Checked<()> {
+        let s = self;
+        let title = [
+            "Лунный мост",
+            "Полярная станция",
+            "Берег океана",
+            "Сад камней",
+            "Затмение",
+            "Долина",
+        ][i as usize % 6];
+        let id = s.push_job(
+            Draft {
                 title: format!("{title} · {:02}", i + 1),
                 customer: 1 + i % s.plan.customers,
                 count: s.plan.frames,
                 resolution: 1080,
-                vram: 8,
+                vram,
                 limit: s.plan.limit,
-                budget: s.plan.limit * u64::from(s.plan.frames),
+                budget: s.plan.per_frame() * u64::from(s.plan.frames),
                 deadline: s.plan.deadline,
                 lease: s.plan.lease,
                 review_pct: s.plan.review_pct,
-            });
-            s.fund(id)?;
-        }
-        s.assign();
-        Ok(s)
+            },
+            s.plan.market.as_ref().map(|m| m.terms),
+        );
+        s.fund(id)
     }
 
     pub(super) fn push_node(&mut self, machine: Machine) {
@@ -110,10 +144,16 @@ impl Experiment {
             earned: 0,
             paid: 0,
             lost: 0,
+            history: History {
+                offered_at: self.time,
+                ..History::default()
+            },
+            reviewing: false,
         });
     }
 
-    pub(super) fn push_job(&mut self, draft: Draft) -> u32 {
+    pub(super) fn push_job(&mut self, draft: Draft, terms: Option<Terms>) -> u32 {
+        self.market_enabled |= terms.is_some();
         let id = self.orders.len() as u32 + 1;
         self.orders.push(Order {
             id,
@@ -123,6 +163,10 @@ impl Experiment {
             expires: 0,
             reserved: 0,
             spent: 0,
+            terms,
+            costs: Costs::default(),
+            novices: 0,
+            novice_losses: 0,
             returned: 0,
             paid: 0,
             leased: 0,
@@ -154,6 +198,14 @@ impl Experiment {
                 attempt: 0,
                 node: 0,
                 rate: 0,
+                remaining: if order.terms.is_some() {
+                    amount / u64::from(order.draft.count)
+                        + u64::from(u64::from(number) <= amount % u64::from(order.draft.count))
+                } else {
+                    0
+                },
+                excluded: vec![],
+                novice_failed: false,
             })
             .collect();
         order.queue = (1..=order.draft.count).collect();
@@ -166,6 +218,7 @@ impl Experiment {
             initial: self.plan.funds * self.customers.len() as u64,
             available: self.customers.iter().map(|c| c.available).sum(),
             reserved: self.orders.iter().map(|o| o.reserved).sum(),
+            charges: self.orders.iter().map(|o| o.costs.total()).sum(),
             paid: self.nodes.iter().map(|n| n.earned).sum(),
             returned: self.orders.iter().map(|o| o.returned).sum(),
         }
@@ -187,6 +240,22 @@ impl Experiment {
         attempt: u32,
         amount: u64,
     ) {
+        if self.batch {
+            self.meter.events += 1;
+            if kind == Change::Lease {
+                if attempt == 1 {
+                    self.meter
+                        .waits
+                        .push(self.time - self.orders[job as usize - 1].created);
+                } else {
+                    self.meter.retries += 1;
+                }
+            }
+            if kind == Change::Finished {
+                self.last_close = self.time;
+            }
+            return;
+        }
         self.events.push(Event {
             id: self.events.len() + 1,
             time: self.time,
@@ -201,6 +270,15 @@ impl Experiment {
 
     // Rotate orders after each assignment. The lease freezes price and attempt.
     pub(super) fn assign(&mut self) {
+        if self.market_enabled {
+            self.assign_market();
+        } else {
+            self.classic();
+        }
+        self.record_price();
+    }
+
+    fn classic(&mut self) {
         let count = self.orders.len();
         if count == 0 {
             return;
@@ -223,40 +301,11 @@ impl Experiment {
             }) else {
                 continue;
             };
-            self.next_job = (j + 1) % count;
-            let order = &mut self.orders[j];
-            let frame = order.queue.pop_front().expect("nonempty order");
-            let f = &mut order.frames[frame as usize - 1];
-            f.state = Status::Leased;
-            f.attempt += 1;
-            f.node = node.id;
-            f.rate = m.rate;
-            order.leased += 1;
-            let lease = Lease {
-                job: order.id,
-                frame,
-                attempt: f.attempt,
-                rate: m.rate,
-                invalid: m.profile == Profile::Invalid,
-                due: self.time
-                    + m.seconds
-                        * order.draft.resolution.div_ceil(1080)
-                        * if m.profile == Profile::Slow { 3 } else { 1 },
-                expires: self.time + order.draft.lease,
-            };
-            self.nodes[i].active = Some(lease);
-            self.log(
-                Change::Lease,
-                lease.job,
-                frame,
-                i as u32 + 1,
-                lease.attempt,
-                lease.rate,
-            );
+            self.issue(i, j);
         }
     }
 
-    fn availability(&mut self) {
+    pub(super) fn availability(&mut self) {
         if self.time == self.plan.fail_at && self.plan.fail_pct > 0 {
             let mut targets: Vec<_> = self
                 .nodes
@@ -317,8 +366,15 @@ impl Experiment {
     }
 
     fn expire(&mut self, i: usize, lease: Lease) {
+        self.account_time(i, lease);
         let o = &mut self.orders[lease.job as usize - 1];
         let f = &mut o.frames[lease.frame as usize - 1];
+        if o.terms.is_some() {
+            f.excluded.push(self.nodes[i].id);
+            f.novice_failed |= lease.novice;
+            o.novice_losses += u32::from(lease.novice);
+        }
+        self.nodes[i].history.failures += 1;
         f.state = Status::Waiting;
         o.leased -= 1;
         o.queue.push_front(lease.frame);
@@ -362,6 +418,7 @@ impl Experiment {
             );
             return Ok(());
         }
+        self.account_time(i, lease);
         self.nodes[i].active = None;
         self.stats.submitted += 1;
         let special = lease.job == 1
@@ -370,8 +427,8 @@ impl Experiment {
         let invalid = (self.plan.scenario == Scenario::Invalid && special) || lease.invalid;
         let disputed = invalid || (self.plan.scenario == Scenario::Dispute && special);
         let order = &mut self.orders[lease.job as usize - 1];
-        let checked = disputed
-            || sample(self.plan.seed ^ lease.job, lease.frame) % 100 < order.draft.review_pct;
+        let checked =
+            disputed || sample(self.plan.seed ^ lease.job, lease.frame) % 100 < lease.sample_pct;
         order.leased -= 1;
         order.checking += 1;
         order.frames[lease.frame as usize - 1].state = if disputed {
@@ -396,15 +453,7 @@ impl Experiment {
                 lease.attempt,
                 lease.rate,
             );
-            self.reviews
-                .entry(self.time + if disputed { 12 } else { 2 })
-                .or_default()
-                .push(Review {
-                    index: i,
-                    lease,
-                    invalid,
-                    disputed,
-                });
+            self.open_review(i, lease, invalid, disputed)?;
         } else {
             self.pay(i, lease)?;
         }
@@ -414,55 +463,11 @@ impl Experiment {
         Ok(())
     }
 
-    fn resolve(&mut self, review: Review) -> Checked<()> {
-        let Review {
-            index,
-            lease,
-            invalid,
-            disputed,
-        } = review;
-        if invalid {
-            let j = lease.job as usize - 1;
-            let order = &mut self.orders[j];
-            let already_stopped = self.time > order.expires;
-            order.checking -= 1;
-            let frame = &mut order.frames[lease.frame as usize - 1];
-            if self.time >= order.expires {
-                frame.state = Status::Refunded;
-                order.refunded += 1;
-            } else {
-                frame.state = Status::Waiting;
-                order.queue.push_front(lease.frame);
-            }
-            self.stats.invalid += 1;
-            self.log(
-                Change::Invalid,
-                lease.job,
-                lease.frame,
-                index as u32 + 1,
-                lease.attempt,
-                0,
-            );
-            // On the deadline itself stop_order will release the unclaimed amount.
-            if already_stopped {
-                self.refund(j, lease.rate);
-            }
-            return Ok(());
+    pub(super) fn pay(&mut self, i: usize, lease: Lease) -> Checked<()> {
+        let j = lease.job as usize - 1;
+        if let Some(terms) = self.orders[j].terms {
+            self.charge(i, lease, Change::Commission, terms.fee)?;
         }
-        if disputed {
-            self.log(
-                Change::Resolved,
-                lease.job,
-                lease.frame,
-                index as u32 + 1,
-                lease.attempt,
-                lease.rate,
-            );
-        }
-        self.pay(index, lease)
-    }
-
-    fn pay(&mut self, i: usize, lease: Lease) -> Checked<()> {
         let o = &mut self.orders[lease.job as usize - 1];
         let f = &mut o.frames[lease.frame as usize - 1];
         if !matches!(f.state, Status::Checking | Status::Disputed)
@@ -473,7 +478,17 @@ impl Experiment {
         {
             return Err("Нарушена связь выплаты с попыткой кадра.");
         }
+        let release = if o.terms.is_some() {
+            if f.remaining < lease.rate {
+                return Err("Не хватает доли кадра.");
+            }
+            o.novices -= u32::from(lease.novice);
+            std::mem::take(&mut f.remaining) - lease.rate
+        } else {
+            0
+        };
         f.state = Status::Paid;
+        self.nodes[i].history.ok += 1;
         o.checking -= 1;
         o.paid += 1;
         o.spent += lease.rate;
@@ -489,10 +504,11 @@ impl Experiment {
             lease.attempt,
             lease.rate,
         );
+        self.refund(j, release);
         Ok(())
     }
 
-    fn refund(&mut self, j: usize, amount: u64) {
+    pub(super) fn refund(&mut self, j: usize, amount: u64) {
         if amount == 0 {
             return;
         }
@@ -524,7 +540,10 @@ impl Experiment {
         for f in &mut order.frames {
             if matches!(f.state, Status::Checking | Status::Disputed) {
                 f.ceiling = f.rate;
-                hold += f.rate;
+                hold += f.rate + order.terms.map_or(0, |t| t.fee + t.panel);
+                if let Some(t) = order.terms {
+                    f.remaining = f.rate + t.fee + t.panel;
+                }
             }
         }
         let release = order.reserved - hold;
@@ -540,19 +559,29 @@ impl Experiment {
         for f in &mut order.frames {
             if matches!(f.state, Status::Waiting | Status::Leased) {
                 f.state = Status::Refunded;
+                f.remaining = 0;
                 order.refunded += 1;
             }
         }
         for n in &mut self.nodes {
-            if n.active.is_some_and(|a| a.job == order.id) {
+            if let Some(lease) = n.active.filter(|a| a.job == order.id) {
+                n.history.active_seconds += u64::from(self.time - lease.start);
+                order.novices -= u32::from(lease.novice);
                 n.active = None;
             }
         }
         let hold = order
             .frames
-            .iter()
+            .iter_mut()
             .filter(|f| matches!(f.state, Status::Checking | Status::Disputed))
-            .map(|f| f.rate)
+            .map(|f| {
+                if let Some(t) = order.terms {
+                    f.remaining = f.rate + t.fee + t.panel;
+                    f.remaining
+                } else {
+                    f.rate
+                }
+            })
             .sum::<u64>();
         let release = order.reserved - hold;
         order.reserved = hold;
@@ -561,12 +590,37 @@ impl Experiment {
         self.log(Change::Closed, j as u32 + 1, 0, 0, 0, release);
     }
 
+    pub(super) fn finish_order(&mut self, j: usize) {
+        let o = &self.orders[j];
+        if o.state != Stage::Active {
+            return;
+        }
+        if o.cancelled && o.checking == 0 {
+            self.close(j, Stage::Cancelled);
+        } else if o.paid == o.draft.count {
+            self.close(j, Stage::Paid);
+        } else if self.time >= o.expires {
+            if self.time == o.expires && !o.cancelled {
+                self.stop_order(j);
+            }
+            if self.orders[j].checking == 0 {
+                self.close(j, Stage::Closed);
+            }
+        } else {
+            self.hold_disputes(j);
+        }
+    }
+
+    fn account_time(&mut self, i: usize, lease: Lease) {
+        self.nodes[i].history.active_seconds += u64::from(self.time - lease.start);
+    }
+
     pub fn advance(&mut self, seconds: u32) -> Checked<()> {
         for _ in 0..seconds {
             if !self.orders.iter().any(|o| o.state == Stage::Active) {
                 break;
             }
-            if self.events.len() > 300_000 {
+            if !self.batch && self.events.len() > 300_000 {
                 return Err(
                     "Достигнут предел журнала в 300 000 событий. Сохраните отчёт и уменьшите нагрузку.",
                 );
@@ -578,7 +632,7 @@ impl Experiment {
             let mut stale = Vec::new();
             self.availability();
             for review in self.reviews.remove(&self.time).unwrap_or_default() {
-                self.resolve(review)?;
+                self.resolve(review, None)?;
             }
             for i in 0..self.nodes.len() {
                 if let Some(lease) = self.nodes[i].active {
@@ -591,25 +645,7 @@ impl Experiment {
                 }
             }
             for j in 0..self.orders.len() {
-                let o = &self.orders[j];
-                if o.state != Stage::Active {
-                    continue;
-                }
-                if o.cancelled && o.checking == 0 {
-                    self.close(j, Stage::Cancelled);
-                } else if o.paid == o.draft.count {
-                    self.close(j, Stage::Paid);
-                } else if self.time >= o.expires {
-                    // The last frame can enter review on this tick with an empty queue.
-                    if self.time == o.expires {
-                        self.stop_order(j);
-                    }
-                    if self.orders[j].checking == 0 {
-                        self.close(j, Stage::Closed);
-                    }
-                } else {
-                    self.hold_disputes(j);
-                }
+                self.finish_order(j);
             }
             self.assign();
             // Deliver old results after reassignment through the normal submission path.
@@ -617,7 +653,7 @@ impl Experiment {
                 self.submit(i, lease)?;
             }
             let b = self.balance();
-            if b.initial != b.available + b.reserved + b.paid {
+            if b.initial != b.available + b.reserved + b.paid + b.charges {
                 return Err("Сумма на счетах изменилась.");
             }
         }

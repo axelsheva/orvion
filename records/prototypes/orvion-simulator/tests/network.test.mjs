@@ -66,7 +66,16 @@ async function fixture(t) {
     throw new Error('Clock did not reach expected state')
   }
   await boot()
-  return { boot, stop, get, send, command, until, dir }
+  const quote = async (data, code = 200) => {
+    const response = await fetch(url + 'quote', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    assert.equal(response.status, code)
+    return response.json()
+  }
+  return { boot, stop, get, send, command, until, dir, quote }
 }
 
 test(
@@ -214,3 +223,126 @@ test(
     assert.deepEqual((await get('report/' + snap.run)).events, log.events)
   },
 )
+
+test('market quotes, bids, reviews and mock reserves survive process death', async (t) => {
+  const { boot, stop, get, send, command, quote } = await fixture(t)
+  const { demo } = await get('market')
+  const plan = {
+    ...(await get('catalog'))[0],
+    orders: 0,
+    market: { ...demo, novices: 0, invalid: 0, unstable: 0 },
+    duplicates: 100,
+  }
+  let s = await send(command(await get(), { type: 'run', plan, play: false }))
+  const draft = {
+    title: 'Ракурс',
+    customer: 1,
+    count: 1,
+    resolution: 1080,
+    vram: 8,
+    limit: 200000,
+    budget: 208000,
+    deadline: 180,
+    lease: 12,
+    reviewPct: 100,
+  }
+  const terms = { ...demo.terms, strategy: 'price' }
+  const edit = (value, role = 'simulator', base = s) => command(base, { type: 'edit', edit: value }, role)
+  const { run } = s
+  const proposed = await quote({ run, draft, terms })
+  assert.equal(proposed.minimum, draft.budget)
+  await quote({ run, draft: { ...draft, budget: 200000 }, terms }, 409)
+  const order = edit({ type: 'buy', draft, terms }, 'web')
+  await send({ ...order, role: 'desktop' }, 409)
+  s = await send(order)
+  const approve = edit({ type: 'approve', job: 1 }, 'desktop')
+  s = await send(approve)
+  const { winner, bids } = await get('auction/' + run + '/1/1/1')
+  assert.equal(winner, proposed.winner)
+  assert.equal(s.summary.balance.reserved, 208000)
+  const { name, kind, profile, gpu, vram, cores, ram, disk, mbps, latency, seconds } = s.net.nodes[winner - 1]
+  s = await send(
+    edit(
+      {
+        type: 'update',
+        node: winner,
+        machine: { name, kind, profile, gpu, vram, cores, ram, disk, mbps, latency, seconds, rate: 5000 },
+      },
+      'operator',
+    ),
+  )
+  assert.equal(s.net.nodes[winner - 1].active.rate, bids[winner - 1].rate)
+  for (let i = 0; i < seconds; i++) s = await send(command(s, { type: 'step' }))
+  const review = (await get('cases/' + run + '/pending/0')).rows[0]
+  assert.equal(review.job, 1)
+  assert.equal(review.costs.checks, terms.check)
+  await send(edit({ type: 'challenge', id: 1 }, 'operator'), 409)
+  s = await send(edit({ type: 'challenge', id: 1 }, 'web'))
+  const rule = edit({ type: 'rule', id: 1, ruling: 'accept' })
+  await stop()
+  await boot()
+  assert.deepEqual(await get(), s)
+  assert.equal((await get('cases/' + run + '/active/0')).pending, 1)
+  await send({ ...rule, role: 'operator' }, 409)
+  s = await send(rule)
+  const price = bids[winner - 1].rate
+  const b = s.summary.balance
+  assert.equal(b.reserved, 0)
+  assert.equal(b.charges, 8000)
+  assert.equal(b.paid, price)
+  assert.equal(b.returned, 200000 - price)
+  assert.equal(b.initial, b.available + b.paid + b.charges)
+  assert.deepEqual(await send(rule), s)
+  assert.deepEqual(await send(approve), s)
+  await send(edit({ type: 'rule', id: 1, ruling: 'reject' }), 409)
+  const r = await get('report/' + run)
+  assert.equal(r.events.filter((e) => e.kind === 'payment').length, 1)
+  assert.equal(r.events.filter((e) => e.kind === 'duplicate').length, 1)
+  assert.deepEqual(r.cases[0].costs, { checks: 2000, panels: 5000, fees: 1000 })
+  assert.deepEqual((await get('auction/' + run + '/1/1/1')).bids, bids)
+  assert.deepEqual(r.net, s.net)
+  const repeat = await send(command(s, { type: 'repeat', source: run }))
+  assert.deepEqual(repeat.net, s.net)
+  assert.deepEqual((await get('report/' + repeat.run)).events, r.events)
+})
+
+test('batch results persist, branch on the same seed, replay and retain the original', async (t) => {
+  const { get, send, command, boot, stop, dir } = await fixture(t)
+  const { presets } = await get('market')
+  assert.equal(presets.length, 10)
+  const before = await get()
+  const spec = presets[0]
+  const start = command(before, { type: 'compare', spec, source: null })
+  await send({ ...start, role: 'web' }, 409)
+  const one = await send(start)
+  assert.equal(one.studyId, 1)
+  assert.deepEqual(one.net, before.net)
+  const [first] = await get('studies')
+  assert.equal(first.rows.length, 3)
+  assert.equal(first.id, 1)
+  assert.deepEqual(first.study, spec)
+  const same = await send(start)
+  assert.equal(same.studyId, 1)
+  await send(command(one, { type: 'compare', spec, source: 99 }), 409)
+  await send(command(one, { type: 'compare', spec: { ...spec, hourly: 0 }, source: 1 }), 409)
+  const two = await send(command(one, { type: 'compare', spec, source: 1 }))
+  const three = await send(command(two, { type: 'compare', spec: { ...spec, shock: 300 }, source: 1 }))
+  await stop()
+  await boot()
+  assert.deepEqual(await get(), three)
+  const [changed, again, source] = await get('studies')
+  assert.deepEqual(again.rows, source.rows)
+  assert.deepEqual(source, first)
+  assert.equal(changed.parent, source.id)
+  assert.ok(changed.rows[0].powerCost > source.rows[0].powerCost)
+  const path = join(dir, 'study.json')
+  await writeFile(path, JSON.stringify(changed))
+  const replay = spawn(exe, ['--replay', path])
+  let text = ''
+  replay.stdout.on('data', (part) => {
+    text += part
+  })
+  assert.equal((await once(replay, 'close'))[0], 0)
+  const { id, parent, ...expected } = changed
+  assert.deepEqual(JSON.parse(text), expected)
+})

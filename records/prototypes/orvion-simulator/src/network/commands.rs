@@ -4,6 +4,24 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Buy {
+        draft: Draft,
+        terms: Terms,
+    },
+    Challenge {
+        id: u32,
+    },
+    Rule {
+        id: u32,
+        ruling: Ruling,
+    },
+    Appeal {
+        node: u32,
+    },
+    ResolveAppeal {
+        node: u32,
+        accept: bool,
+    },
     Create {
         draft: Draft,
     },
@@ -68,7 +86,48 @@ impl Experiment {
     }
 
     pub fn edit(&mut self, change: Edit) -> Checked<()> {
+        let terms = match &change {
+            Edit::Buy { terms, .. } => Some(*terms),
+            _ => None,
+        };
         match change {
+            Edit::Challenge { id } => self.challenge(id)?,
+            Edit::Rule { id, ruling } => self.rule(id, ruling)?,
+            Edit::Appeal { node } => {
+                let n = self.node(node)?;
+                if !n.history.restricted || n.history.appeal != Appeal::None {
+                    return Err("Нет ограничения для апелляции.");
+                }
+                n.history.appeal = Appeal::Pending;
+                self.log(Change::Appealed, 0, 0, node, 0, 0);
+            }
+            Edit::ResolveAppeal { node, accept } => {
+                let n = self.node(node)?;
+                if n.history.appeal != Appeal::Pending {
+                    return Err("Нет открытой апелляции.");
+                }
+                n.history.restricted = !accept;
+                if accept {
+                    n.history.invalid = n.history.invalid.saturating_sub(1);
+                }
+                n.history.appeal = if accept {
+                    Appeal::Accepted
+                } else {
+                    Appeal::Denied
+                };
+                self.log(
+                    if accept {
+                        Change::Reinstated
+                    } else {
+                        Change::Denied
+                    },
+                    0,
+                    0,
+                    node,
+                    0,
+                    0,
+                );
+            }
             Edit::Add { machine } => {
                 validate(&machine)?;
                 if self.nodes.len() >= MAX_NODES {
@@ -98,10 +157,13 @@ impl Experiment {
             }
             Edit::Update { node, machine } => {
                 validate(&machine)?;
+                let now = self.time;
                 let n = self.node(node)?;
                 if n.machine.kind != machine.kind {
                     return Err("Создайте отдельную ноду для другой роли.");
                 }
+                n.history.revision += 1;
+                n.history.offered_at = now;
                 n.machine = machine;
                 self.log(Change::Updated, 0, 0, node, 0, 0);
             }
@@ -113,31 +175,9 @@ impl Experiment {
                 }
                 self.log(Change::Updated, 0, 0, node, 0, 0);
             }
-            Edit::Create { draft } => {
-                let d = &draft;
-                if !label(&d.title)
-                    || d.customer == 0
-                    || d.customer > self.plan.customers
-                    || !(1..=10_000).contains(&d.count)
-                    || !(1..=512).contains(&d.vram)
-                    || !matches!(d.resolution, 720 | 1080 | 2160 | 4320)
-                    || !(1..=10 * UNIT).contains(&d.limit)
-                    || d.budget < d.limit * u64::from(d.count)
-                    || d.budget > self.plan.funds
-                    || !(1..=86400).contains(&d.deadline)
-                    || !(1..=3600).contains(&d.lease)
-                    || d.review_pct > 100
-                {
-                    return Err(
-                        "Проверьте параметры заказа. Бюджет должен покрывать максимальную цену всех кадров и укладываться в начальный баланс.",
-                    );
-                }
-                if self.orders.len() >= MAX_ORDERS
-                    || self.orders.iter().map(|o| o.draft.count).sum::<u32>() + d.count > MAX_FRAMES
-                {
-                    return Err("Предел запуска — 100 заказов и 50 000 кадров.");
-                }
-                let id = self.push_job(draft);
+            Edit::Buy { draft, .. } | Edit::Create { draft } => {
+                self.validate_order(&draft, terms)?;
+                let id = self.push_job(draft, terms);
                 self.log(Change::Created, id, 0, 0, 0, 0);
             }
             Edit::Approve { job } => {
@@ -173,6 +213,35 @@ impl Experiment {
         self.audit()
     }
 
+    pub fn validate_order(&self, d: &Draft, terms: Option<Terms>) -> Checked<()> {
+        if let Some(t) = terms {
+            t.validate()?;
+        }
+        if !label(&d.title)
+            || d.customer == 0
+            || d.customer > self.plan.customers
+            || !(1..=10_000).contains(&d.count)
+            || !(1..=512).contains(&d.vram)
+            || !matches!(d.resolution, 720 | 1080 | 2160 | 4320)
+            || !(1..=10 * UNIT).contains(&d.limit)
+            || d.budget < (d.limit + terms.map_or(0, Terms::overhead)) * u64::from(d.count)
+            || d.budget > self.plan.funds
+            || !(1..=86400).contains(&d.deadline)
+            || !(1..=3600).contains(&d.lease)
+            || d.review_pct > 100
+        {
+            return Err(
+                "Проверьте параметры заказа. Бюджет должен покрывать лимит, проверки, споры и комиссию всех кадров в пределах начального баланса.",
+            );
+        }
+        if self.orders.len() >= MAX_ORDERS
+            || self.orders.iter().map(|o| o.draft.count).sum::<u32>() + d.count > MAX_FRAMES
+        {
+            return Err("Предел запуска — 100 заказов и 50 000 кадров.");
+        }
+        Ok(())
+    }
+
     /// Reconcile individual frame records against order totals and the owners'
     /// wallets. No positive result based on conservation alone.
     pub fn audit(&self) -> Checked<()> {
@@ -182,7 +251,7 @@ impl Experiment {
         let mut paid = 0;
         for o in &self.orders {
             if o.frames.is_empty() {
-                if o.reserved + o.spent + o.returned != 0 {
+                if o.reserved + o.spent + o.costs.total() + o.returned != 0 {
                     return Err("Резерв без подтверждения.");
                 }
                 continue;
@@ -205,7 +274,7 @@ impl Experiment {
                     Status::Leased => leases += 1,
                     Status::Checking | Status::Disputed => {
                         checking += 1;
-                        held += f.rate;
+                        held += f.rate + o.terms.map_or(0, |t| t.panel + t.fee);
                     }
                     Status::Refunded => refunded += 1,
                     Status::Waiting => {}
@@ -216,17 +285,19 @@ impl Experiment {
                 || leases != o.leased
                 || checking != o.checking
                 || (self.time >= o.expires && o.reserved != held)
+                || o.terms.is_some()
+                    && o.reserved != o.frames.iter().map(|f| f.remaining).sum::<u64>()
                 || refunded != o.refunded
                 || o.queue.len() as u32 + o.leased + o.checking + o.paid + o.refunded
                     != o.draft.count
-                || o.returned + o.spent + o.reserved != o.draft.budget
+                || o.returned + o.spent + o.reserved + o.costs.total() != o.draft.budget
                 || (o.state != Stage::Active
                     && (o.reserved != 0 || count + refunded != o.draft.count))
             {
                 return Err("Сверка кадров и резерва не прошла.");
             }
             paid += o.paid;
-            spent[o.draft.customer as usize - 1] += o.reserved + o.spent;
+            spent[o.draft.customer as usize - 1] += o.reserved + o.spent + o.costs.total();
         }
         if !self
             .nodes
@@ -238,7 +309,7 @@ impl Experiment {
                 .iter()
                 .zip(spent)
                 .all(|(c, out)| c.available + out == self.plan.funds)
-            || b.available + b.reserved + b.paid != b.initial
+            || b.available + b.reserved + b.paid + b.charges != b.initial
             || paid != self.stats.paid
         {
             return Err("Сверка счетов и выплат не прошла.");
