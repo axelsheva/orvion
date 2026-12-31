@@ -35,7 +35,7 @@ export function CostFields({ terms: t, change }) {
         />
       ))}
       <small className="nl-full">
-        Цена задержки влияет только на отбор. Резерв на расходы одного кадра · {cash(overhead(t))}.
+        Цена задержки влияет только на отбор. Расходы на первую попытку · {cash(overhead(t))}.
       </small>
     </>
   )

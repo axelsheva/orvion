@@ -976,3 +976,20 @@
     display: none;
   }
 }
+
+/* Keep actions visible while long forms scroll. On short screens the whole dialog can scroll. */
+@media (min-height: 500px) {
+  .lab .sr-dialog.nl-wide > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(100dvh - 44px);
+  }
+  .lab .sr-dialog.nl-wide .sr-dialog-body {
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .lab .sr-dialog.nl-wide .sr-dialog-body > * {
+    flex-shrink: 0;
+  }
+}

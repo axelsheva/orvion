@@ -68,7 +68,14 @@ function exportResult(result, format) {
       }),
     )
   // The model emits only enum keys, booleans and numbers. JSON additionally carries the time series.
-  const rows = result.rows.map((r) => ({ ...flat(result), ...flat(r) }))
+  // The comparison counts faulty providers. Each strategy counts rejected submissions.
+  const { invalid: invalidProviders, ...common } = flat(result)
+  const rows = result.rows.map(({ invalid: rejectedResults, ...r }) => ({
+    ...common,
+    invalidProviders,
+    ...flat(r),
+    rejectedResults,
+  }))
   const csv = [Object.keys(rows[0]), ...rows.map((r) => Object.values(r))]
     .map((a) => a.join(','))
     .join('\r\n')
@@ -304,10 +311,13 @@ function Experiment({ config, results }) {
     branch(id)
   }
   const plan = draft.plan
+  const refreshing = s.studyId > (results[0]?.id ?? 0)
+  const busy = waiting || refreshing
   const changed = !sameSettings(draft, result.study)
   const control = isControl(draft)
   const error = validation(draft)
   const run = async (spec, parent) => {
+    if (busy) return
     wait(true)
     try {
       if (await send({ type: 'compare', spec, source: parent })) {
@@ -324,11 +334,11 @@ function Experiment({ config, results }) {
         title="Лаборатория экономики"
         subtitle="Три стратегии на общих входных данных · Отдельный расчёт"
       >
-        <button className="btn" onClick={() => exportResult(result, 'json')}>
+        <button className="btn" disabled={busy} onClick={() => exportResult(result, 'json')}>
           <DownloadSimpleIcon size={17} />
           JSON
         </button>
-        <button className="btn" onClick={() => exportResult(result, 'csv')}>
+        <button className="btn" disabled={busy} onClick={() => exportResult(result, 'csv')}>
           <DownloadSimpleIcon size={17} />
           CSV
         </button>
@@ -349,6 +359,7 @@ function Experiment({ config, results }) {
               <span>Сценарий</span>
               <select
                 aria-label="Сценарий опыта"
+                disabled={busy}
                 value={control ? 'control' : draft.preset}
                 onChange={(e) =>
                   update(
@@ -373,19 +384,26 @@ function Experiment({ config, results }) {
             <div className="nl-form">
               <Field
                 title="Период"
+                disabled={busy}
                 value={draft.days}
                 set={(days) => set({ ...draft, days })}
                 values={{ 1: '24 часа', 7: '7 дней', 30: '30 дней' }}
               />
               <Field
                 title="Seed"
+                disabled={busy}
                 value={plan.seed}
                 min={0}
                 max={4294967295}
                 set={(seed) => set({ ...draft, plan: { ...plan, seed } })}
               />
             </div>
-            <button type="button" className="mx-param-button" onClick={() => toggle({ draft, source })}>
+            <button
+              type="button"
+              className="mx-param-button"
+              disabled={busy}
+              onClick={() => toggle({ draft, source })}
+            >
               <SlidersHorizontalIcon size={18} />
               <span>
                 Все параметры
@@ -399,7 +417,7 @@ function Experiment({ config, results }) {
                 {error}
               </p>
             )}
-            <button className="btn primary" disabled={!ready || waiting || !!error}>
+            <button className="btn primary" disabled={!ready || busy || !!error}>
               <PlayIcon weight="fill" size={15} />
               {waiting ? 'Идёт расчёт…' : 'Сравнить стратегии'}
             </button>
@@ -407,13 +425,13 @@ function Experiment({ config, results }) {
         </Card>
         <StrategyChart result={result} />
       </div>
-      {waiting || changed || (s.studyId && !results.length) ? (
+      {busy || changed ? (
         <div className="nl-hint" role="status">
           {waiting
             ? 'Модель считает три стратегии. Часы сети продолжают работать.'
-            : changed
-              ? 'Условия изменились. Нажмите «Сравнить стратегии», чтобы обновить результаты.'
-              : 'Загружаем результаты…'}
+            : refreshing
+              ? 'Загружаем результаты…'
+              : 'Условия изменились. Нажмите «Сравнить стратегии», чтобы обновить результаты.'}
         </div>
       ) : null}
       <Card cls="mx-history-bar">
@@ -434,6 +452,7 @@ function Experiment({ config, results }) {
           {results.length > 0 && (
             <select
               aria-label="История опытов"
+              disabled={busy}
               value={result.id}
               onChange={(e) => {
                 const r = results.find((v) => v.id === +e.target.value)
@@ -448,14 +467,18 @@ function Experiment({ config, results }) {
               ))}
             </select>
           )}
-          <button className="btn" disabled={!ready} onClick={() => run(result.study, result.id ?? null)}>
+          <button
+            className="btn"
+            disabled={!ready || busy}
+            onClick={() => run(result.study, result.id ?? null)}
+          >
             <ArrowsClockwiseIcon size={16} />
             Повторить
           </button>
           {result.id && (
             <button
               className="btn"
-              disabled={!ready}
+              disabled={!ready || busy}
               onClick={() => toggle({ draft: result.study, source: result.id })}
             >
               <GitBranchIcon size={16} />

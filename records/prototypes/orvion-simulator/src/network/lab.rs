@@ -212,7 +212,9 @@ impl Lab {
     fn save(&mut self) -> Checked<()> {
         if self.journal.format == 2 {
             if let Some(storage) = &self.storage {
-                storage.keep_legacy().map_err(|_|"Не удалось сохранить копию 0.2. Проверьте файл .v2.bak и поддержку жёстких ссылок.")?;
+                storage.keep_legacy().map_err(
+                    |_| "Нужны обычные файлы журнала и копии .v2.bak и поддержка жёстких ссылок.",
+                )?;
             }
             self.journal.format = 3;
         }
@@ -462,6 +464,7 @@ impl Lab {
         json!({"workspace":journal.workspace,"run":self.run(),"version":journal.version,"revision":journal.revision,
             "playing":self.playing,"speed":self.speed(),"persistent":self.storage.is_some(),"error":self.error,
             "studyId":journal.results.front().map_or(0,|s|s.id),
+            "offerGaps":self.net.offer_gaps(),
             "net":self.net,"recent":recent,"summary":self.summary(),
             "history":journal.previous.iter().map(|past|&past.summary).collect::<Vec<_>>()})
     }

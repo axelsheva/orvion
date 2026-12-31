@@ -34,6 +34,8 @@ import { cash, clock, frames, jobId, nodeName, number, pct, stages, tone, unit }
 
 const moneyOptions = { step: 0.000001, min: 0.000001, unit: 'ORV' }
 const sizes = { 720: '1280 × 720', 1080: '1920 × 1080', 2160: '3840 × 2160', 4320: '7680 × 4320' }
+const retryNote =
+  'Повторные проверки и споры оплачиваются из остатка на тот же кадр. Общая сумма не превысит бюджет заказа.'
 function Quote({ payload, form }) {
   const { state: s } = useSim()
   const [quote, set] = useState(null)
@@ -85,8 +87,12 @@ function Quote({ payload, form }) {
         </p>
       )}
       <small>
-        Ставка фиксируется при выдаче кадра. На все проверки, споры и комиссии заложено до{' '}
-        {cash(payload.draft.count * overhead(payload.terms))}.
+        Ставка фиксируется при выдаче кадра. На первую попытку каждого кадра заложено суммарно{' '}
+        {cash(payload.draft.count * overhead(payload.terms))} на проверки, споры и комиссии.
+      </small>
+      <small>
+        Одна проверка · {cash(payload.terms.check)}. Решение одного спора · {cash(payload.terms.panel)}.
+        Комиссия за принятый кадр · {cash(payload.terms.fee)}. {retryNote}
       </small>
     </div>
   )
@@ -120,7 +126,8 @@ function CustomerForm({ close, open }) {
   const budget = override == null ? minimum : Math.round(override * unit)
   const customer = s.net.customers[draft.customer - 1]
   const suitable = s.net.nodes.filter(
-    (n) => n.kind === 'compute' && n.online && n.rate <= limit && n.vram >= draft.vram,
+    (n) =>
+      n.kind === 'compute' && n.online && !n.history.restricted && n.rate <= limit && n.vram >= draft.vram,
   )
   const payload = {
     draft: { ...draft, title: draft.title.trim(), limit, budget },
@@ -191,7 +198,7 @@ function CustomerForm({ close, open }) {
             <small>{terms ? rules[strategy] : 'Старая очередь сохраняет условия версии 0.2.'}</small>
             {terms && (
               <details className="nl-full nl-extra-settings">
-                <summary>Проверка, спор и комиссия · {cash(overhead(terms))} на кадр</summary>
+                <summary>Проверка, спор и комиссия · {cash(overhead(terms))} на первую попытку</summary>
                 <div className="nl-form">
                   <CostFields terms={terms} change={adjust} />
                 </div>
@@ -542,10 +549,11 @@ export function OrderOverlay({ type, id, open, close, frame }) {
             ? pending
               ? [
                   ['Исполнители · до', cash(o.limit * o.count)],
-                  ['Проверки · до', cash(o.terms.check * o.count)],
-                  ['Споры · до', cash(o.terms.panel * o.count)],
-                  ['Комиссии · до', cash(o.terms.fee * o.count)],
-                  ['Запас сверх лимитов', cash(o.budget - o.count * (o.limit + overhead(o.terms)))],
+                  ['Одна проверка', cash(o.terms.check)],
+                  ['Решение одного спора', cash(o.terms.panel)],
+                  ['Комиссия за принятый кадр', cash(o.terms.fee)],
+                  ['Расходы на первые попытки', cash(o.count * overhead(o.terms))],
+                  ['Дополнительный запас', cash(o.budget - o.count * (o.limit + overhead(o.terms)))],
                 ]
               : [
                   ['Проверки', cash(o.costs.checks)],
@@ -566,6 +574,7 @@ export function OrderOverlay({ type, id, open, close, frame }) {
               ]),
         ]}
       />
+      {pending && o.terms && <small>{retryNote}</small>}
       {pending && desktop && (
         <label className="nl-consent">
           <input type="checkbox" checked={agree} onChange={(e) => consent(e.target.checked)} />

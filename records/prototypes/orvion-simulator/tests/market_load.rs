@@ -212,6 +212,18 @@ fn opening_a_legacy_file_does_not_rewrite_it_and_a_new_study_survives_reopen() {
     assert!(std::fs::read(&path).unwrap() == before);
     assert!(lab.results().is_empty());
     std::fs::remove_file(&backup).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&path, &backup).unwrap();
+        let refused = lab.submit(start.clone()).is_err();
+        std::fs::remove_file(&backup).unwrap();
+        assert!(
+            refused,
+            "renaming the current file would replace the backup target"
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert!(lab.results().is_empty());
+    }
     // A previous process can stop after it writes a complete backup.
     std::fs::copy(&path, &backup).unwrap();
     lab.submit(start.clone()).unwrap();

@@ -60,6 +60,12 @@ async (page) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.getByRole('button', { name: /Все параметры/ }).click()
   const box = page.getByRole('dialog')
+  const visibleActions = async () =>
+    box.locator('footer').evaluate((e) => {
+      const b = e.getBoundingClientRect()
+      return b.top > 0 && b.bottom <= innerHeight
+    })
+  check(await visibleActions(), 'Lab action below the visible area')
   await box.getByRole('button', { name: 'Применить параметры' }).click()
   await click('Сравнить стратегии')
   await page.locator('.mx-result-name').filter({ hasText: 'Опыт №1' }).waitFor()
@@ -67,6 +73,17 @@ async (page) => {
   for (let i = 1; i <= 10; i++) {
     await presets.selectOption({ index: i })
     await click('Сравнить стратегии')
+    if (i === 10) {
+      await page.getByRole('button', { name: /Идёт расчёт/ }).waitFor()
+      check(
+        (await presets.isDisabled()) && (await page.getByLabel('История опытов').isDisabled()),
+        'A comparison may not erase edits in flight',
+      )
+      check(
+        await page.getByRole('button', { name: /Все параметры/ }).isDisabled(),
+        'Parameter editor must wait',
+      )
+    }
     const title = page.locator('.mx-result-name').filter({ hasText: 'Опыт №' + (i + 1) + ' ·' })
     await title.waitFor({ timeout: 90000 })
     if (i === 10)
@@ -89,6 +106,7 @@ async (page) => {
   await box.getByLabel('Стратегия отбора').selectOption('value')
   await box.getByText('Ставка фиксируется', { exact: false }).waitFor()
   check(await box.evaluate((d) => d.scrollWidth <= d.clientWidth + 1), 'Narrow order dialog')
+  check(await visibleActions(), 'Order action below the visible area')
   await box.getByLabel('Аренда кадра').fill('')
   await box.getByText('Заполните поля заказа для оценки.').waitFor()
   await box.getByLabel('Аренда кадра').fill('30')

@@ -559,6 +559,7 @@ impl Experiment {
 
     // Keep submitted frames and their individual reserves until the verdict.
     pub(super) fn stop_order(&mut self, j: usize) {
+        self.observe_unassigned(j);
         let order = &mut self.orders[j];
         order.expires = self.time;
         order.queue.clear();

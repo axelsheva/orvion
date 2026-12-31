@@ -109,12 +109,16 @@ impl Storage {
     /// A hard link preserves the pre-upgrade bytes even if the next atomic
     /// replacement is interrupted. Never overwrite an unrelated backup.
     pub fn keep_legacy(&self) -> io::Result<()> {
+        if !fs::symlink_metadata(&self.path)?.is_file() {
+            return Err(io::Error::other("Ожидался обычный файл журнала 0.2."));
+        }
         let mut name = self.path.as_os_str().to_owned();
         name.push(".v2.bak");
         match fs::hard_link(&self.path, &name) {
             Ok(()) => Ok(()),
             Err(e)
                 if e.kind() == io::ErrorKind::AlreadyExists
+                    && fs::symlink_metadata(&name)?.is_file()
                     && fs::read(&name)? == fs::read(&self.path)? =>
             {
                 Ok(())

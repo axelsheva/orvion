@@ -229,17 +229,9 @@ export function Market({ open }) {
   const demand = orders.filter(
     (o) => o.state === 'active' && o.count > o.paid + o.checking + o.leased + o.refunded,
   )
-  const missing = demand.filter(
-    (o) =>
-      !bids.some(
-        (n) =>
-          n.rate <= o.limit &&
-          n.vram >= o.vram &&
-          (!o.terms ||
-            (n.seconds * Math.ceil(o.resolution / 1080) * (n.profile === 'slow' ? 3 : 1) <= o.lease &&
-              (o.limit <= 1e6 || n.history.ok >= 10))),
-      ),
-  )
+  const [focusedJob, focus] = useState(null)
+  const missing = s.offerGaps
+  const gap = missing.find((row) => row.job === focusedJob) || missing[0]
   const manage = role !== 'web'
   return (
     <>
@@ -318,12 +310,21 @@ export function Market({ open }) {
           }}
         />
       </div>
-      {missing.length > 0 && (
+      {gap && (
         <div className="nl-hint mx-alert">
-          <span>Заказы без подходящих предложений · {missing.length}</span>
-          <button className="nl-jump" onClick={() => open('order', missing[0].id)}>
-            {jobId(missing[0].id)} <ArrowRightIcon />
-          </button>
+          <span>Заказы с кадрами без подходящих ставок · {missing.length}</span>
+          {missing.length > 1 && (
+            <select aria-label="Заказ без ставки" value={gap.job} onChange={(e) => focus(+e.target.value)}>
+              {missing.map(({ job }) => (
+                <option key={job} value={job}>
+                  {jobId(job)}
+                </option>
+              ))}
+            </select>
+          )}
+          <a className="nl-jump" href={auctionLink(gap.job, gap.frame)}>
+            {jobId(gap.job)} · Кадр {gap.frame} <ArrowRightIcon />
+          </a>
         </div>
       )}
       <Card

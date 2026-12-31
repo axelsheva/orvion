@@ -294,8 +294,11 @@ impl Node {
 }
 
 impl Order {
+    pub(super) fn novice_slots(&self) -> u32 {
+        (self.draft.count / 10).max(1)
+    }
     pub(super) fn novice_full(&self) -> bool {
-        self.terms.is_some() && self.novices >= (self.draft.count / 10).max(1)
+        self.terms.is_some() && self.novices >= self.novice_slots()
     }
 }
 

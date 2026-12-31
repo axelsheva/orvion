@@ -20,7 +20,10 @@ import { Field, Find, Glyph, Jump, KPI, Listing, Switch, roleColors, roleIcons }
 import { cash, clock, jobId, number, profiles, types, unit } from './model.js'
 
 function status(n) {
-  return !n.online ? 'Нет связи' : n.active ? 'В работе' : 'Свободна'
+  if (n.history.restricted) return 'Ограничена'
+  if (!n.online) return 'Нет связи'
+  if (n.reviewing) return 'Проверка'
+  return n.active ? 'В работе' : 'Свободна'
 }
 function info(n) {
   return {
@@ -31,7 +34,9 @@ function info(n) {
   }[n.kind]
 }
 function Status({ n }) {
-  return <Badge tone={n.online ? (n.active ? 'blue' : 'green') : 'red'}>{status(n)}</Badge>
+  const tone =
+    !n.online || n.history.restricted ? 'red' : n.reviewing ? 'orange' : n.active ? 'blue' : 'green'
+  return <Badge tone={tone}>{status(n)}</Badge>
 }
 function Name({ n }) {
   return (
@@ -351,7 +356,7 @@ export function NodeOverlay({ type, id, open, close }) {
                 [
                   'Задание',
                   a ? (
-                    <button className="nl-jump" onClick={() => open('order', a.job)}>
+                    <button className="nl-jump" onClick={() => open('order', a.job, a.frame)}>
                       {jobId(a.job)} · Кадр {a.frame}
                       <ArrowRightIcon />
                     </button>

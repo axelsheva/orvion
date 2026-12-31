@@ -39,6 +39,16 @@ async (page) => {
   await heading(page, 'Рынок вычислений')
   expect((await snapshot()).net.prices.length > 1, 'No price history')
   const first = await snapshot()
+  const busy = first.net.nodes.find((n) => n.active?.frame > 1)
+  await page.goto(url + '#/nodes/' + busy.id)
+  await click(dialog(page), 'B' + (busy.active.job + 200) + ' · Кадр ' + busy.active.frame)
+  await wait(dialog(page), '.nl-frame[aria-pressed="true"]', String(busy.active.frame))
+  expect(
+    (await dialog(page).locator('.nl-frame[aria-pressed="true"]').innerText()) === String(busy.active.frame),
+    'Wrong leased frame',
+  )
+  await click(dialog(page), 'Закрыть окно')
+  await link(page, 'Рынок')
   await click(page, 'Спрос')
   await wait(page, '.mx-history', 'Кадров')
   await click(page, 'Цена')
@@ -157,7 +167,7 @@ async (page) => {
   await click(dialog(web), 'Отправить в Desktop')
   await wait(web, 'dialog', 'Запрос отправлен')
   await click(desktop, 'Заказ B201 · Северный свет')
-  await wait(desktop, 'dialog', 'Споры · до')
+  await wait(desktop, 'dialog', 'Решение одного спора')
   await wait(desktop, 'dialog', '0,208 ORV')
   expect(await button(dialog(desktop), 'Подтвердить резерв').isDisabled(), 'No consent')
   await dialog(desktop).getByRole('checkbox').check()
@@ -171,6 +181,8 @@ async (page) => {
     await click(page, 'На шаг вперёд')
     await wait(page, '.nl-clock', '00:00:0' + i)
   }
+  await link(operator, 'Ноды')
+  await wait(operator, '.nl-node-row', 'Проверка')
   await link(web, 'Проверки')
   await click(web, 'Открыть спор')
   await click(dialog(web), 'Открыть спор')
@@ -206,6 +218,8 @@ async (page) => {
   await link(web, 'Рынок')
   await wait(web, '.mx-offer', '0,07')
   await click(web, 'Создать заказ')
+  await wait(web, 'dialog', 'На первую попытку каждого кадра')
+  await wait(web, 'dialog', 'Повторные проверки и споры')
   await fill(dialog(web), 'Название проекта', 'Метеоры')
   await fill(dialog(web), 'Повторная проверка', 100)
   await dialog(web).getByLabel('Стратегия отбора').selectOption('price')
@@ -213,6 +227,13 @@ async (page) => {
   await click(dialog(web), 'Отправить в Desktop')
   await link(desktop, 'Кошелёк')
   await click(desktop, 'Заказ B202 · Метеоры')
+  await wait(desktop, 'dialog', 'Одна проверка')
+  await wait(desktop, 'dialog', '0,002 ORV')
+  await wait(desktop, 'dialog', 'Повторные проверки и споры')
+  expect(
+    !(await dialog(desktop).innerText()).includes('Проверки · до'),
+    'Retry costs are not capped by the original estimate',
+  )
   await dialog(desktop).getByRole('checkbox').check()
   await click(dialog(desktop), 'Подтвердить резерв')
   await wait(web, 'dialog', 'В работе')
@@ -236,6 +257,8 @@ async (page) => {
     'Invalid work must receive no credit',
   )
   expect(allFrames.net.nodes[0].history.restricted, 'Three refusals must block Atlas')
+  await link(operator, 'Ноды')
+  await wait(operator, '.nl-node-row', 'Ограничена')
   await link(operator, 'Репутация')
   await click(operator, 'Подать апелляцию')
   await click(dialog(operator), 'Подать апелляцию')
@@ -262,6 +285,21 @@ async (page) => {
   await wait(page, '.mx-winner', expected.name)
   await wait(page, '.sr-heading', 'Архив')
   for (const p of [web, operator, desktop]) await p.close()
+  // No assignment is a normal outcome at this price, including after the deadline.
+  await link(page, 'Сценарии')
+  await click(page, 'Низкая цена')
+  await click(page, 'Создать запуск')
+  await heading(page, 'Обзор сети')
+  await link(page, 'Рынок')
+  await page.locator('.mx-alert a').click()
+  await wait(page, '.mx-code', 'PRICE')
+  await click(page, '×100')
+  await click(page, 'Запустить')
+  await wait(page, '.mx-award', 'Кадр без назначения')
+  await wait(page, '.mx-code', 'PRICE')
+  await page.reload()
+  await wait(page, '.mx-award', 'Кадр без назначения')
+  expect((await snapshot()).summary.balance.reserved === 0, 'A never leased frame must be refunded')
   expect(errors.length === 0, errors.join('\n'))
   return 'MARKET_UI_OK'
 }

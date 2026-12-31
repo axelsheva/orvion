@@ -16,6 +16,8 @@ for (const line of lines) {
   const row = Object.fromEntries(keys.map((k, i) => [k, cells[i]]))
   const expected = file.rows.find((v) => v.strategy === row.strategy)
   assert.equal(+row.study_plan_seed, file.study.plan.seed)
+  assert.equal(+row.invalidProviders, file.invalid)
+  assert.equal(+row.rejectedResults, expected.invalid)
   assert.equal(+row.paid, expected.paid)
   assert.equal(+row.turnover, expected.turnover)
   assert.equal(+row.margin, expected.margin)

@@ -1,6 +1,19 @@
 //! Scheduling and snapshots. Only the requested historical auction is materialized.
 use super::*;
 
+impl Order {
+    // Retries have individual exclusions and prices. All untouched frames have the same terms.
+    fn candidates(&self) -> impl Iterator<Item = &Frame> {
+        self.queue
+            .iter()
+            .enumerate()
+            .take_while(|(pos, _)| {
+                *pos == 0 || self.frames[self.queue[*pos - 1] as usize - 1].attempt != 0
+            })
+            .map(|(_, &id)| &self.frames[id as usize - 1])
+    }
+}
+
 impl Experiment {
     pub(super) fn prepare_market(&mut self) {
         let Some(m) = self.plan.market.as_ref() else {
@@ -86,6 +99,49 @@ impl Experiment {
         }
     }
 
+    // Only replay of a specific frame asks for this snapshot. A later bid edit
+    // must not appear in the auction of a closed order, even without a lease.
+    pub(super) fn observe_unassigned(&mut self, j: usize) {
+        if let Some((job, frame, 0)) = self.watch
+            && self.orders[j].id == job
+            && self.orders[j]
+                .frames
+                .get(frame.wrapping_sub(1) as usize)
+                .is_some_and(|f| f.attempt == 0 && f.state == Status::Waiting)
+        {
+            let mut snapshot = self.inspect(j, frame, None);
+            snapshot.attempt = 0;
+            self.auction = Some(snapshot);
+        }
+    }
+
+    // Record the first blocked frame per order, computed only for live snapshots.
+    // A busy GPU can become free. A lost novice slot stays lost for this order.
+    pub(super) fn offer_gaps(&self) -> Vec<OfferGap> {
+        self.orders
+            .iter()
+            .filter_map(|o| {
+                o.candidates().find_map(|f| {
+                    let lot = Lot::new(self.plan.seed, o, f);
+                    let capable = self.nodes.iter().any(|n| {
+                        if n.machine.kind != Kind::Compute
+                            || (!lot.classic
+                                && n.history.novice()
+                                && o.novice_losses >= o.novice_slots())
+                        {
+                            return false;
+                        }
+                        matches!(n.bid(&lot).reason, None | Some(Reason::Busy))
+                    });
+                    (!capable).then_some(OfferGap {
+                        job: o.id,
+                        frame: f.number,
+                    })
+                })
+            })
+            .collect()
+    }
+
     // Orders take turns. A retry that nobody can serve must not block new frames.
     pub(super) fn assign_market(&mut self) {
         let count = self.orders.len();
@@ -134,28 +190,20 @@ impl Experiment {
                 {
                     continue;
                 }
-                let found = o
-                    .queue
-                    .iter()
-                    .enumerate()
-                    .take_while(|(pos, _)| {
-                        *pos == 0 || o.frames[o.queue[*pos - 1] as usize - 1].attempt != 0
-                    })
-                    .find_map(|(pos, &id)| {
-                        let f = &o.frames[id as usize - 1];
-                        if f.ceiling < floor || (veterans == 0 && f.novice_failed) {
-                            return None;
-                        }
-                        let lot = Lot::new(self.plan.seed, o, f);
-                        idle.iter()
-                            .enumerate()
-                            .filter_map(|(idx, &i)| {
-                                let b = self.nodes[i].bid(&lot);
-                                b.reason.is_none().then_some((idx, b))
-                            })
-                            .min_by(|a, b| a.1.compare(&b.1, lot.terms.strategy))
-                            .map(|(idx, _)| (pos, idx))
-                    });
+                let found = o.candidates().enumerate().find_map(|(pos, f)| {
+                    if f.ceiling < floor || (veterans == 0 && f.novice_failed) {
+                        return None;
+                    }
+                    let lot = Lot::new(self.plan.seed, o, f);
+                    idle.iter()
+                        .enumerate()
+                        .filter_map(|(idx, &i)| {
+                            let b = self.nodes[i].bid(&lot);
+                            b.reason.is_none().then_some((idx, b))
+                        })
+                        .min_by(|a, b| a.1.compare(&b.1, lot.terms.strategy))
+                        .map(|(idx, _)| (pos, idx))
+                });
                 if let Some((pos, idx)) = found {
                     if pos > 0 {
                         let q = &mut self.orders[j].queue;
@@ -296,6 +344,12 @@ impl Experiment {
             waiting: f.state == Status::Waiting,
         })
     }
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct OfferGap {
+    job: u32,
+    frame: u32,
 }
 
 #[derive(serde::Serialize, Debug)]

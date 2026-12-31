@@ -36,11 +36,12 @@ function Bids({ data: a, net, open, archived }) {
   )
   const actual = method === a.terms.strategy
   const terms = a.terms
+  const unassigned = !a.waiting && a.attempts === 0
   return (
     <>
       <div className="nl-columns mx-award">
         <Card
-          title={selected ? 'Назначение кадра' : 'Ожидание назначения'}
+          title={selected ? 'Назначение кадра' : unassigned ? 'Кадр без назначения' : 'Ожидание назначения'}
           extra={
             <Badge tone={selected ? 'green' : 'orange'}>
               {selected ? 'Цена зафиксирована' : frames[a.status]}
@@ -64,9 +65,11 @@ function Bids({ data: a, net, open, archived }) {
                     ' ГБ · ' +
                     selected.seconds +
                     ' с'
-                  : permitted.length
-                    ? 'Есть подходящие заявки'
-                    : 'Сейчас нет подходящих заявок'}
+                  : unassigned
+                    ? 'Заказ закрыт. Средства возвращены.'
+                    : permitted.length
+                      ? 'Есть подходящие заявки'
+                      : 'Сейчас нет подходящих заявок'}
               </small>
             </div>
             <div>
@@ -76,7 +79,9 @@ function Bids({ data: a, net, open, archived }) {
           </div>
           <div className="nl-pair mx-summary">
             <b>{strategies[terms.strategy]}</b>
-            <small>Снимок · {clock(a.time)}</small>
+            <small>
+              {unassigned ? 'При закрытии' : 'Снимок'} · {clock(a.time)}
+            </small>
           </div>
           <p>{a.classic ? 'Запуск 0.2 учитывает очередь, цену и видеопамять.' : rules[terms.strategy]}</p>
           {selected && !archived && (
@@ -242,9 +247,10 @@ function Bids({ data: a, net, open, archived }) {
 
 function AuctionTable({ run, net, open, archived }) {
   const { state: s, role } = useSim()
-  const jobs = net.orders.filter((o) => o.expires)
+  const jobs = net.orders.filter((o) => o.expires || o.refunded)
   const initial = routeId(2, jobs[0]?.id)
-  const [job, choose] = useState(initial)
+  const [chosen, choose] = useState(initial)
+  const job = chosen || jobs[0]?.id
   const selected = jobs.find((o) => o.id === job)
   const [frame, select] = useState(routeId(3, 1))
   const [attempt, change] = useState(routeId(4))

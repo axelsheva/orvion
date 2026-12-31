@@ -452,3 +452,80 @@ fn tied_prices_and_histories_use_the_same_seed_after_restart() {
     assert_eq!(winner(&reverse, Strategy::Queue), Some(1));
     assert_eq!(r.restore().unwrap().orders[0].frames[0].node, tie);
 }
+
+#[test]
+fn never_leased_frame_reports_the_bids_at_close_even_after_a_price_cut() {
+    let p = Plan::preset(Scenario::Budget);
+    let mut m = Experiment::new(p.clone()).unwrap().nodes[0].machine.clone();
+    let old = m.rate;
+    m.rate = 1;
+    let r = Record {
+        id: 1,
+        parent: None,
+        time: p.deadline,
+        plan: p,
+        edits: vec![Input {
+            time: 45,
+            edit: Edit::Update {
+                node: 1,
+                machine: m,
+            },
+        }],
+    };
+    let a = r.auction(1, 1, 0).unwrap();
+    assert_eq!(a.status, Status::Refunded);
+    assert_eq!(a.attempts, 0);
+    assert_eq!(a.auction.attempt, 0);
+    assert_eq!(a.auction.time, 45);
+    assert_eq!(a.auction.winner, None);
+    assert_eq!(a.auction.bids[0].rate, old);
+    assert!(
+        a.auction
+            .bids
+            .iter()
+            .all(|b| b.reason == Some(Reason::Price))
+    );
+    assert!(r.auction(1, 1, 1).is_err());
+    assert!(r.auction(1, 0, 0).is_err());
+}
+
+#[test]
+fn queued_frame_distinguishes_busy_offers_from_excluded_or_overpriced_retries() {
+    for novices in [0, 100] {
+        let mut p = plan(1, 2);
+        p.orders = 0;
+        p.market.as_mut().unwrap().novices = novices;
+        let mut lab = Lab::open(None).unwrap();
+        lab.submit(lab.command(
+            Role::Simulator,
+            Action::Run {
+                plan: p,
+                play: false,
+            },
+            "empty",
+        ))
+        .unwrap();
+        let mut m = lab.net.nodes[0].machine.clone();
+        m.profile = Profile::Invalid;
+        lab.net
+            .edit(Edit::Update {
+                node: 1,
+                machine: m,
+            })
+            .unwrap();
+        lab.net
+            .edit(Edit::Buy {
+                draft: draft(2, &terms()),
+                terms: terms(),
+            })
+            .unwrap();
+        lab.net.edit(Edit::Approve { job: 1 }).unwrap();
+        assert_eq!(lab.snapshot()["offerGaps"], serde_json::json!([]));
+        lab.net.advance(18).unwrap();
+        let gaps = lab.snapshot()["offerGaps"].clone();
+        assert_eq!(gaps, serde_json::json!([{"job":1,"frame":1}]));
+        lab.net.advance(200).unwrap();
+        lab.net.audit().unwrap();
+        assert_eq!(lab.snapshot()["offerGaps"], serde_json::json!([]));
+    }
+}
