@@ -198,8 +198,7 @@ fn leaks(hay: &[u8], price: u64, salt: &Raw) -> bool {
     let lower: Vec<u8> = hay.to_ascii_lowercase();
     found(hay, &price.to_be_bytes())
         || found(hay, &price.to_le_bytes())
-        || found(hay, &salt[..8])
-        || found(hay, &salt[24..])
+        || salt.windows(8).any(|part| found(hay, part))
         || [price.to_string(), format!("{price:x}"), hex(&salt[..8])]
             .iter()
             .any(|t| found(&lower, t.as_bytes()))
@@ -208,7 +207,9 @@ fn leaks(hay: &[u8], price: u64, salt: &Raw) -> bool {
 /// Все байты X, которые видит сеть.
 fn visible(x: &X) -> Vec<u8> {
     let (op, call) = (&x.op, Call::of(x).expect("вызов").bytes());
+    let small = [op.version, op.tree, x.context.class];
     let numbers = [
+        x.context.limit,
         op.height,
         op.commission,
         op.deposit,
@@ -222,6 +223,7 @@ fn visible(x: &X) -> Vec<u8> {
         &op.commitments.concat(),
         &op.ciphertexts.concat(),
         &numbers,
+        &small,
         &op.root,
         &op.proof,
         &x.context.genesis,
@@ -269,11 +271,81 @@ fn check(st: &Statement, context: &Raw, proof: &[u8]) -> Option<bool> {
 
 fn run(seed: u64) {
     let rng = &mut Rng(seed, 0);
+    vectors();
     relations(rng);
     series(rng);
     let panics = PANICS.load(Relaxed);
     assert_eq!(panics, 1, "паника вне случая с паникой");
     println!("паник: {panics}, её вызвал опыт");
+}
+
+/// Место и C посчитаны вне этой программы: Python, hashlib. Клиент и узел зовут одну функцию и её ошибку не увидят.
+fn vectors() {
+    let here = place(&[1; 32], &[2; 32], b"auction-1\0\0\0\0\0\0\0");
+    let c = commitment(&here, PRICE, &[3; 32]);
+    assert_eq!(
+        hex(&here),
+        "3e12060fd999bcce59356c2b6705af612ef0aa325ac8651916df3837b67f8f3d"
+    );
+    assert_eq!(
+        hex(&c),
+        "bfec19d97812c0e38a51c140a6b7e40e1c54017b1712206c22c48c3df4dc078a"
+    );
+    println!("образец: место {}, C {}", hex(&here), hex(&c));
+}
+
+/// Каждое поле X, кроме доказательств, меняет контекст доказательства функции.
+fn fields(x: &X) {
+    let changed = |change: &dyn Fn(&mut X)| {
+        let mut y = x.clone();
+        change(&mut y);
+        assert!(y != *x, "правка ничего не изменила");
+        context(&y) != context(x)
+    };
+    let of_x: [&dyn Fn(&mut X); 18] = [
+        &|x| x.context.genesis[0] ^= 1,
+        &|x| x.context.class ^= 1,
+        &|x| x.context.limit += 1,
+        &|x| x.context.authority[0] ^= 1,
+        &|x| x.op.version += 1,
+        &|x| x.op.tree += 1,
+        &|x| x.op.root[0] ^= 1,
+        &|x| x.op.height += 1,
+        &|x| x.op.nullifiers[0][0] ^= 1,
+        &|x| x.op.nullifiers[1][0] ^= 1,
+        &|x| x.op.commitments[0][0] ^= 1,
+        &|x| x.op.commitments[1][0] ^= 1,
+        &|x| x.op.ciphertexts[0][0] ^= 1,
+        &|x| x.op.ciphertexts[1][0] ^= 1,
+        &|x| x.op.commission += 1,
+        &|x| x.op.deposit += 1,
+        &|x| x.op.withdrawal += 1,
+        &|x| x.op.deadline += 1,
+    ];
+    let of_call: [&dyn Fn(&mut Call); 8] = [
+        &|c| c.contract[0] ^= 1,
+        &|c| c.section[0] ^= 1,
+        &|c| c.program[0] ^= 1,
+        &|c| c.source = Some([0; 32]),
+        &|c| c.function = "bie".into(),
+        &|c| c.limit += 1,
+        &|c| c.commitment[0] ^= 1,
+        &|c| c.value += 1,
+    ];
+    let call = |change: &dyn Fn(&mut Call), x: &mut X| {
+        let mut c = Call::of(x).expect("вызов");
+        change(&mut c);
+        x.op.kind = Kind::Call { body: c.bytes() };
+    };
+    assert!(of_x.iter().all(|change| changed(change)));
+    assert!(of_call.iter().all(|change| changed(&|x| call(change, x))));
+    // Доказательства в контекст не входят: их ещё нет, когда его считают.
+    assert!(!changed(&|x| x.op.proof[0] ^= 1));
+    assert!(!changed(&|x| call(&|c| c.proof[0] ^= 1, x)));
+    println!(
+        "контекст: каждое из {} полей его меняет, доказательства — нет",
+        of_x.len() + of_call.len()
+    );
 }
 
 /// Отношения без раздела и оплаты: границы, вторая запись, группы условий.
@@ -340,6 +412,38 @@ fn relations(rng: &mut Rng) {
             assert_eq!(check(&st, &ctx, &proof[..length]), Some(false));
         }
         assert_eq!(check(&st, &ctx, &[&proof[..], &[0]].concat()), Some(false));
+        // Условие, которое зависит от поля, выключено: поле держит только write_public.
+        let loose = |without, wrong: Statement| {
+            let honest = prove_false(&st, (PRICE, &salt, None), &ctx, salt, Some(without));
+            assert!(verify_without(&st, &ctx, &honest, Some(without)));
+            assert!(
+                !verify_without(&wrong, &ctx, &honest, Some(without)),
+                "{wrong:?}"
+            );
+        };
+        loose(
+            Group::Hash,
+            Statement {
+                commitment: other_c,
+                ..st.clone()
+            },
+        );
+        loose(
+            Group::Hash,
+            Statement {
+                place: far,
+                ..st.clone()
+            },
+        );
+        let of_value =
+            [Group::MostSteps, Group::Hash][usize::from(st.relation == Relation::Reveal)];
+        loose(
+            of_value,
+            Statement {
+                value: st.value + 1,
+                ..st.clone()
+            },
+        );
         println!("{what}: другое отношение, C, место, число, контекст и длина отклонены");
     }
 
@@ -570,6 +674,7 @@ fn series(rng: &mut Rng) {
         "две ставки: ответы равны вне обязательства, байты X равны: {}",
         first.open_bytes()
     );
+    fields(&first);
     let answer = |s: &Section, x: &X| s.records[&x.id()].1.bytes();
     for (x, price, salt) in [(&first, PRICE, &salt), (&second, price2, &salt2)] {
         assert!(!leaks(&visible(x), price, salt) && !leaks(&answer(&s, x), price, salt));
@@ -627,12 +732,53 @@ fn series(rng: &mut Rng) {
     let (_, got) = play(later, &mut new(), &x, &check);
     say("ставка после H₁", &got);
     assert_eq!(got, refused(PROGRAM, 1, ran));
-    let mut last = w.clone();
-    last.tick(121);
-    let x = pay(rng, &last, genesis, &notes[1], &open_call, &open);
-    let (_, got) = play(last, &mut s, &x, &check);
-    say("раскрытие после H₂", &got);
-    assert_eq!(got, refused(PROGRAM, 1, ran));
+    // Границы сроков: ставка до H₁ включительно, раскрытие — после H₁ и до H₂ включительно.
+    let given = || {
+        let mut s = new();
+        s.bids.insert(
+            c,
+            bid::Bid {
+                height: 90,
+                price: None,
+            },
+        );
+        s
+    };
+    for (height, call, proving, ready) in [
+        (100, &bid_call, &bid as Proving, true),
+        (101, &bid_call, &bid, false),
+        (100, &open_call, &open, false),
+        (101, &open_call, &open, true),
+        (120, &open_call, &open, true),
+        (121, &open_call, &open, false),
+    ] {
+        let mut then = w.clone();
+        then.tick(height);
+        let mut s = if call.function == "bid" {
+            new()
+        } else {
+            given()
+        };
+        let x = pay(rng, &then, genesis, &notes[1], call, proving);
+        let (_, got) = play(then, &mut s, &x, &check);
+        say(&format!("{} на высоте {height}", call.function), &got);
+        match ready {
+            true => assert!(matches!(got, Got::Record(Record::Ready { .. }))),
+            false => assert_eq!(got, refused(PROGRAM, 1, ran)),
+        }
+    }
+    // Готовый ответ, но итог ABORT: записи нет, ключ свободен.
+    let mut s = new();
+    let x = pay(rng, &w, genesis, &notes[1], &bid_call, &bid);
+    assert!(matches!(
+        s.prepare(90, &x, &check),
+        Some((_, Record::Ready { .. }))
+    ));
+    s.finish(&x, false);
+    assert!(s.bids.is_empty());
+    let (_, got) = play(w.clone(), &mut s, &first, &check);
+    say("та же ставка после ABORT готового ответа", &got);
+    assert!(matches!(got, Got::Record(Record::Ready { .. })));
 
     // Дальше каждый случай меняет одну причину и начинает с пустого раздела.
     let there = place(&genesis, &contract, &other);
@@ -751,6 +897,24 @@ fn series(rng: &mut Rng) {
             "другая версия программы",
             Call {
                 program: genesis,
+                ..bid_call.clone()
+            },
+            Box::new(&bid),
+            version.clone(),
+        ),
+        (
+            "другой контракт",
+            Call {
+                contract: genesis,
+                ..bid_call.clone()
+            },
+            Box::new(&bid),
+            version.clone(),
+        ),
+        (
+            "другой раздел",
+            Call {
+                section: other,
                 ..bid_call.clone()
             },
             Box::new(&bid),

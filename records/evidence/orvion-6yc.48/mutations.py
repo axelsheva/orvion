@@ -1,7 +1,7 @@
 """Намеренные ошибки orvion-6yc.48: каждую обязана поймать серия.
 
 python3 -I mutations.py <рабочая папка после repeat.sh>
-Правит копию кода в рабочей папке, собирает и ждёт ошибку серии. Потом возвращает код и сверяет ответы.
+Правит копию кода в рабочей папке, собирает и ждёт ошибку серии или другие ответы. Потом возвращает код и сверяет ответы.
 """
 import os, pathlib, subprocess, sys
 
@@ -11,6 +11,7 @@ env = os.environ | {
     "RUSTUP_TOOLCHAIN": "1.100.1", "CARGO_NET_OFFLINE": "true",
     "CARGO_HOME": str(work / "cargo-home"), "CARGO_TARGET_DIR": str(work / "bid/target"),
 }
+CLEAR = "    call.proof.clear();\n"
 FAULTS = [
     ("проверка всегда верна", "proof.rs", "context, proof).is_ok()", "context, proof).is_ok() || true"),
     ("проверка всегда ложна", "proof.rs", "context, proof).is_ok()", "context, proof).is_ok() && false"),
@@ -34,11 +35,31 @@ FAULTS = [
     ("контекст не зависит от X", "bid.rs", "    call.proof.clear();\n    x.op.kind", "    call.proof.clear();\n    x.op.nullifiers = Default::default();\n    x.op.commitments = Default::default();\n    x.op.ciphertexts = Default::default();\n    x.op.root = Default::default();\n    x.context.authority = Default::default();\n    x.op.kind"),
     ("отказ программы без платы", "bid.rs", "refused(Program::Fails, PROGRAM, code, VERIFY + RUN)", "refused(Program::Refuses, PROGRAM, code, VERIFY + RUN)"),
     ("неверное доказательство без платы", "bid.rs", "refused(Program::Fails, PROOF_INVALID, 0, VERIFY)", "refused(Program::Refuses, PROOF_INVALID, 0, VERIFY)"),
+    ("доказательство функции вне связь", "../../code/prototype/src/node.rs", 'Kind::Call { body } => (b"call", body),', 'Kind::Call { body } => (b"call", &body[..body.len().min(129)]),'),
     ("открытый источник принят", "bid.rs", " || call.source.is_some()", ""),
     ("занятый ключ не держат", "bid.rs", "self.open.values().any(|key| *key == call.commitment)", "false"),
     ("предел не покрывает запуск", "bid.rs", "call.limit < VERIFY + RUN", "call.limit < VERIFY"),
     ("недоступная проверка стала отказом", "bid.rs", "&call.proof)? {", "&call.proof).unwrap_or(false) {"),
     ("цена в ответе ставки", "bid.rs", "Relation::Bid => Ok(Bid {\n                height,\n                price: None,", "Relation::Bid => Ok(Bid {\n                height,\n                price: Some(call.value),"),
+    # Их нашёл проверяющий: первая версия серии почти все пропускала.
+    ("имя отношения не входит в открытые данные", "proof.rs", 'Relation::Reveal => b"orvion/reveal/1",', 'Relation::Reveal => b"orvion/bid/1\\0\\0\\0",'),
+    ("C не входит в открытые данные", "proof.rs", "        out.extend_from_slice(&self.st.commitment);\n", ""),
+    ("место не входит в открытые данные", "proof.rs", "        out.extend_from_slice(&self.st.place);\n", ""),
+    ("число не входит в открытые данные", "proof.rs", "        out.extend_from_slice(&self.st.value.to_be_bytes());\n", ""),
+    ("контекст без предела", "bid.rs", CLEAR, CLEAR + "    call.limit = 0;\n"),
+    ("контекст без версии программы", "bid.rs", CLEAR, CLEAR + "    call.program = Raw::default();\n"),
+    ("контекст без ключа запроса", "bid.rs", CLEAR, CLEAR + "    x.context.authority = Raw::default();\n"),
+    ("контекст без срока", "bid.rs", CLEAR, CLEAR + "    x.op.deadline = 0;\n"),
+    ("контекст без комиссии", "bid.rs", CLEAR, CLEAR + "    x.op.commission = 0;\n"),
+    ("место без контракта", "bid.rs", "genesis, contract, section] {", "genesis, section] {"),
+    ("место без genesis ID", "bid.rs", "genesis, contract, section] {", "contract, section] {"),
+    ("другой байт места", "bid.rs", "const PLACE: u8 = 0x0d;", "const PLACE: u8 = 0x0e;"),
+    ("другая метка", "bid.rs", "pub const LABEL: u8 = 0x0c;", "pub const LABEL: u8 = 0x0b;"),
+    ("контракт и раздел вызова не сверены", "bid.rs", "let known = here == (self.contract, self.name, self.program);", "let known = here.2 == self.program;"),
+    ("ставка на H₁ отклонена", "bid.rs", "Relation::Bid if height > cond.h1", "Relation::Bid if height >= cond.h1"),
+    ("раскрытие на H₁ принято", "bid.rs", "Relation::Reveal if height <= cond.h1", "Relation::Reveal if height < cond.h1"),
+    ("раскрытие на H₂ отклонено", "bid.rs", "height > cond.h2 =>", "height >= cond.h2 =>"),
+    ("ABORT записал ставку", "bid.rs", "if let (true, Some(", "if let (_, Some("),
 ]
 
 
@@ -64,10 +85,10 @@ for what, name, *pairs in FAULTS:
         got = series()
     finally:
         (src / name).write_text(text, encoding="utf-8")
-    caught = got.returncode != 0
+    caught = got.returncode != 0 or got.stdout != honest.stdout
     missed += not caught
-    why = next((l for l in reversed(got.stderr.splitlines()) if "паника" in l or "panicked" in l), "") if caught else ""
-    print(f"{'поймана' if caught else 'ПРОПУЩЕНА'}: {what}  {why[-60:]}", flush=True)
+    why = next((l[-30:] for l in reversed(got.stderr.splitlines()) if "panicked" in l), "") if got.returncode else "ответы другие" if caught else ""
+    print(f"{'поймана' if caught else 'ПРОПУЩЕНА'}: {what}  {why}", flush=True)
 if series().stdout != honest.stdout:
     raise SystemExit("код не вернулся")
 print(f"ошибок {len(FAULTS)}, пропущено {missed}")

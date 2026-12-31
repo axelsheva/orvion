@@ -1,25 +1,44 @@
-поймана: проверка всегда верна  паника: panicked at src/main.rs:336:13:
-поймана: проверка всегда ложна  паника: panicked at src/main.rs:301:9:
-поймана: нет условия хеша  паника: panicked at src/main.rs:351:9:
-поймана: нет заёмов  паника: panicked at src/main.rs:407:9:
-поймана: нет условия последнего заёма  паника: panicked at src/main.rs:351:9:
-поймана: нет p ≥ 1  паника: panicked at src/main.rs:298:65:
-поймана: заёмы только младшей половины  паника: panicked at src/main.rs:420:9:
-поймана: пропущен один шаг заёма  паника: panicked at src/main.rs:420:9:
-поймана: биты p в диапазоне и хеше разные  паника: panicked at src/main.rs:298:65:
-поймана: другой порядок байтов p  паника: panicked at src/main.rs:298:65:
-поймана: сверяют половину C  паника: panicked at src/main.rs:420:9:
-поймана: p раскрытия не связана с хешем  паника: panicked at src/main.rs:298:65:
-поймана: клиент называет причину  паника: panicked at src/main.rs:451:5:
-поймана: паника не перехвачена  паника: panicked at src/main.rs:833:52:
-поймана: место взято от клиента  паника: panicked at src/main.rs:790:9:
-поймана: M не сверена с cond  паника: panicked at src/main.rs:790:9:
-поймана: контекст не зависит от X  паника: panicked at src/main.rs:790:9:
-поймана: отказ программы без платы  паника: panicked at src/main.rs:129:5:
-поймана: неверное доказательство без платы  паника: panicked at src/main.rs:129:5:
-поймана: открытый источник принят  паника: panicked at src/main.rs:790:9:
-поймана: занятый ключ не держат  паника: panicked at src/main.rs:828:5:
-поймана: предел не покрывает запуск  паника: panicked at src/main.rs:790:9:
-поймана: недоступная проверка стала отказом  паника: panicked at src/main.rs:831:5:
-поймана: цена в ответе ставки  паника: panicked at src/main.rs:607:5:
-ошибок 24, пропущено 0
+поймана: проверка всегда верна  anicked at src/main.rs:408:13:
+поймана: проверка всегда ложна  panicked at src/main.rs:373:9:
+поймана: нет условия хеша  panicked at src/main.rs:455:9:
+поймана: нет заёмов  panicked at src/main.rs:511:9:
+поймана: нет условия последнего заёма  panicked at src/main.rs:455:9:
+поймана: нет p ≥ 1  anicked at src/main.rs:370:65:
+поймана: заёмы только младшей половины  panicked at src/main.rs:524:9:
+поймана: пропущен один шаг заёма  panicked at src/main.rs:524:9:
+поймана: биты p в диапазоне и хеше разные  anicked at src/main.rs:370:65:
+поймана: другой порядок байтов p  anicked at src/main.rs:370:65:
+поймана: сверяют половину C  panicked at src/main.rs:524:9:
+поймана: p раскрытия не связана с хешем  anicked at src/main.rs:370:65:
+поймана: клиент называет причину  panicked at src/main.rs:555:5:
+поймана: паника не перехвачена  anicked at src/main.rs:997:52:
+поймана: место взято от клиента  panicked at src/main.rs:954:9:
+поймана: M не сверена с cond  panicked at src/main.rs:954:9:
+поймана: контекст не зависит от X  panicked at src/main.rs:340:5:
+поймана: отказ программы без платы  panicked at src/main.rs:129:5:
+поймана: неверное доказательство без платы  panicked at src/main.rs:129:5:
+поймана: доказательство функции вне связь  anicked at src/main.rs:1015:5:
+поймана: открытый источник принят  panicked at src/main.rs:954:9:
+поймана: занятый ключ не держат  panicked at src/main.rs:992:5:
+поймана: предел не покрывает запуск  panicked at src/main.rs:954:9:
+поймана: недоступная проверка стала отказом  panicked at src/main.rs:995:5:
+поймана: цена в ответе ставки  panicked at src/main.rs:712:5:
+поймана: имя отношения не входит в открытые данные  ответы другие
+поймана: C не входит в открытые данные  anicked at src/main.rs:419:13:
+поймана: место не входит в открытые данные  anicked at src/main.rs:419:13:
+поймана: число не входит в открытые данные  anicked at src/main.rs:419:13:
+поймана: контекст без предела  panicked at src/main.rs:341:5:
+поймана: контекст без версии программы  panicked at src/main.rs:341:5:
+поймана: контекст без ключа запроса  panicked at src/main.rs:340:5:
+поймана: контекст без срока  panicked at src/main.rs:340:5:
+поймана: контекст без комиссии  panicked at src/main.rs:340:5:
+поймана: место без контракта  panicked at src/main.rs:286:5:
+поймана: место без genesis ID  panicked at src/main.rs:286:5:
+поймана: другой байт места  panicked at src/main.rs:286:5:
+поймана: другая метка  panicked at src/main.rs:290:5:
+поймана: контракт и раздел вызова не сверены  panicked at src/main.rs:954:9:
+поймана: ставка на H₁ отклонена  anicked at src/main.rs:766:21:
+поймана: раскрытие на H₁ принято  anicked at src/main.rs:767:22:
+поймана: раскрытие на H₂ отклонено  anicked at src/main.rs:766:21:
+поймана: ABORT записал ставку  panicked at src/main.rs:778:5:
+ошибок 43, пропущено 0
