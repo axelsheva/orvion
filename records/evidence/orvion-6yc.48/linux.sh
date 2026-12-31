@@ -28,10 +28,18 @@ done
 echo "== orvion-6yc.52: порченые биты, seed 2–41"
 [ -x 2/code/target/release/prototype ] || exit 1
 seq 2 41 | xargs -P 4 -I{} sh -c '2/code/target/release/prototype run {} > seed-{}.txt 2> seed-{}.err; echo "$?" > seed-{}.code'
-bad=$(cat seed-*.code | grep -vc '^0$' || true)
-echo "seed 40, порченых бит $(cat seed-*.txt | grep -c '^500 испорченных бит: все отклонены') раз по 500, с ненулевым кодом: $bad"
-for file in seed-*.code; do [ "$(cat "$file")" = 0 ] || { echo "$file"; tail -3 "${file%.code}.err"; }; done
-[ "$bad" = 0 ] && [ $wrong = 0 ] || exit 1
+# Считают только чистые seed: код 0, все биты отклонены и счётчик паник напечатан. Молчащий seed чистым не считается.
+clean=0; panics=0
+for seed in $(seq 2 41); do
+  count=$(sed -n 's/^паник в проверке: \([0-9]*\),.*/\1/p' "seed-$seed.txt" "seed-$seed.err")
+  if [ "$(cat "seed-$seed.code")" = 0 ] && grep -q '^500 испорченных бит: все отклонены' "seed-$seed.txt" && [ -n "$count" ]; then
+    clean=$((clean + 1)); panics=$((panics + count))
+  else
+    echo "seed $seed: код $(cat "seed-$seed.code")"; tail -3 "seed-$seed.err"
+  fi
+done
+echo "чистых seed: $clean из 40, порченых бит в каждом 500, перехваченных паник: $panics"
+[ $clean = 40 ] && [ $wrong = 0 ] || exit 1
 echo "ВСЁ СОВПАЛО"
 END
 bash "$all/vm.sh" "$1" "$2" "$3"
