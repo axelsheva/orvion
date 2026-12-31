@@ -348,7 +348,9 @@ fn matrix(runner: &mut Runner, report: &Report) {
     let [unready, ready] = report.spares;
     runner.check(
         unready > 0 && ready > 0,
-        format!("дисков с заготовкой части: недописанной {unready}, готовой {ready}"),
+        format!(
+            "дисков с заготовкой части: недописанной у группы прежней части {unready}, готовой {ready}"
+        ),
     );
 }
 

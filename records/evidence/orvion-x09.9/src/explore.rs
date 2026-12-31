@@ -24,7 +24,7 @@ pub struct Report {
     pub runs: usize,
     /// Диски, с которых открывали журнал.
     pub disks: usize,
-    /// Из них с заготовкой части: её ещё пишут и она готова.
+    /// Из них с заготовкой части: её пишут рядом с группой прежней части и она готова.
     pub spares: [usize; 2],
     pub faults: Vec<String>,
     pub doubles: usize,
@@ -100,7 +100,9 @@ impl Explorer {
         let mut disks: HashSet<Disk> = point.disk.power().into_iter().collect();
         disks.insert(point.disk.clone());
         self.report.disks += disks.len();
-        if let Some(is_ready) = point.spare {
+        // У смены части недописанный файл был бы и без другого потока, поэтому там его не считают.
+        let is_switch = point.kinds.contains(&Kind::NewPart);
+        if let Some(is_ready) = point.spare.filter(|is_ready| *is_ready == is_switch) {
             let is_there = |disk: &&Disk| {
                 let names = Tap::new((*disk).clone()).list();
                 names.is_ok_and(|names| names.iter().any(|name| name == SPARE))
