@@ -1,0 +1,50 @@
+{
+  "record": {
+    "id": 3,
+    "parent": null,
+    "plan": {
+      "scenario": "control",
+      "seed": 48291,
+      "nodes": 100,
+      "support": 0,
+      "customers": 10,
+      "orders": 20,
+      "frames": 500,
+      "minRate": 100000,
+      "maxRate": 180000,
+      "limit": 200000,
+      "lease": 12,
+      "deadline": 3600,
+      "reviewPct": 20,
+      "funds": 5000000000,
+      "failPct": 30,
+      "failAt": 8,
+      "restoreAt": 40,
+      "duplicates": 5
+    },
+    "edits": [],
+    "time": 456
+  },
+  "expected": {
+    "time": 456,
+    "events": 22704,
+    "stats": {
+      "paid": 10000,
+      "expired": 30,
+      "duplicates": 500,
+      "late": 30,
+      "peak_offline": 30,
+      "checked": 1993,
+      "disputes": 0,
+      "invalid": 0,
+      "submitted": 10000
+    },
+    "balance": {
+      "initial": 50000000000,
+      "available": 48579444000,
+      "reserved": 0,
+      "paid": 1420556000,
+      "returned": 579444000
+    }
+  }
+}
