@@ -1,21 +1,52 @@
 Машина 1
   PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
-  Netnod 194.58.204.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-  Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-  Netnod 194.58.204.204: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-Машина 2
-  PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
-  Netnod 194.58.205.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-  Netnod 194.58.204.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-  Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-Машина 4
-  PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
+  Netnod 194.58.203.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
   Netnod 194.58.203.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
   Netnod 194.58.204.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-  Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
-Машина 5
-  PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
+  Netnod 194.58.204.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
   Netnod 194.58.205.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
   Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.217: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.79: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.80: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+Машина 2
+  PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
+  Netnod 192.36.133.195: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS39871 NETNOD-GBG - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.203.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
   Netnod 194.58.203.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.204.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.204.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.79: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.80: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+Машина 4
+  PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
+  Netnod 194.58.203.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.203.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.204.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.204.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.79: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.80: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+Машина 5
+  PTB: провайдер площадки → AS6461 ZAYO-6461 - Zayo Bandwidth → AS680 DFN - Verein zur Foerderung eines Deutschen Forschungsnetzes e.V.
+  Netnod 194.58.203.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.203.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.204.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.204.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.205.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.196: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.206.197: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS1653 SUNET - Vetenskapsradet / SUNET → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.70: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.79: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
+  Netnod 194.58.207.80: провайдер площадки → AS2603 NORDUNET - NORDUnet → AS8674 NETNOD-IX - Netnod AB → AS57021 NTP-SE - Netnod AB; общих систем после провайдера: 0
 ОБЩИХ НЕТ
