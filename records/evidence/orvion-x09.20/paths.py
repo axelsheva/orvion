@@ -1,10 +1,11 @@
 """R-1: автономные системы на пути к источникам. python3 paths.py <машины.json> <номер машины>=<файл замера> ...
 
+Файл машин: {"1": {"ssh": "имя для ssh"}, "5": {"ssh": ""}}. Пустое имя — машина, где идёт программа.
 Адреса источников — те, что выбрал клиент: PTB один, у Netnod — строки «changed to» и «replaced with» из замера.
 Путь даёт traceroute или tracepath на самой машине, номер системы — DNS службы origin.asn.cymru.com.
 Адреса переходов не печатает. Первая система на пути — провайдер площадки, она названа так.
 """
-import collections, functools, json, re, subprocess, sys
+import collections, concurrent.futures, functools, json, re, subprocess, sys
 
 PTB = "ptbtime1.ptb.de"
 
@@ -36,17 +37,17 @@ def path(ssh, address):
 
 machines = json.load(open(sys.argv[1]))
 common = 0
+pool = concurrent.futures.ThreadPoolExecutor(8)
 for argument in sys.argv[2:]:
     number, name = argument.split("=")
     logs = "".join(json.loads(line).get("stderr", "") for line in open(name))
     chosen = collections.Counter(re.findall(r"(?:changed to|replaced with) (\d+\.\d+\.\d+\.\d+)", logs))
-    ptb = path(machines[number]["ssh"], PTB)
-    ptb = ptb if ptb[-1] != ptb[0] else ptb
+    ways = list(pool.map(functools.partial(path, machines[number]["ssh"]), [PTB, *chosen]))
+    ptb = ways[0]
     home = ptb[0]
     print(f"Машина {number}")
     print("  PTB: провайдер площадки → " + " → ".join(owner(s) for s in ptb[1:]))
-    for address, times in chosen.most_common(3):
-        way = path(machines[number]["ssh"], address)
+    for address, way in sorted(zip(chosen, ways[1:])):
         shared = (set(way) & set(ptb)) - {home}
         common += bool(shared) or home not in way
         print(f"  Netnod {address}: провайдер площадки → " + " → ".join(owner(s) for s in way if s != home)
