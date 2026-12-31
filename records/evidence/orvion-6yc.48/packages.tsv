@@ -1,0 +1,18 @@
+пакет	версия	sha256	лицензия
+aes	0.9.4	fc0fc36d7440d015b45468ba08a21e80e056ebbd014c611c6298bb7503e04bd1	MIT OR Apache-2.0
+block-buffer	0.12.3	43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88	MIT OR Apache-2.0
+cipher	0.5.2	e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c	MIT OR Apache-2.0
+const-oid	0.10.3	be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a	Apache-2.0 OR MIT
+cpubits	0.1.1	15b85f9c39137c3a891689859392b1bd49812121d0d61c9caf00d46ed5ce06ae	MIT OR Apache-2.0
+cpufeatures	0.3.2	792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f	MIT OR Apache-2.0
+crypto-common	0.2.2	ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453	MIT OR Apache-2.0
+digest	0.11.3	f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2	MIT OR Apache-2.0
+hybrid-array	0.4.16	bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89	MIT OR Apache-2.0
+inout	0.2.6	3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9	MIT OR Apache-2.0
+keccak	0.2.4	28996985e93b439ec41d932c04b414f8cdfacc0d6b7e98814eee1fe68f1eceb8	Apache-2.0 OR MIT
+quadric-uov	0.3.0	b99faf690b99ce28328014c4199aba81badfbb8c0344d285e5109d38ee554369	Apache-2.0
+shake	0.1.0	09057cb2149ad4cbd2da1e26b351f9a4c354219421229c69c3063e6f61947c4a	MIT OR Apache-2.0
+side-channel-toolkit	0.2.5	99b5f3458b0fa3a1a1845c13504c40fb191132ad79a6f87b4337ae614c954640	Apache-2.0
+sponge-cursor	0.1.0	3a0219bd7d979d58245a4f41f695e1ac9f8befdffadd7f61f1bae9e39abc6620	MIT OR Apache-2.0
+voleith	0.5.0	e2fba8e7f8da7653e8b98c51947d0761db35d538148cc1eae01d91e8bf6f9d22	Apache-2.0
+zeroize	1.9.2	85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa	Apache-2.0 OR MIT
