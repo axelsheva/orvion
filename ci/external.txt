@@ -1,7 +1,7 @@
 # Внешние пакеты СБ2, для ci/graph.py. Меняют только новой редакцией сборки: docs/d2/a18-development.md#toolchain.
 # пакет | версия | функции | лицензия | SHA-256 файла .crate | зачем
-aws-lc-rs | 1.20.0 | alloc aws-lc-sys unstable | ISC AND (Apache-2.0 OR ISC) | 2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8 | SHA-256, подпись и случайность узла: docs/adr/0004-crypto-session.md
-aws-lc-sys | 0.48.0 | unstable | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | 82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563 | код AWS-LC на C для aws-lc-rs
+aws-lc-rs | 1.20.0 | alloc aws-lc-sys prebuilt-nasm unstable | ISC AND (Apache-2.0 OR ISC) | 2dbbdc8722ddc7f6da71858a981715a41419aec33c97fee383567cece1b67ba8 | SHA-256, подпись и случайность узла: docs/adr/0004-crypto-session.md
+aws-lc-sys | 0.48.0 | prebuilt-nasm unstable | ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0) | 82ec955e13eec806cd038e664fd67b891ed5df90d973b525ce6b61464f0e2563 | код AWS-LC на C для aws-lc-rs
 zeroize | 1.9.2 | alloc default | Apache-2.0 OR MIT | 85ccff8a4805aba1eaa4cd4afcd49f7557dd2cf5fd79ffc37f8959466effc5aa | aws-lc-rs стирает им секреты из памяти
 cc | 1.16.0 | parallel | MIT OR Apache-2.0 | 7739e4728d64ba8d226aaa7b43327ae0f9c96845bd55e846e2611132900b3be4 | сборка: aws-lc-sys вызывает им компилятор C
 jobserver | 0.1.36 | - | MIT OR Apache-2.0 | a1cd2b3c7d559deea925c21c9ec750b70fccb124d77d9d66bdaad54796a61be2 | сборка: cc делит с Cargo число потоков
@@ -14,3 +14,22 @@ shlex | 2.0.1 | default std | MIT OR Apache-2.0 | f8fadd59c855ef2080decdef8ff161
 cmake | 0.1.58 | - | MIT OR Apache-2.0 | c0f78a02292a74a88ac736019ab962ece0bc380e3f977bf72e376c5d78ff0678 | сборка: запасной путь aws-lc-sys, в Linux x86-64 не вызывается
 dunce | 1.0.5 | - | CC0-1.0 OR MIT-0 OR Apache-2.0 | 92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813 | сборка: пути Windows в aws-lc-sys
 pkg-config | 0.3.34 | - | MIT OR Apache-2.0 | f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548 | сборка: поиск системного AWS-LC, он выключен
+rustls | 0.23.49 | aws-lc-rs aws_lc_rs std | Apache-2.0 OR ISC OR MIT | 4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f | сеанс узлов TLS 1.3: docs/adr/0004-crypto-session.md
+rustls-webpki | 0.103.17 | alloc aws-lc-rs std | ISC | e3a0760a887c14823fca5a1c970b01d47c328c696c0c64829d1df50e8f853fd5 | rustls проверяет им подпись рукопожатия
+rustls-pki-types | 1.16.0 | alloc default std | MIT OR Apache-2.0 | 102f35f7de7b06d8c61f1cff6592f5253e0dea431c74867aad5dfd70f44663fb | типы ключей rustls
+untrusted | 0.9.0 | - | ISC | 8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1 | rustls-webpki разбирает им чужие байты
+subtle | 2.6.1 | - | BSD-3-Clause | 13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292 | rustls сравнивает им секреты за постоянное время
+once_cell | 1.21.4 | alloc race std | MIT OR Apache-2.0 | 9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50 | rustls: однократная инициализация
+ring | 0.17.14 | alloc | Apache-2.0 AND ISC | a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7 | запасная криптография rustls-webpki: есть в Cargo.lock, выключена, не собирается
+getrandom | 0.2.17 | - | MIT OR Apache-2.0 | ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0 | случайность для ring: есть в Cargo.lock, не собирается
+wasi | 0.11.1+wasi-snapshot-preview1 | - | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b | только WASI: есть в Cargo.lock, не собирается
+windows-sys | 0.52.0 | Win32 Win32_Foundation Win32_System Win32_System_Threading default | MIT OR Apache-2.0 | 282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows-targets | 0.52.6 | - | MIT OR Apache-2.0 | 9b724f72796e036ab90c1021d4780d4d3d648aca59e491e6b98e725b84e99973 | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_aarch64_gnullvm | 0.52.6 | - | MIT OR Apache-2.0 | 32a4622180e7a0ec044bb555404c800bc9fd9ec262ec147edd5989ccd0c02cd3 | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_aarch64_msvc | 0.52.6 | - | MIT OR Apache-2.0 | 09ec2a7bb152e2252b53fa7803150007879548bc709c039df7627cabbd05d469 | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_i686_gnu | 0.52.6 | - | MIT OR Apache-2.0 | 8e9b5ad5ab802e97eb8e295ac6720e509ee4c243f69d781394014ebfe8bbfa0b | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_i686_gnullvm | 0.52.6 | - | MIT OR Apache-2.0 | 0eee52d38c090b3caa76c563b86c3a4bd71ef1a819287c19d586d7334ae8ed66 | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_i686_msvc | 0.52.6 | - | MIT OR Apache-2.0 | 240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66 | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_x86_64_gnu | 0.52.6 | - | MIT OR Apache-2.0 | 147a5c80aabfbf0c7d901cb5895d1de30ef2907eb21fbbab29ca94c5b08b1a78 | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_x86_64_gnullvm | 0.52.6 | - | MIT OR Apache-2.0 | 24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d | только Windows: есть в Cargo.lock, в Linux и macOS не собирается
+windows_x86_64_msvc | 0.52.6 | - | MIT OR Apache-2.0 | 589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec | только Windows: есть в Cargo.lock, в Linux и macOS не собирается

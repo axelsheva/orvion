@@ -157,7 +157,7 @@
 | Запрет данных 0-RTT | Да | Выключены [у клиента](https://github.com/rustls/rustls/blob/v/0.23.49/rustls/src/client/builder.rs#L181) и [у сервера](https://github.com/rustls/rustls/blob/v/0.23.49/rustls/src/server/builder.rs#L121) по умолчанию. Проверяет стенд orvion-x09.11 |
 | Запрет возобновления | Да, настройкой | По умолчанию сервер выдаёт [два билета](https://github.com/rustls/rustls/blob/v/0.23.49/rustls/src/server/builder.rs#L123): ставим 0. У клиента — [`Resumption::disabled()`](https://github.com/rustls/rustls/blob/v/0.23.49/rustls/src/client/client_conn.rs#L648) |
 
-«Наш код» — это свойство, которое даёт не библиотека, а узел. Кода ещё нет, его пишут orvion-x09.22, orvion-x09.23 и orvion-x09.24. Библиотека этому не мешает: сокет и байты остаются у нас.
+«Наш код» — это свойство, которое даёт не библиотека, а узел. Проверку ключа, профиль и срок открытия написала orvion-x09.22, пакет `net`. Очереди, пределы сеансов и резерв комитета пишут orvion-x09.23 и orvion-x09.24. Библиотека этому не мешает: сокет и байты остаются у нас.
 
 <a id="verifier"></a>
 
