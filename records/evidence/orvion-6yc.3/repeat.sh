@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Опыт orvion-6yc.3 одной командой, сети не касается:
 #   bash repeat.sh <новая рабочая папка> <папка 100 файлов .crate> <копия Genoryn на b0bfd44db341> [процессов]
-# Нужны Python 3.11.4 или новее, Rust 1.100.1 и cc. Числа случайны: сравнивать выводы с results.md, а не байты.
+# Нужны Python 3.11.4 или новее, Rust 1.100.1 и cc. Числа случайны: сравнивать выводы с папкой runs, а не байты.
 set -euo pipefail
 export LC_ALL=C.UTF-8 PYTHONUTF8=1 RUSTUP_TOOLCHAIN=1.100.1 CARGO_NET_OFFLINE=true CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-2}
 here=$(cd "$(dirname "$0")" && pwd)
