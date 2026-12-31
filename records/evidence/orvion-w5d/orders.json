@@ -1,0 +1,222 @@
+{
+  "record": {
+    "id": 2,
+    "parent": null,
+    "plan": {
+      "scenario": "normal",
+      "seed": 48291,
+      "nodes": 3,
+      "support": 0,
+      "customers": 1,
+      "orders": 0,
+      "frames": 120,
+      "minRate": 100000,
+      "maxRate": 180000,
+      "limit": 200000,
+      "lease": 12,
+      "deadline": 3600,
+      "reviewPct": 20,
+      "funds": 5000000000,
+      "failPct": 0,
+      "failAt": 8,
+      "restoreAt": 40,
+      "duplicates": 0,
+      "market": {
+        "terms": {
+          "strategy": "value",
+          "check": 2000,
+          "panel": 5000,
+          "fee": 1000,
+          "delay": 20000
+        },
+        "novices": 0,
+        "unstable": 0,
+        "invalid": 0,
+        "high": null
+      }
+    },
+    "edits": [
+      {
+        "time": 0,
+        "edit": {
+          "type": "update",
+          "node": 1,
+          "machine": {
+            "name": "Atlas 01",
+            "kind": "compute",
+            "profile": "reliable",
+            "gpu": "RTX 3060",
+            "vram": 12,
+            "cores": 8,
+            "ram": 16,
+            "disk": 1024,
+            "mbps": 100,
+            "latency": 61,
+            "seconds": 6,
+            "rate": 61000
+          }
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "buy",
+          "draft": {
+            "title": "Северный свет",
+            "customer": 1,
+            "count": 1,
+            "resolution": 1080,
+            "vram": 8,
+            "limit": 200000,
+            "budget": 208000,
+            "deadline": 3600,
+            "lease": 30,
+            "reviewPct": 100
+          },
+          "terms": {
+            "strategy": "price",
+            "check": 2000,
+            "panel": 5000,
+            "fee": 1000,
+            "delay": 20000
+          }
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "approve",
+          "job": 1
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "update",
+          "node": 1,
+          "machine": {
+            "name": "Atlas 01",
+            "kind": "compute",
+            "profile": "reliable",
+            "gpu": "RTX 3060",
+            "vram": 12,
+            "cores": 8,
+            "ram": 16,
+            "disk": 1024,
+            "mbps": 100,
+            "latency": 61,
+            "seconds": 6,
+            "rate": 190000
+          }
+        }
+      },
+      {
+        "time": 6,
+        "edit": {
+          "type": "challenge",
+          "id": 1
+        }
+      },
+      {
+        "time": 6,
+        "edit": {
+          "type": "rule",
+          "id": 1,
+          "ruling": "accept"
+        }
+      },
+      {
+        "time": 6,
+        "edit": {
+          "type": "update",
+          "node": 1,
+          "machine": {
+            "name": "Atlas 01",
+            "kind": "compute",
+            "profile": "invalid",
+            "gpu": "RTX 3060",
+            "vram": 12,
+            "cores": 8,
+            "ram": 16,
+            "disk": 1024,
+            "mbps": 100,
+            "latency": 61,
+            "seconds": 6,
+            "rate": 70000
+          }
+        }
+      },
+      {
+        "time": 6,
+        "edit": {
+          "type": "buy",
+          "draft": {
+            "title": "Метеоры",
+            "customer": 1,
+            "count": 100,
+            "resolution": 1080,
+            "vram": 8,
+            "limit": 200000,
+            "budget": 20800000,
+            "deadline": 3600,
+            "lease": 30,
+            "reviewPct": 100
+          },
+          "terms": {
+            "strategy": "price",
+            "check": 2000,
+            "panel": 5000,
+            "fee": 1000,
+            "delay": 20000
+          }
+        }
+      },
+      {
+        "time": 6,
+        "edit": {
+          "type": "approve",
+          "job": 2
+        }
+      },
+      {
+        "time": 501,
+        "edit": {
+          "type": "appeal",
+          "node": 1
+        }
+      },
+      {
+        "time": 501,
+        "edit": {
+          "type": "resolveAppeal",
+          "node": 1,
+          "accept": true
+        }
+      }
+    ],
+    "time": 501
+  },
+  "expected": {
+    "balance": {
+      "available": 4988140000,
+      "charges": 329000,
+      "initial": 5000000000,
+      "paid": 11531000,
+      "reserved": 0,
+      "returned": 9148000
+    },
+    "events": 637,
+    "stats": {
+      "checked": 104,
+      "disputes": 4,
+      "duplicates": 0,
+      "expired": 0,
+      "invalid": 3,
+      "late": 0,
+      "paid": 101,
+      "peak_offline": 0,
+      "submitted": 104
+    },
+    "time": 501
+  }
+}

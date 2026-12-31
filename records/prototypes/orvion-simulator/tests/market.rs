@@ -345,3 +345,110 @@ fn demo_has_visible_bids_and_cases() {
     );
     assert!(active > 0 && disputes > 0);
 }
+
+#[test]
+fn classic_result_cannot_unlock_a_later_market_review() {
+    // The classic mode lets the same machine start the next frame before its old check returns.
+    let mut net = Experiment::new(Plan {
+        orders: 0,
+        market: None,
+        ..plan(1, 1)
+    })
+    .unwrap();
+    net.nodes[0].machine.seconds = 1;
+    net.edit(Edit::Create {
+        draft: draft(1, &Terms::free()),
+    })
+    .unwrap();
+    net.edit(Edit::Approve { job: 1 }).unwrap();
+    net.edit(Edit::Buy {
+        draft: draft(2, &terms()),
+        terms: terms(),
+    })
+    .unwrap();
+    net.edit(Edit::Approve { job: 2 }).unwrap();
+    net.advance(2).unwrap();
+    assert!(net.nodes[0].reviewing);
+    assert!(net.nodes[0].active.is_none());
+    net.advance(1).unwrap();
+    assert_eq!(net.orders[0].state, Stage::Paid);
+    assert!(net.nodes[0].reviewing);
+    let d = draft(1, &terms());
+    assert_eq!(net.quotes(&d, &terms())[0].reason, Some(Reason::Busy));
+    net.advance(30).unwrap();
+    assert_eq!(net.stats.paid, 3);
+    net.audit().unwrap();
+}
+
+#[test]
+fn unfunded_market_order_keeps_the_classic_queue() {
+    // If the first bidder only fits job 2, classic assigns it before the other bidders.
+    // The alternate scheduler would give job 1 to bidder 2 and job 2 to bidder 1 first.
+    let mut net = Experiment::new(Plan {
+        orders: 0,
+        market: None,
+        ..plan(3, 1)
+    })
+    .unwrap();
+    for (i, node) in net.nodes.iter_mut().enumerate() {
+        node.machine.vram = if i == 0 { 8 } else { 16 };
+        node.interrupted = true;
+    }
+    for job in 1..=2 {
+        let mut d = draft(2, &Terms::free());
+        if job == 1 {
+            d.vram = 16;
+        }
+        net.edit(Edit::Create { draft: d }).unwrap();
+        net.edit(Edit::Approve { job }).unwrap();
+    }
+    net.edit(Edit::Buy {
+        draft: draft(1, &terms()),
+        terms: terms(),
+    })
+    .unwrap();
+    net.edit(Edit::Decline { job: 3 }).unwrap();
+    for n in &mut net.nodes {
+        n.interrupted = false;
+    }
+    net.advance(1).unwrap();
+    assert_eq!(
+        net.events
+            .iter()
+            .filter(|e| e.kind == Change::Lease)
+            .map(|e| (e.node, e.job))
+            .collect::<Vec<_>>(),
+        [(1, 2), (2, 1), (3, 2)]
+    );
+    net.advance(60).unwrap();
+    net.audit().unwrap();
+}
+
+#[test]
+fn tied_prices_and_histories_use_the_same_seed_after_restart() {
+    let mut p = plan(6, 1);
+    let m = p.market.as_mut().unwrap();
+    m.novices = 100;
+    m.terms = Market::demo().terms;
+    let r = Record {
+        id: 1,
+        parent: None,
+        plan: p,
+        time: 0,
+        edits: vec![],
+    };
+    let a = r.auction(1, 1, 1).unwrap().auction;
+    let tie = a.bids.iter().min_by_key(|b| (b.tie, b.node)).unwrap().node;
+    assert!(
+        a.bids
+            .iter()
+            .all(|b| b.reason.is_none() && b.ok == 0 && b.failures == 0)
+    );
+    assert_eq!(a.winner, Some(tie));
+    let mut reverse = a.bids;
+    reverse.reverse();
+    assert_eq!(winner(&reverse, Strategy::Value), Some(tie));
+    assert_eq!(winner(&reverse, Strategy::Price), Some(tie));
+    assert_eq!(winner(&reverse, Strategy::Queue), Some(1));
+    assert_eq!(r.restore().unwrap().orders[0].frames[0].node, tie);
+}

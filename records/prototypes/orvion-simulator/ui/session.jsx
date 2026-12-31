@@ -6,7 +6,7 @@ const query = new URLSearchParams(location.search)
 export const native = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost'
 const local = native || location.hostname === '127.0.0.1'
 export const legacy = query.get('b101') === '1'
-export const endpoint = marker ? location.origin : 'http://127.0.0.1:5188'
+export const endpoint = marker ? location.origin : 'http://127.0.0.1:5189'
 const api = endpoint + (legacy ? '/api/' : '/api/network/')
 
 export function mode(app) {
@@ -91,7 +91,7 @@ export function Simulator({ role, children }) {
           action,
           requestId: crypto.randomUUID(),
         }),
-        signal: AbortSignal.timeout(8000),
+        signal: AbortSignal.timeout(action?.type === 'compare' ? 120000 : 8000),
       })
       const result = await response.json()
       if (!response.ok) {

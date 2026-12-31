@@ -92,11 +92,20 @@ impl Experiment {
         if !self.orders.iter().any(|o| !o.queue.is_empty()) {
             return;
         }
+        // Batch orders have identical resource requirements. Check them once per node
+        // at this instant, even if hundreds of orders have no compatible GPU.
+        let common = self.batch.then(|| &self.orders[0].draft);
         let mut idle: Vec<_> = self
             .nodes
             .iter()
             .enumerate()
             .filter_map(|(i, n)| {
+                if let Some(d) = common {
+                    return n
+                        .rejection(d, d.limit, &[], false, false)
+                        .is_none()
+                        .then_some(i);
+                }
                 (n.machine.kind == Kind::Compute
                     && n.online
                     && !n.reviewing
@@ -105,12 +114,24 @@ impl Experiment {
                 .then_some(i)
             })
             .collect();
+        // Retry queues can contain many frames a novice may no longer take.
+        // Avoid a scan of the entire idle fleet per such frame when no veteran is free.
+        let mut veterans = idle
+            .iter()
+            .filter(|&&i| !self.nodes[i].history.novice())
+            .count();
+        let floor = idle
+            .iter()
+            .map(|&i| self.nodes[i].machine.rate)
+            .min()
+            .unwrap_or(0);
         while !idle.is_empty() {
             let mut issued = false;
             for step in 0..count {
                 let j = (self.next_job + step) % count;
                 let o = &self.orders[j];
-                if o.queue.is_empty() {
+                if o.queue.is_empty() || o.draft.limit < floor || (veterans == 0 && o.novice_full())
+                {
                     continue;
                 }
                 let found = o
@@ -122,6 +143,9 @@ impl Experiment {
                     })
                     .find_map(|(pos, &id)| {
                         let f = &o.frames[id as usize - 1];
+                        if f.ceiling < floor || (veterans == 0 && f.novice_failed) {
+                            return None;
+                        }
                         let lot = Lot::new(self.plan.seed, o, f);
                         idle.iter()
                             .enumerate()
@@ -138,7 +162,9 @@ impl Experiment {
                         let id = q.remove(pos).expect("queued");
                         q.push_front(id);
                     }
-                    self.issue(idle.swap_remove(idx), j);
+                    let i = idle.swap_remove(idx);
+                    veterans -= usize::from(!self.nodes[i].history.novice());
+                    self.issue(i, j);
                     issued = true;
                     break;
                 }

@@ -100,7 +100,9 @@ impl Experiment {
         let checks = terms.map_or(0, |t| t.check);
         self.charge(index, lease, Change::CheckFee, checks)?;
         self.nodes[index].history.checked += 1;
-        self.nodes[index].reviewing = terms.is_some();
+        if terms.is_some() {
+            self.nodes[index].reviewing = true;
+        }
         let id = if self.batch {
             None
         } else {
@@ -213,9 +215,12 @@ impl Experiment {
         } else {
             Ruling::Accept
         });
-        self.nodes[index].reviewing = false;
         let j = lease.job as usize - 1;
         let terms = self.orders[j].terms;
+        // A classic review can finish while this node waits for a different market verdict.
+        if terms.is_some() {
+            self.nodes[index].reviewing = false;
+        }
         let panels = if disputed && ruling != Ruling::Timeout {
             terms.map_or(0, |t| t.panel)
         } else {

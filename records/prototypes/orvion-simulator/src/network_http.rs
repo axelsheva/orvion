@@ -34,15 +34,30 @@ pub(crate) fn routes(app: Router<Shared>) -> Router<Shared> {
             get(async || Json(network::catalog())),
         )
         .route("/api/network/commands", post(command))
-        .route("/api/network/market",get(async||Json(serde_json::json!({
-            "presets":network::studies(),"control":network::Study::control(),"demo":network::Market::demo()
-        }))))
-        .route("/api/network/quote",post(quote))
-        .route("/api/network/auction/{id}/{job}/{frame}/{attempt}",get(auction))
-        .route("/api/network/cases/{id}/{filter}/{page}",get(cases))
-        .route("/api/network/studies",get(studies))
+        .route("/api/network/market", get(market))
+        .route("/api/network/quote", post(quote))
+        .route(
+            "/api/network/auction/{id}/{job}/{frame}/{attempt}",
+            get(auction),
+        )
+        .route("/api/network/cases/{id}/{filter}/{page}", get(cases))
+        .route("/api/network/studies", get(studies))
         .route("/api/network/report/{id}", get(report))
         .route("/api/network/at/{id}/{time}", get(historical))
+}
+
+async fn market() -> Response {
+    static EXAMPLE: std::sync::OnceLock<network::Checked<network::Comparison>> =
+        std::sync::OnceLock::new();
+    let presets = network::studies();
+    match EXAMPLE.get_or_init(|| presets[0].compare()) {
+        Ok(example) => Json(serde_json::json!({
+            "example": example, "presets": presets,
+            "control": network::Study::control(), "demo": network::Market::demo()
+        }))
+        .into_response(),
+        Err(e) => conflict(e),
+    }
 }
 
 async fn snapshot(State(server): State<Shared>) -> Response {
@@ -118,8 +133,13 @@ async fn quote(State(server): State<Shared>, Json(q): Json<Quote>) -> Response {
         return conflict(e);
     }
     let bids = lab.net.quotes(&q.draft, &q.terms);
-    Json(serde_json::json!({"run":lab.run(),"time":lab.net.time,"winner":network::winner(&bids,q.terms.strategy),
-        "minimum":(q.terms.overhead()+q.draft.limit)*u64::from(q.draft.count),"bids":bids})).into_response()
+    Json(serde_json::json!({
+        "run": lab.run(), "time": lab.net.time,
+        "winner": network::winner(&bids, q.terms.strategy),
+        "minimum": (q.terms.overhead() + q.draft.limit) * u64::from(q.draft.count),
+        "bids": bids
+    }))
+    .into_response()
 }
 
 async fn studies(State(server): State<Shared>) -> Response {
@@ -135,22 +155,32 @@ async fn cases(
         return conflict("Изменился запуск.");
     }
     let list = &lab.net.cases;
-    let filtered = list.iter().rev().filter(|c| match filter.as_str() {
-        "pending" => c.resolved.is_none(),
-        "active" => c.disputed && c.resolved.is_none(),
-        "disputes" => c.disputed,
-        "resolved" => c.resolved.is_some(),
-        _ => {
-            filter == "all"
-                || filter == format!("job-{}", c.job)
-                || filter == format!("node-{}", c.node)
-                || filter == format!("case-{}", c.id)
-        }
-    });
+    let filtered = list
+        .iter()
+        .rev()
+        .filter(|c| c.resolved.is_none() && c.disputed)
+        .chain(
+            list.iter()
+                .rev()
+                .filter(|c| c.resolved.is_some() || !c.disputed),
+        )
+        .filter(|c| match filter.as_str() {
+            "pending" => c.resolved.is_none(),
+            "active" => c.disputed && c.resolved.is_none(),
+            "disputes" => c.disputed,
+            "resolved" => c.resolved.is_some(),
+            _ => {
+                filter == "all"
+                    || filter == format!("job-{}", c.job)
+                    || filter == format!("job-{}-{}", c.job, c.frame)
+                    || filter == format!("node-{}", c.node)
+                    || filter == format!("case-{}", c.id)
+            }
+        });
     let total = filtered.clone().count();
     let rows = filtered
-        .skip(page as usize * 25)
-        .take(25)
+        .skip(page as usize * 10)
+        .take(10)
         .collect::<Vec<_>>();
     Json(
         serde_json::json!({"time":lab.net.time,"total":total,"rows":rows,

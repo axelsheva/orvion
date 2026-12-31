@@ -1,5 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
+  StorefrontIcon,
+  GavelIcon,
+  MedalIcon,
+  ShieldCheckIcon,
+  ChartLineUpIcon,
   ChartBarIcon,
   ChartPieSliceIcon,
   ClockCounterClockwiseIcon,
@@ -26,6 +31,19 @@ import { Economy, Wallet } from './Economy.jsx'
 import { Scenarios } from './Scenarios.jsx'
 import { Timeline, Results } from './History.jsx'
 
+import { Market } from './Market.jsx'
+import { Auction } from './Auction.jsx'
+import { Reputation, Checks } from './Trust.jsx'
+import { Laboratory } from './Laboratory.jsx'
+import './market.css'
+
+const marketPages = {
+  market: ['Рынок', StorefrontIcon, Market],
+  auction: ['Аукционы', GavelIcon, Auction],
+  reputation: ['Репутация', MedalIcon, Reputation],
+  checks: ['Проверки', ShieldCheckIcon, Checks],
+}
+
 const simulator = {
   network: ['Обзор сети', GlobeHemisphereWestIcon, Network],
   nodes: ['Ноды', GraphicsCardIcon, Nodes],
@@ -34,10 +52,17 @@ const simulator = {
   scenarios: ['Сценарии', FlaskIcon, Scenarios],
   timeline: ['История', ClockCounterClockwiseIcon, Timeline],
   results: ['Результаты', ChartBarIcon, Results],
+  ...marketPages,
+  laboratory: ['Лаборатория', ChartLineUpIcon, Laboratory],
 }
 const pagesByRole = {
   simulator,
-  web: { orders: simulator.orders, economy: ['Расчёт', ReceiptIcon, Economy], timeline: simulator.timeline },
+  web: {
+    orders: simulator.orders,
+    ...marketPages,
+    economy: ['Расчёт', ReceiptIcon, Economy],
+    timeline: simulator.timeline,
+  },
   desktop: {
     wallet: ['Кошелёк', WalletIcon, Wallet],
     approvals: ['Запросы', PaperPlaneTiltIcon, Orders],
@@ -45,6 +70,7 @@ const pagesByRole = {
   },
   operator: {
     nodes: simulator.nodes,
+    ...marketPages,
     orders: simulator.orders,
     economy: ['Начисления', WalletIcon, Economy],
     timeline: simulator.timeline,
@@ -92,14 +118,25 @@ export function NetworkApp() {
   const { role, state: s } = useSim()
   const pages = pagesByRole[role]
   const page = usePage(pages)
-  const [modal, setModal] = useState(() => {
-    const [, section, number] = location.hash.split('/')
+  const [route, navigate] = useState(location.hash)
+  const readModal = () => {
+    const [, section, number, frame] = location.hash.split('/')
     const id = Number(number)
-    if (!Number.isInteger(id) || id < 1 || section !== page) return null
-    if (page === 'nodes' && s.net.nodes[id - 1]) return { type: 'node', id }
-    if (['orders', 'approvals'].includes(page) && s.net.orders[id - 1]) return { type: 'order', id }
+    if (!Number.isInteger(id) || id < 1 || !Object.hasOwn(pages, section)) return null
+    if (section === 'nodes' && s.net.nodes[id - 1]) return { type: 'node', id }
+    if (['orders', 'approvals'].includes(section) && s.net.orders[id - 1])
+      return { type: 'order', id, frame: Number(frame) || 0 }
     return null
-  })
+  }
+  const [modal, setModal] = useState(readModal)
+  useEffect(() => {
+    const change = () => {
+      navigate(location.hash)
+      setModal(readModal())
+    }
+    window.addEventListener('hashchange', change)
+    return () => window.removeEventListener('hashchange', change)
+  }, [s.run, s.net.orders.length, s.net.nodes.length])
   const Screen = pages[page][2]
   const pending = s.net.orders.filter((o) => o.state === 'approval').length
   const nav = Object.fromEntries(
@@ -108,15 +145,23 @@ export function NetworkApp() {
       [label, icon, id === 'approvals' ? pending : null],
     ]),
   )
-  const open = (type, id) => setModal({ type, id })
+  const open = (type, id, frame) => setModal({ type, id, frame })
   const close = () => {
-    if (location.hash.split('/')[1] === page && location.hash.split('/').length > 2)
+    if (
+      ['orders', 'approvals', 'nodes'].includes(page) &&
+      location.hash.split('/')[1] === page &&
+      location.hash.split('/').length > 2
+    )
       history.replaceState(null, '', '#/' + page)
     setModal(null)
   }
   return (
     <Workspace pages={nav} page={page} toolbar={role === 'simulator' ? <Clock /> : null}>
-      <Screen key={page} open={open} approvals={page === 'approvals'} />
+      <Screen
+        key={Object.hasOwn(marketPages, page) ? route : page}
+        open={open}
+        approvals={page === 'approvals'}
+      />
       {modal &&
         (['node', 'newNode', 'editNode', 'generate'].includes(modal.type) ? (
           <NodeOverlay {...modal} open={open} close={close} key={modal.type + modal.id} />

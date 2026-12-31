@@ -180,8 +180,8 @@ export function Pager({ count, page, set, limit = 10 }) {
     </div>
   )
 }
-export function Listing({ items, limit = 10, children, empty = 'По этим условиям ничего нет' }) {
-  const [p, set] = useState(0)
+export function Listing({ items, limit = 10, initial=0, children, empty = 'По этим условиям ничего нет' }) {
+  const [p,set]=useState(initial)
   const page = Math.min(p, Math.max(0, Math.ceil(items.length / limit) - 1))
   if (!items.length) return <Empty>{empty}</Empty>
   return (
@@ -192,7 +192,7 @@ export function Listing({ items, limit = 10, children, empty = 'По этим у
   )
 }
 
-export function useResource(path) {
+export function useResource(path, revision) {
   const [counter, refresh] = useState(0)
   const [data, set] = useState(null)
   const [error, fail] = useState('')
@@ -208,7 +208,7 @@ export function useResource(path) {
         if (!controller.signal.aborted) fail(e.message)
       })
     return () => controller.abort()
-  }, [path, counter])
+  }, [path, counter, revision])
   const reload = () => refresh((n) => n + 1)
   const message = error && (
     <button className="nl-retry" onClick={reload}>
@@ -271,6 +271,15 @@ export function Confirm({ close, title, children, action, label, after, danger }
 }
 const eventStyle = {
   payment: [CoinsIcon, 'green'],
+  checkFee: [ShieldCheckIcon, 'purple'],
+  panelFee: [CoinsIcon, 'purple'],
+  commission: [CoinsIcon, 'teal'],
+  objection: [WarningCircleIcon, 'orange'],
+  timeout: [ClockIcon, 'orange'],
+  restricted: [WarningCircleIcon, 'red'],
+  appealed: [PulseIcon, 'blue'],
+  reinstated: [CheckCircleIcon, 'green'],
+  denied: [WarningCircleIcon, 'red'],
   lease: [FilmStripIcon, 'blue'],
   review: [ShieldCheckIcon, 'purple'],
   reserve: [CoinsIcon, 'blue'],

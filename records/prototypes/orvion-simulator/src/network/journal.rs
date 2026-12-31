@@ -106,6 +106,23 @@ impl Storage {
         }
     }
 
+    /// A hard link preserves the pre-upgrade bytes even if the next atomic
+    /// replacement is interrupted. Never overwrite an unrelated backup.
+    pub fn keep_legacy(&self) -> io::Result<()> {
+        let mut name = self.path.as_os_str().to_owned();
+        name.push(".v2.bak");
+        match fs::hard_link(&self.path, &name) {
+            Ok(()) => Ok(()),
+            Err(e)
+                if e.kind() == io::ErrorKind::AlreadyExists
+                    && fs::read(&name)? == fs::read(&self.path)? =>
+            {
+                Ok(())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn save(&self, journal: &Journal) -> io::Result<()> {
         let mut name = self.path.as_os_str().to_owned();
         name.push(format!(".{}.tmp", std::process::id()));

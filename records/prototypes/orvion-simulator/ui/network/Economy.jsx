@@ -13,8 +13,10 @@ import { Rows } from '../Details.jsx'
 import { useSim } from '../session.jsx'
 import { Bar, Empty, EventLine, Export, Glyph, Jump, KPI, Listing, More } from './parts.jsx'
 import { OrderList } from './Orders.jsx'
-import { cash, pct, number } from './model.js'
+import { charges } from './trading.js'
+import { cash, pct, number, financial } from './model.js'
 
+const extra = (orders) => orders.reduce((sum, o) => sum + charges(o), 0)
 const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0)
 function AccountList({ net }) {
   return (
@@ -26,7 +28,7 @@ function AccountList({ net }) {
               <span>Кошелёк</span>
               <span>Доступно</span>
               <span>Резерв</span>
-              <span>Выплаты</span>
+              <span>Расходы</span>
               <span>Возврат</span>
             </div>
             {customers.map((c) => {
@@ -39,7 +41,7 @@ function AccountList({ net }) {
                   </span>
                   <strong>{cash(c.available, false)}</strong>
                   <span>{cash(total(own, 'reserved'), false)}</span>
-                  <span>{cash(total(own, 'spent'), false)}</span>
+                  <span>{cash(total(own, 'spent') + extra(own), false)}</span>
                   <span>{cash(total(own, 'returned'), false)}</span>
                 </div>
               )
@@ -104,12 +106,12 @@ export function Wallet({ open }) {
           <div className="nl-account-totals">
             {[
               ['Резерв', 'reserved'],
-              ['Выплаты', 'spent'],
+              ['Расходы', 'spent'],
               ['Возврат', 'returned'],
             ].map(([t, k]) => (
               <span key={k}>
                 <small>{t}</small>
-                <b>{cash(total(own, k))}</b>
+                <b>{cash(total(own, k) + (k === 'spent' ? extra(own) : 0))}</b>
               </span>
             ))}
           </div>
@@ -121,6 +123,8 @@ export function Wallet({ open }) {
               ['Начальная сумма', cash(s.summary.balance.initial)],
               ['Доступно', cash(s.summary.balance.available)],
               ['Резерв', cash(s.summary.balance.reserved)],
+              ['Исполнителям', cash(s.summary.balance.paid)],
+              ['Проверки, споры, комиссии', cash(s.summary.balance.charges || 0)],
             ]}
           />
         </Card>
@@ -156,13 +160,15 @@ export function Economy({ open }) {
     net,
     summary: { balance: b },
   } = s
-  const funded = b.paid + b.returned + b.reserved
+  const paidCosts = b.charges || 0
+  const funded = b.paid + b.returned + b.reserved + paidCosts
   const parts = [
     ['В резерве', b.reserved, 'blue'],
     ['Выплаты', b.paid, 'green'],
     ['Возврат', b.returned, 'purple'],
+    ...(paidCosts ? [['Расходы сети', paidCosts, 'orange']] : []),
   ]
-  const delta = b.initial - b.available - b.reserved - b.paid
+  const delta = b.initial - b.available - b.reserved - b.paid - paidCosts
   const angle = funded ? (360 * b.reserved) / funded : 0
   const end = funded ? (360 * (b.reserved + b.paid)) / funded : 0
   const ring = funded
@@ -174,6 +180,10 @@ export function Economy({ open }) {
       end +
       'deg,var(--purple) ' +
       end +
+      'deg ' +
+      (360 - (360 * paidCosts) / funded) +
+      'deg,var(--orange) ' +
+      (360 - (360 * paidCosts) / funded) +
       'deg 360deg)'
     : 'var(--line)'
   const operator = role === 'operator'
@@ -237,9 +247,16 @@ export function Economy({ open }) {
           <Rows
             items={[
               ['Начальная сумма', cash(b.initial)],
-              ['Доступно + резерв + выплаты', cash(b.available + b.reserved + b.paid)],
-              ['Повторные проверки', number(net.stats.checked)],
-              ['Комиссии и проверка', cash(0)],
+              ['Доступно + резерв + расходы', cash(b.available + b.reserved + b.paid + paidCosts)],
+              [
+                'Проверки · ' + number(net.stats.checked),
+                cash(net.orders.reduce((sum, o) => sum + o.costs.checks, 0)),
+              ],
+              [
+                'Споры · ' + number(net.stats.disputes),
+                cash(net.orders.reduce((sum, o) => sum + o.costs.panels, 0)),
+              ],
+              ['Комиссии', cash(net.orders.reduce((sum, o) => sum + o.costs.fees, 0))],
             ]}
           />
           <div className="nl-pair nl-divider">
@@ -252,13 +269,13 @@ export function Economy({ open }) {
         <Earnings open={open} net={net} />
         <Card title="Операции" extra={<More to="timeline">История</More>} cls="nl-feed">
           {s.recent
-            .filter((e) => ['refund', 'payment', 'reserve', 'closed'].includes(e.kind))
+            .filter((e) => financial.includes(e.kind))
             .reverse()
             .slice(0, 5)
             .map((e) => (
               <EventLine event={e} key={e.id} net={net} onClick={() => open('order', e.job)} />
             ))}
-          {!s.recent.some((e) => ['refund', 'payment', 'reserve', 'closed'].includes(e.kind)) && (
+          {!s.recent.some((e) => financial.includes(e.kind)) && (
             <Empty>Среди последних событий операций нет.</Empty>
           )}
         </Card>

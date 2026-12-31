@@ -249,9 +249,11 @@ impl Node {
             false,
         );
         if lot.classic {
-            // Legacy assignments only check availability, hardware, price and the previous invalid attempt.
+            // Keep the original rules. In a mixed run a market restriction also blocks a classic lease.
             reason = if !self.online {
                 Some(Reason::Offline)
+            } else if h.restricted {
+                Some(Reason::Banned)
             } else if self.machine.kind != Kind::Compute {
                 Some(Reason::Mode)
             } else if self.machine.vram < lot.draft.vram {
@@ -260,7 +262,7 @@ impl Node {
                 Some(Reason::Price)
             } else if self.machine.profile == Profile::Invalid && lot.last == self.id {
                 Some(Reason::Excluded)
-            } else if self.active.is_some() {
+            } else if self.active.is_some() || self.reviewing {
                 Some(Reason::Busy)
             } else {
                 None
@@ -291,6 +293,12 @@ impl Node {
     }
 }
 
+impl Order {
+    pub(super) fn novice_full(&self) -> bool {
+        self.terms.is_some() && self.novices >= (self.draft.count / 10).max(1)
+    }
+}
+
 pub(super) struct Lot<'a> {
     pub seed: u32,
     pub job: u32,
@@ -316,7 +324,7 @@ impl<'a> Lot<'a> {
             ceiling: frame.ceiling,
             excluded: &frame.excluded,
             novice_blocked: frame.novice_failed,
-            novice_full: order.novices >= (order.draft.count / 10).max(1),
+            novice_full: order.novice_full(),
             last: frame.node,
             classic: order.terms.is_none(),
         }

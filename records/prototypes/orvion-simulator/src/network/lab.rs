@@ -150,12 +150,9 @@ pub struct Lab {
 impl Lab {
     pub fn open(path: Option<PathBuf>) -> io::Result<Self> {
         let storage = path.map(Storage::open).transpose()?;
-        let journal = storage
-            .as_ref()
-            .map(Storage::load)
-            .transpose()?
-            .flatten()
-            .unwrap_or_default();
+        let saved = storage.as_ref().map(Storage::load).transpose()?.flatten();
+        let fresh = saved.is_none();
+        let journal = saved.unwrap_or_default();
         if !matches!(journal.format, 2 | 3)
             || journal.results.len() > 12
             || ![1, 10, 100].contains(&journal.speed)
@@ -164,7 +161,7 @@ impl Lab {
             return Err(io::Error::other("Неподдерживаемый формат запуска."));
         }
         let net = journal.record.restore().map_err(io::Error::other)?;
-        if let Some(s) = &storage {
+        if fresh && let Some(s) = &storage {
             s.save(&journal)?;
         }
         Ok(Self {
@@ -213,6 +210,12 @@ impl Lab {
     }
 
     fn save(&mut self) -> Checked<()> {
+        if self.journal.format == 2 {
+            if let Some(storage) = &self.storage {
+                storage.keep_legacy().map_err(|_|"Не удалось сохранить копию 0.2. Проверьте файл .v2.bak и поддержку жёстких ссылок.")?;
+            }
+            self.journal.format = 3;
+        }
         self.journal.revision += 1;
         if let Some(storage) = &self.storage {
             storage.save(&self.journal).map_err(
@@ -388,7 +391,6 @@ impl Lab {
             }
             return Err(err);
         }
-        self.journal.format = 3;
         self.journal.version += 1;
         self.journal
             .accepted

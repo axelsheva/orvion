@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import {
   ArrowClockwiseIcon,
   ArrowRightIcon,
@@ -257,16 +257,18 @@ export function Workspace({ pages, page, children, toolbar }) {
       </a>
       <nav aria-label="Разделы">
         {Object.entries(pages).map(([key, [name, Icon, count]]) => (
-          <a
-            key={key}
-            href={'#/' + key}
-            aria-current={key === page ? 'page' : undefined}
-            onClick={() => setMenu(false)}
-          >
-            <Icon weight={key === page ? 'duotone' : 'regular'} size={20} />
-            {name}
-            {!!count && <b>{count}</b>}
-          </a>
+          <Fragment key={key}>
+            {key === 'market' && role === 'simulator' && <h2 className="mx-nav-head">Рынок и экономика</h2>}
+            <a
+              href={'#/' + key}
+              aria-current={key === page ? 'page' : undefined}
+              onClick={() => setMenu(false)}
+            >
+              <Icon weight={key === page ? 'duotone' : 'regular'} size={20} />
+              {name}
+              {!!count && <b>{count}</b>}
+            </a>
+          </Fragment>
         ))}
       </nav>
       {!native && (
@@ -324,7 +326,7 @@ export function Workspace({ pages, page, children, toolbar }) {
             </b>
             <div>
               Запуск №{s.run}
-              <small>Simulator 0.2 · Мок-данные</small>
+              <small>Simulator 0.3 · Мок-данные</small>
             </div>
           </div>
         ) : (
@@ -382,7 +384,7 @@ export function Workspace({ pages, page, children, toolbar }) {
           {!legacy ? (
             <>
               <p>
-                Simulator 0.2 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
+                Simulator 0.3 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
                 {s.run}.
               </p>
               <ol className="sr-how">
@@ -390,7 +392,9 @@ export function Workspace({ pages, page, children, toolbar }) {
                 <li>Подтвердите новый заказ в Desktop. Готовые сценарии уже имеют резерв.</li>
                 <li>Запустите часы в Simulator. Управляйте нодами в Operator.</li>
                 <li>Откройте историю, чтобы изучить кадр или продолжить с выбранной секунды.</li>
-                <li>Сравните запуски и сохраните результаты в JSON или CSV.</li>
+                <li>Откройте «Рынок». В аукционе выберите кадр и сравните заявки.</li>
+                <li>В «Проверках» решите спор. Откройте репутацию исполнителя.</li>
+                <li>В лаборатории сравните три стратегии. Сохраните результаты в JSON или CSV.</li>
               </ol>
               <p>
                 {s.persistent

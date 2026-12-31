@@ -1,3 +1,4 @@
+import { auctionLink, reviewOf, levelOf } from './trading.js'
 import { frameCount } from '../scenario.js'
 import { useState } from 'react'
 import {
@@ -368,6 +369,12 @@ export function NodeOverlay({ type, id, open, close }) {
                 ['Оплачено кадров', n.paid],
                 ['Начислено', cash(n.earned)],
                 ['Истекло аренд', n.lost],
+                ['Репутация', 'Уровень ' + levelOf(n.history) + ' · ' + reviewOf(n.history) + '% проверок'],
+                [
+                  'Доступ',
+                  n.history.restricted ? 'Ограничен' : n.history.ok < 10 ? 'До 1 ORV за кадр' : 'Открыт',
+                ],
+                ['Заявка №' + (n.history.revision + 1), 'от ' + clock(n.history.offeredAt)],
               ]
             : [['Задержка', n.latency + ' мс']]),
         ]}
@@ -381,6 +388,18 @@ export function NodeOverlay({ type, id, open, close }) {
               : ''}
           {a ? 'После истечения аренды сервер вернёт кадр в очередь.' : 'Новых заданий нет.'}
         </p>
+      )}
+      {n.kind === 'compute' && role !== 'desktop' && (
+        <div className="sr-actions">
+          <a className="nl-jump" onClick={close} href={'#/reputation/' + n.id}>
+            Репутация ноды <ArrowRightIcon />
+          </a>
+          {a && (
+            <a className="nl-jump" onClick={close} href={auctionLink(a.job, a.frame, a.attempt)}>
+              Аукцион кадра <ArrowRightIcon />
+            </a>
+          )}
+        </div>
       )}
       {role === 'simulator' && <Jump to={'operator/nodes/' + n.id}>Открыть в Operator</Jump>}
     </Dialog>

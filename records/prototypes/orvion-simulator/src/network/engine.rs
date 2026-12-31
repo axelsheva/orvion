@@ -44,8 +44,6 @@ pub struct Experiment {
     #[serde(skip)]
     pub(super) last_close: u32,
     #[serde(skip)]
-    pub(super) market_enabled: bool,
-    #[serde(skip)]
     pub(super) reviews: BTreeMap<u32, Vec<Review>>,
 }
 
@@ -66,7 +64,6 @@ impl Experiment {
             })
             .collect();
         let mut s = Self {
-            market_enabled: plan.market.is_some(),
             plan,
             batch,
             meter: Default::default(),
@@ -153,7 +150,6 @@ impl Experiment {
     }
 
     pub(super) fn push_job(&mut self, draft: Draft, terms: Option<Terms>) -> u32 {
-        self.market_enabled |= terms.is_some();
         let id = self.orders.len() as u32 + 1;
         self.orders.push(Order {
             id,
@@ -270,7 +266,13 @@ impl Experiment {
 
     // Rotate orders after each assignment. The lease freezes price and attempt.
     pub(super) fn assign(&mut self) {
-        if self.market_enabled {
+        // An unapproved or declined quote cannot change the classic scheduler.
+        if self.plan.market.is_some()
+            || self
+                .orders
+                .iter()
+                .any(|o| o.state == Stage::Active && o.terms.is_some())
+        {
             self.assign_market();
         } else {
             self.classic();
@@ -286,7 +288,12 @@ impl Experiment {
         for i in 0..self.nodes.len() {
             let node = &self.nodes[i];
             let m = &node.machine;
-            if !node.online || node.active.is_some() || m.kind != Kind::Compute {
+            if !node.online
+                || node.active.is_some()
+                || node.reviewing
+                || node.history.restricted
+                || m.kind != Kind::Compute
+            {
                 continue;
             }
             let Some(j) = (0..count).map(|k| (self.next_job + k) % count).find(|&j| {

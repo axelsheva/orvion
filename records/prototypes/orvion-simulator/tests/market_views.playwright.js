@@ -1,0 +1,110 @@
+async (page) => {
+  const base = new URL(page.url()).origin + '/'
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text())
+  })
+  page.setDefaultTimeout(8000)
+  const check = (ok, msg) => {
+    if (!ok) throw new Error(msg)
+  }
+  const click = async (name) => page.getByRole('button', { name, exact: true }).click()
+  const cases = [
+    ['Обзор сети', 'Обзор сети', '.nl-topology'],
+    ['Ноды', 'Ноды', '.nl-node-row'],
+    ['Заказы', 'Заказы', '.nl-order-row'],
+    ['Экономика', 'Экономика', '.nl-ring'],
+    ['Сценарии', 'Сценарии', '.nl-settings'],
+    ['История', 'История', '.nl-timecard'],
+    ['Результаты', 'Результаты', '.nl-report'],
+    ['Рынок', 'Рынок вычислений', '.mx-area'],
+    ['Аукционы', 'Аукционы', 'button.mx-bid'],
+    ['Репутация', 'Репутация нод', 'button.mx-rep'],
+    ['Проверки', 'Проверки и споры', '.mx-case'],
+    ['Лаборатория', 'Лаборатория экономики', '.mx-compare-row'],
+  ]
+  await page.goto(base)
+  await page.locator('.nl-topology').waitFor()
+  for (const width of [1440, 320, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 850 })
+    for (const theme of ['dark', 'light']) {
+      await click(theme === 'dark' ? 'Тёмная тема' : 'Светлая тема')
+      for (const [name, header, selector] of cases) {
+        const mobile = await page.locator('.sr-menu').isVisible()
+        if (mobile) await click('Открыть меню')
+        const menu = page.locator(mobile ? 'dialog .sr-nav' : '.sr-side .sr-nav')
+        await menu.getByRole('link', { name, exact: true }).click()
+        await page.getByRole('heading', { name: header, exact: true, level: 1 }).waitFor()
+        await page
+          .locator(selector + ':visible')
+          .first()
+          .waitFor()
+        const state = await page.evaluate(async () => {
+          await document.fonts.ready
+          return {
+            theme: document.documentElement.dataset.theme,
+            width: document.documentElement.scrollWidth,
+            overs: [...document.querySelectorAll('main button,main a,main select,main input')]
+              .filter((e) => e.offsetHeight && e.getBoundingClientRect().right > innerWidth + 1)
+              .map((e) => e.textContent.slice(0, 30)),
+          }
+        })
+        check(
+          state.theme === theme && state.width <= width && !state.overs.length,
+          name + ' ' + width + ' ' + JSON.stringify(state),
+        )
+      }
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('button', { name: /Все параметры/ }).click()
+  const box = page.getByRole('dialog')
+  await box.getByRole('button', { name: 'Применить параметры' }).click()
+  await click('Сравнить стратегии')
+  await page.locator('.mx-result-name').filter({ hasText: 'Опыт №1' }).waitFor()
+  const presets = page.getByLabel('Сценарий опыта')
+  for (let i = 1; i <= 10; i++) {
+    await presets.selectOption({ index: i })
+    await click('Сравнить стратегии')
+    const title = page.locator('.mx-result-name').filter({ hasText: 'Опыт №' + (i + 1) + ' ·' })
+    await title.waitFor({ timeout: 90000 })
+    if (i === 10)
+      check(
+        (await title.textContent()).includes('Контроль'),
+        'Control title must match the selected scenario',
+      )
+    check(!(await page.getByText(/Условия изменились/).isVisible()), 'Wrong comparison inputs')
+    check((await page.locator('.mx-bars .nl-bar').count()) === 3, 'Missing strategy')
+  }
+  const results = await page.evaluate(async () => await (await fetch('/api/network/studies')).json())
+  check(new Set(results.map((r) => r.study.preset)).size === 10 && results.length === 11, 'Missing presets')
+  check(
+    results[0].rows.every((row) => row.frames === 100000 && row.reserved === 0),
+    'Wrong control totals',
+  )
+  await click('Открыть меню')
+  await page.locator('dialog .sr-nav').getByRole('link', { name: 'Рынок', exact: true }).click()
+  await click('Создать заказ')
+  await box.getByLabel('Стратегия отбора').selectOption('value')
+  await box.getByText('Ставка фиксируется', { exact: false }).waitFor()
+  check(await box.evaluate((d) => d.scrollWidth <= d.clientWidth + 1), 'Narrow order dialog')
+  await box.getByLabel('Аренда кадра').fill('')
+  await box.getByText('Заполните поля заказа для оценки.').waitFor()
+  await box.getByLabel('Аренда кадра').fill('30')
+  await box.getByText('Ставка фиксируется', { exact: false }).waitFor()
+  await page.keyboard.press('Escape')
+  for (const role of ['web', 'desktop', 'operator']) {
+    await page.setViewportSize({ width: 1360, height: 880 })
+    await page.goto(base + role + '?standalone=1')
+    await page.locator('.nav-item').first().waitFor()
+    check((await page.locator('.sim-run').count()) === 0, role + ' standalone')
+    const popup = page.waitForEvent('popup')
+    await page.getByRole('link', { name: 'Симулятор', exact: true }).click()
+    const shared = await popup
+    await shared.locator('.sim-run[data-run]').waitFor()
+    await shared.close()
+  }
+  check(!errors.length, errors.slice(0, 4).join('\n'))
+  return 'MARKET_VIEWS_UI_OK'
+}
