@@ -11,7 +11,6 @@ import {
 } from '@phosphor-icons/react'
 import { Badge, Card } from '../../Workspace.jsx'
 import { Rows } from '../../Details.jsx'
-import { useSim } from '../../session.jsx'
 import { Find, KPI, Listing, More, Switch } from '../parts.jsx'
 import { cash, number } from '../model.js'
 import { reason, label, sum, groupName } from './model.js'
@@ -23,7 +22,7 @@ const colors = {
   retry: 'Повтор принят',
   waiting: 'Ожидает',
 }
-function FrameMap({ model, t, finished, choose }) {
+function FrameMap({ model, t, finished, choose, forecast }) {
   const { trial, job, open } = model
   const cells = Array.from({ length: 100 }, () => ({ type: 'waiting' }))
   const [frame, focus] = useState(null)
@@ -46,13 +45,17 @@ function FrameMap({ model, t, finished, choose }) {
       : ''
   return (
     <>
-      <div className="al-grid" role="group" aria-label="Состояние 100 кадров">
+      <div
+        className="al-grid"
+        role="group"
+        aria-label={forecast ? 'Прогноз для 100 кадров' : 'Состояние 100 кадров'}
+      >
         {cells.map((p, i) => (
           <button
             key={i}
             className={p.type}
-            title={'Кадр ' + (i + 1) + ' · ' + colors[p.type]}
-            aria-label={'Кадр ' + (i + 1) + ' · ' + colors[p.type]}
+            title={'Кадр ' + (i + 1) + (forecast ? ' · Прогноз · ' : ' · ') + colors[p.type]}
+            aria-label={'Кадр ' + (i + 1) + (forecast ? ' · Прогноз · ' : ' · ') + colors[p.type]}
             aria-pressed={frame === i + 1}
             onClick={() => {
               focus(i + 1)
@@ -75,7 +78,8 @@ function FrameMap({ model, t, finished, choose }) {
         {cell ? (
           <>
             <b>
-              Кадр {frame} · {colors[cell.type]}
+              Кадр {frame} · {forecast && 'Прогноз · '}
+              {colors[cell.type]}
             </b>
             {name && (
               <span>
@@ -112,7 +116,16 @@ function Inspector({ model, row, t, finished }) {
       .find((p) => p.retry && p.frame === last.frame)
   const worker = shared && (row.id === 1 ? live.gpu : row.id <= s.honest ? s.workers - 1 + row.id : 0)
   return (
-    <Card cls="al-inspector" title="Разбор заявки" extra={<Badge tone={tone}>{text}</Badge>}>
+    <Card
+      cls="al-inspector"
+      title="Разбор заявки"
+      extra={
+        <Badge tone={tone}>
+          {shared && job?.state !== 'paid' && 'Прогноз · '}
+          {text}
+        </Badge>
+      }
+    >
       <div className="al-line">
         <strong>{label(row, s)}</strong>
         <small>№{row.rank} в очереди</small>
@@ -167,9 +180,15 @@ function Inspector({ model, row, t, finished }) {
             Открыть ноду
           </button>
         )}
-        <More to="owners">Кто владелец</More>
+        <More to="owners" onClick={() => model.pick(row.id)}>
+          Кто владелец
+        </More>
       </div>
-      <small>Итог заявки за весь заказ. Пока расчёт идёт, это прогноз.</small>
+      <small>
+        {shared && job?.state !== 'paid'
+          ? 'Прогноз до конца заказа при непрерывной работе.'
+          : 'Итог заявки за весь заказ.'}
+      </small>
     </Card>
   )
 }
@@ -199,13 +218,14 @@ function Coverage({ model }) {
       title="Первая выплата новичкам"
       extra={
         <Badge tone={missing < 0 ? 'green' : 'orange'}>
-          Без выплаты · {s.honest - current.stats.reached}
+          {model.shared && 'Прогноз · '}Без выплаты · {s.honest - current.stats.reached}
         </Badge>
       }
     >
       <p className="mx-note">
-        Число под именем ноды — номер первого заказа с оплатой. Прочерк означает, что нода не получила выплату
-        за весь опыт.
+        {model.shared && 'Прогноз по всем заказам опыта. В общем запуске участвует только B201. '}Число под
+        именем ноды — номер первого заказа с оплатой. Прочерк означает, что нода не получила выплату за весь
+        опыт.
       </p>
       <div className="al-cohort" role="group" aria-label="Первая выплата по нодам">
         {outcomes.map((row, index) => {
@@ -262,18 +282,19 @@ function Coverage({ model }) {
 
 export function Queue({ model }) {
   const { spec: s, trial, job, live, selected, pick, cursor, seek, current, shared } = model
-  const { state } = useSim()
   const [filter, select] = useState('all')
   const [query, search] = useState('')
   const [which, setWhich] = useState('all')
   const [first, setFirst] = useState(0)
   const rounds = trial.rounds
   const actual = job && job.state === 'active'
-  const now = actual || job?.state === 'paid' ? live.round : 1
+  const finished = shared ? Math.floor(model.time / 5) : rounds.length
+  const now = actual ? live.round : shared ? Math.max(1, finished) : 1
   const t = Math.min(cursor || now, rounds.length)
   const start = Math.max(0, Math.min(t - 5, rounds.length - 10))
   const w = rounds[t - 1]
-  const forecast = shared && job?.state !== 'paid' && (!actual || t > now)
+  const forecast = shared && t > finished && !(actual && t === now)
+  const status = forecast ? 'Прогноз' : actual && t === now ? 'Сейчас' : shared ? 'История' : 'Копия'
   const done = actual && t === now ? t - 1 : t
   const past = rounds.slice(0, done)
   const attempts = rounds.slice(0, t).flatMap((r) => r.picks)
@@ -316,22 +337,22 @@ export function Queue({ model }) {
           [
             'В списке',
             number(w.admitted) + ' / ' + s.records,
-            'Очередь · ' + number(trial.offers.length),
+            status + ' · очередь ' + number(trial.offers.length),
             ListNumbersIcon,
             'blue',
           ],
           [
             'Места на старте',
             w.places + ' / ' + s.slots,
-            'Раунд ' + t + ' · срок заявки ' + s.ttl + ' L',
+            status + ' · раунд ' + t + ' · срок ' + s.ttl + ' L',
             SeatIcon,
             'purple',
           ],
-          ['Срывы аренды', lost, 'Повторных выдач · ' + retries, WarningCircleIcon, 'orange'],
+          ['Срывы аренды', lost, status + ' · повторных выдач ' + retries, WarningCircleIcon, 'orange'],
           [
             'Получили работу',
             current.stats.reached + ' / ' + s.honest,
-            'За весь опыт · заказов ' + s.orders,
+            (shared ? 'Прогноз · заказов ' : 'За весь опыт · заказов ') + s.orders,
             UsersThreeIcon,
             'teal',
           ],
@@ -378,15 +399,13 @@ export function Queue({ model }) {
                 </select>
               </div>
             )}
-            {actual && cursor && cursor !== now ? (
+            <Badge tone={forecast ? 'orange' : actual && t === now ? 'green' : 'blue'}>
+              {status} · 1 L = 5 с
+            </Badge>
+            {actual && cursor && cursor !== now && (
               <button className="nl-jump" onClick={() => seek(null)}>
                 К текущему раунду
               </button>
-            ) : (
-              <Badge tone={actual && t === now ? 'green' : 'blue'}>
-                {forecast ? 'Прогноз' : actual && t === now ? 'Сейчас' : shared ? 'История' : 'Копия'} · 1 L =
-                5 с
-              </Badge>
             )}
           </div>
           <div className="al-rail" role="group" aria-label="Раунды заказа">
@@ -424,20 +443,23 @@ export function Queue({ model }) {
               Отказ по лимиту <b>{w.refused}</b>
             </span>
           </div>
-          <FrameMap model={model} t={t} finished={done} choose={choose} />
+          {forecast && (
+            <p className="al-forecast" role="status">
+              Прогноз на конец раунда {t}.{' '}
+              {job ? (
+                <>В общем заказе оплачено {job.paid} из 100 кадров.</>
+              ) : (
+                'В общем запуске ещё нет заказа.'
+              )}
+            </p>
+          )}
+          <FrameMap model={model} t={t} finished={done} choose={choose} forecast={forecast} />
         </Card>
-        <Inspector
-          model={model}
-          row={row}
-          t={t}
-          finished={
-            actual ? Math.floor(state.net.time / 5) : shared && job?.state !== 'paid' ? 0 : rounds.length
-          }
-        />
+        <Inspector model={model} row={row} t={t} finished={finished} />
       </div>
       <Coverage model={model} />
       <Card
-        title="Заявки за весь заказ"
+        title={shared && job?.state !== 'paid' ? 'Заявки за весь заказ · прогноз' : 'Заявки за весь заказ'}
         extra={
           <Badge>
             {number(items.length)} из {number(trial.offers.length)}

@@ -232,24 +232,32 @@ export function Market({ open }) {
   const [focusedJob, focus] = useState(null)
   const missing = s.offerGaps
   const gap = missing.find((row) => row.job === focusedJob) || missing[0]
-  const manage = role !== 'web'
+  const manage = role !== 'web' && !s.net.admission
   return (
     <>
       <Header title="Рынок вычислений" subtitle={'Blender · Cycles GPU · Тестовые ORV за кадр'}>
-        <a className="btn" href="#/auction">
-          <GavelIcon size={17} />
-          Аукционы
-        </a>
-        {role === 'operator' ? (
-          <button className="btn primary" onClick={() => open('newNode')}>
-            <PlusIcon />
-            Добавить ноду
-          </button>
+        {s.net.admission ? (
+          <a className="btn primary" href="#/admission">
+            К очереди допуска
+          </a>
         ) : (
-          <button className="btn primary" onClick={() => open('createOrder')}>
-            <PlusIcon size={17} />
-            Создать заказ
-          </button>
+          <>
+            <a className="btn" href="#/auction">
+              <GavelIcon size={17} />
+              Аукционы
+            </a>
+            {role === 'operator' ? (
+              <button className="btn primary" onClick={() => open('newNode')}>
+                <PlusIcon />
+                Добавить ноду
+              </button>
+            ) : (
+              <button className="btn primary" onClick={() => open('createOrder')}>
+                <PlusIcon size={17} />
+                Создать заказ
+              </button>
+            )}
+          </>
         )}
       </Header>
       <KPI
@@ -322,7 +330,7 @@ export function Market({ open }) {
               ))}
             </select>
           )}
-          <a className="nl-jump" href={auctionLink(gap.job, gap.frame)}>
+          <a className="nl-jump" href={s.net.admission ? '#/admission' : auctionLink(gap.job, gap.frame)}>
             {jobId(gap.job)} · Кадр {gap.frame} <ArrowRightIcon />
           </a>
         </div>
@@ -402,7 +410,11 @@ export function Market({ open }) {
                   <span>
                     {n.active && openBid(n) ? (
                       <a
-                        href={auctionLink(n.active.job, n.active.frame, n.active.attempt)}
+                        href={
+                          s.net.admission
+                            ? '#/admission'
+                            : auctionLink(n.active.job, n.active.frame, n.active.attempt)
+                        }
                         className="nl-jump"
                       >
                         {jobId(n.active.job)} · {n.active.frame}

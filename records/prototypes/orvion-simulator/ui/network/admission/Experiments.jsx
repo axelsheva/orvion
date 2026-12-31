@@ -515,15 +515,15 @@ export function Risk({ model }) {
   const charges = predicted ? m.charges : job.costs.checks + job.costs.fees + cost
   const losses = cost - tests * s.checkCost
   const cap = bounded(s.rule)
-  const t = predicted ? m.worst : live.round
+  const elapsed = predicted ? m.worst * 5 : model.time
   const control = Math.ceil(100 / s.workers)
-  const extra = Math.max(0, t - control)
+  const extraSeconds = Math.max(0, elapsed - control * 5)
   const [block, setBlock] = useState(0)
   const section = Math.min(block, Math.floor((trial.rounds.length - 1) / 10))
   const next = trial.rounds.find((r) => r.refused > 0)
   const verify = model.data.rates.verify * count
   const fees = model.data.rates.fee * count
-  const delay = extra * s.delayCost
+  const delay = Math.round((extraSeconds * s.delayCost) / 5)
   return (
     <>
       <div className="al-line">
@@ -565,7 +565,13 @@ export function Risk({ model }) {
             'orange',
           ],
           ['Отказ по лимиту', denied, 'До выдачи кадра', WarningCircleIcon, 'purple'],
-          ['Раунды', t + ' L', 'Сверх ' + control + ' L · ' + extra + ' L', TimerIcon, 'teal'],
+          [
+            'Время',
+            number(elapsed / 5) + ' L',
+            'Сверх ' + control + ' L · ' + extraSeconds + ' с',
+            TimerIcon,
+            'teal',
+          ],
         ]}
       />
       <div className="al-pair al-equal">
@@ -664,7 +670,7 @@ export function Risk({ model }) {
                       .filter((p) => p.retry).length,
               ],
               ['Пробы GPU', tests],
-              ['Задержка сверх ' + control + ' L', extra * 5 + ' с'],
+              ['Задержка сверх ' + control + ' L', extraSeconds + ' с'],
               ['Оценка задержки', cash(delay)],
               ['Риск с задержкой', cash(cost + delay)],
               ['Худший риск в опыте', cash(current.stats.worstRisk)],

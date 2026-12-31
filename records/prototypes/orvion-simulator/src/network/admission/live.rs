@@ -114,6 +114,13 @@ impl Live {
     }
 
     pub(in crate::network) fn audit(&self, net: &Experiment) -> Checked<()> {
+        if net.nodes.iter().any(|n| {
+            n.history.checked != n.paid
+                || n.history.failures != n.lost
+                || n.history.ok != n.access.initial_ok + n.paid
+        }) {
+            return Err("История ноды расходится с кадрами допуска.");
+        }
         if let Some(o) = net.orders.first() {
             if o.costs.readiness != u64::from(self.tests) * self.spec.check_cost
                 || o.costs.retries != u64::from(net.stats.expired) * self.spec.lost_cost
@@ -359,6 +366,7 @@ impl Experiment {
                 o.checking += 1;
                 self.stats.submitted += 1;
                 self.stats.checked += 1;
+                self.nodes[id as usize - 1].history.checked += 1;
                 self.log(Change::Review, 1, p.frame, id, attempt, 0);
                 self.lab_charge(Change::CheckFee, p.frame, id, attempt, VERIFY)?;
                 self.lab_charge(Change::Commission, p.frame, id, attempt, FEE)?;
@@ -370,7 +378,9 @@ impl Experiment {
                 o.queue.push_back(p.frame);
                 self.stats.expired += 1;
                 if id != 0 {
-                    self.nodes[id as usize - 1].lost += 1;
+                    let node = &mut self.nodes[id as usize - 1];
+                    node.lost += 1;
+                    node.history.failures += 1;
                 }
                 self.log(Change::Expired, 1, p.frame, id, attempt, 0);
                 self.lab_charge(Change::RetryFee, p.frame, id, attempt, loss)?;

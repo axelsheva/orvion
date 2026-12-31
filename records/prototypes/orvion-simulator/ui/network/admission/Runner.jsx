@@ -309,6 +309,27 @@ function Distribution({ model, series, group }) {
         ))}
       </div>
       <small>Новички с работой · высота показывает число опытов. Максимум в столбце — {number(max)}.</small>
+      <details className="al-frequencies">
+        <summary>Число опытов по охвату</summary>
+        <table aria-label="Распределение охвата">
+          <thead>
+            <tr>
+              <th scope="col">Новички с работой</th>
+              <th scope="col">Опыты</th>
+              <th scope="col">Доля</th>
+            </tr>
+          </thead>
+          <tbody>
+            {h.map((value, i) => (
+              <tr key={i}>
+                <th scope="row">{i}</th>
+                <td>{number(value)}</td>
+                <td>{ratio(value, group.count)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
       <Rows
         items={[
           ['Все получили работу', ratio(group.all, group.count)],

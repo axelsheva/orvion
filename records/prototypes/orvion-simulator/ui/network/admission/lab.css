@@ -219,6 +219,31 @@
   align-items: center;
   gap: 5px;
 }
+.al-lab .al-forecast {
+  margin-top: 12px;
+  background: var(--orange-wash);
+  color: var(--orange-text);
+  border-radius: 8px;
+  padding: 9px 12px;
+}
+.al-frequencies summary {
+  cursor: pointer;
+  color: var(--link);
+  padding: 12px 0;
+}
+.al-frequencies table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.al-frequencies :is(th, td) {
+  padding: 6px 4px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+.al-frequencies th:first-child {
+  text-align: left;
+}
 .al-grid {
   display: grid;
   grid-template-columns: repeat(20, minmax(0, 1fr));
@@ -252,7 +277,7 @@
 }
 .al-grid .lost,
 .al-legend .lost {
-  background: color-mix(in srgb, var(--orange) 25%, var(--surface));
+  background: var(--orange-wash);
   color: var(--orange-text);
 }
 .al-grid .current,
@@ -814,11 +839,11 @@
   font-size: 0.84rem;
 }
 .al-cohort b {
-  color: var(--teal);
+  color: var(--teal-text);
   font-size: 1.12rem;
 }
 .al-cohort button[data-missed='true'] b {
-  color: var(--orange);
+  color: var(--orange-text);
 }
 .al-cohort button:hover {
   border-color: var(--link);

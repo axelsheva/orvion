@@ -524,6 +524,7 @@ export function AdmissionLab({ open, page, title, showClock }) {
   const adjust = (change) => inspect({ ...spec, ...change })
   const model = {
     page,
+    time: s.net.time,
     live,
     job,
     shared,
@@ -706,7 +707,7 @@ export function AdmissionLab({ open, page, title, showClock }) {
   )
 }
 function Source({ model }) {
-  const { state: s } = useSim()
+  const { state: s, role } = useSim()
   const base = s.history.find((h) => h.id === s.summary.parent)
   const b = base.admission
   return (
@@ -721,7 +722,11 @@ function Source({ model }) {
           {rules[model.spec.rule]} · срывов {s.net.stats.expired} · риск {cash(model.live.riskUsed)}.
         </p>
       </div>
-      <More to="timeline">История</More>
+      {role === 'simulator' ? (
+        <More to="results">Сравнить запуски</More>
+      ) : (
+        <Jump to="simulator/results">Сравнить запуски</Jump>
+      )}
     </div>
   )
 }

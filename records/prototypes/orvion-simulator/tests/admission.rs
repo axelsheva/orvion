@@ -595,3 +595,56 @@ fn newcomer_history_explains_coverage_and_first_paid_order() {
     );
     assert!(results.iter().all(|r| r.len() == 100));
 }
+
+#[test]
+fn admission_history_matches_checked_and_failed_frames_after_replay() {
+    for device in [
+        Device::Normal,
+        Device::Slow,
+        Device::Late,
+        Device::Offline,
+        Device::Unstable,
+    ] {
+        let spec = Spec {
+            honest: 1,
+            empty: 0,
+            orders: 1,
+            device,
+            ..Spec::default()
+        };
+        let mut lab = Lab::open(None).unwrap();
+        command(
+            &mut lab,
+            Role::Simulator,
+            Action::Admission {
+                spec,
+                example: true,
+            },
+            "demo",
+        )
+        .unwrap();
+        command(&mut lab, Role::Simulator, Action::Play, "play").unwrap();
+        lab.tick(1000).unwrap();
+        let a = lab.net.nodes.last().unwrap();
+        if device == Device::Late || device == Device::Offline {
+            assert_eq!(a.lost, 1);
+        } else if device == Device::Normal {
+            assert_eq!(a.paid, 8);
+        }
+        for n in &lab.net.nodes {
+            assert_eq!(n.history.checked, n.paid);
+            assert_eq!(n.history.failures, n.lost);
+            assert_eq!(n.history.ok, n.access.initial_ok + n.paid);
+        }
+        let snapshot = lab.snapshot();
+        let run = lab.run();
+        command(
+            &mut lab,
+            Role::Simulator,
+            Action::Repeat { source: run },
+            "again",
+        )
+        .unwrap();
+        assert_eq!(lab.snapshot()["net"]["nodes"], snapshot["net"]["nodes"]);
+    }
+}

@@ -561,6 +561,7 @@ export function OrderOverlay({ type, id, open, close, frame }) {
           ['Сцена', frameCount(o.count) + ' · ' + sizes[o.resolution]],
           ['Рендер', 'Cycles · GPU от ' + o.vram + ' ГБ · Public'],
           ['Лимит за кадр', cash(o.limit)],
+          ...(s.net.admission ? [['Ставка Aurora 01', cash(s.net.admission.spec.bid)]] : []),
           [o.terms ? 'Минимум проверок' : 'Проверка', o.reviewPct + '% · аренда ' + o.lease + ' с'],
           [
             'Стратегия',

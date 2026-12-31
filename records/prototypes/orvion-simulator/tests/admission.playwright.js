@@ -49,6 +49,11 @@ async (page) => {
   await by(page, '.nl-kpi', '15 / 20')
   check((await page.locator('.al-grid button').count()) === 100, 'Frame grid')
   await by(page, '.al-inspector', 'Срыв аренды')
+  const key = await page.locator('.al-inspector strong').first().textContent()
+  await link(page, 'Кто владелец')
+  await by(page, '.al-graph button[aria-pressed=true]', key)
+  await click(page, 'Показать в очереди')
+  await by(page, '.al-inspector', key)
   await click(page, 'Повтор в раунде 2 · Atlas 01')
   await by(page, '.al-render', 'Раунд 2 из')
   await click(page, 'Кадр 1 · Повтор принят')
@@ -133,6 +138,8 @@ async (page) => {
   const desktopReserve = async () => {
     await click(desktop, 'Проверить резерв')
     await by(desktop, 'dialog', 'Лимит риска')
+    await by(desktop, 'dialog', 'Ставка Aurora 01')
+    await by(desktop, 'dialog', '0,104 ORV')
     check(await button(dialog(desktop), 'Подтвердить резерв').isDisabled(), 'Consent required')
     await dialog(desktop).getByRole('checkbox').check()
     await click(dialog(desktop), 'Подтвердить резерв')
@@ -170,10 +177,22 @@ async (page) => {
     'No premature reserve',
   )
   await desktopReserve()
+  await click(page, 'Раунд 10')
+  await by(page, '.al-render', 'Прогноз на конец раунда 10')
+  await by(page, '.al-render', 'оплачено 0 из 100')
+  await by(page, '.al-coverage', 'Прогноз')
+  await click(page, 'К текущему раунду')
+  await by(page, '.al-render', 'Сейчас')
   await click(page, 'Следующий раунд')
+  await by(page, '.al-render', 'Раунд 2 из')
+  await click(page, 'Раунд 3')
+  await by(page, '.al-render', 'Прогноз на конец раунда 3')
+  await click(page, 'К текущему раунду')
+  await by(page, '.al-render', 'Сейчас')
   for (const p of clients) {
     await by(p, '.al-workflow', 'Раунд 2')
     await click(p, 'Раунд 1')
+    await by(p, '.al-render', 'История')
     await by(p, '.al-inspector', 'Срыв аренды')
     await click(p, 'Заказ B201')
     await by(p, 'dialog', 'Базовое J1')
@@ -183,6 +202,31 @@ async (page) => {
     await by(p, 'dialog', 'Aurora 01')
     await click(dialog(p), 'Закрыть окно')
   }
+  await link(page, 'Аукционы')
+  await by(page, '.sr-card', 'Выдача по правилу допуска')
+  await link(page, 'К очереди допуска')
+  await by(page, '.al-render', 'Раунд 2 из')
+  await link(operator, 'Рынок')
+  await link(operator, 'К очереди допуска')
+  await by(operator, '.al-render', 'Раунд 2 из')
+  await link(web, 'Первая работа')
+  await link(web, 'К очереди допуска')
+  await by(web, '.al-render', 'Раунд 2 из')
+  // Old screens must not request a missing market auction or change a running admission order.
+  const nav = page.locator('.sr-side').getByRole('navigation', { name: 'Разделы' })
+  const targets = await nav.getByRole('link').evaluateAll((links) => links.map((a) => a.hash))
+  check(targets.length === 22, 'Unexpected number of simulator screens')
+  for (const target of targets) {
+    await nav.locator('a[href="' + target + '"]').click()
+    await nav.locator('a[aria-current="page"][href="' + target + '"]').waitFor()
+    await page.locator('main h1').first().waitFor()
+    await page.evaluate(
+      () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    )
+    await fit(page)
+  }
+  await link(page, 'Очередь допуска')
+  await by(page, '.al-render', 'Раунд 2 из')
   const source = await state()
   check(
     source.net.time === 5 && source.net.stats.expired === 7 && source.net.stats.paid === 11,
@@ -225,6 +269,10 @@ async (page) => {
   }
   await link(desktop, 'Кошелёк')
   await by(desktop, '.sr-card', 'Пробы, срывы')
+  await link(page, 'Сравнить запуски')
+  await by(page, '.nl-report', 'Правило допуска')
+  await by(page, '.nl-report', 'Базовое J1')
+  await by(page, '.nl-report', 'Гибрид')
   await link(page, 'Серии опытов')
   await page.getByLabel('Число seed').selectOption('1000')
   await click(page, 'Добавить диапазон')
@@ -243,6 +291,13 @@ async (page) => {
   await click(page, 'Начать серию')
   await click(dialog(page), 'Заменить серию')
   await by(page, '.al-run', 'Завершена')
+  await page.locator('.al-frequencies summary').press('Enter')
+  const frequencies = await page.locator('.al-frequencies tbody tr td:first-of-type').allInnerTexts()
+  check(
+    frequencies.length === 21 && frequencies.reduce((a, x) => a + Number(x), 0) === 100,
+    'Frequency table',
+  )
+  await page.locator('.al-frequencies summary').click()
   await save('CSV', 'series.csv')
   await save('JSON', 'series.json')
   await page.setViewportSize({ width: 320, height: 850 })
@@ -253,6 +308,49 @@ async (page) => {
   await page.locator('.al-coverage').waitFor()
   await fit(page)
   check((await state()).revision === end.revision, 'Series changed shared state')
+  await page.setViewportSize({ width: 1440, height: 960 })
+  await click(page, 'Параметры')
+  await dialog(page).getByLabel('Правило допуска').selectOption('j1')
+  await dialog(page).getByLabel('Опытные GPU').fill('25')
+  await dialog(page).getByLabel('Записей за раунд').fill('1')
+  await dialog(page).getByLabel('Новички с GPU').fill('1')
+  await dialog(page).getByLabel('Профиль Aurora 01').selectOption('late')
+  await click(dialog(page), 'Применить к копии')
+  await by(page, '.al-render', 'Раунд 1 из 5')
+  await click(page, 'Новый запуск')
+  await click(dialog(page), 'Открыть пример')
+  await by(page, '.al-workflow', 'Раунд 1')
+  await click(page, 'Найти Aurora 01')
+  await click(page, 'Открыть ноду')
+  await by(page, 'dialog', 'Проходит пробу и срывает аренду')
+  await click(dialog(page), 'Закрыть окно')
+  for (let t = 2; t <= 5; t++) {
+    await click(page, 'Следующий раунд')
+    await by(page, '.al-workflow', 'Раунд ' + t)
+  }
+  await link(page, 'Риск заказчика')
+  await by(page, '.nl-kpi', 'Сверх 4 L · 0 с')
+  await click(page, 'На шаг вперёд')
+  await by(page, '.nl-kpi', 'Сверх 4 L · 1 с')
+  await click(page.locator('.al-workflow'), 'Заказ B201')
+  await click(dialog(page), 'Отменить заказ')
+  await click(dialog(page), 'Подтвердить отмену')
+  await by(page, '.al-workflow', 'Заказ отменён')
+  const closed = await state()
+  check(
+    closed.net.time === 21 &&
+      closed.summary.balanced &&
+      closed.net.stats.paid === 99 &&
+      !closed.summary.balance.reserved,
+    'Late GPU or cancellation',
+  )
+  await by(page, '.nl-kpi', 'Сверх 4 L · 1 с')
+  await link(page, 'Очередь допуска')
+  await click(page, 'Раунд 4')
+  await by(page, '.al-render', 'История')
+  await click(page, 'Раунд 5')
+  await by(page, '.al-render', 'Прогноз на конец раунда 5')
+  await by(page, '.al-render', 'оплачено 99 из 100')
   check(!errors.length, JSON.stringify(errors))
   return 'ADMISSION_UI_OK'
 }
