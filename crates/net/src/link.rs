@@ -17,14 +17,28 @@ pub struct Link {
 
 pub fn closed(error: io::Error) -> Closed {
     match error.kind() {
-        // InvalidInput: так macOS отвечает на настройку сокета, который пир уже сбросил.
-        ErrorKind::InvalidInput
-        | ErrorKind::TimedOut
+        ErrorKind::TimedOut
         | ErrorKind::ConnectionReset
         | ErrorKind::ConnectionAborted
         | ErrorKind::BrokenPipe
         | ErrorKind::NotConnected => Closed::Cut,
         other => Closed::Io(other),
+    }
+}
+
+/// Соединения не дождались. Срок открытия и срок ядра здесь значат одно.
+pub fn unconnected(error: io::Error) -> Closed {
+    match error.kind() {
+        ErrorKind::TimedOut => Closed::Late,
+        _ => closed(error),
+    }
+}
+
+/// Сокет не настроился. InvalidInput: так macOS отвечает, когда пир уже сбросил соединение.
+pub fn unset(error: io::Error) -> Closed {
+    match error.kind() {
+        ErrorKind::InvalidInput => Closed::Cut,
+        _ => closed(error),
     }
 }
 
@@ -108,7 +122,7 @@ impl Link {
         }
         let mut rest = &bytes[..];
         while !rest.is_empty() {
-            self.socket.set_write_timeout(left(end)?).map_err(closed)?;
+            self.socket.set_write_timeout(left(end)?).map_err(unset)?;
             match again(self.socket.write(rest))? {
                 Some(0) => return Err(Closed::Cut),
                 Some(count) => rest = &rest[count..],
@@ -125,7 +139,7 @@ impl Link {
             if self.is_ended {
                 return Err(Closed::Cut);
             }
-            self.socket.set_read_timeout(left(end)?).map_err(closed)?;
+            self.socket.set_read_timeout(left(end)?).map_err(unset)?;
             if let Some(count) = again(self.socket.read(&mut bytes))? {
                 break count;
             }

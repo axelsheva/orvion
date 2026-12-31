@@ -122,7 +122,8 @@ impl Node {
     }
 
     /// Новых сеансов с этим ключом не будет, и начатые открытия его не примут. Открытые сеансы закрывает
-    /// вызывающий. Отзыв он сверяет ещё раз, когда вносит сеанс в свой список: ключ могли отозвать между ними.
+    /// вызывающий: сначала отзывает ключ, потом закрывает сеансы из своего списка. Новый сеанс он сначала
+    /// вносит в список и только потом сверяет отзыв. Иначе ключ могли отозвать между этими шагами.
     pub fn revoke(&self, key: &PublicKey) {
         self.tls.revoke(key);
     }
@@ -135,13 +136,7 @@ impl Node {
     ) -> Result<Session, Closed> {
         let end = Instant::now() + OPENING;
         let _place = self.place()?;
-        let socket = TcpStream::connect_timeout(&address, OPENING).map_err(|error| {
-            if error.kind() == ErrorKind::TimedOut {
-                Closed::Late
-            } else {
-                link::closed(error)
-            }
-        })?;
+        let socket = TcpStream::connect_timeout(&address, OPENING).map_err(link::unconnected)?;
         let session = self.open(socket, self.tls.client(known.as_ref())?, end)?;
         known.get_or_insert_with(|| session.peer.clone());
         Ok(session)
@@ -186,7 +181,7 @@ fn open(
 ) -> Result<Session, Closed> {
     let end = Some(end);
     // На macOS принятый сокет наследует режим слушателя, а срок здесь ждут в самом вызове.
-    socket.set_nonblocking(false).map_err(link::closed)?;
+    socket.set_nonblocking(false).map_err(link::unset)?;
     let mut link = Link::new(socket, tls);
     link.handshake(end)?;
     let actual = tls::protection(&link.tls).ok_or(Closed::Mismatch)?;

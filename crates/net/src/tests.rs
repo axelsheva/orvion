@@ -171,6 +171,46 @@ fn a_key_revoked_during_the_opening_gives_no_session() {
     }
 }
 
+/// Отозванный пир дальше молчит. Отказ приходит с рукопожатием, а не по сроку.
+#[test]
+fn a_revoked_key_is_refused_in_the_handshake() {
+    for is_client in [true, false] {
+        let own = node(OWN);
+        own.revoke(&node(FRIEND).key());
+        let begin = Instant::now();
+        let (result, ()) = meet(&own, is_client, &mut None, |socket| {
+            let mut link = Link::new(socket, Peer::honest(FRIEND).end(!is_client));
+            let _ = link.handshake(Some(soon()));
+            let _ = link.socket.read_to_end(&mut Vec::new());
+        });
+        assert_eq!(result.err(), Some(Closed::Key(KeyRefusal::Revoked)));
+        assert!(begin.elapsed() < OPENING / 2);
+    }
+}
+
+/// Одна ошибка системы значит разное: при соединении, настройке сокета и обмене.
+#[test]
+fn socket_errors_keep_their_meaning() {
+    use ErrorKind::{ConnectionReset, InvalidInput, TimedOut};
+    use link::{closed, unconnected, unset};
+    let cases = [
+        (
+            InvalidInput,
+            [
+                Closed::Io(InvalidInput),
+                Closed::Cut,
+                Closed::Io(InvalidInput),
+            ],
+        ),
+        (TimedOut, [Closed::Late, Closed::Cut, Closed::Cut]),
+        (ConnectionReset, [Closed::Cut, Closed::Cut, Closed::Cut]),
+    ];
+    for (kind, want) in cases {
+        let found = [unconnected, unset, closed].map(|name| name(kind.into()));
+        assert_eq!(found, want, "{kind}");
+    }
+}
+
 /// Пир ушёл: посреди рукопожатия, сразу после своего приветствия или прощанием TLS.
 #[test]
 fn a_peer_that_leaves_is_a_cut() {
