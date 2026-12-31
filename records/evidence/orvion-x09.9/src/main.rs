@@ -99,7 +99,7 @@ fn explore(scenarios: &[Scenario], shards: usize, threads: usize, second: bool) 
 }
 
 /// Намеренная ошибка, история, где её обязаны поймать, и признак.
-const BUGS: [(Bug, History, &str); 6] = [
+const BUGS: [(Bug, History, &str); 8] = [
     (
         Bug::SendEarly,
         History::Simple,
@@ -118,6 +118,8 @@ const BUGS: [(Bug, History, &str); 6] = [
         "отправка во время повтора",
     ),
     (Bug::KeepHistory, History::Simple, "на диске его нет"),
+    (Bug::KeepSpare, History::Simple, "AlreadyExists"),
+    (Bug::NoPartSync, History::Simple, "нет части журнала"),
 ];
 
 /// Контроли и условия дефекта #1625: что обязано получиться.
@@ -202,6 +204,20 @@ impl Runner {
                 all.runs
             );
             self.check(caught > 0, text);
+            if bug == Bug::NoPartSync {
+                let is_near = |fault: &&String| fault.contains("NewPart");
+                let whole = all
+                    .faults
+                    .iter()
+                    .filter(|f| f.contains("без остановок"))
+                    .count();
+                let text = format!(
+                    "  у новой части — {} из {}, в прогонах без остановок сбоев {whole}",
+                    all.faults.iter().filter(is_near).count(),
+                    all.faults.len()
+                );
+                self.check(whole == 0 && all.faults.iter().any(|f| is_near(&f)), text);
+            }
         }
         for (bug, sign) in CONTROLS {
             let list = scenarios(32, 1, bug);
@@ -328,6 +344,11 @@ fn matrix(runner: &mut Runner, report: &Report) {
     runner.check(
         empty.is_empty(),
         format!("пустых клеток {}: {empty:?}", empty.len()),
+    );
+    let [unready, ready] = report.spares;
+    runner.check(
+        unready > 0 && ready > 0,
+        format!("дисков с заготовкой части: недописанной {unready}, готовой {ready}"),
     );
 }
 

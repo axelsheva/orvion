@@ -52,6 +52,10 @@ pub enum Bug {
     NoPolkaRequest,
     /// После остановки историю блоков не откатывают к её точке: ошибка модели, а не узла.
     KeepHistory,
+    /// Ошибка пакета `store`: запуск не удаляет старую заготовку части.
+    KeepSpare,
+    /// Ошибка пакета `store`: имя новой части не фиксируют в каталоге.
+    NoPartSync,
 }
 
 impl Bug {
@@ -884,6 +888,7 @@ impl Node {
         tap.set_open(false);
         // До конца пятого шага перезапуска все точки относятся к нему.
         tap.shared.borrow_mut().replay = true;
+        tap.shared.borrow_mut().bug = config.bug;
         let lost = |error: Error| match error {
             Error::Lost(why) => Halt::Stopped(why.into()),
             other => Halt::Fault(format!("журнал не открыт: {other:?}")),
