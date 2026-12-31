@@ -18,6 +18,7 @@ import { cash, clock, frames, jobId, nodeName, number } from './model.js'
 import {
   auctionLink,
   estimate,
+  effective,
   hasFrameHistory,
   ranking,
   reasons,
@@ -197,7 +198,7 @@ function Bids({ data: a, net, open, archived }) {
                         <small className="mx-only-sm">Ставка</small>
                       </span>
                       <span>
-                        {cash(estimate(b), false)}
+                        {cash(estimate(b, method), false)}
                         <small className="mx-only-sm">Оценка</small>
                       </span>
                       <span>{b.seconds} с</span>
@@ -231,8 +232,11 @@ function Bids({ data: a, net, open, archived }) {
                         <p>
                           Оценка = {cash(b.rate, false)} + {cash(terms.check, false)} +{' '}
                           {cash(terms.check + terms.panel + terms.delay, false)} × {b.failures + 1} /{' '}
-                          {b.ok + 1} = {cash(estimate(b))}
+                          {effective(b, method).den} = {cash(estimate(b, method))}
                         </p>
+                        {method === 'entry' && b.starter && !b.reason && (
+                          <p>Приоритет новичка на этом кадре.</p>
+                        )}
                         <small>
                           Сумма для сравнения учитывает риск повторов и задержку. Исполнитель получает свою
                           ставку за принятый кадр.

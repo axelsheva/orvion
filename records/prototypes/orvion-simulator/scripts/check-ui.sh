@@ -7,7 +7,9 @@ suite() (
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/orvion-ui.XXXXXXXX")
   session=orvion-$$-$1
   cli() { npx --yes --package @playwright/cli@0.1.27 playwright-cli --session "$session" "$@"; }
-  "${SIM_BINARY:-./target/release/orvion-simulator}" --port 0 --tick-ms 50 > "$tmp/server" &
+  binary=${SIM_BINARY:-$ROOT/target/release/orvion-simulator}
+  case "$binary" in /*) ;; *) binary="$ROOT/$binary" ;; esac
+  "$binary" --port 0 --tick-ms 50 > "$tmp/server" &
   pid=$!
   cleanup(){
     kill "$pid" 2>/dev/null || true
@@ -33,6 +35,10 @@ suite() (
   }
   case "$1" in
     views) check_page market_views MARKET_VIEWS_UI_OK ;;
+    access)
+      check_page access ACCESS_UI_OK
+      node "$ROOT/tests/access-exports.mjs" "$url" "$binary"
+      ;;
     market)
       check_page market MARKET_UI_OK
       node "$ROOT/tests/study-exports.mjs" "$url"
@@ -45,5 +51,6 @@ suite() (
   esac
 )
 suite views
+suite access
 suite market
 suite network

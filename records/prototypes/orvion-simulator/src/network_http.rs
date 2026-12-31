@@ -35,6 +35,9 @@ pub(crate) fn routes(app: Router<Shared>) -> Router<Shared> {
         )
         .route("/api/network/commands", post(command))
         .route("/api/network/market", get(market))
+        .route("/api/network/access", get(access))
+        .route("/api/network/trust", post(trust))
+        .route("/api/network/research", get(research))
         .route("/api/network/quote", post(quote))
         .route(
             "/api/network/auction/{id}/{job}/{frame}/{attempt}",
@@ -44,6 +47,71 @@ pub(crate) fn routes(app: Router<Shared>) -> Router<Shared> {
         .route("/api/network/studies", get(studies))
         .route("/api/network/report/{id}", get(report))
         .route("/api/network/at/{id}/{time}", get(historical))
+}
+
+async fn research(State(server): State<Shared>) -> Response {
+    let history = server.network.lab.lock().await.research().clone();
+    Json(history).into_response()
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Preview {
+    terms: network::Terms,
+    rules: network::TrustRules,
+    rate: u64,
+    review_pct: u32,
+}
+async fn trust(Json(q): Json<Preview>) -> Response {
+    if let Err(e) = q.terms.validate().and_then(|_| q.rules.validate()) {
+        return conflict(e);
+    }
+    if q.review_pct > 100 || !(1..=10 * network::UNIT).contains(&q.rate) {
+        return conflict("Проверьте ставку и долю проверок.");
+    }
+    let samples = (0..=20)
+        .map(|i| {
+            let h = network::History {
+                ok: q.rules.initial_ok + i,
+                failures: q.rules.initial_failures,
+                ..Default::default()
+            };
+            serde_json::json!({
+                "ok":h.ok, "samplePct":h.sample_pct().max(q.review_pct),
+                "value":q.terms.score(q.rate,h.ok,h.failures),
+                "adaptive":q.terms.score(q.rate,h.ok+q.rules.prior,h.failures)
+            })
+        })
+        .collect::<Vec<_>>();
+    Json(samples).into_response()
+}
+
+async fn access() -> Response {
+    static BASELINE: std::sync::OnceLock<network::Checked<network::Assessment>> =
+        std::sync::OnceLock::new();
+    let baseline = BASELINE
+        .get_or_init(|| network::Research::Policies(network::PolicyPlan::baseline()).evaluate());
+    static PROBES: std::sync::OnceLock<network::Checked<Vec<network::Assessment>>> =
+        std::sync::OnceLock::new();
+    let probes = match PROBES.get_or_init(|| {
+        network::ProbePlan::presets()
+            .into_iter()
+            .map(|p| network::Research::Probe(p).evaluate())
+            .collect()
+    }) {
+        Ok(list) => list,
+        Err(e) => return conflict(e),
+    };
+    match baseline {
+        Ok(example) => Json(serde_json::json!({
+            "example":example, "scenarios":network::PolicyPlan::scenarios(),
+            "probes":probes,
+            "trust":network::TrustRules::default(),"gpu":network::first_gpu(),
+            "plan":network::first_job_plan(),"control":network::Study::control()
+        }))
+        .into_response(),
+        Err(e) => conflict(e),
+    }
 }
 
 async fn market() -> Response {
@@ -80,7 +148,10 @@ fn conflict(message: &str) -> Response {
 
 async fn command(State(server): State<Shared>, Json(input): Json<network::Request>) -> Response {
     let net = &server.network;
-    let prepared = if let network::Action::Compare { spec, .. } = &input.action {
+    let prepared = if matches!(
+        input.action,
+        network::Action::Compare { .. } | network::Action::Research { .. }
+    ) {
         // Validate again when committing. Let the live clock continue while this runs.
         match net.lab.lock().await.pending(&input) {
             Err(e) => return conflict(e),
@@ -90,10 +161,14 @@ async fn command(State(server): State<Shared>, Json(input): Json<network::Reques
         let Ok(permit) = net.batches.clone().try_acquire_owned() else {
             return conflict("Уже идёт расчёт другого опыта.");
         };
-        let spec = spec.clone();
+        let action = input.action.clone();
         match tokio::task::spawn_blocking(move || {
             let _permit = permit;
-            network::Prepared::run(&spec)
+            match action {
+                network::Action::Research { spec, .. } => network::Prepared::research(&spec),
+                network::Action::Compare { spec, .. } => network::Prepared::run(&spec),
+                _ => unreachable!(),
+            }
         })
         .await
         {
@@ -264,8 +339,13 @@ pub(crate) fn replay(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     struct Export {
         record: Option<Record>,
         study: Option<network::Study>,
+        research: Option<network::Research>,
     }
     let input: Export = serde_json::from_reader(io::BufReader::new(fs::File::open(path)?))?;
+    if let Some(research) = input.research {
+        println!("{}", serde_json::to_string(&research.evaluate()?)?);
+        return Ok(());
+    }
     if let Some(spec) = input.study {
         println!("{}", serde_json::to_string(&spec.compare()?)?);
         return Ok(());

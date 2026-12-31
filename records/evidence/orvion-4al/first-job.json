@@ -1,0 +1,146 @@
+{
+  "record": {
+    "id": 2,
+    "parent": null,
+    "plan": {
+      "scenario": "normal",
+      "seed": 48291,
+      "nodes": 104,
+      "support": 0,
+      "customers": 1,
+      "orders": 0,
+      "frames": 100,
+      "minRate": 110000,
+      "maxRate": 118000,
+      "limit": 200000,
+      "lease": 12,
+      "deadline": 3600,
+      "reviewPct": 20,
+      "funds": 5000000000,
+      "failPct": 0,
+      "failAt": 8,
+      "restoreAt": 40,
+      "duplicates": 0,
+      "market": {
+        "terms": {
+          "strategy": "value",
+          "check": 2000,
+          "panel": 5000,
+          "fee": 1000,
+          "delay": 20000
+        },
+        "novices": 0,
+        "unstable": 0,
+        "invalid": 0,
+        "high": null
+      }
+    },
+    "edits": [
+      {
+        "time": 0,
+        "edit": {
+          "type": "connect",
+          "machine": {
+            "name": "Aurora 01",
+            "kind": "compute",
+            "profile": "reliable",
+            "gpu": "RTX 4080",
+            "vram": 16,
+            "cores": 16,
+            "ram": 64,
+            "disk": 4096,
+            "mbps": 500,
+            "latency": 19,
+            "seconds": 4,
+            "rate": 100000
+          }
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "update",
+          "node": 105,
+          "machine": {
+            "name": "Aurora 01",
+            "kind": "compute",
+            "profile": "reliable",
+            "gpu": "RTX 4080",
+            "vram": 16,
+            "cores": 16,
+            "ram": 64,
+            "disk": 4096,
+            "mbps": 500,
+            "latency": 19,
+            "seconds": 4,
+            "rate": 101000
+          }
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "toggle",
+          "node": 105,
+          "enabled": true
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "buy",
+          "draft": {
+            "title": "Лунный мост",
+            "customer": 1,
+            "count": 100,
+            "resolution": 1080,
+            "vram": 8,
+            "limit": 200000,
+            "budget": 20800000,
+            "deadline": 3600,
+            "lease": 30,
+            "reviewPct": 20
+          },
+          "terms": {
+            "strategy": "value",
+            "check": 2000,
+            "panel": 5000,
+            "fee": 1000,
+            "delay": 20000
+          }
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "approve",
+          "job": 1
+        }
+      }
+    ],
+    "time": 12
+  },
+  "expected": {
+    "balance": {
+      "initial": 5000000000,
+      "available": 4988444000,
+      "reserved": 0,
+      "paid": 11394000,
+      "charges": 162000,
+      "returned": 9244000
+    },
+    "events": 470,
+    "stats": {
+      "paid": 100,
+      "expired": 0,
+      "duplicates": 0,
+      "late": 0,
+      "peak_offline": 1,
+      "checked": 31,
+      "disputes": 0,
+      "invalid": 0,
+      "submitted": 100
+    },
+    "time": 12
+  }
+}

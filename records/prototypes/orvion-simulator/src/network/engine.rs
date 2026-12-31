@@ -21,6 +21,10 @@ pub struct Stats {
 #[serde(rename_all = "camelCase")]
 pub struct Experiment {
     pub plan: Plan,
+    #[serde(skip)]
+    pub(super) trust: super::TrustRules,
+    #[serde(skip)]
+    pub(super) track: bool,
     pub time: u32,
     pub stats: Stats,
     pub nodes: Vec<Node>,
@@ -64,6 +68,8 @@ impl Experiment {
             })
             .collect();
         let mut s = Self {
+            trust: super::TrustRules::default(),
+            track: !batch,
             plan,
             batch,
             meter: Default::default(),
@@ -92,6 +98,7 @@ impl Experiment {
             }
         }
         s.prepare_market();
+        s.init_access();
         s.log(Change::Started, 0, 0, 0, 0, 0);
         if !batch {
             for i in 0..s.plan.orders {
@@ -132,6 +139,7 @@ impl Experiment {
 
     pub(super) fn push_node(&mut self, machine: Machine) {
         self.nodes.push(Node {
+            access: super::Participation::new(self.nodes.len() as u32 + 1, self.time),
             id: self.nodes.len() as u32 + 1,
             machine,
             online: true,
@@ -152,6 +160,7 @@ impl Experiment {
     pub(super) fn push_job(&mut self, draft: Draft, terms: Option<Terms>) -> u32 {
         let id = self.orders.len() as u32 + 1;
         self.orders.push(Order {
+            rules: self.trust,
             id,
             state: Stage::Approval,
             cancelled: false,
@@ -236,6 +245,20 @@ impl Experiment {
         attempt: u32,
         amount: u64,
     ) {
+        if self.track && node != 0 {
+            let n = &mut self.nodes[node as usize - 1];
+            n.access.observe(
+                kind,
+                super::PointInTime {
+                    time: self.time,
+                    job,
+                    frame,
+                    attempt,
+                    amount,
+                },
+                n.paid,
+            );
+        }
         if self.batch {
             self.meter.events += 1;
             if kind == Change::Lease {
@@ -639,6 +662,7 @@ impl Experiment {
             }
             let mut stale = Vec::new();
             self.availability();
+            self.recover_operators();
             for review in self.reviews.remove(&self.time).unwrap_or_default() {
                 self.resolve(review, None)?;
             }

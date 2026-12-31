@@ -11,15 +11,15 @@ test('network routes in the guide match the server', () => {
   const implemented = [...source.matchAll(/\.route\(\s*"(\/api\/network\/[^"]+)",\s*(get|post)\(/g)]
     .map(([, path, method]) => method.toUpperCase() + ' ' + path)
     .sort()
-  assert.equal(implemented.length, 11)
+  assert.equal(implemented.length, 14)
   assert.deepEqual(matches(guide, /\x60((?:GET|POST) \/api\/network\/[^\x60]+)\x60/g), implemented)
 })
 
-test('all twelve sidebar pages and ten presets have a documented entry', () => {
+test('all seventeen sidebar pages and ten presets have a documented entry', () => {
   const src = read('ui/network/App.jsx').split('const marketPages =')[1].split('const pagesByRole')[0]
   const pages = matches(src, /^  (\w+): \['/gm)
-  assert.equal(pages.length, 12)
-  assert.deepEqual(matches(guide, /^\| \[[^\]]+\]\(http:\/\/127\.0\.0\.1:5189\/#\/(\w+)\)/gm), pages)
+  assert.equal(pages.length, 17)
+  assert.deepEqual(matches(guide, /^\| \[[^\]]+\]\(http:\/\/127\.0\.0\.1:5190\/#\/(\w+)\)/gm), pages)
   const catalog = read('ui/network/Laboratory.jsx').split('const presets =')[1].split('\n}')[0]
   const list = matches(catalog, /^  (\w+): \['/gm)
   assert.equal(list.length, 10)

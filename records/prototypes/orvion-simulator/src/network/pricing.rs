@@ -9,6 +9,8 @@ pub enum Strategy {
     Queue,
     Price,
     Value,
+    Adaptive,
+    Entry,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,13 +53,13 @@ impl Terms {
         Score { num, den }
     }
 }
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Score {
     pub num: u64,
     pub den: u64,
 }
 impl Score {
-    fn compare(self, other: Self) -> Ordering {
+    pub(super) fn compare(self, other: Self) -> Ordering {
         (u128::from(self.num) * u128::from(other.den))
             .cmp(&(u128::from(other.num) * u128::from(self.den)))
     }
@@ -159,7 +161,7 @@ impl History {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum Reason {
     Offline,
@@ -179,6 +181,8 @@ pub struct Bid {
     pub node: u32,
     pub rate: u64,
     pub score: Score,
+    pub adaptive: Score,
+    pub starter: bool,
     pub seconds: u32,
     pub reason: Option<Reason>,
     pub tie: u32,
@@ -274,6 +278,10 @@ impl Node {
             node: self.id,
             rate: self.machine.rate,
             score: lot.terms.score(self.machine.rate, h.ok, h.failures),
+            adaptive: lot
+                .terms
+                .score(self.machine.rate, h.ok + lot.prior, h.failures),
+            starter: lot.opening && h.novice() && lot.draft.limit <= UNIT,
             seconds: self.duration(lot.draft),
             reason,
             tie: sample(
@@ -295,7 +303,7 @@ impl Node {
 
 impl Order {
     pub(super) fn novice_slots(&self) -> u32 {
-        (self.draft.count / 10).max(1)
+        (self.draft.count * self.rules.novice_pct / 100).max(1)
     }
     pub(super) fn novice_full(&self) -> bool {
         self.terms.is_some() && self.novices >= self.novice_slots()
@@ -303,6 +311,8 @@ impl Order {
 }
 
 pub(super) struct Lot<'a> {
+    pub prior: u32,
+    pub opening: bool,
     pub seed: u32,
     pub job: u32,
     pub draft: &'a Draft,
@@ -317,6 +327,8 @@ pub(super) struct Lot<'a> {
 impl<'a> Lot<'a> {
     pub fn new(seed: u32, order: &'a Order, frame: &'a Frame) -> Self {
         Self {
+            prior: order.rules.prior,
+            opening: frame.attempt == 0 && (frame.number - 1).is_multiple_of(order.rules.stride),
             seed,
             job: order.id,
             draft: &order.draft,
@@ -340,6 +352,18 @@ impl Bid {
             Strategy::Queue => self.node.cmp(&other.node),
             Strategy::Price => self.rate.cmp(&other.rate),
             Strategy::Value => self.score.compare(other.score),
+            Strategy::Adaptive => self.adaptive.compare(other.adaptive),
+            Strategy::Entry => other
+                .starter
+                .cmp(&self.starter)
+                .then_with(|| {
+                    if self.starter && other.starter {
+                        self.ok.cmp(&other.ok)
+                    } else {
+                        Ordering::Equal
+                    }
+                })
+                .then_with(|| self.score.compare(other.score)),
         }
         .then(self.tie.cmp(&other.tie))
         .then(self.node.cmp(&other.node))

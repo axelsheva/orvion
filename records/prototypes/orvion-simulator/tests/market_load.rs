@@ -87,6 +87,15 @@ fn check(net: &Experiment) {
 
 #[test]
 fn mixed_pricing_outages_and_manual_decisions_reconcile_and_replay() {
+    replay_rules(&[Strategy::Queue, Strategy::Price, Strategy::Value]);
+}
+
+#[test]
+fn experimental_rules_match_the_access_and_payment_journals() {
+    replay_rules(&[Strategy::Adaptive, Strategy::Entry]);
+}
+
+fn replay_rules(rules: &[Strategy]) {
     let mut totals = (0, 0, 0, 0);
     for seed in 0..1000 {
         let mut p = Plan {
@@ -102,8 +111,7 @@ fn mixed_pricing_outages_and_manual_decisions_reconcile_and_replay() {
             duplicates: seed % 101,
             market: Some(Box::new(Market {
                 terms: Terms {
-                    strategy: [Strategy::Queue, Strategy::Price, Strategy::Value]
-                        [seed as usize % 3],
+                    strategy: rules[seed as usize % rules.len()],
                     check: u64::from(seed) * 71 + 1,
                     fee: 1000,
                     panel: 5000,
@@ -162,6 +170,36 @@ fn mixed_pricing_outages_and_manual_decisions_reconcile_and_replay() {
         }
         assert!(net.complete(), "seed {seed}");
         check(&net);
+        let issued = net
+            .events
+            .iter()
+            .filter(|e| e.kind == Change::Lease)
+            .count() as u32;
+        for n in &net.nodes {
+            let a = &n.access;
+            let own = |kind| {
+                net.events
+                    .iter()
+                    .filter(move |e| e.node == n.id && e.kind == kind)
+            };
+            let point = |e: &Event| PointInTime {
+                time: e.time,
+                job: e.job,
+                frame: e.frame,
+                attempt: e.attempt,
+                amount: e.amount,
+            };
+            assert_eq!(a.eligible + a.reasons.values().sum::<u32>(), issued);
+            assert_eq!(a.eligible, a.lost + a.leases);
+            assert_eq!(a.leases, own(Change::Lease).count() as u32);
+            assert_eq!(a.first_lease, own(Change::Lease).next().map(point));
+            assert_eq!(a.first_paid, own(Change::Payment).next().map(point));
+            assert_eq!(a.tenth_paid, own(Change::Payment).nth(9).map(point));
+            assert_eq!(
+                n.earned,
+                own(Change::Payment).map(|e| e.amount).sum::<u64>()
+            );
+        }
         let record = Record {
             id: 1,
             plan: p,
@@ -177,7 +215,7 @@ fn mixed_pricing_outages_and_manual_decisions_reconcile_and_replay() {
         totals.3 += net.stats.duplicates;
     }
     println!(
-        "1000 seeds: {} events, {} payments, {} disputes, {} duplicates",
+        "{rules:?} 1000 seeds: {} events, {} payments, {} disputes, {} duplicates",
         totals.0, totals.1, totals.2, totals.3
     );
 }

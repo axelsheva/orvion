@@ -127,7 +127,7 @@ pub fn studies() -> Vec<Study> {
     .collect()
 }
 impl Study {
-    fn preset(preset: Preset) -> Self {
+    pub fn preset(preset: Preset) -> Self {
         use Preset::*;
         let mut p = Plan {
             nodes: 32,
@@ -223,7 +223,7 @@ impl Study {
         s.hourly = 21;
         s
     }
-    fn validate(&self) -> Checked<()> {
+    pub(super) fn validate(&self) -> Checked<()> {
         let p = &self.plan;
         if !(1..=1000).contains(&p.nodes)
             || p.support != 0
@@ -266,7 +266,7 @@ impl Study {
         Ok(())
     }
 
-    pub fn compare(&self) -> Checked<Comparison> {
+    pub(super) fn fleet(&self) -> Checked<Experiment> {
         self.validate()?;
         let p = &self.plan;
         let mut base = Experiment::start(p.clone(), true, None)?;
@@ -278,6 +278,11 @@ impl Study {
                 }
             }
         }
+        Ok(base)
+    }
+    pub fn compare(&self) -> Checked<Comparison> {
+        let base = self.fleet()?;
+        let p = &self.plan;
         let horizon = self.days * 86400;
         let mut result = Comparison {
             study: self.clone(),
@@ -304,14 +309,14 @@ impl Study {
             sim.plan.market.as_mut().unwrap().terms.strategy = strategy;
             result
                 .rows
-                .push(self.run(sim, strategy, horizon, &entrants)?);
+                .push(self.run(&mut sim, strategy, horizon, &entrants)?);
         }
         Ok(result)
     }
 
-    fn run(
+    pub(super) fn run(
         &self,
-        mut sim: Experiment,
+        sim: &mut Experiment,
         strategy: Strategy,
         horizon: u32,
         entrants: &[bool],
@@ -320,7 +325,7 @@ impl Study {
         let mut series = vec![];
         let mut first = vec![0; sim.nodes.len()];
         let mut scheduled = 0;
-        // Record twelve evenly spaced points. All three policies see identical arrivals.
+        // Record twelve evenly spaced points. All policies see identical arrivals.
         for slot in 1..=12 {
             let t = horizon / 12 * slot;
             while scheduled < p.orders && scheduled * 3600 / self.hourly < t {
@@ -448,9 +453,13 @@ impl Experiment {
                     next = next.min(edge);
                 }
             }
+            if let Some(at) = self.next_return() {
+                next = next.min(at);
+            }
             if self.complete() {
                 self.time = next;
                 self.availability();
+                self.recover_operators();
                 continue;
             }
             if unstable {
