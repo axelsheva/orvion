@@ -12,14 +12,30 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
-    Run { plan: Plan, play: bool },
+    Run {
+        plan: Plan,
+        play: bool,
+    },
     Play,
     Pause,
     Step,
-    Speed { speed: u32 },
-    Edit { edit: Edit },
-    Branch { source: u64, time: u32 },
-    Repeat { source: u64 },
+    Speed {
+        speed: u32,
+    },
+    Edit {
+        edit: Edit,
+    },
+    Branch {
+        source: u64,
+        time: u32,
+    },
+    Repeat {
+        source: u64,
+    },
+    Compare {
+        spec: Box<Study>,
+        source: Option<u64>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -37,9 +53,13 @@ impl Request {
     fn permitted(&self) -> bool {
         match &self.action {
             Action::Edit { edit } => match edit {
-                Edit::Create { .. } | Edit::Cancel { .. } => {
+                Edit::Buy { .. }
+                | Edit::Challenge { .. }
+                | Edit::Create { .. }
+                | Edit::Cancel { .. } => {
                     matches!(self.role, Role::Web | Role::Simulator)
                 }
+                Edit::Rule { .. } | Edit::ResolveAppeal { .. } => self.role == Role::Simulator,
                 Edit::Approve { .. } | Edit::Decline { .. } => self.role == Role::Desktop,
                 _ => matches!(self.role, Role::Operator | Role::Simulator),
             },
@@ -58,6 +78,8 @@ struct Past {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Journal {
+    #[serde(default)]
+    results: VecDeque<Stored>,
     format: u32,
     workspace: String,
     version: u64,
@@ -72,8 +94,12 @@ impl Default for Journal {
     fn default() -> Self {
         let mut plan = Plan::preset(Scenario::Normal);
         plan.orders = 8;
+        plan.market = Some(Box::new(Market::demo()));
+        plan.max_rate = 235_000;
+        plan.scenario = Scenario::Dispute;
         Self {
-            format: 2,
+            format: 3,
+            results: Default::default(),
             workspace: format!(
                 "network-{}",
                 SystemTime::now()
@@ -97,6 +123,22 @@ impl Default for Journal {
     }
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Stored {
+    pub id: u64,
+    pub parent: Option<u64>,
+    #[serde(flatten)]
+    pub result: Comparison,
+}
+
+/// Only the model can prepare results. Network clients submit inputs only.
+pub struct Prepared(Comparison);
+impl Prepared {
+    pub fn run(spec: &Study) -> Checked<Self> {
+        spec.compare().map(Self)
+    }
+}
+
 pub struct Lab {
     journal: Journal,
     pub net: Experiment,
@@ -108,20 +150,18 @@ pub struct Lab {
 impl Lab {
     pub fn open(path: Option<PathBuf>) -> io::Result<Self> {
         let storage = path.map(Storage::open).transpose()?;
-        let journal = storage
-            .as_ref()
-            .map(Storage::load)
-            .transpose()?
-            .flatten()
-            .unwrap_or_default();
-        if journal.format != 2
+        let saved = storage.as_ref().map(Storage::load).transpose()?.flatten();
+        let fresh = saved.is_none();
+        let journal = saved.unwrap_or_default();
+        if !matches!(journal.format, 2 | 3)
+            || journal.results.len() > 12
             || ![1, 10, 100].contains(&journal.speed)
             || journal.previous.len() > 15
         {
             return Err(io::Error::other("Неподдерживаемый формат запуска."));
         }
         let net = journal.record.restore().map_err(io::Error::other)?;
-        if let Some(s) = &storage {
+        if fresh && let Some(s) = &storage {
             s.save(&journal)?;
         }
         Ok(Self {
@@ -170,6 +210,14 @@ impl Lab {
     }
 
     fn save(&mut self) -> Checked<()> {
+        if self.journal.format == 2 {
+            if let Some(storage) = &self.storage {
+                storage.keep_legacy().map_err(
+                    |_| "Нужны обычные файлы журнала и копии .v2.bak и поддержка жёстких ссылок.",
+                )?;
+            }
+            self.journal.format = 3;
+        }
         self.journal.revision += 1;
         if let Some(storage) = &self.storage {
             storage.save(&self.journal).map_err(
@@ -217,8 +265,32 @@ impl Lab {
         self.net.orders.iter().any(|o| o.state == Stage::Active)
     }
 
-    fn apply(&mut self, action: &Action) -> Checked<()> {
+    pub fn results(&self) -> &VecDeque<Stored> {
+        &self.journal.results
+    }
+
+    fn apply(&mut self, action: &Action, prepared: Option<Prepared>) -> Checked<()> {
         match action {
+            Action::Compare { spec, source } => {
+                let out = match prepared {
+                    Some(x) => x.0,
+                    None => spec.compare()?,
+                };
+                if out.study != **spec {
+                    return Err("Параметры опыта изменились.");
+                }
+                let results = &mut self.journal.results;
+                let id = results.front().map_or(1, |s| s.id + 1);
+                results.push_front(Stored {
+                    id,
+                    parent: *source,
+                    result: out,
+                });
+                if results.len() > 12 {
+                    let remove = results.iter().rposition(|s| Some(s.id) != *source).unwrap();
+                    results.remove(remove);
+                }
+            }
             Action::Run { plan, play } => self.switch(
                 Record {
                     id: self.run() + 1,
@@ -277,13 +349,13 @@ impl Lab {
         Ok(())
     }
 
-    pub fn submit(&mut self, request: Request) -> Checked<()> {
+    pub fn pending(&self, request: &Request) -> Checked<bool> {
         if !request.permitted() || request.request_id.is_empty() || request.request_id.len() > 100 {
             return Err("Команда недоступна этому приложению.");
         }
         if let Some(accepted) = self.journal.accepted.get(&request.request_id) {
-            return if accepted == &request {
-                Ok(())
+            return if accepted == request {
+                Ok(false)
             } else {
                 Err("Повтор номера с другой командой.")
             };
@@ -294,9 +366,29 @@ impl Lab {
         {
             return Err("Изменился запуск или параметры. Проверьте данные и повторите.");
         }
+        if let Action::Compare {
+            source: Some(id), ..
+        } = request.action
+            && !self.results().iter().any(|s| s.id == id)
+        {
+            return Err("Исходный опыт отсутствует в истории.");
+        }
+        Ok(true)
+    }
+
+    pub fn submit(&mut self, request: Request) -> Checked<()> {
+        self.submit_prepared(request, None)
+    }
+    pub fn submit_prepared(&mut self, request: Request, prepared: Option<Prepared>) -> Checked<()> {
+        if !self.pending(&request)? {
+            return Ok(());
+        }
+        let old_events = self.net.events.len();
         let old = self.journal.clone();
-        if let Err(err) = self.apply(&request.action) {
-            if matches!(request.action, Action::Step) && self.net.time != old.record.time {
+        if let Err(err) = self.apply(&request.action, prepared) {
+            if matches!(request.action, Action::Step | Action::Edit { .. })
+                && (self.net.time != old.record.time || self.net.events.len() != old_events)
+            {
                 self.restore_after_error(old, err);
             }
             return Err(err);
@@ -371,6 +463,8 @@ impl Lab {
         let recent = &self.net.events[self.net.events.len().saturating_sub(60)..];
         json!({"workspace":journal.workspace,"run":self.run(),"version":journal.version,"revision":journal.revision,
             "playing":self.playing,"speed":self.speed(),"persistent":self.storage.is_some(),"error":self.error,
+            "studyId":journal.results.front().map_or(0,|s|s.id),
+            "offerGaps":self.net.offer_gaps(),
             "net":self.net,"recent":recent,"summary":self.summary(),
             "history":journal.previous.iter().map(|past|&past.summary).collect::<Vec<_>>()})
     }

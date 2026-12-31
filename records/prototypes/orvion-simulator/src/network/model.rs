@@ -1,3 +1,4 @@
+use super::pricing::*;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -59,6 +60,8 @@ pub struct Plan {
     pub fail_at: u32,
     pub restore_at: u32,
     pub duplicates: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub market: Option<Box<Market>>,
 }
 
 impl Plan {
@@ -82,6 +85,7 @@ impl Plan {
             fail_at: 8,
             restore_at: 40,
             duplicates: 0,
+            market: None,
         };
         use Scenario::*;
         match scenario {
@@ -138,6 +142,10 @@ impl Plan {
         plan
     }
 
+    pub fn per_frame(&self) -> u64 {
+        self.limit + self.market.as_ref().map_or(0, |m| m.terms.overhead())
+    }
+
     pub fn validate(&self) -> Checked<()> {
         if !(1..=256).contains(&self.nodes)
             || self.support > 32
@@ -161,7 +169,12 @@ impl Plan {
         {
             return Err("Проверьте цены и начальный баланс.");
         }
-        if self.limit * u64::from(self.frames) * u64::from(self.orders.div_ceil(self.customers))
+        if let Some(m) = self.market.as_ref() {
+            m.validate()?;
+        }
+        if self.per_frame()
+            * u64::from(self.frames)
+            * u64::from(self.orders.div_ceil(self.customers))
             > self.funds
         {
             return Err("Начального баланса заказчика не хватает для резерва.");
@@ -237,6 +250,8 @@ pub struct Node {
     pub paid: u32,
     pub earned: u64,
     pub lost: u32,
+    pub history: History,
+    pub reviewing: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize)]
@@ -248,6 +263,9 @@ pub struct Lease {
     pub rate: u64,
     pub due: u32,
     pub expires: u32,
+    pub sample_pct: u32,
+    pub novice: bool,
+    pub start: u32,
     #[serde(skip)]
     pub(super) invalid: bool,
 }
@@ -299,6 +317,10 @@ pub struct Order {
     pub expires: u32,
     pub reserved: u64,
     pub spent: u64,
+    pub terms: Option<Terms>,
+    pub costs: Costs,
+    pub novices: u32,
+    pub novice_losses: u32,
     pub returned: u64,
     pub paid: u32,
     pub leased: u32,
@@ -329,6 +351,15 @@ pub struct Frame {
     pub attempt: u32,
     pub node: u32,
     pub rate: u64,
+    pub remaining: u64,
+    #[serde(skip)]
+    pub(super) excluded: Vec<u32>,
+    #[serde(skip)]
+    pub(super) novice_failed: bool,
+}
+
+fn zero(amount: &u64) -> bool {
+    *amount == 0
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Default, PartialEq, Eq)]
@@ -337,6 +368,8 @@ pub struct Balance {
     pub available: u64,
     pub reserved: u64,
     pub paid: u64,
+    #[serde(skip_serializing_if = "zero")]
+    pub charges: u64,
     pub returned: u64,
 }
 
@@ -365,6 +398,15 @@ pub enum Change {
     Expired,
     Late,
     Duplicate,
+    CheckFee,
+    PanelFee,
+    Commission,
+    Objection,
+    Timeout,
+    Restricted,
+    Appealed,
+    Reinstated,
+    Denied,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -390,6 +432,11 @@ pub(super) fn sample(seed: u32, index: u32) -> u32 {
 pub(super) fn machine(plan: &Plan, id: u32, kind: Kind) -> Machine {
     let x = sample(plan.seed, id);
     let tier = (x % 4) as usize;
+    equipment(plan, id, kind, tier)
+}
+
+pub(super) fn equipment(plan: &Plan, id: u32, kind: Kind, tier: usize) -> Machine {
+    let x = sample(plan.seed, id);
     let prefix = [
         "Atlas", "Vega", "Helios", "Lyra", "Orion", "Nova", "Sirius", "Mira",
     ][(id - 1) as usize % 8];

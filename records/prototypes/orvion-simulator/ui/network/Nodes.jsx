@@ -1,3 +1,4 @@
+import { auctionLink, reviewOf, levelOf } from './trading.js'
 import { frameCount } from '../scenario.js'
 import { useState } from 'react'
 import {
@@ -19,7 +20,10 @@ import { Field, Find, Glyph, Jump, KPI, Listing, Switch, roleColors, roleIcons }
 import { cash, clock, jobId, number, profiles, types, unit } from './model.js'
 
 function status(n) {
-  return !n.online ? 'Нет связи' : n.active ? 'В работе' : 'Свободна'
+  if (n.history.restricted) return 'Ограничена'
+  if (!n.online) return 'Нет связи'
+  if (n.reviewing) return 'Проверка'
+  return n.active ? 'В работе' : 'Свободна'
 }
 function info(n) {
   return {
@@ -30,7 +34,9 @@ function info(n) {
   }[n.kind]
 }
 function Status({ n }) {
-  return <Badge tone={n.online ? (n.active ? 'blue' : 'green') : 'red'}>{status(n)}</Badge>
+  const tone =
+    !n.online || n.history.restricted ? 'red' : n.reviewing ? 'orange' : n.active ? 'blue' : 'green'
+  return <Badge tone={tone}>{status(n)}</Badge>
 }
 function Name({ n }) {
   return (
@@ -350,7 +356,7 @@ export function NodeOverlay({ type, id, open, close }) {
                 [
                   'Задание',
                   a ? (
-                    <button className="nl-jump" onClick={() => open('order', a.job)}>
+                    <button className="nl-jump" onClick={() => open('order', a.job, a.frame)}>
                       {jobId(a.job)} · Кадр {a.frame}
                       <ArrowRightIcon />
                     </button>
@@ -368,6 +374,12 @@ export function NodeOverlay({ type, id, open, close }) {
                 ['Оплачено кадров', n.paid],
                 ['Начислено', cash(n.earned)],
                 ['Истекло аренд', n.lost],
+                ['Репутация', 'Уровень ' + levelOf(n.history) + ' · ' + reviewOf(n.history) + '% проверок'],
+                [
+                  'Доступ',
+                  n.history.restricted ? 'Ограничен' : n.history.ok < 10 ? 'До 1 ORV за кадр' : 'Открыт',
+                ],
+                ['Заявка №' + (n.history.revision + 1), 'от ' + clock(n.history.offeredAt)],
               ]
             : [['Задержка', n.latency + ' мс']]),
         ]}
@@ -381,6 +393,18 @@ export function NodeOverlay({ type, id, open, close }) {
               : ''}
           {a ? 'После истечения аренды сервер вернёт кадр в очередь.' : 'Новых заданий нет.'}
         </p>
+      )}
+      {n.kind === 'compute' && role !== 'desktop' && (
+        <div className="sr-actions">
+          <a className="nl-jump" onClick={close} href={'#/reputation/' + n.id}>
+            Репутация ноды <ArrowRightIcon />
+          </a>
+          {a && (
+            <a className="nl-jump" onClick={close} href={auctionLink(a.job, a.frame, a.attempt)}>
+              Аукцион кадра <ArrowRightIcon />
+            </a>
+          )}
+        </div>
       )}
       {role === 'simulator' && <Jump to={'operator/nodes/' + n.id}>Открыть в Operator</Jump>}
     </Dialog>

@@ -57,7 +57,20 @@ function RunAction({ action, close }) {
     </Confirm>
   )
 }
-const trouble = ['dispute', 'invalid', 'offline', 'expired', 'late', 'duplicate']
+const trouble = [
+  'timeout',
+  'objection',
+  'restricted',
+  'appealed',
+  'reinstated',
+  'denied',
+  'dispute',
+  'invalid',
+  'offline',
+  'expired',
+  'late',
+  'duplicate',
+]
 function JournalView({ report, refresh, open }) {
   const { state: s, role, send, ready } = useSim()
   const target = Number(location.hash.split('/')[2])
@@ -248,6 +261,14 @@ function JournalView({ report, refresh, open }) {
                     : []),
                 ]}
               />
+              {choice.frame > 0 && role !== 'desktop' && (
+                <a
+                  className="nl-jump"
+                  href={'#/auction/' + choice.job + '/' + choice.frame + '/' + choice.attempt}
+                >
+                  Аукцион этой попытки <ArrowRightIcon />
+                </a>
+              )}
               {choice.frame > 0 && (
                 <button
                   className="nl-jump"
@@ -328,9 +349,20 @@ const rows = [
   ['Проверки', (s) => number(s.stats.checked)],
   ['Споры', (s) => number(s.stats.disputes)],
   ['Выплаты', (s) => cash(s.balance.paid)],
+  ['Проверки, споры, комиссии', (s) => cash(s.balance.charges || 0)],
   ['Возврат', (s) => cash(s.balance.returned)],
   ['Резерв', (s) => cash(s.balance.reserved)],
-  ['Расхождение', (s) => cash(s.balance.initial - s.balance.available - s.balance.reserved - s.balance.paid)],
+  [
+    'Расхождение',
+    (s) =>
+      cash(
+        s.balance.initial -
+          s.balance.available -
+          s.balance.reserved -
+          s.balance.paid -
+          (s.balance.charges || 0),
+      ),
+  ],
 ]
 
 export function Results() {
@@ -427,6 +459,11 @@ export function Results() {
               <ArrowsClockwiseIcon size={17} />
               Повторить запуск
             </button>
+            {item.frames > 0 && (
+              <a className="nl-jump" href={'#/auction/0/1/0/' + item.id}>
+                Аукционы запуска №{item.id} <ArrowRightIcon />
+              </a>
+            )}
             <small>Повтор использует журнал команд. Все суммы относятся к мок-данным.</small>
           </Card>
           <Card title="Сохранённые запуски">

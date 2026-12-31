@@ -27,10 +27,17 @@ pub struct Record {
 
 impl Record {
     pub fn restore(&self) -> Checked<Experiment> {
+        self.restore_with(None)
+    }
+    pub fn auction(&self, job: u32, frame: u32, attempt: u32) -> Checked<AuctionResult> {
+        self.restore_with(Some((job, frame, attempt)))?
+            .inspect_frame(job, frame, attempt)
+    }
+    fn restore_with(&self, watch: Option<(u32, u32, u32)>) -> Checked<Experiment> {
         if self.time > 10_000_000 || self.edits.len() > 4096 {
             return Err("Вход за пределами модели.");
         }
-        let mut net = Experiment::new(self.plan.clone())?;
+        let mut net = Experiment::start(self.plan.clone(), false, watch)?;
         for input in &self.edits {
             if input.time > self.time || input.time < net.time {
                 return Err("Нарушен порядок команд в журнале.");
@@ -95,6 +102,27 @@ impl Storage {
                 .map(Some)
                 .map_err(io::Error::other),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A hard link preserves the pre-upgrade bytes even if the next atomic
+    /// replacement is interrupted. Never overwrite an unrelated backup.
+    pub fn keep_legacy(&self) -> io::Result<()> {
+        if !fs::symlink_metadata(&self.path)?.is_file() {
+            return Err(io::Error::other("Ожидался обычный файл журнала 0.2."));
+        }
+        let mut name = self.path.as_os_str().to_owned();
+        name.push(".v2.bak");
+        match fs::hard_link(&self.path, &name) {
+            Ok(()) => Ok(()),
+            Err(e)
+                if e.kind() == io::ErrorKind::AlreadyExists
+                    && fs::symlink_metadata(&name)?.is_file()
+                    && fs::read(&name)? == fs::read(&self.path)? =>
+            {
+                Ok(())
+            }
             Err(e) => Err(e),
         }
     }

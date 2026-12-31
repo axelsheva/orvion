@@ -1,5 +1,5 @@
 import { frameCount } from '../scenario.js'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CaretRightIcon,
   CheckCircleIcon,
@@ -13,7 +13,9 @@ import {
 } from '@phosphor-icons/react'
 import { Header, Card, Badge, Dialog } from '../Workspace.jsx'
 import { Rows } from '../Details.jsx'
-import { useSim } from '../session.jsx'
+import { useSim, endpoint } from '../session.jsx'
+import { CostFields } from './MarketInputs.jsx'
+import { overhead, strategies, rules, auctionLink, charges, hasFrameHistory } from './trading.js'
 import {
   Bar,
   Confirm,
@@ -32,8 +34,73 @@ import { cash, clock, frames, jobId, nodeName, number, pct, stages, tone, unit }
 
 const moneyOptions = { step: 0.000001, min: 0.000001, unit: 'ORV' }
 const sizes = { 720: '1280 × 720', 1080: '1920 × 1080', 2160: '3840 × 2160', 4320: '7680 × 4320' }
+const retryNote =
+  'Повторные проверки и споры оплачиваются из остатка на тот же кадр. Общая сумма не превысит бюджет заказа.'
+function Quote({ payload, form }) {
+  const { state: s } = useSim()
+  const [quote, set] = useState(null)
+  const body = JSON.stringify({ run: s.run, ...payload })
+  useEffect(() => {
+    const controller = new AbortController()
+    const timer = setTimeout(async () => {
+      if (!form.current?.matches(':valid')) {
+        set({ body, result: { message: 'Заполните поля заказа для оценки.' } })
+        return
+      }
+      try {
+        const response = await fetch(endpoint + '/api/network/quote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body,
+          signal: controller.signal,
+        })
+        const result = await response.json()
+        if (!controller.signal.aborted) set({ body, result })
+      } catch {
+        if (!controller.signal.aborted) set({ body, result: { message: 'Не удалось получить оценку.' } })
+      }
+    }, 150)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [body, form, s.version, Math.floor(s.net.time / 5)])
+  const data = quote?.body === body ? quote.result : null
+  if (!data) return <small>Уточняем ставки…</small>
+  if (data.message) return <small role="alert">{data.message}</small>
+  const bid = data.bids.find((b) => b.node === data.winner)
+  const eligible = data.bids.filter((b) => !b.reason)
+  return (
+    <div className="mx-quote" aria-live="polite">
+      <div className="nl-pair">
+        <b>Оценка · {clock(data.time)}</b>
+        <small>Доступно нод · {eligible.length}</small>
+      </div>
+      {bid ? (
+        <div className="nl-pair">
+          <span>Первый кадр · {nodeName(s.net, bid.node)}</span>
+          <b>{cash(bid.rate)}</b>
+        </div>
+      ) : (
+        <p className="mx-note">
+          Свободных нод по этим условиям нет. Заказ будет ждать подходящую ставку до конца срока.
+        </p>
+      )}
+      <small>
+        Ставка фиксируется при выдаче кадра. На первую попытку каждого кадра заложено суммарно{' '}
+        {cash(payload.draft.count * overhead(payload.terms))} на проверки, споры и комиссии.
+      </small>
+      <small>
+        Одна проверка · {cash(payload.terms.check)}. Решение одного спора · {cash(payload.terms.panel)}.
+        Комиссия за принятый кадр · {cash(payload.terms.fee)}. {retryNote}
+      </small>
+    </div>
+  )
+}
+
 function CustomerForm({ close, open }) {
   const { state: s, send, ready } = useSim()
+  const form = useRef(null)
   const [draft, set] = useState({
     title: 'Лунный мост',
     customer: 1,
@@ -45,23 +112,33 @@ function CustomerForm({ close, open }) {
     deadline: 3600,
     reviewPct: 20,
   })
+  const [config] = useResource(s.net.plan.market ? null : 'market')
+  const [strategy, choose] = useState(s.net.plan.market?.terms.strategy || 'classic')
+  const [edited, adjust] = useState(null)
+  const defaults = edited || s.net.plan.market?.terms || config?.demo.terms
+  const terms = strategy === 'classic' ? null : { ...defaults, strategy }
   const [override, setBudget] = useState(null)
   const field = (key, title, props = {}) => (
     <Field title={title} value={draft[key]} set={(x) => set({ ...draft, [key]: x })} {...props} />
   )
   const limit = Math.round(draft.limit * unit),
-    minimum = draft.count * limit
+    minimum = draft.count * (limit + overhead(terms))
   const budget = override == null ? minimum : Math.round(override * unit)
   const customer = s.net.customers[draft.customer - 1]
   const suitable = s.net.nodes.filter(
-    (n) => n.kind === 'compute' && n.online && n.rate <= limit && n.vram >= draft.vram,
+    (n) =>
+      n.kind === 'compute' && n.online && !n.history.restricted && n.rate <= limit && n.vram >= draft.vram,
   )
+  const payload = {
+    draft: { ...draft, title: draft.title.trim(), limit, budget },
+    ...(terms ? { terms } : {}),
+  }
   const submit = async (e) => {
     e.preventDefault()
     if (
       await send({
         type: 'edit',
-        edit: { type: 'create', draft: { ...draft, title: draft.title.trim(), limit, budget } },
+        edit: { type: terms ? 'buy' : 'create', ...payload },
       })
     ) {
       open('order', s.net.orders.length + 1)
@@ -88,7 +165,7 @@ function CustomerForm({ close, open }) {
         </>
       }
     >
-      <form id="create-blender" className="nl-form" onSubmit={submit}>
+      <form ref={form} id="create-blender" className="nl-form" onSubmit={submit}>
         {field('title', 'Название проекта', { type: 'text', maxLength: 64 })}
         {field('customer', 'Заказчик', {
           values: Object.fromEntries(s.net.customers.map((c) => [c.id, c.name])),
@@ -108,14 +185,44 @@ function CustomerForm({ close, open }) {
           min={minimum / unit}
           max={customer.available / unit}
         />
-        <div className="nl-full nl-summary">
+        {defaults && (
+          <>
+            <Field
+              title="Стратегия отбора"
+              values={
+                s.net.plan.market ? strategies : { classic: 'Очередь 0.2 · без расходов', ...strategies }
+              }
+              value={strategy}
+              set={choose}
+            />
+            <small>{terms ? rules[strategy] : 'Старая очередь сохраняет условия версии 0.2.'}</small>
+            {terms && (
+              <details className="nl-full nl-extra-settings">
+                <summary>Проверка, спор и комиссия · {cash(overhead(terms))} на первую попытку</summary>
+                <div className="nl-form">
+                  <CostFields terms={terms} change={adjust} />
+                </div>
+              </details>
+            )}
+          </>
+        )}
+        <div className="nl-full nl-summary mx-quote">
           <div className="nl-pair">
             <b>Cycles · GPU · Public</b>
             <strong>{cash(budget)}</strong>
           </div>
           <small>
-            Подходящих нод в сети — {suitable.length}. Доступно {cash(customer.available)}.
+            {!terms && 'Подходящих нод в сети · ' + suitable.length + '. '}Доступно {cash(customer.available)}
+            .
           </small>
+          {terms &&
+          draft.title.trim() &&
+          budget >= minimum &&
+          budget <= customer.available &&
+          limit &&
+          draft.count > 0 ? (
+            <Quote payload={payload} form={form} />
+          ) : null}
           {override != null && (
             <button type="button" className="nl-jump" onClick={() => setBudget(null)}>
               Рассчитать по лимиту · {cash(minimum)}
@@ -123,7 +230,7 @@ function CustomerForm({ close, open }) {
           )}
           {budget < minimum || budget > customer.available ? (
             <p role="alert">Бюджет должен покрыть все кадры и не превышать баланс.</p>
-          ) : !suitable.length ? (
+          ) : !terms && !suitable.length ? (
             <p>Подходящих нод пока нет. После подтверждения заказ будет ждать до конца срока.</p>
           ) : (
             <small>Desktop запросит подтверждение. До этого баланс не изменится.</small>
@@ -259,11 +366,12 @@ export function Orders({ open, approvals }) {
   )
 }
 
-function FrameInspector({ o, close }) {
-  const { state: s } = useSim()
+function FrameInspector({ o, close, initial }) {
+  const { state: s, role } = useSim()
   const [report, refresh, message] = useResource('report/' + s.run)
-  const [frame, select] = useState(1)
-  const [start, move] = useState(0)
+  const at = Number.isInteger(initial) && initial <= o.count && initial > 0 ? initial : 1
+  const [frame, select] = useState(at)
+  const [start, move] = useState(50 * Math.floor((at - 1) / 50))
   if (message) return message
   if (!report) return <Empty>Загрузка снимка…</Empty>
   const items = report.frames[o.id - 1] || []
@@ -319,6 +427,16 @@ function FrameInspector({ o, close }) {
           <small>{f.node ? nodeName(report.net, f.node) + ' · ' + cash(f.rate) : 'Нет исполнителя'}</small>
         </div>
       )}
+      {f && role !== 'desktop' && (
+        <div className="sr-actions">
+          <a href={auctionLink(o.id, frame)} className="nl-jump" onClick={close}>
+            Аукцион кадра <ArrowRightIcon />
+          </a>
+          <a href={'#/checks/job/' + o.id + '/' + frame} className="nl-jump" onClick={close}>
+            Проверки кадра <ArrowRightIcon />
+          </a>
+        </div>
+      )}
       <div>
         {events.slice(-8).map((e) => (
           <EventLine
@@ -337,11 +455,11 @@ function FrameInspector({ o, close }) {
   )
 }
 
-export function OrderOverlay({ type, id, open, close }) {
+export function OrderOverlay({ type, id, open, close, frame }) {
   const { state: s, role, send, ready } = useSim()
   const [confirm, ask] = useState('')
   const [agree, consent] = useState(false)
-  const [inspect, set] = useState(false)
+  const [inspect, set] = useState(!!frame)
   if (type === 'createOrder') return <CustomerForm open={open} close={close} />
   const o = s.net.orders[id - 1]
   if (!o) return null
@@ -423,9 +541,27 @@ export function OrderOverlay({ type, id, open, close }) {
           ['Сцена', frameCount(o.count) + ' · ' + sizes[o.resolution]],
           ['Рендер', 'Cycles · GPU от ' + o.vram + ' ГБ · Public'],
           ['Лимит за кадр', cash(o.limit)],
-          ['Проверка', o.reviewPct + '% · аренда ' + o.lease + ' с'],
+          [o.terms ? 'Минимум проверок' : 'Проверка', o.reviewPct + '% · аренда ' + o.lease + ' с'],
+          ['Стратегия', o.terms ? strategies[o.terms.strategy] : 'Очередь 0.2'],
           ['Срок', pending ? o.deadline + ' с после резерва' : o.expires ? clock(o.expires) : '—'],
           ['Бюджет', cash(o.budget)],
+          ...(o.terms
+            ? pending
+              ? [
+                  ['Исполнители · до', cash(o.limit * o.count)],
+                  ['Одна проверка', cash(o.terms.check)],
+                  ['Решение одного спора', cash(o.terms.panel)],
+                  ['Комиссия за принятый кадр', cash(o.terms.fee)],
+                  ['Расходы на первые попытки', cash(o.count * overhead(o.terms))],
+                  ['Дополнительный запас', cash(o.budget - o.count * (o.limit + overhead(o.terms)))],
+                ]
+              : [
+                  ['Проверки', cash(o.costs.checks)],
+                  ['Решения споров', cash(o.costs.panels)],
+                  ['Комиссии', cash(o.costs.fees)],
+                  ['Все расходы', cash(o.spent + charges(o))],
+                ]
+            : []),
           ...(pending && desktop
             ? [
                 ['Доступно', cash(available)],
@@ -438,6 +574,7 @@ export function OrderOverlay({ type, id, open, close }) {
               ]),
         ]}
       />
+      {pending && o.terms && <small>{retryNote}</small>}
       {pending && desktop && (
         <label className="nl-consent">
           <input type="checkbox" checked={agree} onChange={(e) => consent(e.target.checked)} />
@@ -453,7 +590,7 @@ export function OrderOverlay({ type, id, open, close }) {
               : 'Запрос отправлен. До подтверждения в Desktop деньги доступны заказчику.'}
         </p>
       )}
-      {o.expires > 0 && (
+      {hasFrameHistory(o) && (
         <>
           <div className="nl-pair">
             <b>
@@ -467,7 +604,7 @@ export function OrderOverlay({ type, id, open, close }) {
           <small>
             В аренде · {o.leased}　Проверка · {o.checking}　Возврат · {o.refunded}
           </small>
-          {inspect && <FrameInspector o={o} close={close} />}
+          {inspect && <FrameInspector o={o} close={close} initial={frame} />}
         </>
       )}
     </Dialog>

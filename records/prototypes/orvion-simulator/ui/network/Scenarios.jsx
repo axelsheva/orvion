@@ -1,3 +1,5 @@
+import { MarketFields } from './MarketInputs.jsx'
+import { overhead } from './trading.js'
 import { frameCount } from '../scenario.js'
 import { useState } from 'react'
 import {
@@ -64,19 +66,23 @@ function Settings({ template }) {
     />
   )
   const [label, text] = scenarios[p.scenario]
-  const funds = p.limit * p.frames * p.orders
+  const [config] = useResource('market')
+  const perFrame = p.limit + overhead(p.market?.terms)
+  const funds = perFrame * p.frames * p.orders
   const invalid =
-    p.nodes + 3 * p.support > 256
-      ? 'Максимум 256 нод с учётом всех ролей.'
-      : p.orders * p.frames > 50000
-        ? 'Максимум 50 000 кадров за запуск.'
-        : p.minRate > p.maxRate
-          ? 'Минимальная ставка выше максимальной.'
-          : p.restoreAt <= p.failAt
-            ? 'Восстановление должно быть позже отключения.'
-            : p.funds < Math.ceil(p.orders / p.customers) * p.limit * p.frames
-              ? 'Увеличьте начальный баланс заказчика.'
-              : ''
+    p.market && p.market.invalid + p.market.unstable > 100
+      ? 'Сумма долей нестабильных и ошибочных нод превышает 100 %.'
+      : p.nodes + 3 * p.support > 256
+        ? 'Максимум 256 нод с учётом всех ролей.'
+        : p.orders * p.frames > 50000
+          ? 'Максимум 50 000 кадров за запуск.'
+          : p.minRate > p.maxRate
+            ? 'Минимальная ставка выше максимальной.'
+            : p.restoreAt <= p.failAt
+              ? 'Восстановление должно быть позже отключения.'
+              : p.funds < Math.ceil(p.orders / p.customers) * perFrame * p.frames
+                ? 'Увеличьте начальный баланс заказчика.'
+                : ''
   const go = async (e) => {
     e.preventDefault()
     if (await send({ type: 'run', plan: p, play: play && p.orders > 0 })) location.hash = '#/network'
@@ -120,6 +126,19 @@ function Settings({ template }) {
             {f('reviewPct', 'Доля проверок', 0, 100, '%')}
           </div>
         </details>
+        {config && (
+          <label className="nl-full nl-consent">
+            <input
+              type="checkbox"
+              checked={!!p.market}
+              onChange={(e) =>
+                change({ ...p, market: e.target.checked ? template.market || config.demo : undefined })
+              }
+            />
+            Рыночный отбор, репутация и расходы
+          </label>
+        )}
+        {p.market && <MarketFields market={p.market} change={(market) => change({ ...p, market })} />}
         <div className="nl-full nl-summary">
           <div className="nl-pair">
             <b>{frameCount(p.orders * p.frames)}</b>

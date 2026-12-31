@@ -172,7 +172,7 @@ impl Config {
     fn parse() -> Result<Self, Box<dyn std::error::Error>> {
         let mut args = env::args().skip(1);
         let bundled = env::current_exe()?.with_file_name("apps");
-        let mut port = 5188;
+        let mut port = 5189;
         let mut state = None;
         let mut volatile = false;
         let mut clock = 1000;
@@ -188,7 +188,7 @@ impl Config {
                 "--apps" => apps = Some(args.next().ok_or("missing apps folder")?.into()),
                 _ => {
                     return Err(
-                        "Usage: orvion-simulator [--port 5188] [--tick-ms 600] [--clock-ms 1000] [--apps PATH] [--state PATH | --volatile] or --replay FILE"
+                        "Usage: orvion-simulator [--port 5189] [--tick-ms 600] [--clock-ms 1000] [--apps PATH] [--state PATH | --volatile] or --replay FILE"
                             .into(),
                     );
                 }

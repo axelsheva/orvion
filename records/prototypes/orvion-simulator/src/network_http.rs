@@ -1,10 +1,12 @@
-//! Version 0.2 endpoints. The B101 API stays separate.
+//! Live network and market endpoints. The B101 API stays separate.
 use super::*;
 use orvion_simulator::network::{self, Lab, Record};
 use serde::Serialize;
 
 pub(crate) struct Network {
     lab: Mutex<Lab>,
+    batches: Arc<tokio::sync::Semaphore>,
+    lookups: Arc<tokio::sync::Semaphore>,
     feed: watch::Sender<String>,
 }
 
@@ -14,6 +16,8 @@ impl Network {
         let (feed, _) = watch::channel(lab.snapshot().to_string());
         Ok(Self {
             lab: Mutex::new(lab),
+            batches: Arc::new(tokio::sync::Semaphore::new(1)),
+            lookups: Arc::new(tokio::sync::Semaphore::new(3)),
             feed,
         })
     }
@@ -30,8 +34,30 @@ pub(crate) fn routes(app: Router<Shared>) -> Router<Shared> {
             get(async || Json(network::catalog())),
         )
         .route("/api/network/commands", post(command))
+        .route("/api/network/market", get(market))
+        .route("/api/network/quote", post(quote))
+        .route(
+            "/api/network/auction/{id}/{job}/{frame}/{attempt}",
+            get(auction),
+        )
+        .route("/api/network/cases/{id}/{filter}/{page}", get(cases))
+        .route("/api/network/studies", get(studies))
         .route("/api/network/report/{id}", get(report))
         .route("/api/network/at/{id}/{time}", get(historical))
+}
+
+async fn market() -> Response {
+    static EXAMPLE: std::sync::OnceLock<network::Checked<network::Comparison>> =
+        std::sync::OnceLock::new();
+    let presets = network::studies();
+    match EXAMPLE.get_or_init(|| presets[0].compare()) {
+        Ok(example) => Json(serde_json::json!({
+            "example": example, "presets": presets,
+            "control": network::Study::control(), "demo": network::Market::demo()
+        }))
+        .into_response(),
+        Err(e) => conflict(e),
+    }
 }
 
 async fn snapshot(State(server): State<Shared>) -> Response {
@@ -54,9 +80,33 @@ fn conflict(message: &str) -> Response {
 
 async fn command(State(server): State<Shared>, Json(input): Json<network::Request>) -> Response {
     let net = &server.network;
+    let prepared = if let network::Action::Compare { spec, .. } = &input.action {
+        // Validate again when committing. Let the live clock continue while this runs.
+        match net.lab.lock().await.pending(&input) {
+            Err(e) => return conflict(e),
+            Ok(false) => return json(net.feed.borrow().clone()),
+            Ok(true) => {}
+        }
+        let Ok(permit) = net.batches.clone().try_acquire_owned() else {
+            return conflict("Уже идёт расчёт другого опыта.");
+        };
+        let spec = spec.clone();
+        match tokio::task::spawn_blocking(move || {
+            let _permit = permit;
+            network::Prepared::run(&spec)
+        })
+        .await
+        {
+            Ok(Ok(result)) => Some(result),
+            Ok(Err(e)) => return conflict(e),
+            Err(_) => return conflict("Расчёт прервался."),
+        }
+    } else {
+        None
+    };
     let mut lab = net.lab.lock().await;
     let revision = lab.revision();
-    if let Err(error) = lab.submit(input) {
+    if let Err(error) = lab.submit_prepared(input, prepared) {
         net.publish(&lab);
         return conflict(error);
     }
@@ -66,6 +116,99 @@ async fn command(State(server): State<Shared>, Json(input): Json<network::Reques
     json(net.feed.borrow().clone())
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Quote {
+    run: u64,
+    draft: network::Draft,
+    terms: network::Terms,
+}
+
+async fn quote(State(server): State<Shared>, Json(q): Json<Quote>) -> Response {
+    let lab = server.network.lab.lock().await;
+    if q.run != lab.run() {
+        return conflict("Изменился запуск.");
+    }
+    if let Err(e) = lab.net.validate_order(&q.draft, Some(q.terms)) {
+        return conflict(e);
+    }
+    let bids = lab.net.quotes(&q.draft, &q.terms);
+    Json(serde_json::json!({
+        "run": lab.run(), "time": lab.net.time,
+        "winner": network::winner(&bids, q.terms.strategy),
+        "minimum": (q.terms.overhead() + q.draft.limit) * u64::from(q.draft.count),
+        "bids": bids
+    }))
+    .into_response()
+}
+
+async fn studies(State(server): State<Shared>) -> Response {
+    Json(server.network.lab.lock().await.results().clone()).into_response()
+}
+
+async fn cases(
+    State(server): State<Shared>,
+    Path((id, filter, page)): Path<(u64, String, u32)>,
+) -> Response {
+    let lab = server.network.lab.lock().await;
+    if lab.run() != id {
+        return conflict("Изменился запуск.");
+    }
+    let list = &lab.net.cases;
+    let filtered = list
+        .iter()
+        .rev()
+        .filter(|c| c.resolved.is_none() && c.disputed)
+        .chain(
+            list.iter()
+                .rev()
+                .filter(|c| c.resolved.is_some() || !c.disputed),
+        )
+        .filter(|c| match filter.as_str() {
+            "pending" => c.resolved.is_none(),
+            "active" => c.disputed && c.resolved.is_none(),
+            "disputes" => c.disputed,
+            "resolved" => c.resolved.is_some(),
+            _ => {
+                filter == "all"
+                    || filter == format!("job-{}", c.job)
+                    || filter == format!("job-{}-{}", c.job, c.frame)
+                    || filter == format!("node-{}", c.node)
+                    || filter == format!("case-{}", c.id)
+            }
+        });
+    let total = filtered.clone().count();
+    let rows = filtered
+        .skip(page as usize * 10)
+        .take(10)
+        .collect::<Vec<_>>();
+    Json(
+        serde_json::json!({"time":lab.net.time,"total":total,"rows":rows,
+        "pending":list.iter().filter(|c|c.disputed&&c.resolved.is_none()).count()}),
+    )
+    .into_response()
+}
+
+async fn auction(
+    State(server): State<Shared>,
+    Path((id, job, frame, attempt)): Path<(u64, u32, u32, u32)>,
+) -> Response {
+    let Ok(permit) = server.network.lookups.clone().try_acquire_owned() else {
+        return conflict("Дождитесь загрузки предыдущих попыток.");
+    };
+    let input = server.network.lab.lock().await.record(id).cloned();
+    match tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        input?.auction(job, frame, attempt)
+    })
+    .await
+    {
+        Ok(Ok(data)) => Json(data).into_response(),
+        Ok(Err(e)) => conflict(e),
+        Err(_) => conflict("Не удалось восстановить аукцион."),
+    }
+}
+
 async fn report(State(server): State<Shared>, Path(id): Path<u64>) -> Response {
     let input = server.network.lab.lock().await.record(id).cloned();
     match input.and_then(|r| {
@@ -73,6 +216,7 @@ async fn report(State(server): State<Shared>, Path(id): Path<u64>) -> Response {
         let data = Report {
             record: &r,
             events: &net.events,
+            cases: &net.cases,
             frames: net
                 .orders
                 .iter()
@@ -92,6 +236,7 @@ async fn report(State(server): State<Shared>, Path(id): Path<u64>) -> Response {
 struct Report<'a> {
     record: &'a Record,
     events: &'a [network::Event],
+    cases: &'a [network::Case],
     frames: Vec<&'a [network::Frame]>,
     balance: network::Balance,
     net: &'a network::Experiment,
@@ -117,10 +262,18 @@ async fn historical(State(server): State<Shared>, Path((id, time)): Path<(u64, u
 pub(crate) fn replay(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     #[derive(serde::Deserialize)]
     struct Export {
-        record: Record,
+        record: Option<Record>,
+        study: Option<network::Study>,
     }
     let input: Export = serde_json::from_reader(io::BufReader::new(fs::File::open(path)?))?;
-    let net = input.record.restore()?;
+    if let Some(spec) = input.study {
+        println!("{}", serde_json::to_string(&spec.compare()?)?);
+        return Ok(());
+    }
+    let net = input
+        .record
+        .ok_or("Ожидалась запись или опыт.")?
+        .restore()?;
     println!(
         "{}",
         serde_json::json!({"balance":net.balance(),"events":net.events.len(),"stats":net.stats,"time":net.time})
