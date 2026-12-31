@@ -261,7 +261,7 @@ impl Experiment {
         if ruling == Ruling::Reject {
             h.invalid += 1;
             self.stats.invalid += 1;
-            if terms.is_some() && h.invalid >= 3 {
+            if terms.is_some() && h.invalid >= self.trust.strikes {
                 h.restricted = true;
                 h.appeal = Appeal::None;
                 restrict = true;

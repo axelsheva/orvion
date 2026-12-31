@@ -245,6 +245,13 @@ export function Workspace({ pages, page, children, toolbar }) {
     }
   }, [dark])
   useEffect(() => {
+    const nav = document.querySelector('.sr-side .sr-nav')
+    const current = nav?.querySelector('a[aria-current="page"]')
+    if (current && nav.clientHeight) {
+      const offset = current.getBoundingClientRect().top - nav.getBoundingClientRect().top
+      if (offset < 0 || offset + current.offsetHeight > nav.clientHeight)
+        nav.scrollTop += offset - nav.clientHeight / 2
+    }
     document.title = title + ' · Orvion ' + apps[role]
   }, [title, role])
   const nav = (
@@ -259,6 +266,7 @@ export function Workspace({ pages, page, children, toolbar }) {
         {Object.entries(pages).map(([key, [name, Icon, count]]) => (
           <Fragment key={key}>
             {key === 'market' && role === 'simulator' && <h2 className="mx-nav-head">Рынок и экономика</h2>}
+            {key === 'first' && role === 'simulator' && <h2 className="mx-nav-head">Доступ и доверие</h2>}
             <a
               href={'#/' + key}
               aria-current={key === page ? 'page' : undefined}
@@ -326,7 +334,7 @@ export function Workspace({ pages, page, children, toolbar }) {
             </b>
             <div>
               Запуск №{s.run}
-              <small>Simulator 0.3 · Мок-данные</small>
+              <small>Simulator 0.4 · Мок-данные</small>
             </div>
           </div>
         ) : (
@@ -384,7 +392,7 @@ export function Workspace({ pages, page, children, toolbar }) {
           {!legacy ? (
             <>
               <p>
-                Simulator 0.3 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
+                Simulator 0.4 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
                 {s.run}.
               </p>
               <ol className="sr-how">
@@ -394,7 +402,10 @@ export function Workspace({ pages, page, children, toolbar }) {
                 <li>Откройте историю, чтобы изучить кадр или продолжить с выбранной секунды.</li>
                 <li>Откройте «Рынок». В аукционе выберите кадр и сравните заявки.</li>
                 <li>В «Проверках» решите спор. Откройте репутацию исполнителя.</li>
-                <li>В лаборатории сравните три стратегии. Сохраните результаты в JSON или CSV.</li>
+                <li>В разделе «Первая работа» откройте новый опыт. Сравните ставку и оценку ноды.</li>
+                <li>
+                  В разделе «Доверие» настройте параметры и сравните пять правил. Сохраните JSON или CSV.
+                </li>
               </ol>
               <p>
                 {s.persistent

@@ -12,6 +12,13 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
+    FirstJob {
+        example: bool,
+    },
+    Reoffer {
+        job: u32,
+        strategy: Strategy,
+    },
     Run {
         plan: Plan,
         play: bool,
@@ -31,6 +38,10 @@ pub enum Action {
     },
     Repeat {
         source: u64,
+    },
+    Research {
+        spec: Box<Research>,
+        source: Option<u64>,
     },
     Compare {
         spec: Box<Study>,
@@ -53,6 +64,7 @@ impl Request {
     fn permitted(&self) -> bool {
         match &self.action {
             Action::Edit { edit } => match edit {
+                Edit::Connect { .. } => self.role == Role::Desktop,
                 Edit::Buy { .. }
                 | Edit::Challenge { .. }
                 | Edit::Create { .. }
@@ -80,6 +92,8 @@ struct Past {
 pub(super) struct Journal {
     #[serde(default)]
     results: VecDeque<Stored>,
+    #[serde(default)]
+    research: VecDeque<SavedAssessment>,
     format: u32,
     workspace: String,
     version: u64,
@@ -98,7 +112,8 @@ impl Default for Journal {
         plan.max_rate = 235_000;
         plan.scenario = Scenario::Dispute;
         Self {
-            format: 3,
+            format: 4,
+            research: Default::default(),
             results: Default::default(),
             workspace: format!(
                 "network-{}",
@@ -132,10 +147,17 @@ pub struct Stored {
 }
 
 /// Only the model can prepare results. Network clients submit inputs only.
-pub struct Prepared(Comparison);
+pub struct Prepared(Calculation);
+enum Calculation {
+    Market(Box<Comparison>),
+    Access(Box<Assessment>),
+}
 impl Prepared {
     pub fn run(spec: &Study) -> Checked<Self> {
-        spec.compare().map(Self)
+        Ok(Self(Calculation::Market(Box::new(spec.compare()?))))
+    }
+    pub fn research(spec: &Research) -> Checked<Self> {
+        Ok(Self(Calculation::Access(Box::new(spec.evaluate()?))))
     }
 }
 
@@ -153,7 +175,8 @@ impl Lab {
         let saved = storage.as_ref().map(Storage::load).transpose()?.flatten();
         let fresh = saved.is_none();
         let journal = saved.unwrap_or_default();
-        if !matches!(journal.format, 2 | 3)
+        if !matches!(journal.format, 2..=4)
+            || journal.research.len() > 12
             || journal.results.len() > 12
             || ![1, 10, 100].contains(&journal.speed)
             || journal.previous.len() > 15
@@ -210,13 +233,13 @@ impl Lab {
     }
 
     fn save(&mut self) -> Checked<()> {
-        if self.journal.format == 2 {
+        if self.journal.format < 4 {
             if let Some(storage) = &self.storage {
-                storage.keep_legacy().map_err(
-                    |_| "Нужны обычные файлы журнала и копии .v2.bak и поддержка жёстких ссылок.",
+                storage.keep_legacy(self.journal.format).map_err(
+                    |_| "Нужны обычные файлы журнала и резервной копии и поддержка жёстких ссылок.",
                 )?;
             }
-            self.journal.format = 3;
+            self.journal.format = 4;
         }
         self.journal.revision += 1;
         if let Some(storage) = &self.storage {
@@ -269,11 +292,44 @@ impl Lab {
         &self.journal.results
     }
 
+    pub fn research(&self) -> &VecDeque<SavedAssessment> {
+        &self.journal.research
+    }
+
     fn apply(&mut self, action: &Action, prepared: Option<Prepared>) -> Checked<()> {
         match action {
+            Action::FirstJob { example } => {
+                self.switch(Record::first_job(self.run() + 1, *example)?, false)?
+            }
+            Action::Reoffer { job, strategy } => {
+                let rec = self
+                    .journal
+                    .record
+                    .reoffer(self.run() + 1, *job, *strategy)?;
+                self.switch(rec, false)?;
+            }
+            Action::Research { spec, source } => {
+                let result = match prepared {
+                    Some(Prepared(Calculation::Access(x))) if x.research == **spec => *x,
+                    Some(_) => return Err("Параметры опыта изменились."),
+                    None => spec.evaluate()?,
+                };
+                let history = &mut self.journal.research;
+                let id = history.front().map_or(1, |s| s.id + 1);
+                history.push_front(SavedAssessment {
+                    id,
+                    parent: *source,
+                    result,
+                });
+                if history.len() > 12 {
+                    let remove = history.iter().rposition(|s| Some(s.id) != *source).unwrap();
+                    history.remove(remove);
+                }
+            }
             Action::Compare { spec, source } => {
                 let out = match prepared {
-                    Some(x) => x.0,
+                    Some(Prepared(Calculation::Market(x))) => *x,
+                    Some(_) => return Err("Параметры опыта изменились."),
                     None => spec.compare()?,
                 };
                 if out.study != **spec {
@@ -365,6 +421,13 @@ impl Lab {
             || request.version != self.journal.version
         {
             return Err("Изменился запуск или параметры. Проверьте данные и повторите.");
+        }
+        if let Action::Research {
+            source: Some(id), ..
+        } = request.action
+            && !self.research().iter().any(|s| s.id == id)
+        {
+            return Err("Исходный опыт отсутствует в истории.");
         }
         if let Action::Compare {
             source: Some(id), ..
@@ -463,6 +526,7 @@ impl Lab {
         let recent = &self.net.events[self.net.events.len().saturating_sub(60)..];
         json!({"workspace":journal.workspace,"run":self.run(),"version":journal.version,"revision":journal.revision,
             "playing":self.playing,"speed":self.speed(),"persistent":self.storage.is_some(),"error":self.error,
+            "researchId":journal.research.front().map_or(0,|s|s.id),
             "studyId":journal.results.front().map_or(0,|s|s.id),
             "offerGaps":self.net.offer_gaps(),
             "net":self.net,"recent":recent,"summary":self.summary(),

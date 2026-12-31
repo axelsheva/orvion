@@ -66,8 +66,8 @@ async function fixture(t) {
     throw new Error('Clock did not reach expected state')
   }
   await boot()
-  const quote = async (data, code = 200) => {
-    const response = await fetch(url + 'quote', {
+  const post = async (path, data, code = 200) => {
+    const response = await fetch(url + path, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(data),
@@ -75,7 +75,8 @@ async function fixture(t) {
     assert.equal(response.status, code)
     return response.json()
   }
-  return { boot, stop, get, send, command, until, dir, quote }
+  const quote = (data, code) => post('quote', data, code)
+  return { boot, stop, get, send, command, until, dir, quote, post }
 }
 
 test(
@@ -345,4 +346,120 @@ test('batch results persist, branch on the same seed, replay and retain the orig
   assert.equal((await once(replay, 'close'))[0], 0)
   const { id, parent, ...expected } = changed
   assert.deepEqual(JSON.parse(text), expected)
+})
+test('first job: reserve consent, a blocked bid, duplicate requests and two process restarts', async (t) => {
+  const { get, boot, stop, send, command, until, post } = await fixture(t)
+  const initial = await get()
+  const example = command(initial, { type: 'firstJob', example: true })
+  await send({ ...example, role: 'operator' }, 409)
+  const original = await send(example)
+  const node = original.net.nodes.at(-1)
+  assert.equal(node.access.lost, 100)
+  assert.equal(node.access.leases, 0)
+  const { job, frame, attempt } = node.access.lastLoss.point
+  const last = await get('auction/' + [original.run, job, frame, attempt].join('/'))
+  assert.equal(last.winner, node.access.lastLoss.winner.node)
+  assert.deepEqual(
+    last.bids.find((b) => b.node === node.id),
+    node.access.lastLoss.bid,
+  )
+  const reoffer = command(original, { type: 'reoffer', job, strategy: 'entry' })
+  await send({ ...reoffer, role: 'desktop' }, 409)
+  const branch = await send(reoffer)
+  assert.equal(branch.run, original.run + 1)
+  assert.equal(branch.net.orders[0].state, 'approval')
+  assert.equal(branch.summary.balance.reserved, 0)
+  assert.deepEqual(await send(reoffer), branch)
+  await stop()
+  await boot()
+  assert.deepEqual(await get(), branch)
+  const approval = command(branch, { type: 'edit', edit: { type: 'approve', job } }, 'desktop')
+  await send({ ...approval, role: 'simulator' }, 409)
+  const approved = await send(approval)
+  assert.equal(approved.net.nodes.at(-1).active.frame, 1)
+  assert.equal(approved.net.nodes.at(-1).active.samplePct, 100)
+  const accelerated = await send(command(approved, { type: 'speed', speed: 100 }))
+  await send(command(accelerated, { type: 'play' }))
+  const paid = await until((s) => s.net.orders[0].state === 'paid')
+  assert.equal(paid.summary.balance.reserved, 0)
+  assert.equal(paid.net.nodes.at(-1).earned, 100000)
+  assert.equal(paid.net.nodes.at(-1).paid, 1)
+  await stop()
+  await boot()
+  assert.deepEqual((await send(approval)).net, paid.net)
+  assert.deepEqual((await get('report/' + original.run)).net, original.net)
+
+  const { gpu, plan } = await get('access')
+  const empty = await send(command(paid, { type: 'firstJob', example: false }))
+  const connect = command(empty, { type: 'edit', edit: { type: 'connect', machine: gpu } }, 'desktop')
+  await send({ ...connect, role: 'operator' }, 409)
+  const next = await send(connect)
+  assert.ok(!next.net.nodes.at(-1).online)
+  const draft = {
+    title: 'No offers',
+    customer: 1,
+    count: 1,
+    resolution: 1080,
+    vram: 8,
+    limit: 50000,
+    budget: 58000,
+    lease: 30,
+    deadline: 45,
+    reviewPct: 10,
+  }
+  const terms = plan.market.terms
+  const q = await post('quote', { run: next.run, draft, terms })
+  assert.equal(q.winner, null)
+  const created = await send(command(next, { type: 'edit', edit: { type: 'buy', draft, terms } }, 'web'))
+  const blocked = await send(command(created, { type: 'edit', edit: { type: 'approve', job: 1 } }, 'desktop'))
+  assert.deepEqual(blocked.offerGaps, [{ job: 1, frame: 1 }])
+  const pending = await get('auction/' + blocked.run + '/1/1/0')
+  assert.equal(pending.bids[0].reason, 'PRICE')
+  assert.ok(pending.waiting)
+  assert.equal(blocked.net.nodes[0].access.lost, 0)
+  await send(command(blocked, { type: 'play' }))
+  const closed = await until((s) => s.net.orders[0].state === 'closed')
+  assert.equal(closed.summary.balance.reserved, 0)
+  assert.equal(closed.summary.balance.returned, draft.budget)
+  const frozen = await get('auction/' + closed.run + '/1/1/0')
+  assert.deepEqual(frozen.bids, pending.bids)
+  assert.ok(!frozen.waiting && !frozen.winner)
+})
+
+test('access history, saved parents, rate preview and model limits survive a process restart', async (t) => {
+  const { get, stop, boot, post, send, command } = await fixture(t)
+  const { example, probes, scenarios, control, trust } = await get('access')
+  const input = { rules: trust, terms: control.plan.market.terms, rate: 100000, reviewPct: 10 }
+  const samples = await post('trust', input)
+  assert.equal(samples.length, 21)
+  assert.deepEqual(samples[0].adaptive, samples[4].value)
+  assert.equal(samples[0].samplePct, 100)
+  assert.equal(samples[10].samplePct, 50)
+  await post('trust', { ...input, rules: { ...trust, initialOk: 10 } }, 409)
+  await post('trust', { ...input, rate: 0 }, 409)
+  assert.equal(probes.length + scenarios.length, 8)
+  const baseline = await get()
+  let state = baseline
+  const save = (spec, source, code) => send(command(state, { type: 'research', spec, source }), code)
+  await send(command(state, { type: 'research', spec: probes[0].research }, 'web'), 409)
+  await save(probes[0].research, 23, 409)
+  await save({ policies: { study: control, seeds: 2, trust } }, null, 409)
+  assert.deepEqual(await get('research'), [])
+  for (const entry of [example, ...probes]) {
+    state = await save(entry.research)
+    const [item] = await get('research')
+    assert.deepEqual(item, { ...entry, id: state.researchId, parent: null })
+  }
+  for (let n = 0; n < 9; n++) state = await save(probes[0].research, 1)
+  const saved = await get('research')
+  assert.equal(saved.length, 12)
+  assert.equal(saved[0].parent, 1)
+  assert.equal(saved.at(-1).id, 1)
+  assert.ok(!saved.some((r) => r.id === 2))
+  await save(probes[0].research, 2, 409)
+  assert.deepEqual(state.net, baseline.net)
+  await stop()
+  await boot()
+  assert.deepEqual(await get('research'), saved)
+  assert.deepEqual((await get()).net, baseline.net)
 })
