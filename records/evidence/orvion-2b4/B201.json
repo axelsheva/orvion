@@ -1,0 +1,84 @@
+{
+  "record": {
+    "id": 2,
+    "parent": null,
+    "plan": {
+      "scenario": "normal",
+      "seed": 48291,
+      "nodes": 2,
+      "support": 1,
+      "customers": 1,
+      "orders": 0,
+      "frames": 120,
+      "minRate": 100000,
+      "maxRate": 180000,
+      "limit": 200000,
+      "lease": 12,
+      "deadline": 3600,
+      "reviewPct": 20,
+      "funds": 5000000000,
+      "failPct": 0,
+      "failAt": 8,
+      "restoreAt": 40,
+      "duplicates": 0
+    },
+    "edits": [
+      {
+        "time": 0,
+        "edit": {
+          "type": "create",
+          "draft": {
+            "title": "Ледяной свет",
+            "customer": 1,
+            "count": 100,
+            "resolution": 1080,
+            "vram": 8,
+            "limit": 210000,
+            "budget": 21000000,
+            "deadline": 3600,
+            "lease": 10,
+            "reviewPct": 20
+          }
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "approve",
+          "job": 1
+        }
+      },
+      {
+        "time": 0,
+        "edit": {
+          "type": "toggle",
+          "node": 1,
+          "enabled": false
+        }
+      }
+    ],
+    "time": 300
+  },
+  "expected": {
+    "time": 300,
+    "events": 232,
+    "stats": {
+      "paid": 100,
+      "expired": 1,
+      "duplicates": 0,
+      "late": 1,
+      "peak_offline": 1,
+      "checked": 22,
+      "disputes": 0,
+      "invalid": 0,
+      "submitted": 100
+    },
+    "balance": {
+      "initial": 5000000000,
+      "available": 4987900000,
+      "reserved": 0,
+      "paid": 12100000,
+      "returned": 8900000
+    }
+  }
+}

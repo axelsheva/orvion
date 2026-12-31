@@ -1,0 +1,377 @@
+use super::journal::Storage;
+use super::*;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    io,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
+pub enum Action {
+    Run { plan: Plan, play: bool },
+    Play,
+    Pause,
+    Step,
+    Speed { speed: u32 },
+    Edit { edit: Edit },
+    Branch { source: u64, time: u32 },
+    Repeat { source: u64 },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Request {
+    pub workspace: String,
+    pub run: u64,
+    pub version: u64,
+    pub role: Role,
+    pub request_id: String,
+    pub action: Action,
+}
+
+impl Request {
+    fn permitted(&self) -> bool {
+        match &self.action {
+            Action::Edit { edit } => match edit {
+                Edit::Create { .. } | Edit::Cancel { .. } => {
+                    matches!(self.role, Role::Web | Role::Simulator)
+                }
+                Edit::Approve { .. } | Edit::Decline { .. } => self.role == Role::Desktop,
+                _ => matches!(self.role, Role::Operator | Role::Simulator),
+            },
+            _ => self.role == Role::Simulator,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Past {
+    record: Record,
+    summary: Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Journal {
+    format: u32,
+    workspace: String,
+    version: u64,
+    revision: u64,
+    speed: u32,
+    record: Record,
+    previous: VecDeque<Past>,
+    accepted: BTreeMap<String, Request>,
+}
+
+impl Default for Journal {
+    fn default() -> Self {
+        let mut plan = Plan::preset(Scenario::Normal);
+        plan.orders = 8;
+        Self {
+            format: 2,
+            workspace: format!(
+                "network-{}",
+                SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_nanos()
+            ),
+            version: 0,
+            revision: 0,
+            speed: 1,
+            record: Record {
+                id: 1,
+                parent: None,
+                plan,
+                edits: vec![],
+                time: 18,
+            },
+            previous: VecDeque::new(),
+            accepted: BTreeMap::new(),
+        }
+    }
+}
+
+pub struct Lab {
+    journal: Journal,
+    pub net: Experiment,
+    storage: Option<Storage>,
+    playing: bool,
+    error: Option<&'static str>,
+}
+
+impl Lab {
+    pub fn open(path: Option<PathBuf>) -> io::Result<Self> {
+        let storage = path.map(Storage::open).transpose()?;
+        let journal = storage
+            .as_ref()
+            .map(Storage::load)
+            .transpose()?
+            .flatten()
+            .unwrap_or_default();
+        if journal.format != 2
+            || ![1, 10, 100].contains(&journal.speed)
+            || journal.previous.len() > 15
+        {
+            return Err(io::Error::other("Неподдерживаемый формат запуска."));
+        }
+        let net = journal.record.restore().map_err(io::Error::other)?;
+        if let Some(s) = &storage {
+            s.save(&journal)?;
+        }
+        Ok(Self {
+            journal,
+            net,
+            storage,
+            playing: false,
+            error: None,
+        })
+    }
+
+    pub fn run(&self) -> u64 {
+        self.journal.record.id
+    }
+    pub fn playing(&self) -> bool {
+        self.playing
+    }
+    pub fn speed(&self) -> u32 {
+        self.journal.speed
+    }
+    pub fn revision(&self) -> u64 {
+        self.journal.revision
+    }
+
+    pub fn record(&self, id: u64) -> Checked<&Record> {
+        if self.run() == id {
+            return Ok(&self.journal.record);
+        }
+        self.journal
+            .previous
+            .iter()
+            .find(|s| s.record.id == id)
+            .map(|s| &s.record)
+            .ok_or("Запуск отсутствует в истории.")
+    }
+
+    pub fn command(&self, role: Role, action: Action, key: &str) -> Request {
+        Request {
+            workspace: self.journal.workspace.clone(),
+            run: self.run(),
+            version: self.journal.version,
+            role,
+            request_id: key.to_owned(),
+            action,
+        }
+    }
+
+    fn save(&mut self) -> Checked<()> {
+        self.journal.revision += 1;
+        if let Some(storage) = &self.storage {
+            storage.save(&self.journal).map_err(
+                |_| "Не удалось сохранить состояние. Проверьте свободное место и доступ к файлу.",
+            )?;
+        }
+        Ok(())
+    }
+
+    fn restore_after_error(&mut self, old: Journal, err: &'static str) {
+        self.playing = false;
+        self.journal = old;
+        self.net = self
+            .journal
+            .record
+            .restore()
+            .expect("previously verified journal");
+        self.error = Some(err);
+    }
+
+    fn switch(&mut self, record: Record, play: bool) -> Checked<()> {
+        let next = record.restore()?;
+        let previous = Past {
+            record: self.journal.record.clone(),
+            summary: self.summary(),
+        };
+        let history = &mut self.journal.previous;
+        history.push_front(previous);
+        if history.len() > 15 {
+            // A repeat or branch can start from the oldest run in a full archive.
+            let oldest = history
+                .iter()
+                .rposition(|past| Some(past.record.id) != record.parent)
+                .expect("at most one run is the source");
+            history.remove(oldest);
+        }
+        self.net = next;
+        self.journal.record = record;
+        self.journal.accepted.clear();
+        self.playing = play && self.active();
+        Ok(())
+    }
+
+    fn active(&self) -> bool {
+        self.net.orders.iter().any(|o| o.state == Stage::Active)
+    }
+
+    fn apply(&mut self, action: &Action) -> Checked<()> {
+        match action {
+            Action::Run { plan, play } => self.switch(
+                Record {
+                    id: self.run() + 1,
+                    parent: None,
+                    plan: plan.clone(),
+                    edits: vec![],
+                    time: 0,
+                },
+                *play,
+            )?,
+            Action::Branch { source, time } => {
+                let mut rec = self.record(*source)?.prefix(*time)?;
+                rec.id = self.run() + 1;
+                rec.parent = Some(*source);
+                self.switch(rec, false)?;
+            }
+            Action::Repeat { source } => {
+                let mut rec = self.record(*source)?.clone();
+                rec.id = self.run() + 1;
+                rec.parent = Some(*source);
+                self.switch(rec, false)?;
+            }
+            Action::Edit { edit } => {
+                if self.journal.record.edits.len() >= 4096 {
+                    return Err("Начните новый эксперимент. Достигнут предел команд.");
+                }
+                self.net.edit(edit.clone())?;
+                self.journal.record.edits.push(Input {
+                    time: self.net.time,
+                    edit: edit.clone(),
+                });
+                if !self.active() {
+                    self.playing = false;
+                }
+            }
+            Action::Play => {
+                if !self.active() {
+                    return Err("Сначала подтвердите заказ в Desktop или создайте эксперимент.");
+                }
+                self.playing = true;
+            }
+            Action::Pause => self.playing = false,
+            Action::Speed { speed } => {
+                if ![1, 10, 100].contains(speed) {
+                    return Err("Выберите скорость 1, 10 или 100.");
+                }
+                self.journal.speed = *speed;
+            }
+            Action::Step => {
+                if self.playing || !self.active() {
+                    return Err("Остановите часы и выберите активный заказ.");
+                }
+                self.advance(1)?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn submit(&mut self, request: Request) -> Checked<()> {
+        if !request.permitted() || request.request_id.is_empty() || request.request_id.len() > 100 {
+            return Err("Команда недоступна этому приложению.");
+        }
+        if let Some(accepted) = self.journal.accepted.get(&request.request_id) {
+            return if accepted == &request {
+                Ok(())
+            } else {
+                Err("Повтор номера с другой командой.")
+            };
+        }
+        if request.workspace != self.journal.workspace
+            || request.run != self.run()
+            || request.version != self.journal.version
+        {
+            return Err("Изменился запуск или параметры. Проверьте данные и повторите.");
+        }
+        let old = self.journal.clone();
+        if let Err(err) = self.apply(&request.action) {
+            if matches!(request.action, Action::Step) && self.net.time != old.record.time {
+                self.restore_after_error(old, err);
+            }
+            return Err(err);
+        }
+        self.journal.version += 1;
+        self.journal
+            .accepted
+            .insert(request.request_id.clone(), request);
+        if self.journal.accepted.len() > 4096 {
+            let version = self.journal.version;
+            self.journal
+                .accepted
+                .retain(|_, r| r.version + 2048 >= version);
+        }
+        if let Err(err) = self.save() {
+            self.restore_after_error(old, err);
+            return Err(err);
+        }
+        self.error = None;
+        Ok(())
+    }
+
+    fn advance(&mut self, seconds: u32) -> Checked<()> {
+        let limit = self.net.plan.fail_at;
+        // The recovery preset rebuilds from the same compact input as a cold start.
+        if self.net.plan.scenario == Scenario::Recovery
+            && self.net.time < limit
+            && self.net.time + seconds >= limit
+        {
+            let first = limit - self.net.time;
+            self.net.advance(first)?;
+            self.journal.record.time = self.net.time;
+            self.net = self.journal.record.restore()?;
+            self.net.advance(seconds - first)?;
+        } else {
+            self.net.advance(seconds)?;
+        }
+        self.net.audit()?;
+        self.journal.record.time = self.net.time;
+        self.playing = self.playing && self.active();
+        Ok(())
+    }
+
+    pub fn tick(&mut self, seconds: u32) -> Checked<()> {
+        if self.playing {
+            let old = self.journal.clone();
+            if let Err(err) = self.advance(seconds).and_then(|_| self.save()) {
+                self.restore_after_error(old, err);
+                return Err(err);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn summary(&self) -> Value {
+        let net = &self.net;
+        // Withdrawn or declined work is not a missing payment.
+        let excluded = net
+            .orders
+            .iter()
+            .filter(|o| matches!(o.state, Stage::Declined | Stage::Cancelled))
+            .map(|o| o.draft.count - o.paid)
+            .sum::<u32>();
+        json!({"excludedFrames":excluded,"id":self.run(),"parent":self.journal.record.parent,"time":net.time,"plan":net.plan,
+            "nodes":net.nodes.len(),"orders":net.orders.len(),"frames":net.orders.iter().map(|o|o.draft.count).sum::<u32>(),
+            "stats":net.stats,"balance":net.balance(),"events":net.events.len(),"complete":net.complete(),
+            "balanced":net.audit().is_ok(),"inputs":self.journal.record.edits.len()})
+    }
+
+    pub fn snapshot(&self) -> Value {
+        let journal = &self.journal;
+        let recent = &self.net.events[self.net.events.len().saturating_sub(60)..];
+        json!({"workspace":journal.workspace,"run":self.run(),"version":journal.version,"revision":journal.revision,
+            "playing":self.playing,"speed":self.speed(),"persistent":self.storage.is_some(),"error":self.error,
+            "net":self.net,"recent":recent,"summary":self.summary(),
+            "history":journal.previous.iter().map(|past|&past.summary).collect::<Vec<_>>()})
+    }
+}

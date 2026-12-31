@@ -1,4 +1,5 @@
-//! Loopback-only HTTP + SSE for the portable clients. State lasts one process.
+//! Loopback-only HTTP + SSE. B101 is transient. Network runs use a local journal.
+mod network_http;
 use axum::{
     Json, Router,
     body::Bytes,
@@ -24,6 +25,7 @@ type Shared = Arc<Server>;
 
 struct Server {
     host: String,
+    network: network_http::Network,
     session: Mutex<Session>,
     updates: watch::Sender<String>,
     clients: [Bytes; 4],
@@ -162,23 +164,31 @@ struct Config {
     port: u16,
     tick: Duration,
     apps: Option<PathBuf>,
+    state: Option<PathBuf>,
+    clock: Duration,
 }
 
 impl Config {
     fn parse() -> Result<Self, Box<dyn std::error::Error>> {
         let mut args = env::args().skip(1);
         let bundled = env::current_exe()?.with_file_name("apps");
-        let mut port = 5187;
+        let mut port = 5188;
+        let mut state = None;
+        let mut volatile = false;
+        let mut clock = 1000;
         let mut ms = 600;
         let mut apps = bundled.is_dir().then_some(bundled);
         while let Some(flag) = args.next() {
             match flag.as_str() {
+                "--clock-ms" => clock = args.next().ok_or("missing clock duration")?.parse()?,
+                "--volatile" => volatile = true,
+                "--state" => state = Some(PathBuf::from(args.next().ok_or("missing state file")?)),
                 "--port" => port = args.next().ok_or("missing port")?.parse()?,
                 "--tick-ms" => ms = args.next().ok_or("missing duration")?.parse()?,
                 "--apps" => apps = Some(args.next().ok_or("missing apps folder")?.into()),
                 _ => {
                     return Err(
-                        "Usage: orvion-simulator [--port 5187] [--tick-ms 600] [--apps PATH]"
+                        "Usage: orvion-simulator [--port 5188] [--tick-ms 600] [--clock-ms 1000] [--apps PATH] [--state PATH | --volatile] or --replay FILE"
                             .into(),
                     );
                 }
@@ -187,8 +197,23 @@ impl Config {
         if !(1..=60_000).contains(&ms) {
             return Err("tick interval must be 1..60000 ms".into());
         }
+        if !(50..=60_000).contains(&clock) || volatile && state.is_some() {
+            return Err("Check --clock-ms (50..60000) and choose --state or --volatile.".into());
+        }
+        if !volatile && state.is_none() && port != 0 {
+            let home = env::var_os("HOME")
+                .or_else(|| env::var_os("USERPROFILE"))
+                .ok_or("Use --state PATH or --volatile")?;
+            state = Some(
+                PathBuf::from(home)
+                    .join(".orvion-simulator")
+                    .join(format!("network-{port}.json")),
+            );
+        }
         Ok(Self {
             port,
+            state,
+            clock: Duration::from_millis(clock),
             tick: Duration::from_millis(ms),
             apps,
         })
@@ -226,6 +251,9 @@ impl Config {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    if env::args().nth(1).as_deref() == Some("--replay") {
+        return network_http::replay(&env::args().nth(2).ok_or("missing exported JSON")?);
+    }
     let config = Config::parse()?;
     let clients = [
         config.client("simulator", "orvion-web", "orvion-demo.html")?,
@@ -238,6 +266,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let session = Session::default();
     let (updates, _) = watch::channel(encode(&session));
     let server = Arc::new(Server {
+        network: network_http::Network::open(config.state)?,
         host,
         session: Mutex::new(session),
         updates,
@@ -257,11 +286,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             get(move |State(s): State<Shared>| async move { Html(s.clients[i].clone()) }),
         );
     }
-    let app = app
+    let app = network_http::routes(app)
         .layer(DefaultBodyLimit::max(4096))
         .layer(middleware::from_fn_with_state(server.clone(), loopback))
         .with_state(server.clone());
     tokio::spawn(drive(server.clone(), config.tick));
+    tokio::spawn(network_http::drive(server.clone(), config.clock));
     println!("http://{}/", server.host);
     axum::serve(listener, app).await?;
     Ok(())
