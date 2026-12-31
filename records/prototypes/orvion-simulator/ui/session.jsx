@@ -6,7 +6,7 @@ const query = new URLSearchParams(location.search)
 export const native = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost'
 const local = native || location.hostname === '127.0.0.1'
 export const legacy = query.get('b101') === '1'
-export const endpoint = marker ? location.origin : 'http://127.0.0.1:5189'
+export const endpoint = marker ? location.origin : 'http://127.0.0.1:5190'
 const api = endpoint + (legacy ? '/api/' : '/api/network/')
 
 export function mode(app) {
@@ -52,7 +52,20 @@ export function Simulator({ role, children }) {
     const prior = latest.current
     if (prior && commandSession && key(prior) !== commandSession) return
     if (prior && key(prior) === key(next) && prior.revision > next.revision) return
-    if (prior && (key(prior) !== key(next) || prior.run !== next.run)) setError('')
+    if (prior && (key(prior) !== key(next) || prior.run !== next.run)) {
+      setError('')
+      // A node number only identifies a GPU within its own run. A branch
+      // retains the original prefix, but a fresh network reuses the numbers.
+      if (!legacy && location.hash.startsWith('#/first/')) {
+        const node = Number(location.hash.split('/')[2])
+        const inherited =
+          key(prior) === key(next) &&
+          next.summary.parent === prior.run &&
+          prior.net.nodes[node - 1] &&
+          next.net.nodes[node - 1]
+        if (!inherited) history.replaceState(null, '', '#/first')
+      }
+    }
     latest.current = next
     setState(next)
   }
@@ -91,15 +104,18 @@ export function Simulator({ role, children }) {
           action,
           requestId: crypto.randomUUID(),
         }),
-        signal: AbortSignal.timeout(action?.type === 'compare' ? 120000 : 8000),
+        signal: AbortSignal.timeout(['compare', 'research'].includes(action?.type) ? 120000 : 8000),
       })
       const result = await response.json()
       if (!response.ok) {
-        setError(result.message || 'Команда не прошла. Проверьте текущий этап.')
+        if (key(state) === key(latest.current) && state.run === latest.current.run)
+          setError(result.message || 'Команда не прошла. Проверьте текущий этап.')
         return false
       }
       receive(result, key(state))
-      return true
+      // SSE can switch runs before this reply arrives. A newer revision in the
+      // same run is fine, but a stale action must not navigate in another run.
+      return key(result) === key(latest.current) && result.run === latest.current.run
     } catch {
       setOnline(false)
       setError('Нет ответа от симулятора. Сверьте состояние перед повтором.')

@@ -1,0 +1,792 @@
+{
+  "research": {
+    "policies": {
+      "study": {
+        "preset": "free",
+        "plan": {
+          "scenario": "normal",
+          "seed": 48291,
+          "nodes": 1000,
+          "support": 0,
+          "customers": 100,
+          "orders": 500,
+          "frames": 200,
+          "minRate": 100000,
+          "maxRate": 180000,
+          "limit": 200000,
+          "lease": 12,
+          "deadline": 300,
+          "reviewPct": 10,
+          "funds": 5000000000,
+          "failPct": 0,
+          "failAt": 8,
+          "restoreAt": 40,
+          "duplicates": 5,
+          "market": {
+            "terms": {
+              "strategy": "value",
+              "check": 2000,
+              "panel": 5000,
+              "fee": 1000,
+              "delay": 20000
+            },
+            "novices": 20,
+            "unstable": 10,
+            "invalid": 3,
+            "high": 50
+          }
+        },
+        "vram": 8,
+        "days": 1,
+        "hourly": 21,
+        "watts": 320,
+        "cents": 15,
+        "shock": 100,
+        "orvCents": 25
+      },
+      "trust": {
+        "prior": 4,
+        "stride": 10,
+        "novicePct": 10,
+        "initialOk": 0,
+        "initialFailures": 0,
+        "strikes": 3,
+        "recovery": 0,
+        "perOperator": 1
+      },
+      "seeds": 1
+    }
+  },
+  "rows": [
+    {
+      "seed": 48291,
+      "strategy": "queue",
+      "frames": 100000,
+      "paid": 99998,
+      "unfilled": 2,
+      "complete": 498,
+      "failed": 2,
+      "atHorizon": 99998,
+      "heldAtHorizon": 0,
+      "settled": 85566,
+      "budget": 20800000000,
+      "turnover": 14149052000,
+      "costs": {
+        "checks": 43174000,
+        "panels": 80000,
+        "fees": 99998000
+      },
+      "refund": 6507696000,
+      "reserved": 0,
+      "assigned": 100000,
+      "waitMs": 0,
+      "p95": 0,
+      "failedLeases": 437,
+      "retries": 451,
+      "checked": 21587,
+      "disputes": 16,
+      "invalid": 16,
+      "submitted": 100014,
+      "duplicates": 5000,
+      "active": 229,
+      "entrants": 45,
+      "top": 109319000,
+      "topTen": 908539000,
+      "restricted": 5,
+      "seconds": 458874,
+      "energy": 146839680,
+      "powerCost": 6118316,
+      "margin": 3531144684,
+      "lossMaking": 6,
+      "events": 488609,
+      "series": [
+        {
+          "time": 7200,
+          "paid": 8398,
+          "orders": 42,
+          "waiting": 0,
+          "turnover": 1189222000
+        },
+        {
+          "time": 14400,
+          "paid": 16798,
+          "orders": 84,
+          "waiting": 0,
+          "turnover": 2377325000
+        },
+        {
+          "time": 21600,
+          "paid": 25198,
+          "orders": 126,
+          "waiting": 0,
+          "turnover": 3565413000
+        },
+        {
+          "time": 28800,
+          "paid": 33598,
+          "orders": 168,
+          "waiting": 0,
+          "turnover": 4754020000
+        },
+        {
+          "time": 36000,
+          "paid": 41998,
+          "orders": 210,
+          "waiting": 0,
+          "turnover": 5942632000
+        },
+        {
+          "time": 43200,
+          "paid": 50398,
+          "orders": 252,
+          "waiting": 0,
+          "turnover": 7131274000
+        },
+        {
+          "time": 50400,
+          "paid": 58798,
+          "orders": 294,
+          "waiting": 0,
+          "turnover": 8319583000
+        },
+        {
+          "time": 57600,
+          "paid": 67198,
+          "orders": 336,
+          "waiting": 0,
+          "turnover": 9508415000
+        },
+        {
+          "time": 64800,
+          "paid": 75598,
+          "orders": 378,
+          "waiting": 0,
+          "turnover": 10696766000
+        },
+        {
+          "time": 72000,
+          "paid": 83998,
+          "orders": 420,
+          "waiting": 0,
+          "turnover": 11884895000
+        },
+        {
+          "time": 79200,
+          "paid": 92398,
+          "orders": 462,
+          "waiting": 0,
+          "turnover": 13073276000
+        },
+        {
+          "time": 86400,
+          "paid": 99998,
+          "orders": 500,
+          "waiting": 0,
+          "turnover": 14149052000
+        }
+      ],
+      "access": {
+        "novices": 200,
+        "eligible": 200,
+        "assigned": 45,
+        "tenth": 44,
+        "firstLeaseTotal": 52277,
+        "firstPaidTotal": 52736,
+        "tenthTotal": 118542,
+        "newcomerIncome": 2958621000,
+        "operators": 1000,
+        "earningOperators": 229,
+        "leader": 109319000,
+        "topTenOperators": 908539000,
+        "restrictions": 5,
+        "recovered": 0,
+        "paidAfterRecovery": 0,
+        "peakOffline": 33
+      }
+    },
+    {
+      "seed": 48291,
+      "strategy": "price",
+      "frames": 100000,
+      "paid": 99994,
+      "unfilled": 6,
+      "complete": 497,
+      "failed": 3,
+      "atHorizon": 99994,
+      "heldAtHorizon": 0,
+      "settled": 85560,
+      "budget": 20800000000,
+      "turnover": 10884118000,
+      "costs": {
+        "checks": 41046000,
+        "panels": 90000,
+        "fees": 99994000
+      },
+      "refund": 9774752000,
+      "reserved": 0,
+      "assigned": 100000,
+      "waitMs": 0,
+      "p95": 0,
+      "failedLeases": 389,
+      "retries": 401,
+      "checked": 20523,
+      "disputes": 18,
+      "invalid": 18,
+      "submitted": 100012,
+      "duplicates": 5000,
+      "active": 235,
+      "entrants": 46,
+      "top": 58000000,
+      "topTen": 579500000,
+      "restricted": 6,
+      "seconds": 460760,
+      "energy": 147443200,
+      "powerCost": 6143466,
+      "margin": 2714886034,
+      "lossMaking": 6,
+      "events": 487324,
+      "series": [
+        {
+          "time": 7200,
+          "paid": 8394,
+          "orders": 42,
+          "waiting": 0,
+          "turnover": 914990000
+        },
+        {
+          "time": 14400,
+          "paid": 16794,
+          "orders": 84,
+          "waiting": 0,
+          "turnover": 1829104000
+        },
+        {
+          "time": 21600,
+          "paid": 25194,
+          "orders": 126,
+          "waiting": 0,
+          "turnover": 2743300000
+        },
+        {
+          "time": 28800,
+          "paid": 33594,
+          "orders": 168,
+          "waiting": 0,
+          "turnover": 3657578000
+        },
+        {
+          "time": 36000,
+          "paid": 41994,
+          "orders": 210,
+          "waiting": 0,
+          "turnover": 4571731000
+        },
+        {
+          "time": 43200,
+          "paid": 50394,
+          "orders": 252,
+          "waiting": 0,
+          "turnover": 5485947000
+        },
+        {
+          "time": 50400,
+          "paid": 58794,
+          "orders": 294,
+          "waiting": 0,
+          "turnover": 6400288000
+        },
+        {
+          "time": 57600,
+          "paid": 67194,
+          "orders": 336,
+          "waiting": 0,
+          "turnover": 7314424000
+        },
+        {
+          "time": 64800,
+          "paid": 75594,
+          "orders": 378,
+          "waiting": 0,
+          "turnover": 8228549000
+        },
+        {
+          "time": 72000,
+          "paid": 83994,
+          "orders": 420,
+          "waiting": 0,
+          "turnover": 9142674000
+        },
+        {
+          "time": 79200,
+          "paid": 92394,
+          "orders": 462,
+          "waiting": 0,
+          "turnover": 10056876000
+        },
+        {
+          "time": 86400,
+          "paid": 99994,
+          "orders": 500,
+          "waiting": 0,
+          "turnover": 10884118000
+        }
+      ],
+      "access": {
+        "novices": 200,
+        "eligible": 200,
+        "assigned": 46,
+        "tenth": 45,
+        "firstLeaseTotal": 133191,
+        "firstPaidTotal": 133842,
+        "tenthTotal": 121820,
+        "newcomerIncome": 2358321000,
+        "operators": 1000,
+        "earningOperators": 235,
+        "leader": 58000000,
+        "topTenOperators": 579500000,
+        "restrictions": 6,
+        "recovered": 0,
+        "paidAfterRecovery": 0,
+        "peakOffline": 33
+      }
+    },
+    {
+      "seed": 48291,
+      "strategy": "value",
+      "frames": 100000,
+      "paid": 99994,
+      "unfilled": 6,
+      "complete": 497,
+      "failed": 3,
+      "atHorizon": 99994,
+      "heldAtHorizon": 0,
+      "settled": 85560,
+      "budget": 20800000000,
+      "turnover": 11147921000,
+      "costs": {
+        "checks": 35484000,
+        "panels": 105000,
+        "fees": 99994000
+      },
+      "refund": 9516496000,
+      "reserved": 0,
+      "assigned": 100000,
+      "waitMs": 0,
+      "p95": 0,
+      "failedLeases": 205,
+      "retries": 220,
+      "checked": 17742,
+      "disputes": 21,
+      "invalid": 21,
+      "submitted": 100015,
+      "duplicates": 5000,
+      "active": 205,
+      "entrants": 0,
+      "top": 63900000,
+      "topTen": 612797000,
+      "restricted": 7,
+      "seconds": 457205,
+      "energy": 146305600,
+      "powerCost": 6096065,
+      "margin": 2780884185,
+      "lossMaking": 7,
+      "events": 479844,
+      "series": [
+        {
+          "time": 7200,
+          "paid": 8394,
+          "orders": 42,
+          "waiting": 0,
+          "turnover": 935663000
+        },
+        {
+          "time": 14400,
+          "paid": 16794,
+          "orders": 84,
+          "waiting": 0,
+          "turnover": 1872176000
+        },
+        {
+          "time": 21600,
+          "paid": 25194,
+          "orders": 126,
+          "waiting": 0,
+          "turnover": 2808639000
+        },
+        {
+          "time": 28800,
+          "paid": 33594,
+          "orders": 168,
+          "waiting": 0,
+          "turnover": 3745232000
+        },
+        {
+          "time": 36000,
+          "paid": 41994,
+          "orders": 210,
+          "waiting": 0,
+          "turnover": 4681626000
+        },
+        {
+          "time": 43200,
+          "paid": 50394,
+          "orders": 252,
+          "waiting": 0,
+          "turnover": 5618132000
+        },
+        {
+          "time": 50400,
+          "paid": 58794,
+          "orders": 294,
+          "waiting": 0,
+          "turnover": 6554708000
+        },
+        {
+          "time": 57600,
+          "paid": 67194,
+          "orders": 336,
+          "waiting": 0,
+          "turnover": 7491153000
+        },
+        {
+          "time": 64800,
+          "paid": 75594,
+          "orders": 378,
+          "waiting": 0,
+          "turnover": 8427565000
+        },
+        {
+          "time": 72000,
+          "paid": 83994,
+          "orders": 420,
+          "waiting": 0,
+          "turnover": 9364045000
+        },
+        {
+          "time": 79200,
+          "paid": 92394,
+          "orders": 462,
+          "waiting": 0,
+          "turnover": 10300577000
+        },
+        {
+          "time": 86400,
+          "paid": 99994,
+          "orders": 500,
+          "waiting": 0,
+          "turnover": 11147921000
+        }
+      ],
+      "access": {
+        "novices": 200,
+        "eligible": 200,
+        "assigned": 0,
+        "tenth": 0,
+        "firstLeaseTotal": 0,
+        "firstPaidTotal": 0,
+        "tenthTotal": 0,
+        "newcomerIncome": 0,
+        "operators": 1000,
+        "earningOperators": 205,
+        "leader": 63900000,
+        "topTenOperators": 612797000,
+        "restrictions": 7,
+        "recovered": 0,
+        "paidAfterRecovery": 0,
+        "peakOffline": 33
+      }
+    },
+    {
+      "seed": 48291,
+      "strategy": "adaptive",
+      "frames": 100000,
+      "paid": 99994,
+      "unfilled": 6,
+      "complete": 497,
+      "failed": 3,
+      "atHorizon": 99994,
+      "heldAtHorizon": 0,
+      "settled": 85566,
+      "budget": 20800000000,
+      "turnover": 10914961000,
+      "costs": {
+        "checks": 38544000,
+        "panels": 90000,
+        "fees": 99994000
+      },
+      "refund": 9746411000,
+      "reserved": 0,
+      "assigned": 100000,
+      "waitMs": 0,
+      "p95": 0,
+      "failedLeases": 132,
+      "retries": 144,
+      "checked": 19272,
+      "disputes": 18,
+      "invalid": 18,
+      "submitted": 100012,
+      "duplicates": 5000,
+      "active": 219,
+      "entrants": 37,
+      "top": 60600000,
+      "topTen": 592600000,
+      "restricted": 6,
+      "seconds": 458339,
+      "energy": 146668480,
+      "powerCost": 6111183,
+      "margin": 2722629067,
+      "lossMaking": 7,
+      "events": 481523,
+      "series": [
+        {
+          "time": 7200,
+          "paid": 8394,
+          "orders": 42,
+          "waiting": 0,
+          "turnover": 917367000
+        },
+        {
+          "time": 14400,
+          "paid": 16794,
+          "orders": 84,
+          "waiting": 0,
+          "turnover": 1834212000
+        },
+        {
+          "time": 21600,
+          "paid": 25194,
+          "orders": 126,
+          "waiting": 0,
+          "turnover": 2750922000
+        },
+        {
+          "time": 28800,
+          "paid": 33594,
+          "orders": 168,
+          "waiting": 0,
+          "turnover": 3667821000
+        },
+        {
+          "time": 36000,
+          "paid": 41994,
+          "orders": 210,
+          "waiting": 0,
+          "turnover": 4584494000
+        },
+        {
+          "time": 43200,
+          "paid": 50394,
+          "orders": 252,
+          "waiting": 0,
+          "turnover": 5501397000
+        },
+        {
+          "time": 50400,
+          "paid": 58794,
+          "orders": 294,
+          "waiting": 0,
+          "turnover": 6418331000
+        },
+        {
+          "time": 57600,
+          "paid": 67194,
+          "orders": 336,
+          "waiting": 0,
+          "turnover": 7335117000
+        },
+        {
+          "time": 64800,
+          "paid": 75594,
+          "orders": 378,
+          "waiting": 0,
+          "turnover": 8251822000
+        },
+        {
+          "time": 72000,
+          "paid": 83994,
+          "orders": 420,
+          "waiting": 0,
+          "turnover": 9168587000
+        },
+        {
+          "time": 79200,
+          "paid": 92394,
+          "orders": 462,
+          "waiting": 0,
+          "turnover": 10085451000
+        },
+        {
+          "time": 86400,
+          "paid": 99994,
+          "orders": 500,
+          "waiting": 0,
+          "turnover": 10914961000
+        }
+      ],
+      "access": {
+        "novices": 200,
+        "eligible": 200,
+        "assigned": 38,
+        "tenth": 37,
+        "firstLeaseTotal": 29309,
+        "firstPaidTotal": 27985,
+        "tenthTotal": 86942,
+        "newcomerIncome": 1952844000,
+        "operators": 1000,
+        "earningOperators": 219,
+        "leader": 60600000,
+        "topTenOperators": 592600000,
+        "restrictions": 6,
+        "recovered": 0,
+        "paidAfterRecovery": 0,
+        "peakOffline": 33
+      }
+    },
+    {
+      "seed": 48291,
+      "strategy": "entry",
+      "frames": 100000,
+      "paid": 99994,
+      "unfilled": 6,
+      "complete": 497,
+      "failed": 3,
+      "atHorizon": 99994,
+      "heldAtHorizon": 0,
+      "settled": 85566,
+      "budget": 20800000000,
+      "turnover": 10963995000,
+      "costs": {
+        "checks": 41520000,
+        "panels": 150000,
+        "fees": 99994000
+      },
+      "refund": 9694341000,
+      "reserved": 0,
+      "assigned": 100000,
+      "waitMs": 0,
+      "p95": 0,
+      "failedLeases": 128,
+      "retries": 152,
+      "checked": 20760,
+      "disputes": 30,
+      "invalid": 30,
+      "submitted": 100024,
+      "duplicates": 5001,
+      "active": 377,
+      "entrants": 196,
+      "top": 60400000,
+      "topTen": 581349000,
+      "restricted": 10,
+      "seconds": 457332,
+      "energy": 146346240,
+      "powerCost": 6097755,
+      "margin": 2734900995,
+      "lossMaking": 10,
+      "events": 484447,
+      "series": [
+        {
+          "time": 7200,
+          "paid": 8394,
+          "orders": 42,
+          "waiting": 0,
+          "turnover": 938416000
+        },
+        {
+          "time": 14400,
+          "paid": 16794,
+          "orders": 84,
+          "waiting": 0,
+          "turnover": 1879114000
+        },
+        {
+          "time": 21600,
+          "paid": 25194,
+          "orders": 126,
+          "waiting": 0,
+          "turnover": 2804984000
+        },
+        {
+          "time": 28800,
+          "paid": 33594,
+          "orders": 168,
+          "waiting": 0,
+          "turnover": 3721257000
+        },
+        {
+          "time": 36000,
+          "paid": 41994,
+          "orders": 210,
+          "waiting": 0,
+          "turnover": 4637438000
+        },
+        {
+          "time": 43200,
+          "paid": 50394,
+          "orders": 252,
+          "waiting": 0,
+          "turnover": 5553786000
+        },
+        {
+          "time": 50400,
+          "paid": 58794,
+          "orders": 294,
+          "waiting": 0,
+          "turnover": 6470171000
+        },
+        {
+          "time": 57600,
+          "paid": 67194,
+          "orders": 336,
+          "waiting": 0,
+          "turnover": 7386407000
+        },
+        {
+          "time": 64800,
+          "paid": 75594,
+          "orders": 378,
+          "waiting": 0,
+          "turnover": 8302535000
+        },
+        {
+          "time": 72000,
+          "paid": 83994,
+          "orders": 420,
+          "waiting": 0,
+          "turnover": 9218697000
+        },
+        {
+          "time": 79200,
+          "paid": 92394,
+          "orders": 462,
+          "waiting": 0,
+          "turnover": 10135020000
+        },
+        {
+          "time": 86400,
+          "paid": 99994,
+          "orders": 500,
+          "waiting": 0,
+          "turnover": 10963995000
+        }
+      ],
+      "access": {
+        "novices": 200,
+        "eligible": 200,
+        "assigned": 200,
+        "tenth": 196,
+        "firstLeaseTotal": 189172,
+        "firstPaidTotal": 186770,
+        "tenthTotal": 2847003,
+        "newcomerIncome": 2342143000,
+        "operators": 1000,
+        "earningOperators": 377,
+        "leader": 60400000,
+        "topTenOperators": 581349000,
+        "restrictions": 10,
+        "recovered": 0,
+        "paidAfterRecovery": 0,
+        "peakOffline": 33
+      }
+    }
+  ]
+}

@@ -6,8 +6,8 @@ import { mkdtemp, readFile, copyFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-const [older, current] = process.argv.slice(2)
-assert.ok(older && current, 'Pass paths to the 0.2 and 0.3 binaries')
+const [older, current, format = '2'] = process.argv.slice(2)
+assert.ok(older && current, 'Pass paths to the prior and current binaries')
 const temp = await mkdtemp(join(tmpdir(), 'orvion-copy-'))
 const path = join(temp, 'live.json')
 let child, url
@@ -52,7 +52,7 @@ try {
   const original = await get('report/' + old.run)
   await stop()
   const before = await readFile(path)
-  assert.equal(JSON.parse(before).format, 2)
+  assert.equal(JSON.parse(before).format, Number(format))
   const imported = await boot(current, path)
   assert.deepEqual(imported.summary, old.summary)
   assert.deepEqual(await readFile(path), before)
@@ -62,9 +62,9 @@ try {
   const id = randomUUID()
   await act(first, request, id)
   await stop()
-  const backup = path + '.v2.bak'
+  const backup = path + '.v' + format + '.bak'
   assert.deepEqual(await readFile(backup), before)
-  assert.equal(JSON.parse(await readFile(path)).format, 3)
+  assert.equal(JSON.parse(await readFile(path)).format, 4)
   await boot(current, path)
   await act(first, request, id)
   assert.equal((await get('studies')).length, 1)

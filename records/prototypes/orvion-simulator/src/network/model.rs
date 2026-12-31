@@ -241,6 +241,7 @@ pub struct Machine {
 #[serde(rename_all = "camelCase")]
 pub struct Node {
     pub id: u32,
+    pub access: super::Participation,
     #[serde(flatten)]
     pub machine: Machine,
     pub online: bool,
@@ -307,6 +308,8 @@ pub enum Stage {
 #[serde(rename_all = "camelCase")]
 pub struct Order {
     pub id: u32,
+    #[serde(skip)]
+    pub(super) rules: super::TrustRules,
     #[serde(flatten)]
     pub draft: Draft,
     pub state: Stage,

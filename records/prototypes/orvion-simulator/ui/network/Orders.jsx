@@ -94,6 +94,14 @@ function Quote({ payload, form }) {
         Одна проверка · {cash(payload.terms.check)}. Решение одного спора · {cash(payload.terms.panel)}.
         Комиссия за принятый кадр · {cash(payload.terms.fee)}. {retryNote}
       </small>
+      {payload.draft.limit <= unit && (
+        <small>
+          Мест новичков одновременно · {Math.max(1, Math.floor(payload.draft.count / 10))}. Предел расходов на
+          проверки, споры и комиссии при их срывах ·{' '}
+          {cash(Math.max(1, Math.floor(payload.draft.count / 10)) * overhead(payload.terms))}. До
+          подтверждения резерв равен нулю.
+        </small>
+      )}
     </div>
   )
 }

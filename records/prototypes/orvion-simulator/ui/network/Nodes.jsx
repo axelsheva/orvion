@@ -396,6 +396,9 @@ export function NodeOverlay({ type, id, open, close }) {
       )}
       {n.kind === 'compute' && role !== 'desktop' && (
         <div className="sr-actions">
+          <a className="nl-jump" onClick={close} href={'#/first/' + n.id}>
+            Первая работа <ArrowRightIcon />
+          </a>
           <a className="nl-jump" onClick={close} href={'#/reputation/' + n.id}>
             Репутация ноды <ArrowRightIcon />
           </a>
