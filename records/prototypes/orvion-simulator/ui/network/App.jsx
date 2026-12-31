@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react'
 import {
   StorefrontIcon,
+  FlagCheckeredIcon,
+  UsersThreeIcon,
+  FingerprintIcon,
+  ShieldWarningIcon,
+  ScalesIcon,
   GavelIcon,
   MedalIcon,
   ShieldCheckIcon,
@@ -35,7 +40,10 @@ import { Market } from './Market.jsx'
 import { Auction } from './Auction.jsx'
 import { Reputation, Checks } from './Trust.jsx'
 import { Laboratory } from './Laboratory.jsx'
+import { FirstJob, AccessAnalytics } from './Access.jsx'
+import { TrustLab, AbuseScenarios, PolicyComparison } from './Research.jsx'
 import './market.css'
+import './access.css'
 
 const marketPages = {
   market: ['Рынок', StorefrontIcon, Market],
@@ -54,6 +62,11 @@ const simulator = {
   results: ['Результаты', ChartBarIcon, Results],
   ...marketPages,
   laboratory: ['Лаборатория', ChartLineUpIcon, Laboratory],
+  first: ['Первая работа', FlagCheckeredIcon, FirstJob],
+  access: ['Доступ к рынку', UsersThreeIcon, AccessAnalytics],
+  trust: ['Доверие', FingerprintIcon, TrustLab],
+  abuse: ['Сценарии риска', ShieldWarningIcon, AbuseScenarios],
+  policies: ['Сравнение правил', ScalesIcon, PolicyComparison],
 }
 const pagesByRole = {
   simulator,
@@ -61,18 +74,22 @@ const pagesByRole = {
     orders: simulator.orders,
     ...marketPages,
     economy: ['Расчёт', ReceiptIcon, Economy],
+    first: simulator.first,
     timeline: simulator.timeline,
   },
   desktop: {
     wallet: ['Кошелёк', WalletIcon, Wallet],
     approvals: ['Запросы', PaperPlaneTiltIcon, Orders],
+    first: simulator.first,
     timeline: ['Операции', ReceiptIcon, Timeline],
   },
   operator: {
     nodes: simulator.nodes,
+    access: simulator.access,
     ...marketPages,
     orders: simulator.orders,
     economy: ['Начисления', WalletIcon, Economy],
+    first: simulator.first,
     timeline: simulator.timeline,
   },
 }
@@ -158,7 +175,11 @@ export function NetworkApp() {
   return (
     <Workspace pages={nav} page={page} toolbar={role === 'simulator' ? <Clock /> : null}>
       <Screen
-        key={Object.hasOwn(marketPages, page) ? route : page}
+        key={
+          Object.hasOwn(marketPages, page) || ['first', 'access', 'trust', 'abuse', 'policies'].includes(page)
+            ? route
+            : page
+        }
         open={open}
         approvals={page === 'approvals'}
       />

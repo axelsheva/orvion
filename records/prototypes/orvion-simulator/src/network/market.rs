@@ -59,6 +59,8 @@ impl Experiment {
 
     pub fn quotes(&self, d: &Draft, t: &Terms) -> Vec<Bid> {
         let lot = Lot {
+            prior: self.trust.prior,
+            opening: true,
             seed: self.plan.seed,
             job: self.orders.len() as u32 + 1,
             draft: d,
@@ -199,6 +201,9 @@ impl Experiment {
                         .enumerate()
                         .filter_map(|(idx, &i)| {
                             let b = self.nodes[i].bid(&lot);
+                            if self.batch && self.track && b.reason.is_none() {
+                                self.nodes[i].access.eligible += 1;
+                            }
                             b.reason.is_none().then_some((idx, b))
                         })
                         .min_by(|a, b| a.1.compare(&b.1, lot.terms.strategy))
@@ -225,10 +230,14 @@ impl Experiment {
 
     pub(super) fn issue(&mut self, i: usize, j: usize) {
         self.next_job = (j + 1) % self.orders.len();
+        let o = &self.orders[j];
+        let frame = o.queue[0];
+        if self.track && !self.batch && o.terms.is_some() {
+            self.observe_bids(i, j, frame);
+        }
         let node = &self.nodes[i];
         let m = &node.machine;
         let o = &self.orders[j];
-        let frame = o.queue[0];
         if let Some((job, id, attempt)) = self.watch
             && o.id == job
             && frame == id

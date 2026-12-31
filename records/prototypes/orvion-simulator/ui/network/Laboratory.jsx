@@ -12,7 +12,7 @@ import { useSim } from '../session.jsx'
 import { saveFile } from '../Details.jsx'
 import { Bar, Empty, Field, Switch, useResource } from './parts.jsx'
 import { cash, clock, number, unit } from './model.js'
-import { charges, shortNames, formatSeconds, fraction } from './trading.js'
+import { charges, shortNames, formatSeconds, fraction, sameSettings } from './trading.js'
 import { StudyEditor, validation } from './MarketInputs.jsx'
 import { Plot } from './Market.jsx'
 
@@ -27,13 +27,6 @@ const presets = {
   invalid: ['Неверные результаты', 'Часть нод сдаёт ошибочные кадры. Модель открывает споры.'],
   power: ['Рост тарифа на электричество', 'Во второй половине периода цена энергии меняется.'],
   concentration: ['Концентрация рынка', 'Заказы доступны малой группе мощных GPU.'],
-}
-// The preset and result use different JSON serializers. Object key order has no meaning here.
-function sameSettings(a, b) {
-  if (a === b) return true
-  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
-  const keys = Object.keys(a)
-  return keys.length === Object.keys(b).length && keys.every((k) => sameSettings(a[k], b[k]))
 }
 
 const colors = ['blue', 'teal', 'purple']

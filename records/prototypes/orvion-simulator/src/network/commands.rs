@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Connect {
+        machine: Machine,
+    },
     Buy {
         draft: Draft,
         terms: Terms,
@@ -127,6 +130,18 @@ impl Experiment {
                     0,
                     0,
                 );
+            }
+            Edit::Connect { machine } => {
+                validate(&machine)?;
+                if self.nodes.len() >= MAX_NODES || machine.kind != Kind::Compute {
+                    return Err("Для подключения нужна свободная позиция и вычислительная нода.");
+                }
+                self.push_node(machine);
+                let node = self.nodes.last_mut().unwrap();
+                node.enabled = false;
+                node.online = false;
+                let id = node.id;
+                self.log(Change::Added, 0, 0, id, 0, 0);
             }
             Edit::Add { machine } => {
                 validate(&machine)?;

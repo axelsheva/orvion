@@ -1,4 +1,6 @@
 //! ORV-09, ORV-12. Local, deterministic mock workloads, no external jobs or keys.
+mod access;
+pub use access::*;
 mod commands;
 pub use commands::*;
 mod engine;
@@ -6,7 +8,13 @@ mod journal;
 mod lab;
 mod market;
 mod model;
+mod policies;
 mod pricing;
+mod probes;
+mod research;
+pub use policies::*;
+pub use probes::*;
+pub use research::*;
 mod study;
 pub use market::*;
 pub use study::*;

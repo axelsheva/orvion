@@ -12,10 +12,13 @@ for (const file of [
   'orvion-2b4/capacity',
   'orvion-w5d/orders',
   'orvion-w5d/control',
+  'orvion-4al/first-job',
+  'orvion-4al/entry',
+  'orvion-4al/control',
 ]) {
   const path = fileURLToPath(new URL('../../../evidence/' + file + '.json', import.meta.url))
   const input = JSON.parse(readFileSync(path, 'utf8'))
   const actual = JSON.parse(execFileSync(exe, ['--replay', path], { encoding: 'utf8' }))
-  assert.deepEqual(actual, input.study ? input : input.expected, file)
-  console.log('REPLAY_OK', file, input.study ? actual.rows.map((row) => row.paid) : actual.stats.paid)
+  assert.deepEqual(actual, input.record ? input.expected : input, file)
+  console.log('REPLAY_OK', file, actual.rows ? actual.rows.map((row) => row.paid) : actual.stats.paid)
 }

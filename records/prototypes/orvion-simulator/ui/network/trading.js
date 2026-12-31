@@ -1,9 +1,35 @@
-export const strategies = { queue: 'Очередь', price: 'Минимальная ставка', value: 'Ожидаемая цена' }
-export const shortNames = { queue: 'Очередь', price: 'По ставке', value: 'По оценке' }
+// The preset and result use different JSON serializers. Object key order has no meaning here.
+export function sameSettings(a, b) {
+  if (a === b) return true
+  if (!a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && sameSettings(a[k], b[k]))
+  )
+}
+
+export const strategies = {
+  queue: 'Очередь',
+  price: 'Минимальная ставка',
+  value: 'Ожидаемая цена',
+  adaptive: 'Адаптивный риск',
+  entry: 'Пробный доступ',
+}
+export const shortNames = {
+  queue: 'Очередь',
+  price: 'По ставке',
+  value: 'По оценке',
+  adaptive: 'Адаптивный риск',
+  entry: 'Пробный доступ',
+}
 export const rules = {
   queue: 'Первая подходящая нода по номеру.',
   price: 'Минимальная ставка среди подходящих нод.',
   value: 'Учитывает ставку, проверку и риск повторной попытки.',
+  adaptive: 'Опыт 0.4. Четыре условных успеха смягчают оценку риска. История выплат остаётся прежней.',
+  entry:
+    'Опыт 0.4. На кадрах 1, 11, 21 и далее у подходящих новичков есть приоритет. Действуют лимит и полная проверка.',
 }
 export const reasons = {
   OFFLINE: 'Нет связи',
@@ -23,15 +49,26 @@ export const levelOf = ({ ok, failures, invalid, restricted }) => {
   return invalid || restricted ? 0 : Math.max(0, grade - Number(failures * 20 > ok + failures))
 }
 export const reviewOf = (h) => [100, 50, 20, 10][levelOf(h)]
-export const estimate = (bid) => Math.round(bid.score.num / bid.score.den)
+export const effective = (bid, strategy) => (strategy === 'adaptive' ? bid.adaptive : bid.score)
+export const estimate = (bid, strategy) => {
+  const score = effective(bid, strategy)
+  return Math.round(score.num / score.den)
+}
 export const openBid = (node) => node.online && !node.history.restricted
 export const freeBid = (node) => openBid(node) && !node.active && !node.reviewing
 export const ranking = (strategy) => (a, b) => {
   if (!!a.reason !== !!b.reason) return a.reason ? 1 : -1
   let order = a.node - b.node
   if (strategy === 'price') order = a.rate - b.rate
-  if (strategy === 'value')
-    order = Number(BigInt(a.score.num) * BigInt(b.score.den) - BigInt(b.score.num) * BigInt(a.score.den))
+  if (strategy === 'entry') {
+    if (a.starter !== b.starter) return a.starter ? -1 : 1
+    if (a.starter && a.ok !== b.ok) return a.ok - b.ok
+  }
+  if (['value', 'adaptive', 'entry'].includes(strategy)) {
+    const x = effective(a, strategy),
+      y = effective(b, strategy)
+    order = Number(BigInt(x.num) * BigInt(y.den) - BigInt(y.num) * BigInt(x.den))
+  }
   return order || a.tie - b.tie || a.node - b.node
 }
 export const charges = (o) => o.costs.checks + o.costs.panels + o.costs.fees
