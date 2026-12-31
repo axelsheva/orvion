@@ -16,6 +16,8 @@ export const reasons = {
   EXCLUDED: 'Срыв на этом кадре',
   BUSY: 'Нода или место новичка заняты',
 }
+// A funded order can close at t = 0 and still have refunded frames.
+export const hasFrameHistory = (order) => order.expires > 0 || order.refunded > 0
 export const levelOf = ({ ok, failures, invalid, restricted }) => {
   const grade = ok >= 1000 ? 3 : ok >= 100 ? 2 : ok >= 10 ? 1 : 0
   return invalid || restricted ? 0 : Math.max(0, grade - Number(failures * 20 > ok + failures))

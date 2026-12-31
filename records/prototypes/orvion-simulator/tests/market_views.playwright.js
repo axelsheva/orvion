@@ -123,6 +123,61 @@ async (page) => {
     await shared.locator('.sim-run[data-run]').waitFor()
     await shared.close()
   }
+  // Seed the isolated server through its command API. The browser then drives the transitions.
+  const startCases = async (cancel) =>
+    page.evaluate(async (cancel) => {
+      let state = await (await fetch('/api/network/state')).json()
+      const send = async (action) => {
+        const { workspace, run, version } = state
+        const response = await fetch('/api/network/commands', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            workspace,
+            run,
+            version,
+            role: 'simulator',
+            requestId: crypto.randomUUID(),
+            action,
+          }),
+        })
+        if (!response.ok) throw new Error(await response.text())
+        state = await response.json()
+      }
+      const plan = state.net.plan
+      Object.assign(plan, {
+        scenario: 'normal',
+        nodes: 11,
+        customers: 1,
+        support: 0,
+        orders: 1,
+        maxRate: 180000,
+        reviewPct: 100,
+      })
+      Object.assign(plan.market, { invalid: 100, unstable: 0, novices: 0 })
+      await send({ type: 'run', plan, play: false })
+      if (cancel) await send({ type: 'edit', edit: { type: 'cancel', job: 1 } })
+      else for (let t = 0; t < 6; t++) await send({ type: 'step' })
+    }, cancel)
+  // A cancellation at time zero still has a reservation and a complete frame history.
+  await startCases(true)
+  await page.goto(base + '#/auction/1/57')
+  await page.getByText('Кадр без назначения', { exact: true }).first().waitFor()
+  await click('Кадр в заказе')
+  await page.locator('dialog .nl-frame[aria-pressed="true"]').filter({ hasText: /^57$/ }).waitFor()
+  await page.keyboard.press('Escape')
+  // Closing the last dispute on page two must reveal the ten remaining disputes.
+  await startCases(false)
+  await page.goto(base + '#/checks')
+  await click('Открытые споры')
+  await page.getByText('1–10 из 11', { exact: true }).waitFor()
+  await click('Следующая страница')
+  await page.getByText('11–11 из 11', { exact: true }).waitFor()
+  await click('Имитировать тайм-аут')
+  await page.getByRole('dialog').getByRole('button', { name: 'Имитировать тайм-аут' }).click()
+  await page.locator('.mx-case').getByText('Нет решения', { exact: true }).first().waitFor()
+  await page.locator('button.mx-check').nth(9).waitFor()
+  check((await page.getByLabel('Статус проверки').inputValue()) === 'active', 'Lost dispute filter')
   check(!errors.length, errors.slice(0, 4).join('\n'))
   return 'MARKET_VIEWS_UI_OK'
 }

@@ -15,7 +15,17 @@ import { useSim } from '../session.jsx'
 import { Badge, Card, Header } from '../Workspace.jsx'
 import { Empty, Find, Glyph, Listing, Switch, useResource } from './parts.jsx'
 import { cash, clock, frames, jobId, nodeName, number } from './model.js'
-import { auctionLink, estimate, ranking, reasons, routeId, rules, shortNames, strategies } from './trading.js'
+import {
+  auctionLink,
+  estimate,
+  hasFrameHistory,
+  ranking,
+  reasons,
+  routeId,
+  rules,
+  shortNames,
+  strategies,
+} from './trading.js'
 
 function Bids({ data: a, net, open, archived }) {
   const [method, set] = useState(a.terms.strategy)
@@ -247,7 +257,7 @@ function Bids({ data: a, net, open, archived }) {
 
 function AuctionTable({ run, net, open, archived }) {
   const { state: s, role } = useSim()
-  const jobs = net.orders.filter((o) => o.expires || o.refunded)
+  const jobs = net.orders.filter(hasFrameHistory)
   const initial = routeId(2, jobs[0]?.id)
   const [chosen, choose] = useState(initial)
   const job = chosen || jobs[0]?.id

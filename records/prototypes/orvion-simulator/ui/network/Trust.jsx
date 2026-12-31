@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   ArrowRightIcon,
   CaretRightIcon,
@@ -469,6 +469,8 @@ function CaseCard({ item: c, open, pin }) {
   )
 }
 
+const casesPerPage = 10
+
 export function Checks({ open }) {
   const { state: s } = useSim()
   const stats = s.net.stats
@@ -486,6 +488,11 @@ export function Checks({ open }) {
     'cases/' + s.run + '/' + filter + '/' + page,
     s.playing ? Math.floor(s.net.time / 3) : s.revision,
   )
+  // A ruling can empty the current page. Keep the pinned case visible after the list moves.
+  const lastPage = data ? Math.max(0, Math.ceil(data.total / casesPerPage) - 1) : page
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage)
+  }, [page, lastPage])
   const [other] = useResource(
     choice && !data?.rows.some((c) => c.id === choice) ? 'cases/' + s.run + '/case-' + choice + '/0' : null,
     s.revision,
@@ -548,7 +555,7 @@ export function Checks({ open }) {
           }
         >
           {message ||
-            (!data ? (
+            (!data || page > lastPage ? (
               <Empty>Загружаем проверки…</Empty>
             ) : !data.rows.length ? (
               <Empty>
@@ -605,10 +612,10 @@ export function Checks({ open }) {
                 ))}
               </>
             ))}
-          {data && (
+          {data && page <= lastPage && (
             <Pager
               count={data.total}
-              limit={10}
+              limit={casesPerPage}
               page={page}
               set={(n) => {
                 setPage(n)

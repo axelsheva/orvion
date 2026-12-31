@@ -15,7 +15,7 @@ import { Header, Card, Badge, Dialog } from '../Workspace.jsx'
 import { Rows } from '../Details.jsx'
 import { useSim, endpoint } from '../session.jsx'
 import { CostFields } from './MarketInputs.jsx'
-import { overhead, strategies, rules, auctionLink, charges } from './trading.js'
+import { overhead, strategies, rules, auctionLink, charges, hasFrameHistory } from './trading.js'
 import {
   Bar,
   Confirm,
@@ -590,7 +590,7 @@ export function OrderOverlay({ type, id, open, close, frame }) {
               : 'Запрос отправлен. До подтверждения в Desktop деньги доступны заказчику.'}
         </p>
       )}
-      {o.expires > 0 && (
+      {hasFrameHistory(o) && (
         <>
           <div className="nl-pair">
             <b>
