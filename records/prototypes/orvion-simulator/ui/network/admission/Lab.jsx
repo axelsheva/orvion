@@ -48,7 +48,14 @@ function usePreview(spec, order) {
           if (!controller.signal.aborted) set({ key, value })
         })
         .catch((e) => {
-          if (!controller.signal.aborted) fail(e.message)
+          if (!controller.signal.aborted)
+            fail(
+              e instanceof TypeError
+                ? 'Нет связи с симулятором.'
+                : e instanceof SyntaxError
+                  ? 'Симулятор вернул неполный расчёт.'
+                  : e.message,
+            )
         })
     }, 60)
     return () => {
@@ -491,7 +498,11 @@ export function AdmissionLab({ open, page, title, showClock }) {
   const [selected, pick] = useState(null)
   const [origin, setOrigin] = useState('')
   const { data, pending, error, retry } = usePreview(draft || live?.spec || null, order)
-  const shared = !!live && !draft && order === 1
+  // Keep open price dialogs mounted for explicit review, but never attach a stale
+  // copy's node numbers, projected payments or actions to the shared order.
+  const common = !!live && !draft && order === 1
+  const waiting = common && pending
+  const shared = common && !pending
   useEffect(() => {
     showClock(shared && page !== 'runner')
     return () => showClock(false)
@@ -572,12 +583,14 @@ export function AdmissionLab({ open, page, title, showClock }) {
       <Header
         title={title}
         subtitle={
-          detail
-            ? 'Blender · 100 кадров · ' +
-              (shared ? 'Запуск №' + s.run : 'Расчёт на копии') +
-              ' · seed ' +
-              spec.seed
-            : 'Сравнение правил на одинаковых данных · Отдельно от кошелька'
+          waiting
+            ? 'Общий запуск №' + s.run
+            : detail
+              ? 'Blender · 100 кадров · ' +
+                (shared ? 'Запуск №' + s.run : 'Расчёт на копии') +
+                ' · seed ' +
+                spec.seed
+              : 'Сравнение правил на одинаковых данных · Отдельно от кошелька'
         }
       >
         {sim && page === 'admission' && <More to="runner">Серии опытов</More>}
@@ -605,12 +618,15 @@ export function AdmissionLab({ open, page, title, showClock }) {
             <button className="nl-jump" onClick={retry}>
               Повторить
             </button>{' '}
-            <button className="nl-jump" onClick={() => inspect(null)}>
-              Сбросить условия
-            </button>
+            {!common && (
+              <button className="nl-jump" onClick={() => inspect(null)}>
+                Сбросить условия
+              </button>
+            )}
           </div>
         )}
-        {detail && (
+        {waiting && !error && <Empty>Загружаем общий расчёт…</Empty>}
+        {detail && !waiting && (
           <div className="fa-pick al-tools">
             <Glyph icon={FlaskIcon} />
             <select
@@ -668,9 +684,9 @@ export function AdmissionLab({ open, page, title, showClock }) {
             <Jump to="simulator/admission">Simulator</Jump>
           </div>
         )}
-        <Panel model={model} />
-        {['admission', 'risk'].includes(page) && <Compare model={model} />}
-        {detail && (
+        {!waiting && <Panel model={model} />}
+        {!waiting && ['admission', 'risk'].includes(page) && <Compare model={model} />}
+        {detail && !waiting && (
           <div className="al-foot">
             <small>
               Модель v{spec.version} · {explain[spec.rule]}

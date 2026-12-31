@@ -472,7 +472,11 @@ export function Results() {
               <ArrowsClockwiseIcon size={17} />
               Повторить запуск
             </button>
-            {item.admission && item.id === s.run && <More to="admission">Разбор выдачи</More>}
+            {item.admission && item.id === s.run && (
+              <div className="sr-actions">
+                <More to="admission">Разбор выдачи</More>
+              </div>
+            )}
             {item.frames > 0 && !item.admission && (
               <a className="nl-jump" href={'#/auction/0/1/0/' + item.id}>
                 Аукционы запуска №{item.id} <ArrowRightIcon />

@@ -202,10 +202,70 @@ async (page) => {
     await by(p, 'dialog', 'Aurora 01')
     await click(dialog(p), 'Закрыть окно')
   }
+  // Interrupt only the tab that switches from a larger copy to the common run.
+  const delayed = await page.context().newPage()
+  delayed.setDefaultTimeout(10000)
+  delayed.on('pageerror', (e) => errors.push(e.message))
+  await delayed.goto(url + '#/admission')
+  await by(delayed, '.al-workflow', 'Раунд 2')
+  await click(delayed, 'Параметры')
+  await dialog(delayed).getByLabel('Опытные GPU').fill('40')
+  await click(dialog(delayed), 'Применить к копии')
+  await by(delayed, '.al-tools', 'Опытные GPU · 40')
+  let release
+  const hold = new Promise((resolve) => {
+    release = resolve
+  })
+  const pendingReturn = delayed.waitForEvent('request', (req) => req.url() === url + 'api/network/admission')
+  await delayed.route(
+    '**/api/network/admission',
+    async (route) => {
+      await hold
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Нет расчёта сети.' }),
+      })
+    },
+    { times: 1 },
+  )
+  await click(delayed, 'Вернуться к запуску')
+  await pendingReturn
+  try {
+    check(
+      !(await delayed.locator('.al-cohort,.al-grid,.al-workflow').count()),
+      'A pending return displayed stale nodes',
+    )
+  } finally {
+    release()
+  }
+  await by(delayed, '[role="alert"]', 'Нет расчёта сети.')
+  check(
+    !(await delayed.locator('.al-cohort,.al-grid,.al-workflow').count()),
+    'A failed return displayed stale nodes',
+  )
+  await click(delayed, 'Повторить')
+  await by(delayed, '.al-workflow', 'Раунд 2')
+  await delayed
+    .locator('.al-cohort')
+    .getByRole('button', { name: /Nova 02/ })
+    .click()
+  await click(delayed, 'Открыть ноду')
+  await by(delayed, 'dialog', 'Нода №11')
+  await by(delayed, 'dialog', 'Nova 02')
+  await delayed.close()
   await link(page, 'Аукционы')
   await by(page, '.sr-card', 'Выдача по правилу допуска')
   await link(page, 'К очереди допуска')
   await by(page, '.al-render', 'Раунд 2 из')
+  await link(operator, 'Рынок')
+  await click(operator, 'Заняты')
+  const busy = operator.locator('.mx-offer .nl-jump').first()
+  const frame = Number((await busy.innerText()).split('·')[1])
+  check(frame > 0, 'No active lease in market')
+  await busy.click()
+  await by(operator, 'dialog .nl-pair strong', '№' + frame + ' ·')
+  await click(dialog(operator), 'Закрыть окно')
   await link(operator, 'Рынок')
   await link(operator, 'К очереди допуска')
   await by(operator, '.al-render', 'Раунд 2 из')

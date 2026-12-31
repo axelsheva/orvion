@@ -330,7 +330,10 @@ export function Market({ open }) {
               ))}
             </select>
           )}
-          <a className="nl-jump" href={s.net.admission ? '#/admission' : auctionLink(gap.job, gap.frame)}>
+          <a
+            className="nl-jump"
+            href={s.net.admission ? '#/orders/' + gap.job + '/' + gap.frame : auctionLink(gap.job, gap.frame)}
+          >
             {jobId(gap.job)} · Кадр {gap.frame} <ArrowRightIcon />
           </a>
         </div>
@@ -412,7 +415,7 @@ export function Market({ open }) {
                       <a
                         href={
                           s.net.admission
-                            ? '#/admission'
+                            ? '#/orders/' + n.active.job + '/' + n.active.frame
                             : auctionLink(n.active.job, n.active.frame, n.active.attempt)
                         }
                         className="nl-jump"
