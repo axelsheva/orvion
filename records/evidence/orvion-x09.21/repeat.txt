@@ -1,0 +1,90 @@
+Повторы на fed49c0acc9bce299e74cf1ffdadc6ef2230685f, 31 декабря 2026 года, машина 5. Строки итога из полных выводов, сами выводы не сохраняем.
+
+== bash records/evidence/orvion-x09.7/run.sh <папка>, повторил проверяющий, код 0
+всего пар 4029, одинаковых 4029, различных 0
+всего пар 12478, одинаковых 12478, различных 0
+образцы: 108 пар, различий 0
+правки: 3803 пар, различий 0
+путь: 27 пар, различий 0
+ключ: 37 пар, различий 0
+поймана: вторая программа, поле — различий: половина 1 — 239, половина 2 — 11
+поймана: вторая программа, отказ — различий: половина 1 — 48, половина 2 — 93
+поймана: первая программа, field — различий: половина 1 — 336, половина 2 — 0
+поймана: первая программа, refusal — различий: половина 1 — 56, половина 2 — 141
+
+== bash records/evidence/orvion-x09.14/run.sh <папка>, повторил проверяющий, код 0
+всего пар 4954, одинаковых 4954, различных 0
+всего пар 5093, одинаковых 5093, различных 0
+поймана: вторая программа, поле — различий: половина 1 — 21, половина 2 — 28
+поймана: вторая программа, отказ — различий: половина 1 — 11, половина 2 — 9
+поймана: первая программа, field — различий: половина 1 — 50, половина 2 — 2
+поймана: первая программа, refusal — различий: половина 1 — 33, половина 2 — 53
+half1.jsonl: OK
+half1-first.jsonl: OK
+half1-second.jsonl: OK
+half2.jsonl: OK
+half2-meant.jsonl: OK
+half2-first.jsonl: OK
+half2-second.jsonl: OK
+
+== bash records/evidence/orvion-x09.17/run.sh <папка>, повторил проверяющий, код 0
+всего пар 2855, одинаковых 2855, различных 0
+всего пар 2753, одинаковых 2753, различных 0
+поймана: вторая программа, чтение: сдвиг без знака — различий: половина 1 — 124, половина 2 — 122
+поймана: вторая программа, проверка снимка: чужая X в операции — различий: половина 1 — 8, половина 2 — 6
+поймана: вторая программа, проверка снимка: открытые X — различий: половина 1 — 9, половина 2 — 4
+поймана: первая программа, refusal — различий: половина 1 — 37, половина 2 — 46
+поймана: первая программа, links — различий: половина 1 — 1, половина 2 — 0
+поймана: первая программа, open — различий: половина 1 — 3, половина 2 — 2
+half1.jsonl: OK
+half2.jsonl: OK
+half2-meant.jsonl: OK
+half1-first.jsonl: OK
+half2-first.jsonl: OK
+half1-second.jsonl: OK
+half2-second.jsonl: OK
+
+== python3 records/evidence/orvion-x09.79/reader.py docs/d2/format-votes-samples.json, повторил проверяющий, код 0
+проверок: 18950, ошибок: 0
+
+== bash ci/check.sh . fed49c0… none macos, запустила ведущая сессия, код 0
+сверено: дерево и Cargo.lock не изменились
+== Команда 1: rustc -Vv
+== Команда 1: cargo --version
+== Команда 1: rustfmt --version
+== Команда 1: cargo clippy --version
+== Команда 2: cargo fetch --locked
+сверено: дерево и Cargo.lock не изменились
+== Команда 3: cargo metadata --locked --format-version 1
+== Команда 4: cargo fmt --all -- --check
+== Команда 5: cargo build --workspace --locked
+сверено: дерево и Cargo.lock не изменились
+== Команда 6: cargo clippy --workspace --all-targets --locked -- -D warnings
+== Команда 7: cargo test --locked -p integration-tests --test t02 -- --list
+== Команда 8: cargo test --locked -p integration-tests --test t02 -- --show-output
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s
+== Команда 9: cargo test --workspace --locked
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.25s
+test result: ok. 180 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.69s
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.37s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+test result: ok. 76 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 225 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.13s
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 212.99s
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.75s
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.49s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+== Команда 9: cargo test --locked -p integration-tests compare -- --show-output
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 177 filtered out; finished in 0.01s
+== Команда 10: python3 -B records/evidence/orvion-x09.12/reader.py docs/d2 docs/d2/format-net-samples.json
+проверок 19249, ошибок 0, 4.1 с
+== Команда 11: python3 -B records/evidence/orvion-x09.15/reader.py docs/d2/format-move-samples.json
+== Команда 12: python3 -B records/evidence/orvion-6yc.13/reader.py docs/d2
+образцов вызова: 47; пар «правка, ответ»: 1236; образцов ядра: 59; расхождений: 0
+== Команда 13: python3 -B records/evidence/orvion-6yc.25/reader.py docs/d2
+образцов рынка: 85; пар «правка, ответ»: 2854; ответов open_jobs: 7; пересчитано хешей и подписанных байтов: 15; образцов ядра: 59; расхождений: 0
+сверено: дерево и Cargo.lock не изменились
+ВСЁ СОВПАЛО

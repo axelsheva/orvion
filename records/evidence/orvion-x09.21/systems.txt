@@ -1,0 +1,6 @@
+Системы машин 31 декабря 2026 года, команды: /etc/os-release, uname -r, sw_vers. Равны паспорту orvion-x09.18.
+1: Debian 12, Linux 6.1.0-58
+2: Ubuntu 26.04.1, Linux 7.0.0-48
+3: Debian 13, Linux 6.12.113
+4: macOS 27.2.1
+5: macOS 27.3.1
