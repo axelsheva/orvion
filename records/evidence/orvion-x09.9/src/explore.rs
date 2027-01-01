@@ -2,11 +2,12 @@
 
 use crate::model::State as Disk;
 use crate::node::{bytes, read_journal};
-use crate::tap::{Kind, Point, Spot, Tap};
+use crate::tap::{Kind, Point, SPARE, Spot, Tap};
 use crate::world::{Outcome, Scenario, Stop, Trace, World};
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{BuildHasherDefault, Hash, Hasher};
+use store::Disk as _;
 use votes::VoteLog;
 
 /// Без случайного начала: повтор команды обязан дать те же числа.
@@ -23,6 +24,8 @@ pub struct Report {
     pub runs: usize,
     /// Диски, с которых открывали журнал.
     pub disks: usize,
+    /// Из них с заготовкой части: её пишут рядом с группой прежней части и она готова.
+    pub spares: [usize; 2],
     pub faults: Vec<String>,
     pub doubles: usize,
     /// Прогоны, где после остановки всех три журнала держали голоса за один блок.
@@ -38,6 +41,9 @@ impl Report {
         }
         self.runs += other.runs;
         self.disks += other.disks;
+        for (sum, count) in self.spares.iter_mut().zip(other.spares) {
+            *sum += count;
+        }
         self.faults.extend(other.faults);
         self.doubles += other.doubles;
         self.locked += other.locked;
@@ -94,6 +100,15 @@ impl Explorer {
         let mut disks: HashSet<Disk> = point.disk.power().into_iter().collect();
         disks.insert(point.disk.clone());
         self.report.disks += disks.len();
+        // У смены части недописанный файл был бы и без другого потока, поэтому там его не считают.
+        let is_switch = point.kinds.contains(&Kind::NewPart);
+        if let Some(is_ready) = point.spare.filter(|is_ready| *is_ready == is_switch) {
+            let is_there = |disk: &&Disk| {
+                let names = Tap::new((*disk).clone()).list();
+                names.is_ok_and(|names| names.iter().any(|name| name == SPARE))
+            };
+            self.report.spares[usize::from(is_ready)] += disks.iter().filter(is_there).count();
+        }
         let kinds: Vec<Option<Kind>> = if point.kinds.is_empty() {
             vec![None]
         } else {
