@@ -56,6 +56,10 @@ fn meet<T: Send>(
         if is_client {
             let peer = threads.spawn(move || act(listener.accept().unwrap().0));
             let own = node.connect(address, known);
+            if matches!(own, Err(Closed::Busy)) {
+                // Узел не соединялся. Без этого пир ждал бы вечно, и тест висел бы, а не падал.
+                drop(TcpStream::connect(address));
+            }
             (own, peer.join().unwrap())
         } else {
             let peer = threads.spawn(move || act(TcpStream::connect(address).unwrap()));
