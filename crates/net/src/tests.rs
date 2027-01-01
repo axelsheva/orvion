@@ -273,7 +273,18 @@ fn a_nonblocking_socket_is_accepted() {
         let socket = listener.accept().unwrap().0;
         socket.set_nonblocking(true).unwrap();
         let mut ours = own.accept(socket).unwrap();
-        talks(&mut ours, &mut peer.join().unwrap().unwrap());
+        let mut theirs = peer.join().unwrap().unwrap();
+        talks(&mut ours, &mut theirs);
+        // Чтение ждёт своего срока. Иначе узел до общего срока впустую занимал бы процессор.
+        let mut socket = &ours.link.socket;
+        let wait = Duration::from_millis(200);
+        socket.set_read_timeout(Some(wait)).unwrap();
+        let begin = Instant::now();
+        assert_eq!(
+            socket.read(&mut [0]).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        assert!(begin.elapsed() >= wait / 2);
     });
 }
 
