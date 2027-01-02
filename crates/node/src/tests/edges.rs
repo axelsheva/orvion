@@ -575,6 +575,88 @@ fn the_truth_of_a_lost_point_is_forgotten() {
     assert_eq!(trust.wanted(), Some(101));
 }
 
+/// Сеть стоит, ветку выбрали операторы. Один источник назвал ложную точку: выбор от этого не пропал.
+#[test]
+fn a_won_dispute_forgets_nothing() {
+    let line = Line::new(103, 999, 0);
+    let fake = Line::new(100, 100, 1);
+    let [ours, _] = split();
+    let reg = label("REG");
+    let stands = |operator| knows(operator, &line, 100).stands(at(120));
+    let said = [stands("А"), stands("Б")];
+    let same = || enough(judge(&said, &[(&line, 100)], at(120)));
+    let choices = [("А", ours.id()), ("Б", ours.id())];
+    let chosen = Closing {
+        recorded: &|_| None,
+        choices: &choices,
+    };
+    let folder = Folder::new();
+    // Заодно не кончена сверка с точкой 95.
+    let trust = with_own(&folder, &line, 95);
+    let (trust, _) = entered(trust, &line, 100);
+    let [one, two] = split();
+    let (trust, conflict) = meet(trust, &one, &two, &[], &nothing, at(101));
+    assert_eq!(conflict, Conflict::Stopped);
+    let (trust, accepted) = trust
+        .resume()
+        .unwrap()
+        .accept(same(), &|_| None, chosen)
+        .unwrap();
+    assert_eq!(accepted, Accepted::Unchecked);
+    let trust = trust
+        .stop_sources(&line.point(100), &fake.point(100))
+        .unwrap();
+    let (trust, accepted) = trust
+        .resume()
+        .unwrap()
+        .accept(same(), &|_| None, NO_CLOSING)
+        .unwrap();
+    assert_eq!((accepted, trust.wanted()), (Accepted::Unchecked, Some(99)));
+    let trust = folder.restart(trust);
+    assert_eq!(trust.own().id, line.id(100));
+    assert_eq!(trust.admits(&reg, SPOT, &ours.id()), Admission::Yes);
+    // Ложная отвергнута, верная известна.
+    assert_eq!(trust.admits(&reg, 1_001, &fake.id(100)), Admission::No);
+    assert_eq!(trust.admits(&reg, 1_001, &line.id(100)), Admission::Yes);
+}
+
+/// Верный блок стоящего комитета забыт вместе с проигравшей точкой: операторы выбирают снова.
+#[test]
+fn a_forgotten_choice_can_be_given_again() {
+    let line = Line::new(103, 999, 0);
+    let fake = Line::new(103, 100, 1);
+    let ka = label("KA");
+    let [ours, theirs] = [1, 2].map(|salt| of_ka(480, [3; 32], salt));
+    let folder = Folder::new();
+    let state = State {
+        point: Some(line.point(100).proof().clone()),
+        since: n(at(100)),
+        ..blank(
+            vec![pair(of_point(100), line.id(100), fake.id(100), None)],
+            vec![pair(
+                of_height("KA", 480),
+                ours.id(),
+                theirs.id(),
+                Some(ours.id()),
+            )],
+        )
+    };
+    let (trust, accepted) = entered(written(&folder, state), &line, 103);
+    assert_eq!(accepted, Accepted::Checked);
+    assert_eq!(trust.admits(&ka, 480, &ours.id()), Admission::Unknown);
+    let choices = [("А", ours.id()), ("Б", ours.id())];
+    let closing = Closing {
+        recorded: &|_| Some(470),
+        choices: &choices,
+    };
+    let (trust, _) = trust
+        .accept(external(&line, 103), &|_| None, closing)
+        .unwrap();
+    let trust = folder.restart(trust);
+    assert_eq!(trust.admits(&ka, 480, &ours.id()), Admission::Yes);
+    assert_eq!(trust.admits(&ka, 480, &theirs.id()), Admission::No);
+}
+
 /// Блоки ниже отвергнутого, но выше общего, знает только архив вызывающего.
 #[test]
 fn a_block_of_the_archive_does_not_stop_the_node() {

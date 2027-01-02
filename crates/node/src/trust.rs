@@ -303,8 +303,10 @@ impl<S: Disk> Trust<S> {
                 PairPlace::Point(at) => number >= at.number.get(),
                 PairPlace::Height(at) => at.committee == *registry && height >= at.height.get(),
             };
-            own = own.filter(|own| !is_lost(own.number, own.height));
-            link = link.filter(|link| !is_lost(link.number.get(), link.height.get()));
+            // Внешняя и есть своя — своё выиграло.
+            let is_won = self.own().id == id;
+            own = own.filter(|own| is_won || !is_lost(own.number, own.height));
+            link = link.filter(|link| is_won || !is_lost(link.number.get(), link.height.get()));
             ended.push(pair);
         }
         let last = own.map(|own| (own.number, own.id));
@@ -333,7 +335,13 @@ impl<S: Disk> Trust<S> {
                 };
                 state.link = link;
                 state.since = Time::new(since.max(state.since.get()))?;
-                add(&mut state, ended)?;
+                self.end(
+                    &mut state,
+                    ended,
+                    (number, height),
+                    closing,
+                    point.as_deref(),
+                )?;
                 return Ok((self.commit(state)?, accepted));
             }
             // Своей точки уже нет, а прежняя с внешней сошлась.
@@ -365,15 +373,44 @@ impl<S: Disk> Trust<S> {
         };
         // Точка, которая сама оказалась спорной, прежних споров не закрывает.
         if accepted != Accepted::Stopped {
-            add(&mut state, ended)?;
-            if let Some(point) = &point {
-                learn(&mut state, registry, point)?;
-            }
+            self.end(
+                &mut state,
+                ended,
+                (number, height),
+                closing,
+                point.as_deref(),
+            )?;
         }
         let mut trust = self.commit(state)?;
         trust.next = point.as_deref().map(next);
         trust.own = point.map(|point| *point);
         Ok((trust, accepted))
+    }
+
+    /// Положить закрытые споры в разобранные и узнать верные блоки. Лишние самые старые споры забывают.
+    /// Выбор веток годится и прежнему спору, верный блок которого снова не известен.
+    fn end(
+        &self,
+        state: &mut State,
+        mut ended: Vec<Valid<Pair>>,
+        (number, height): (u64, u64),
+        closing: Closing<'_>,
+        point: Option<&Point>,
+    ) -> Result<(), Error> {
+        let mut closed = state.closed.as_slice().to_vec();
+        for pair in closed.iter_mut().filter(|pair| pair.truth.is_none()) {
+            if let Some(chosen) = self.close(pair, number, height, closing)? {
+                *pair = chosen;
+            }
+        }
+        closed.append(&mut ended);
+        closed.drain(..closed.len().saturating_sub(PAIRS));
+        state.closed = List::new(closed)?;
+        state.open = List::new(Vec::new())?;
+        if let Some(point) = point {
+            learn(state, &self.network.trusted().committee, point)?;
+        }
+        Ok(())
     }
 
     /// Закрывает ли спор внешняя точка с этим номером и высотой. Верный блок здесь даёт только выбор.
@@ -743,16 +780,6 @@ impl<S: Disk> Trust<S> {
         state.closed = List::new(pairs)?;
         Ok((self.commit(state)?, true))
     }
-}
-
-/// Положить закрытые споры в разобранные. Лишние самые старые забывают.
-fn add(state: &mut State, mut ended: Vec<Valid<Pair>>) -> Result<(), Refusal> {
-    let mut closed = state.closed.as_slice().to_vec();
-    closed.append(&mut ended);
-    closed.drain(..closed.len().saturating_sub(PAIRS));
-    state.closed = List::new(closed)?;
-    state.open = List::new(Vec::new())?;
-    Ok(())
 }
 
 fn with_truth(pair: &Pair, truth: Option<Hash>) -> Result<Valid<Pair>, Refusal> {
