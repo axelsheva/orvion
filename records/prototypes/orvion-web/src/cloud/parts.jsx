@@ -204,6 +204,7 @@ export function Replay({ number }) {
 }
 
 export function Deadline({ c }) {
+  const { r } = useSession()
   if (c.deleted) return <Notice>Том удалён в час {c.deleteAt}. Данные и снимки недоступны.</Notice>
   if (c.deleteAt)
     return (
@@ -222,9 +223,24 @@ export function Deadline({ c }) {
     )
   if (c.runway <= 72)
     return (
-      <Notice tone="orange" title="Мало средств">
+      <Notice
+        tone="orange"
+        title="Мало средств"
+        action={
+          c.capBinds ? (
+            <Btn href={route('deploy')}>К лимиту в YAML</Btn>
+          ) : (
+            r.page !== 'cloud' && <Btn href={route('cloud')}>К бюджету</Btn>
+          )
+        }
+      >
         Остановка через {c.runway} ч.{' '}
-        {c.periodLeft < c.free ? 'Проверьте лимит периода.' : 'Пополните резерв в Desktop.'}
+        {c.capBinds && c.fundsBind
+          ? 'Закончатся и резерв, и лимит периода. В YAML увеличьте budget.max_orv и добавьте средства в плане.'
+          : c.capBinds
+            ? 'Закончится лимит периода. В YAML увеличьте budget.max_orv. Пополнение не изменит лимит.'
+            : 'Закончится резерв. Нажмите «Пополнить» в разделе «Приложения».'}{' '}
+        Подтвердите изменения в Desktop.
       </Notice>
     )
   if (c.slots.some((s) => !s.slot && ['lost', 'silent', 'vacant'].includes(s.stage)))
@@ -339,6 +355,7 @@ export function Intent({ c, kind, snapshot, propose }) {
                 ['Связано с приложением', amount(c.held)],
                 ['Хранение после остановки', amount(c.tail)],
                 ['Свободно', amount(c.free)],
+                ['Остаток лимита', amount(c.periodLeft)],
                 ['Лимит периода', amount(c.spec.cap)],
               ]}
             />
@@ -383,6 +400,7 @@ export function Funds({ c, propose }) {
           items={[
             ['В резерве', amount(c.held)],
             ['На хранение', amount(c.tail)],
+            ['Остаток лимита', amount(c.periodLeft)],
             ['Свободно', amount(c.free)],
             ['Цена часа', amount(c.deleteAt ? (c.deleted ? 0 : c.price.storage) : c.price.hourly)],
           ]}

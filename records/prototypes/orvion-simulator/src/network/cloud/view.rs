@@ -42,7 +42,10 @@ impl Cloud {
     pub fn view(&self) -> Value {
         let mut view = self.public();
         let Some(spec) = self.spec() else { return view };
+        let (budget, limit) = self.running_limits();
         let mut private = json!({
+            "capBinds": limit.is_some_and(|hours| hours <= budget),
+            "fundsBind": !self.slots.is_empty() && limit.is_none_or(|hours| budget <= hours),
             "revisions": self.revisions, "spec": spec, "price": spec.price().ok(),
             "funded": self.funded, "spent": self.spent, "held": self.held(), "free": self.free(),
             "refunded": self.refunded, "periodUsed": self.period_used, "periodLeft": self.period_left(),

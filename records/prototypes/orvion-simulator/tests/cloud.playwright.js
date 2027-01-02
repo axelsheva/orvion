@@ -65,6 +65,23 @@ async (page) => {
           found.push((e.innerText || e.getAttribute('aria-label') || e.className).slice(0, 65))
         }
       }
+      if (innerWidth <= 390) {
+        for (const action of document.querySelectorAll('.cw-revision > .btn')) {
+          if (action.offsetHeight > 55) found.push('snapshot action splits: ' + action.innerText)
+        }
+        for (const title of document.querySelectorAll('.cw .rw-stats .metric h3')) {
+          const walker = document.createTreeWalker(title, NodeFilter.SHOW_TEXT)
+          while (walker.nextNode()) {
+            const node = walker.currentNode
+            for (const word of node.data.matchAll(/\S+/g)) {
+              const range = document.createRange()
+              range.setStart(node, word.index)
+              range.setEnd(node, word.index + word[0].length)
+              if (range.getClientRects().length > 1) found.push('split title: ' + word[0])
+            }
+          }
+        }
+      }
       return found
     })
     check(!bad.length, label + ' ' + width + ' clipped ' + JSON.stringify(bad))
@@ -142,6 +159,9 @@ async (page) => {
   await funding.fill('4.761999')
   await includes(page, 'Недостаточно резерва')
   check(await by(page, 'button', 'Передать в Desktop').isDisabled(), 'shortfall')
+  await funding.fill('5')
+  await expectRow(page, 'Не хватает в резерве на 30 дней', '110,488 ORV')
+  await expectRow(page, 'Запас до лимита', '4,512 ORV')
   await funding.fill('120')
   await see('115,488 ORV')
   await gallery('cloud-plan')
@@ -338,6 +358,54 @@ async (page) => {
   await see('Операции Cloud', desk)
   await capture(desk, 'cloud-wallet', 1440, true)
   await capture(desk, 'cloud-wallet', 390)
+  // A wallet action must leave the YAML editor intact, even after a round trip via the list.
+  await resize(desk, 1440)
+  await desk.goto(base + '/desktop#/connection')
+  await link('Развёртывание')
+  const currentYaml = await field.inputValue()
+  const unsent = currentYaml + '# независимый черновик\n'
+  await field.fill(unsent)
+  await link('Приложения')
+  await click('Пополнить')
+  await dialog().getByLabel('Сумма в ORV').fill('1')
+  await click('Передать в Desktop', dialog())
+  await see('Cloud ждёт подтверждения')
+  await decide()
+  await see('120,692 ORV')
+  await link('Развёртывание')
+  check((await field.inputValue()) === unsent, 'top-up discarded the editor')
+  // Change the YAML after submission. The signed request still refers to the smaller disk.
+  const four = currentYaml.replace('replicas: 3', 'replicas: 4')
+  await field.fill(four)
+  await link('Рассчитать план')
+  await see('137,088 ORV')
+  await click('Передать в Desktop')
+  await see('Отправленный план')
+  await link('Открыть черновик')
+  const enlarged = four.replace('size_gib: 20', 'size_gib: 25')
+  await field.fill(enlarged)
+  await decide()
+  check((await field.inputValue()) === enlarged, 'confirmation discarded subsequent changes')
+  check((await status()).disk === 20, 'draft replaced the pending request')
+  await link('Мониторинг')
+  await click('Разместить реплики')
+  await click('Проверить готовность')
+  await see('4 / 4')
+  await link('Развёртывание')
+  await link('Рассчитать план')
+  await click('Обновить план')
+  await see('142,56 ORV')
+  await confirm()
+  // A disk-only revision cannot be a rollback target. Revert the scale but keep the disk.
+  await click('Вернуть версию')
+  await see('120,96 ORV')
+  await confirm()
+  await see('3 / 3')
+  const rolled = await status()
+  check(
+    rolled.revision === 6 && rolled.disk === 25 && rolled.desired === 4 && rolled.ready === 4,
+    'rollback after disk expansion',
+  )
   await click('Связь с Desktop')
   await click('Отключить Desktop', dialog())
   await click('Отозвать доступ', dialog())
@@ -345,7 +413,7 @@ async (page) => {
   check(!(await web.innerText()).includes('4200'), 'revoked data')
   await click('Новый опыт shop', sim)
   await click('Назад', dialog(sim))
-  check((await read()).cloud.revision === 3, 'fresh run dismissed')
+  check((await read()).cloud.revision === 6, 'fresh run dismissed')
   await click('Новый опыт shop', sim)
   await click('Создать запуск', dialog(sim))
   await see('Приложение ещё не размещено', sim)

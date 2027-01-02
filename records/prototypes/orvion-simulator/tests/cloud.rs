@@ -409,3 +409,37 @@ fn reconfiguring_near_a_reset_considers_the_next_period_cap() {
     assert!(lab.net.cloud.free() > 100 * UNIT);
     assert!(lab.net.cloud.delete_at.is_some());
 }
+
+#[test]
+fn warning_distinguishes_a_shared_deadline_from_an_independent_cap_or_funding_limit() {
+    let mut lab = start(Spec {
+        api_rate: 40_000,
+        ..Spec::default()
+    });
+    advance(&mut lab, Pulse::Tick { hours: 603 }, "warn").unwrap();
+    let at_603 = lab.net.cloud.view();
+    assert_eq!(at_603["runway"], 24);
+    assert_eq!(at_603["capBinds"], true);
+    assert_eq!(at_603["fundsBind"], true);
+    approve(
+        &mut lab,
+        ChangeRequest::TopUp { amount: UNIT },
+        "only-funds",
+    )
+    .unwrap();
+    let after = lab.net.cloud.view();
+    assert_eq!(after["runway"], 24);
+    assert_eq!(after["capBinds"], true);
+    assert_eq!(after["fundsBind"], false);
+    let mut next = lab.net.cloud.spec().unwrap().clone();
+    next.cap = 150 * UNIT;
+    approve(&mut lab, change(next, 0), "raise-cap").unwrap();
+    let extended = lab.net.cloud.view();
+    assert_eq!(extended["runway"], 29);
+    assert_eq!(extended["capBinds"], false);
+    assert_eq!(extended["fundsBind"], true);
+    // At the normal price, only the funding runs short after the period turns.
+    let mut regular = start(Spec::default());
+    advance(&mut regular, Pulse::Tick { hours: 718 }, "near-turn").unwrap();
+    assert_eq!(regular.net.cloud.view()["capBinds"], false);
+}

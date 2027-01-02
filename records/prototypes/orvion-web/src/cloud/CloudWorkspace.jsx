@@ -19,7 +19,7 @@ import { Badge, Btn, Notice, Pairs, useSession } from '../ui.jsx'
 import { AppLink, Block, Head, Stats } from '../render/parts.jsx'
 import { route, cloudPages } from '../render/domain.js'
 import { orv, example, manifest } from './shop.js'
-import { Deployment, Plan } from './Deployment.jsx'
+import { Deployment, Plan, PendingPlan } from './Deployment.jsx'
 import { Services, Data } from './Operations.jsx'
 import { Diagram, Funds, Advance, Deadline, Health, Replay, serviceState } from './parts.jsx'
 import './cloud.css'
@@ -144,14 +144,14 @@ function Start({ linked }) {
   )
 }
 
-function Applications({ c, prepare, propose }) {
+function Applications({ c, propose }) {
   const count = c.spec.replicas
   const api = c.ready - Number(c.db)
   return (
     <>
       <Head title="Приложения" caption={'Cloud · Studio 01 · Час ' + c.hour + ' · Тестовые данные'}>
         {!c.deleted && (
-          <Btn kind="primary" icon={CloudArrowUpIcon} onClick={() => prepare(c.spec)}>
+          <Btn kind="primary" icon={CloudArrowUpIcon} href={route('deploy')}>
             Изменить YAML
           </Btn>
         )}
@@ -258,16 +258,28 @@ export function CloudWorkspace() {
   const { r, s, panel, replaceRoute } = useSession()
   const c = s.data?.cloud
   const [draft, setDraft] = useState(null)
-  const [ticket, sent] = useState(null)
+  const pending = s.pending?.edit.approval?.change.kind === 'deploy' ? s.pending : null
+  const [submitted, sent] = useState(null)
+  // A reload or an interrupted response can leave only the server's pending request.
+  // A local editor update creates a new object, distinct from the submitted draft.
+  useEffect(() => {
+    if (pending) sent((prior) => (prior?.ticket === pending.ticket ? prior : { ticket: pending.ticket }))
+  }, [pending?.ticket])
   const accepted =
-    ticket && ((s.receipt?.ticket === ticket && s.receipt.status === 'accepted') || c?.ticket === ticket)
+    submitted &&
+    (c?.ticket === submitted.ticket ||
+      (s.receipt?.ticket === submitted.ticket && s.receipt.status === 'accepted'))
   useEffect(() => {
     if (!accepted) return
-    setDraft(null)
+    setDraft((now) => {
+      if (!now || now === submitted.draft) return null
+      // An initial deposit becomes a top-up on the next revision.
+      return now.revision === 0 ? { ...now, reserve: '0' } : now
+    })
     sent(null)
     if (r.page === 'plan') replaceRoute(route('services'))
   }, [accepted])
-  const doc = c?.spec || example
+  const doc = pending?.edit.approval.change.spec || c?.spec || example
   const serialized = JSON.stringify(doc)
   const text = useMemo(() => manifest(JSON.parse(serialized)), [serialized])
   const current = draft || { text, rate: doc.apiRate, reserve: c ? '0' : '120', revision: c?.revision || 0 }
@@ -284,7 +296,7 @@ export function CloudWorkspace() {
   const propose = async (quote) => {
     const response = await panel.send({ type: 'cloudPropose', change: quote.change, epoch: quote.epoch })
     if (response?.pending?.edit.approval) {
-      sent(response.pending.ticket)
+      if (quote.change.kind === 'deploy') sent({ ticket: response.pending.ticket, draft })
       window.requestAnimationFrame(() => window.scrollTo(0, 0))
     }
     return !!response?.pending
@@ -296,9 +308,18 @@ export function CloudWorkspace() {
         <Start linked={s.linked} />
       </div>
     )
-  const Page = { cloud: Applications, deploy: Deployment, plan: Plan, services: Services, data: Data }[r.page]
+  const Page = {
+    cloud: Applications,
+    deploy: Deployment,
+    plan: pending ? PendingPlan : Plan,
+    services: Services,
+    data: Data,
+  }[r.page]
   return (
     <div className="cw">
+      {pending && r.page === 'deploy' && (
+        <Notice>Это отдельный черновик. Ваши правки не изменят запрос в Desktop.</Notice>
+      )}
       <Page {...props} />
     </div>
   )

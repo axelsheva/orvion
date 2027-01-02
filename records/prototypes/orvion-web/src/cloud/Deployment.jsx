@@ -316,6 +316,15 @@ function Deltas({ prior, spec }) {
         </div>
       ))}
       {shown.length === 0 && <p className="rw-muted">Конфигурация останется прежней.</p>}
+      {prior &&
+        ['image', 'regions', 'cpu', 'memory', 'port', 'dbCpu', 'dbMemory'].some(
+          (key) => JSON.stringify(prior[key]) !== JSON.stringify(spec[key]),
+        ) && (
+          <p className="rw-muted">
+            При обновлении модель одновременно заменит все реплики изменённого сервиса. До проверки готовности
+            возможен перерыв в работе.
+          </p>
+        )}
     </div>
   )
 }
@@ -361,7 +370,47 @@ function PriceTable({ q, spec, c }) {
   )
 }
 
-export function Plan({ draft, c, edit, propose, prepare }) {
+export function PendingPlan({ c }) {
+  const { s } = useSession()
+  const q = s.pending.edit.approval
+  const spec = q.change.spec
+  return (
+    <>
+      <Head title="План и бюджет" caption={'shop · Ревизия ' + q.revision + ' · Передано в Desktop'}>
+        <Btn icon={FileCodeIcon} href={route('deploy')}>
+          Открыть черновик
+        </Btn>
+      </Head>
+      <div className="cw-two cw-plan">
+        <div className="rw-stack">
+          <Block title="Отправленный план">
+            <Deltas prior={c?.spec} spec={spec} />
+          </Block>
+          <Notice>
+            Условия запроса зафиксированы. Чтобы отправить другие условия, отзовите запрос и измените
+            черновик.
+          </Notice>
+        </div>
+        <div className="rw-stack">
+          <Block title="На подтверждении">
+            <Pairs
+              items={[
+                ['Внести в резерв', amount(q.amount)],
+                ['Ставка одной реплики API', amount(spec.apiRate) + ' / ч'],
+                ['Цена часа', amount(q.price.hourly)],
+                ['Предел периода', amount(spec.cap)],
+                ['Свободно после резерва на хранение', amount(q.freeAfter)],
+              ]}
+            />
+          </Block>
+          <PriceTable q={q} spec={spec} c={c} />
+        </div>
+      </div>
+    </>
+  )
+}
+
+export function Plan({ draft, c, edit, propose }) {
   const { s, panel } = useSession()
   const { spec, error } = useDocument(draft)
   const [quote, set] = useState(null)
@@ -513,7 +562,18 @@ export function Plan({ draft, c, edit, propose, prepare }) {
                           ['Минимум для запуска', amount(quote.price.minimum)],
                           ['Предел периода', amount(spec.cap)],
                           ['Свободно после резерва на хранение', amount(quote.freeAfter)],
-                          ['Запас по прогнозу', amount(spec.cap - quote.price.forecast)],
+                          [
+                            spec.cap >= quote.price.forecast ? 'Запас до лимита' : 'Сверх лимита',
+                            amount(Math.abs(spec.cap - quote.price.forecast)),
+                          ],
+                          ...(quote.price.forecast > quote.amount + (c?.held || 0)
+                            ? [
+                                [
+                                  'Не хватает в резерве на 30 дней',
+                                  amount(quote.price.forecast - quote.amount - (c?.held || 0)),
+                                ],
+                              ]
+                            : []),
                         ]}
                       />
                       {low && (
@@ -539,8 +599,7 @@ export function Plan({ draft, c, edit, propose, prepare }) {
                       {!quote.problem &&
                         quote.price.forecast > Math.min(spec.cap, quote.amount + (c?.held || 0)) && (
                           <Notice tone="orange">
-                            При этой цене денег не хватит на весь период. После остановки диск можно будет
-                            выгрузить.
+                            На 30 дней не хватает резерва или лимита. После остановки можно выгрузить данные.
                           </Notice>
                         )}
                     </>

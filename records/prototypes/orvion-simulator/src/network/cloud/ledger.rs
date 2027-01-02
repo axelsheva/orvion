@@ -11,9 +11,11 @@ impl Cloud {
         self.spec()
             .map_or(0, |s| s.cap.saturating_sub(self.period_used))
     }
-    pub fn runway(&self) -> u64 {
+    // Compare whole hours. Different balances can run out at the same
+    // boundary. A cap that covers every full period never binds.
+    pub(super) fn running_limits(&self) -> (u64, Option<u64>) {
         if self.slots.is_empty() {
-            return 0;
+            return (0, None);
         }
         let spec = self.spec().unwrap();
         let price = spec.price().unwrap();
@@ -21,13 +23,19 @@ impl Cloud {
         let limited = self.period_left() / price.hourly;
         let reset = u64::from(HOURS - self.hour % HOURS);
         let next_period = spec.cap / price.hourly;
-        if limited < reset {
-            limited.min(budget)
+        let limit = if limited < reset {
+            Some(limited)
         } else if next_period < u64::from(HOURS) {
-            budget.min(reset + next_period)
+            Some(reset + next_period)
         } else {
-            budget
-        }
+            None
+        };
+        (budget, limit)
+    }
+
+    pub fn runway(&self) -> u64 {
+        let (budget, limit) = self.running_limits();
+        limit.map_or(budget, |hours| hours.min(budget))
     }
     pub(super) fn deadline(&self) -> u32 {
         (self.hour + 168).div_ceil(24) * 24

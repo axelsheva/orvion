@@ -270,7 +270,9 @@ export function Services({ c, prepare }) {
       (v) =>
         !v.stopped &&
         v.spec.disk <= c.spec.disk &&
-        Object.keys(c.spec).some((k) => JSON.stringify(c.spec[k]) !== JSON.stringify(v.spec[k])),
+        Object.keys(c.spec).some(
+          (k) => k !== 'disk' && JSON.stringify(c.spec[k]) !== JSON.stringify(v.spec[k]),
+        ),
     )
   const rollback = () =>
     prepare(
@@ -356,7 +358,7 @@ export function Services({ c, prepare }) {
               >
                 Вернуть версию
               </Btn>
-              {!c.deleted && <Btn onClick={() => prepare(c.spec)}>Изменить YAML</Btn>}
+              {!c.deleted && <Btn href={route('deploy')}>Изменить YAML</Btn>}
             </div>
           </div>
         </Block>
@@ -447,7 +449,8 @@ function Disk({ c }) {
           Тестовый JSON с контрольной точкой и последними десятью записями. Перед загрузкой Web проверит
           CRC-32.
         </small>
-        {result &&
+        {!c.deleted &&
+          result &&
           (result.error ? (
             <Notice tone="red">{result.error}</Notice>
           ) : (
@@ -460,8 +463,29 @@ function Disk({ c }) {
   )
 }
 
-function Connections({ c, prepare }) {
+function Connections({ c }) {
   const [act, locked] = useCommand(c)
+  if (c.deleted)
+    return (
+      <Block title="Имя и доступ" extra={<Badge value={['Нет сервиса', 'grey']} />}>
+        <div className="rw-stack">
+          <Pairs
+            items={[
+              ['Имя', c.domain.name],
+              ['Владелец', c.domain.owner],
+              ['Версия записи', c.domain.version],
+              ['HTTPS', 'Недоступен'],
+            ]}
+          />
+          <p className="rw-muted">
+            Том удалён. Имя сохранилось за владельцем. Для нового магазина создайте отдельный запуск.
+          </p>
+          <AppLink app="simulator" page="cloud">
+            К опытам в Simulator
+          </AppLink>
+        </div>
+      </Block>
+    )
   const gateway = (id) => 'shop.' + gateways[id]
   return (
     <Block
@@ -521,7 +545,7 @@ function Connections({ c, prepare }) {
           ]}
         />
         <div className="button-row">
-          <Btn icon={SlidersHorizontalIcon} onClick={() => prepare(c.spec)} disabled={c.deleted}>
+          <Btn icon={SlidersHorizontalIcon} href={route('deploy')}>
             Изменить сеть
           </Btn>
           <AppLink app="simulator" page="cloud">
@@ -533,11 +557,19 @@ function Connections({ c, prepare }) {
   )
 }
 
-export function Data({ c, prepare, propose }) {
+export function Data({ c, propose }) {
   const [act, locked] = useCommand(c)
   return (
     <>
-      <Head title="Данные и доступ" caption={'shop · Ревизия ' + c.revision + ' · Один писатель'}>
+      <Head
+        title="Данные и доступ"
+        caption={
+          'shop · Ревизия ' +
+          c.revision +
+          ' · ' +
+          (c.deleted ? 'Том удалён' : c.deleteAt ? 'Окно выдачи' : c.db ? 'Один писатель' : 'Ждём писателя')
+        }
+      >
         <Btn icon={PulseIcon} href={route('services')}>
           К сервисам
         </Btn>
@@ -556,7 +588,7 @@ export function Data({ c, prepare, propose }) {
       )}
       <div className="cw-two">
         <Disk c={c} />
-        <Connections c={c} prepare={prepare} />
+        <Connections c={c} />
       </div>
       <Block
         title="Снимки тома"

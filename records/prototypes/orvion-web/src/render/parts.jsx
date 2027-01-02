@@ -209,6 +209,25 @@ export function Approval({ a, full = false }) {
   )
 }
 
+function cloudRequest(q) {
+  const { kind, spec } = q.change
+  if (kind === 'deploy')
+    return (
+      'shop · Ревизия ' +
+      q.revision +
+      ' · Внести ' +
+      cash(q.amount) +
+      ' · Ставка API ' +
+      cash(spec.apiRate) +
+      ' / ч'
+    )
+  if (kind === 'restore')
+    return 'shop · Восстановить точку ' + q.point + ' · Будет потеряно записей ' + q.loss
+  if (kind === 'topUp') return 'shop · Пополнить резерв на ' + cash(q.amount)
+  if (kind === 'refund') return 'shop · Вернуть в кошелёк ' + cash(q.refund)
+  return 'shop · Остановить приложение · Том доступен до часа ' + q.until
+}
+
 export function Pending() {
   const { s, panel } = useSession()
   const p = s.pending
@@ -241,7 +260,7 @@ export function Pending() {
           duration(Math.max(0, p.due - s.time)) +
           '. Спор ещё не открыт.'
         : p.edit.approval
-          ? 'shop · Проверьте условия в Desktop. Открыт один запрос.'
+          ? cloudRequest(p.edit.approval)
           : p.edit.offer.brief.title + ' · Резерв пока не создан.'}
     </Notice>
   )

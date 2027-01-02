@@ -729,7 +729,15 @@
     width: 37px;
   }
   .cw-revision > .btn {
-    flex: 1;
+    flex: 1 0 100%;
+    width: 100%;
+  }
+  .rw-shell .cw .rw-stats .metric h3 {
+    max-width: none;
+    overflow-wrap: normal;
+  }
+  .rw-shell .cw .rw-stats .metric h3 svg {
+    display: none;
   }
   .cw-app-row,
   .cw-service {

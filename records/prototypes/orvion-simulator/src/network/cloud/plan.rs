@@ -261,7 +261,8 @@ impl Cloud {
         let period_left = s.cap.saturating_sub(self.period_used);
         if matches!(change, ChangeRequest::Deploy { .. }) {
             // The fixture charges complete hours. Keep one hour free before
-            // reconfiguration, plus one replacement for a rolling API update.
+            // reconfiguration, plus the reserve for one API replacement.
+            // The fixture replaces affected slots together, without overlap.
             let extra = if previous.is_some_and(|old| s.renew(old, false)) && !self.slots.is_empty()
             {
                 s.api_rate
