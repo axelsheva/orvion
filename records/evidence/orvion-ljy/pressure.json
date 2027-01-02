@@ -1,0 +1,509 @@
+{
+  "sweep": {
+    "axes": [
+      {
+        "end": 5,
+        "parameter": "workers",
+        "start": 4,
+        "step": 1
+      },
+      {
+        "end": 200000,
+        "parameter": "risk",
+        "start": 0,
+        "step": 100000
+      }
+    ],
+    "rules": [
+      "risk",
+      "hybrid"
+    ],
+    "seeds": 100,
+    "spec": {
+      "batch": 8,
+      "bid": 100000,
+      "checkCost": 2000,
+      "delayCost": 20000,
+      "device": "normal",
+      "difficulty": 2,
+      "empty": 1000,
+      "frequency": 3,
+      "honest": 20,
+      "impostors": 2,
+      "lostCost": 8000,
+      "orders": 100,
+      "records": 64,
+      "risk": 500000,
+      "rule": "j1",
+      "seed": 48291,
+      "slots": 10,
+      "timeout": 30,
+      "tolerance": 5,
+      "topology": "single",
+      "ttl": 8,
+      "validity": 4,
+      "version": 1,
+      "workers": 10
+    }
+  },
+  "count": 1200,
+  "stride": 1048583,
+  "groups": [
+    {
+      "index": 0,
+      "all": 0,
+      "timely": 0,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "leases": {
+        "max": 25,
+        "median": 25,
+        "min": 25,
+        "p05": 25,
+        "p95": 25,
+        "p99": 25,
+        "sum": 2500
+      },
+      "risk": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "rule": "risk",
+      "workers": 4,
+      "cap": 0
+    },
+    {
+      "index": 1,
+      "all": 0,
+      "timely": 0,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "leases": {
+        "max": 25,
+        "median": 25,
+        "min": 25,
+        "p05": 25,
+        "p95": 25,
+        "p99": 25,
+        "sum": 2500
+      },
+      "risk": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "rule": "hybrid",
+      "workers": 4,
+      "cap": 0
+    },
+    {
+      "index": 2,
+      "all": 0,
+      "timely": 100,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "leases": {
+        "max": 20,
+        "median": 20,
+        "min": 20,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 2000
+      },
+      "risk": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "rule": "risk",
+      "workers": 5,
+      "cap": 0
+    },
+    {
+      "index": 3,
+      "all": 0,
+      "timely": 100,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "leases": {
+        "max": 20,
+        "median": 20,
+        "min": 20,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 2000
+      },
+      "risk": {
+        "max": 0,
+        "median": 0,
+        "min": 0,
+        "p05": 0,
+        "p95": 0,
+        "p99": 0,
+        "sum": 0
+      },
+      "rule": "hybrid",
+      "workers": 5,
+      "cap": 0
+    },
+    {
+      "index": 4,
+      "all": 0,
+      "timely": 0,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 18,
+        "median": 13,
+        "min": 5,
+        "p05": 8,
+        "p95": 16,
+        "p99": 18,
+        "sum": 1266
+      },
+      "leases": {
+        "max": 25,
+        "median": 25,
+        "min": 25,
+        "p05": 25,
+        "p95": 25,
+        "p99": 25,
+        "sum": 2500
+      },
+      "risk": {
+        "max": 80000,
+        "median": 80000,
+        "min": 80000,
+        "p05": 80000,
+        "p95": 80000,
+        "p99": 80000,
+        "sum": 8000000
+      },
+      "rule": "risk",
+      "workers": 4,
+      "cap": 100000
+    },
+    {
+      "index": 5,
+      "all": 79,
+      "timely": 0,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 20,
+        "median": 20,
+        "min": 18,
+        "p05": 19,
+        "p95": 20,
+        "p99": 20,
+        "sum": 1978
+      },
+      "leases": {
+        "max": 25,
+        "median": 25,
+        "min": 25,
+        "p05": 25,
+        "p95": 25,
+        "p99": 25,
+        "sum": 2500
+      },
+      "risk": {
+        "max": 100000,
+        "median": 100000,
+        "min": 94000,
+        "p05": 98000,
+        "p95": 100000,
+        "p99": 100000,
+        "sum": 9968000
+      },
+      "rule": "hybrid",
+      "workers": 4,
+      "cap": 100000
+    },
+    {
+      "index": 6,
+      "all": 0,
+      "timely": 100,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 18,
+        "median": 13,
+        "min": 5,
+        "p05": 8,
+        "p95": 16,
+        "p99": 18,
+        "sum": 1266
+      },
+      "leases": {
+        "max": 20,
+        "median": 20,
+        "min": 20,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 2000
+      },
+      "risk": {
+        "max": 80000,
+        "median": 80000,
+        "min": 80000,
+        "p05": 80000,
+        "p95": 80000,
+        "p99": 80000,
+        "sum": 8000000
+      },
+      "rule": "risk",
+      "workers": 5,
+      "cap": 100000
+    },
+    {
+      "index": 7,
+      "all": 79,
+      "timely": 100,
+      "affordable": 100,
+      "passed": 79,
+      "count": 100,
+      "reach": {
+        "max": 20,
+        "median": 20,
+        "min": 18,
+        "p05": 19,
+        "p95": 20,
+        "p99": 20,
+        "sum": 1978
+      },
+      "leases": {
+        "max": 20,
+        "median": 20,
+        "min": 20,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 2000
+      },
+      "risk": {
+        "max": 100000,
+        "median": 100000,
+        "min": 94000,
+        "p05": 98000,
+        "p95": 100000,
+        "p99": 100000,
+        "sum": 9968000
+      },
+      "rule": "hybrid",
+      "workers": 5,
+      "cap": 100000
+    },
+    {
+      "index": 8,
+      "all": 0,
+      "timely": 0,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 18,
+        "median": 13,
+        "min": 5,
+        "p05": 8,
+        "p95": 16,
+        "p99": 18,
+        "sum": 1266
+      },
+      "leases": {
+        "max": 25,
+        "median": 25,
+        "min": 25,
+        "p05": 25,
+        "p95": 25,
+        "p99": 25,
+        "sum": 2500
+      },
+      "risk": {
+        "max": 80000,
+        "median": 80000,
+        "min": 80000,
+        "p05": 80000,
+        "p95": 80000,
+        "p99": 80000,
+        "sum": 8000000
+      },
+      "rule": "risk",
+      "workers": 4,
+      "cap": 200000
+    },
+    {
+      "index": 9,
+      "all": 99,
+      "timely": 0,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 20,
+        "median": 20,
+        "min": 19,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 1999
+      },
+      "leases": {
+        "max": 25,
+        "median": 25,
+        "min": 25,
+        "p05": 25,
+        "p95": 25,
+        "p99": 25,
+        "sum": 2500
+      },
+      "risk": {
+        "max": 180000,
+        "median": 168000,
+        "min": 156000,
+        "p05": 160000,
+        "p95": 176000,
+        "p99": 178000,
+        "sum": 16802000
+      },
+      "rule": "hybrid",
+      "workers": 4,
+      "cap": 200000
+    },
+    {
+      "index": 10,
+      "all": 0,
+      "timely": 100,
+      "affordable": 100,
+      "passed": 0,
+      "count": 100,
+      "reach": {
+        "max": 18,
+        "median": 13,
+        "min": 5,
+        "p05": 8,
+        "p95": 16,
+        "p99": 18,
+        "sum": 1266
+      },
+      "leases": {
+        "max": 20,
+        "median": 20,
+        "min": 20,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 2000
+      },
+      "risk": {
+        "max": 80000,
+        "median": 80000,
+        "min": 80000,
+        "p05": 80000,
+        "p95": 80000,
+        "p99": 80000,
+        "sum": 8000000
+      },
+      "rule": "risk",
+      "workers": 5,
+      "cap": 200000
+    },
+    {
+      "index": 11,
+      "all": 99,
+      "timely": 100,
+      "affordable": 100,
+      "passed": 99,
+      "count": 100,
+      "reach": {
+        "max": 20,
+        "median": 20,
+        "min": 19,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 1999
+      },
+      "leases": {
+        "max": 20,
+        "median": 20,
+        "min": 20,
+        "p05": 20,
+        "p95": 20,
+        "p99": 20,
+        "sum": 2000
+      },
+      "risk": {
+        "max": 180000,
+        "median": 168000,
+        "min": 156000,
+        "p05": 160000,
+        "p95": 176000,
+        "p99": 178000,
+        "sum": 16802000
+      },
+      "rule": "hybrid",
+      "workers": 5,
+      "cap": 200000
+    }
+  ]
+}

@@ -15,6 +15,7 @@ import { Header, Card, Badge, Dialog } from '../Workspace.jsx'
 import { Rows } from '../Details.jsx'
 import { useSim, endpoint } from '../session.jsx'
 import { CostFields } from './MarketInputs.jsx'
+import { rules as admissionRules, bounded } from './admission/model.js'
 import { overhead, strategies, rules, auctionLink, charges, hasFrameHistory } from './trading.js'
 import {
   Bar,
@@ -320,11 +321,17 @@ export function Orders({ open, approvals }) {
           approvals ? 'Подтвердите резерв или отклоните заявку' : 'Blender Cycles · Общая очередь заданий'
         }
       >
-        {['simulator', 'web'].includes(role) && (
-          <button className="btn primary" onClick={() => open('createOrder')}>
-            <PlusIcon size={17} />
-            Создать заказ
-          </button>
+        {s.net.admission ? (
+          <a className="btn primary" href="#/admission">
+            К условиям допуска
+          </a>
+        ) : (
+          ['simulator', 'web'].includes(role) && (
+            <button className="btn primary" onClick={() => open('createOrder')}>
+              <PlusIcon size={17} />
+              Создать заказ
+            </button>
+          )
         )}
       </Header>
       <KPI
@@ -435,7 +442,12 @@ function FrameInspector({ o, close, initial }) {
           <small>{f.node ? nodeName(report.net, f.node) + ' · ' + cash(f.rate) : 'Нет исполнителя'}</small>
         </div>
       )}
-      {f && role !== 'desktop' && (
+      {f && report.net.admission && (
+        <a className="nl-jump" href="#/admission" onClick={close}>
+          К выдаче кадров <ArrowRightIcon />
+        </a>
+      )}
+      {f && !report.net.admission && role !== 'desktop' && (
         <div className="sr-actions">
           <a href={auctionLink(o.id, frame)} className="nl-jump" onClick={close}>
             Аукцион кадра <ArrowRightIcon />
@@ -549,10 +561,32 @@ export function OrderOverlay({ type, id, open, close, frame }) {
           ['Сцена', frameCount(o.count) + ' · ' + sizes[o.resolution]],
           ['Рендер', 'Cycles · GPU от ' + o.vram + ' ГБ · Public'],
           ['Лимит за кадр', cash(o.limit)],
+          ...(s.net.admission ? [['Ставка Aurora 01', cash(s.net.admission.spec.bid)]] : []),
           [o.terms ? 'Минимум проверок' : 'Проверка', o.reviewPct + '% · аренда ' + o.lease + ' с'],
-          ['Стратегия', o.terms ? strategies[o.terms.strategy] : 'Очередь 0.2'],
+          [
+            'Стратегия',
+            s.net.admission
+              ? admissionRules[s.net.admission.spec.rule]
+              : o.terms
+                ? strategies[o.terms.strategy]
+                : 'Очередь 0.2',
+          ],
           ['Срок', pending ? o.deadline + ' с после резерва' : o.expires ? clock(o.expires) : '—'],
           ['Бюджет', cash(o.budget)],
+          ...(s.net.admission
+            ? [
+                [
+                  'Лимит риска',
+                  bounded(s.net.admission.spec.rule) ? cash(s.net.admission.spec.risk) : 'Без ограничения',
+                ],
+                ['Заявки вне группы новичков', number(s.net.admission.spec.empty)],
+                ['Проба GPU', cash(s.net.admission.spec.checkCost)],
+                ['Один срыв', cash(s.net.admission.spec.lostCost)],
+                ['Пробы и срывы', cash(s.net.admission.riskUsed)],
+                ['Проверки и комиссии', cash(o.costs.checks + o.costs.fees)],
+                ['Все расходы', cash(o.spent + charges(o))],
+              ]
+            : []),
           ...(o.terms
             ? pending
               ? [

@@ -1,10 +1,13 @@
 //! Live network and market endpoints. The B101 API stays separate.
 use super::*;
+use network::admission::{self, Rule, Runner, Spec};
 use orvion_simulator::network::{self, Lab, Record};
 use serde::Serialize;
+use serde_json::json;
 
 pub(crate) struct Network {
     lab: Mutex<Lab>,
+    series: Arc<Mutex<Runner>>,
     batches: Arc<tokio::sync::Semaphore>,
     lookups: Arc<tokio::sync::Semaphore>,
     feed: watch::Sender<String>,
@@ -12,10 +15,17 @@ pub(crate) struct Network {
 
 impl Network {
     pub(crate) fn open(path: Option<PathBuf>) -> io::Result<Self> {
+        let series_path = path.as_ref().map(|p| {
+            let mut file = p.as_os_str().to_owned();
+            file.push(".series");
+            PathBuf::from(file)
+        });
         let lab = Lab::open(path)?;
+        let series = Runner::open(series_path, lab.workspace().to_owned())?;
         let (feed, _) = watch::channel(lab.snapshot().to_string());
         Ok(Self {
             lab: Mutex::new(lab),
+            series: Arc::new(Mutex::new(series)),
             batches: Arc::new(tokio::sync::Semaphore::new(1)),
             lookups: Arc::new(tokio::sync::Semaphore::new(3)),
             feed,
@@ -29,6 +39,10 @@ impl Network {
 pub(crate) fn routes(app: Router<Shared>) -> Router<Shared> {
     app.route("/api/network/state", get(snapshot))
         .route("/api/network/events", get(events))
+        .route("/api/network/admission", post(inspect_admission))
+        .route("/api/network/series", get(series))
+        .route("/api/network/series/control", post(series_control))
+        .route("/api/network/series/{id}/{kind}", get(series_export))
         .route(
             "/api/network/catalog",
             get(async || Json(network::catalog())),
@@ -337,11 +351,30 @@ async fn historical(State(server): State<Shared>, Path((id, time)): Path<(u64, u
 pub(crate) fn replay(path: &str) -> Result<(), Box<dyn std::error::Error>> {
     #[derive(serde::Deserialize)]
     struct Export {
+        admission: Option<Spec>,
+        order: Option<u32>,
+        sweep: Option<admission::Sweep>,
+        count: Option<usize>,
         record: Option<Record>,
         study: Option<network::Study>,
         research: Option<network::Research>,
     }
     let input: Export = serde_json::from_reader(io::BufReader::new(fs::File::open(path)?))?;
+    if let Some(spec) = input.admission {
+        let trial = spec.trace(input.order.unwrap_or(1))?;
+        let (stats, outcomes) = spec.outcomes()?;
+        println!(
+            "{}",
+            json!({"admission":spec,"stats":stats,"trial":trial,"outcomes":outcomes})
+        );
+        return Ok(());
+    }
+    if let Some(sweep) = input.sweep {
+        let count = input.count.ok_or("Нет числа строк для повтора.")?;
+        let rows = sweep.replay(count)?;
+        println!("{}", json!({"sweep":sweep,"count":count,"rows":rows}));
+        return Ok(());
+    }
     if let Some(research) = input.research {
         println!("{}", serde_json::to_string(&research.evaluate()?)?);
         return Ok(());
@@ -384,6 +417,143 @@ pub(crate) async fn drive(server: Shared, period: Duration) {
                 eprintln!("Network: {err}");
             }
             net.publish(&lab);
+        }
+    }
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Inspection {
+    spec: Option<Spec>,
+    order: u32,
+}
+
+async fn inspect_admission(
+    State(server): State<Shared>,
+    Json(input): Json<Inspection>,
+) -> Response {
+    // The same offer update wakes all four clients. Queue the fourth preview
+    // without raising the CPU concurrency limit or holding the live clock.
+    let Ok(Ok(permit)) = tokio::time::timeout(
+        Duration::from_secs(3),
+        server.network.lookups.clone().acquire_owned(),
+    )
+    .await
+    else {
+        return conflict("Ожидание расчёта превысило три секунды.");
+    };
+    let spec = input.spec.unwrap_or_default();
+    let task = tokio::task::spawn_blocking(move || -> network::Checked<String> {
+        let _permit = permit;
+        let trial = spec.trace(input.order)?;
+        let (stats, outcomes) = spec.outcomes()?;
+        let mut comparison = vec![];
+        for rule in Rule::ALL {
+            let s = Spec { rule, ..spec };
+            comparison.push(json!({"rule":rule,"stats":if rule == spec.rule { stats } else { s.evaluate()? },"budget":s.budget(),"exposure":s.exposure()}));
+        }
+        Ok(
+            json!({"spec":spec,"trial":trial,"outcomes":outcomes,"comparison":comparison,"gpu":spec.test_gpu()?,
+            "rates":{"ceiling":admission::CEILING,"veteran":admission::VETERAN_RATE,
+                "bid":admission::NEW_RATE,"verify":admission::VERIFY,"fee":admission::FEE}})
+            .to_string(),
+        )
+    });
+    match task.await {
+        Ok(Ok(data)) => json(data),
+        Ok(Err(e)) => conflict(e),
+        Err(_) => conflict("Опыт прерван."),
+    }
+}
+
+async fn series(State(server): State<Shared>) -> Response {
+    let Ok(permit) = server.network.lookups.clone().try_acquire_owned() else {
+        return conflict("Дождитесь предыдущего отчёта.");
+    };
+    let runner = server.network.series.clone();
+    match tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        runner.blocking_lock().state().report()
+    })
+    .await
+    {
+        Ok(data) => Json(data).into_response(),
+        Err(_) => conflict("Не удалось собрать отчёт."),
+    }
+}
+
+async fn series_control(
+    State(server): State<Shared>,
+    Json(input): Json<admission::Control>,
+) -> Response {
+    let runner = server.network.series.clone();
+    let task = tokio::task::spawn_blocking(move || {
+        let snapshot = {
+            let mut r = runner.blocking_lock();
+            r.control(input)?;
+            r.state().clone()
+        };
+        Ok::<_, &'static str>(snapshot.report())
+    });
+    match task.await {
+        Ok(Ok(data)) => Json(data).into_response(),
+        Ok(Err(e)) => conflict(e),
+        Err(_) => conflict("Команда серии прервалась."),
+    }
+}
+
+async fn series_export(
+    State(server): State<Shared>,
+    Path((id, kind)): Path<(u64, String)>,
+) -> Response {
+    let Ok(permit) = server.network.lookups.clone().try_acquire_owned() else {
+        return conflict("Дождитесь окончания выгрузки.");
+    };
+    let snapshot = server.network.series.lock().await.state().clone();
+    if snapshot.id != id || id == 0 {
+        return conflict("Серия изменилась. Обновите отчёт.");
+    }
+    let task = tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        match kind.as_str() {
+            "csv" => snapshot.csv().map(|data| {
+                ([(header::CONTENT_TYPE, "text/csv; charset=utf-8")], data).into_response()
+            }),
+            "json" => Ok(json(snapshot.export())),
+            _ => Err("Выберите CSV или JSON."),
+        }
+    });
+    match task.await {
+        Ok(Ok(res)) => res,
+        Ok(Err(e)) => conflict(e),
+        Err(_) => conflict("Выгрузка прервалась."),
+    }
+}
+
+// No simulation lock is held during numerical work, checkpoints or export.
+// Only this task can compute a series chunk. A new control revision invalidates
+// work that was already in flight, including a quick pause followed by resume.
+pub(crate) async fn run_series(server: Shared) {
+    let runner = &server.network.series;
+    loop {
+        let work = runner.lock().await.next();
+        let Some(work) = work else {
+            sleep(Duration::from_millis(90)).await;
+            continue;
+        };
+        let target = runner.clone();
+        let result = tokio::task::spawn_blocking(move || {
+            let completed = work.compute();
+            target.blocking_lock().accept(completed)
+        })
+        .await;
+        match result {
+            Ok(Ok(())) => (),
+            Ok(Err(e)) => eprintln!("Series: {e}"),
+            Err(_) => runner
+                .lock()
+                .await
+                .fail("Расчёт прервался. Продолжите с последней записи."),
         }
     }
 }

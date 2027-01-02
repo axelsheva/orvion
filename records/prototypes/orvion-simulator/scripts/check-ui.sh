@@ -35,6 +35,10 @@ suite() (
   }
   case "$1" in
     views) check_page market_views MARKET_VIEWS_UI_OK ;;
+    admission)
+      check_page admission ADMISSION_UI_OK
+      node "$ROOT/tests/admission-exports.mjs" "$binary"
+      ;;
     access)
       check_page access ACCESS_UI_OK
       node "$ROOT/tests/access-exports.mjs" "$url" "$binary"
@@ -51,6 +55,7 @@ suite() (
   esac
 )
 suite views
+suite admission
 suite access
 suite market
 suite network

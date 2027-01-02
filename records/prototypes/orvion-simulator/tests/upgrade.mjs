@@ -64,7 +64,7 @@ try {
   await stop()
   const backup = path + '.v' + format + '.bak'
   assert.deepEqual(await readFile(backup), before)
-  assert.equal(JSON.parse(await readFile(path)).format, 4)
+  assert.equal(JSON.parse(await readFile(path)).format, 5)
   await boot(current, path)
   await act(first, request, id)
   assert.equal((await get('studies')).length, 1)

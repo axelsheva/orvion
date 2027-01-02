@@ -16,6 +16,6 @@ ditto "../orvion-desktop/src-tauri/target/release/bundle/macos/Orvion Desktop.ap
 codesign --force --sign - "$bundle/orvion-simulator"
 codesign --verify --strict "$bundle/orvion-simulator"
 codesign --verify --strict --deep "$bundle/Orvion Desktop.app"
-archive="$PWD/build/Orvion-Simulator-0.4-macOS-$(uname -m).zip"
+archive="$PWD/build/Orvion-Simulator-0.5-macOS-$(uname -m).zip"
 ditto -c -k --keepParent --norsrc "$bundle" "$archive"
 echo "$archive"

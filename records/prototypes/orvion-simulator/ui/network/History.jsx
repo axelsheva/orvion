@@ -1,3 +1,4 @@
+import { rules as admissionRules } from './admission/model.js'
 import { frameCount } from '../scenario.js'
 import { useEffect, useState } from 'react'
 import {
@@ -261,7 +262,8 @@ function JournalView({ report, refresh, open }) {
                     : []),
                 ]}
               />
-              {choice.frame > 0 && role !== 'desktop' && (
+              {choice.frame > 0 && net.admission && <More to="admission">Разбор выдачи</More>}
+              {choice.frame > 0 && !net.admission && role !== 'desktop' && (
                 <a
                   className="nl-jump"
                   href={'#/auction/' + choice.job + '/' + choice.frame + '/' + choice.attempt}
@@ -334,7 +336,7 @@ export function Timeline({ open }) {
 }
 
 const rows = [
-  ['Сценарий', (s) => nameOf(s.plan.scenario)],
+  ['Сценарий', (s) => (s.admission ? 'Admission Lab' : nameOf(s.plan.scenario))],
   ['Seed', (s) => s.plan.seed],
   ['Длительность', (s) => clock(s.time)],
   ['Ноды', (s) => number(s.nodes)],
@@ -349,7 +351,7 @@ const rows = [
   ['Проверки', (s) => number(s.stats.checked)],
   ['Споры', (s) => number(s.stats.disputes)],
   ['Выплаты', (s) => cash(s.balance.paid)],
-  ['Проверки, споры, комиссии', (s) => cash(s.balance.charges || 0)],
+  ['Дополнительные расходы', (s) => cash(s.balance.charges || 0)],
   ['Возврат', (s) => cash(s.balance.returned)],
   ['Резерв', (s) => cash(s.balance.reserved)],
   [
@@ -373,7 +375,18 @@ export function Results() {
   const [action, ask] = useState(null)
   const item = runs.find((r) => r.id === current)
   const second = runs.find((r) => r.id === other && r.id !== current)
-  const labels = runs.map((r) => [r.id, '№' + r.id + ' · ' + nameOf(r.plan.scenario)])
+  const title = (r) =>
+    r.admission ? 'Допуск · ' + admissionRules[r.admission.spec.rule] : nameOf(r.plan.scenario)
+  const labels = runs.map((r) => [r.id, '№' + r.id + ' · ' + title(r)])
+  const metrics =
+    item.admission || second?.admission
+      ? [
+          ['Правило допуска', (r) => (r.admission ? admissionRules[r.admission.spec.rule] : '—')],
+          ['Пробы и срывы', (r) => (r.admission ? cash(r.admission.riskUsed) : '—')],
+          ['Отказы по лимиту', (r) => (r.admission ? number(r.admission.denied) : '—')],
+          ...rows,
+        ]
+      : rows
   const outcome = checks(item)
   const failed = outcome.some(([, x]) => x === false)
   return (
@@ -418,7 +431,7 @@ export function Results() {
             <span>№{item.id}</span>
             {second && <span>№{second.id}</span>}
           </div>
-          {rows.map(([label, read]) => (
+          {metrics.map(([label, read]) => (
             <div className="nl-compare" key={label}>
               <span>{label}</span>
               <b>{read(item)}</b>
@@ -436,7 +449,7 @@ export function Results() {
             }
           >
             <div className="nl-pair">
-              <b>{nameOf(item.plan.scenario)}</b>
+              <b>{title(item)}</b>
               <small>{clock(item.time)}</small>
             </div>
             <Bar value={pct(item.stats.paid, item.frames)} />
@@ -459,7 +472,12 @@ export function Results() {
               <ArrowsClockwiseIcon size={17} />
               Повторить запуск
             </button>
-            {item.frames > 0 && (
+            {item.admission && item.id === s.run && (
+              <div className="sr-actions">
+                <More to="admission">Разбор выдачи</More>
+              </div>
+            )}
+            {item.frames > 0 && !item.admission && (
               <a className="nl-jump" href={'#/auction/0/1/0/' + item.id}>
                 Аукционы запуска №{item.id} <ArrowRightIcon />
               </a>
@@ -481,7 +499,7 @@ export function Results() {
                   >
                     <span>
                       <b>
-                        №{r.id} · {nameOf(r.plan.scenario)}
+                        №{r.id} · {title(r)}
                       </b>
                       <small>
                         {frameCount(r.stats.paid)} · {clock(r.time)}
