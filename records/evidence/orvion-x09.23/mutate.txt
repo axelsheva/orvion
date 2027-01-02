@@ -1,5 +1,5 @@
 совпало: без ошибки
-поймана: одна очередь на все классы: a_number_is_given_at_the_first_piece, a_queue_ends_at_bytes_or_at_messages, a_reply_finds_its_question, a_wrong_reply_gets_no_reject, an_overload_has_one_place_of_its_own, every_class_gets_five_of_any_hundred_pieces, n13_the_first_matching_row_gives_the_answer, n13_the_verdict_gets_the_reaction_of_the_class, n15_a_full_queue_stops_only_its_class, n15_an_own_vote_stays_and_the_oldest_other_goes, queues_are_served_by_the_table, votes_that_are_still_needed_stay
+поймана: одна очередь на все классы: a_number_is_given_at_the_first_piece, a_queue_ends_at_bytes_or_at_messages, a_reject_without_a_place_is_reported, a_reply_finds_its_question, a_started_message_holds_its_place, a_wrong_reply_gets_no_reject, an_overload_has_one_place_of_its_own, every_class_gets_five_of_any_hundred_pieces, n13_the_first_matching_row_gives_the_answer, n13_the_verdict_gets_the_reaction_of_the_class, n15_a_full_queue_of_votes_and_addresses, n15_a_full_queue_stops_only_its_class, n15_an_own_vote_stays_and_the_oldest_other_goes, old_violations_are_forgotten, queues_are_served_by_the_table, votes_that_are_still_needed_stay
 поймана: предел только по числу: a_queue_ends_at_bytes_or_at_messages, a_started_message_holds_its_place, eviction_is_all_or_nothing, n13_the_first_matching_row_gives_the_answer
 поймана: подпись раньше очереди: n13_the_first_matching_row_gives_the_answer, n13_the_verdict_gets_the_reaction_of_the_class
 поймана: «перегрузка» в общей очереди приёма: an_overload_has_one_place_of_its_own
@@ -11,25 +11,25 @@
 поймана: строгий приоритет без доли: every_class_gets_five_of_any_hundred_pieces, queues_are_served_by_the_table
 поймана: класс выбирают раз на сообщение: queues_are_served_by_the_table
 поймана: номер ставят при постановке: a_number_is_given_at_the_first_piece
-поймана: К3 закрывают по строке 7: a_wrong_reply_gets_no_reject, n13_the_verdict_gets_the_reaction_of_the_class
+поймана: К3 закрывают по строке 7: a_reject_without_a_place_is_reported, a_wrong_reply_gets_no_reject, n13_the_verdict_gets_the_reaction_of_the_class
 поймана: К2 закрывают на втором нарушении: n13_the_verdict_gets_the_reaction_of_the_class, old_violations_are_forgotten
 поймана: нарушения считают без срока: old_violations_are_forgotten
 поймана: пауза больше 60 с: n16_pauses_double_to_a_minute
 поймана: пауза растёт без предела: n16_pauses_double_to_a_minute
-поймана: предел только по байтам: a_queue_ends_at_bytes_or_at_messages, a_reply_finds_its_question, a_started_message_holds_its_place, n13_the_first_matching_row_gives_the_answer, n15_a_full_queue_of_votes_and_addresses, n15_a_full_queue_stops_only_its_class, n15_an_own_vote_stays_and_the_oldest_other_goes, votes_that_are_still_needed_stay
+поймана: предел только по байтам: a_queue_ends_at_bytes_or_at_messages, a_reject_without_a_place_is_reported, a_reply_finds_its_question, a_started_message_holds_its_place, n13_the_first_matching_row_gives_the_answer, n15_a_full_queue_of_votes_and_addresses, n15_a_full_queue_stops_only_its_class, n15_an_own_vote_stays_and_the_oldest_other_goes, votes_that_are_still_needed_stay
 поймана: начатое не считают по числу: a_started_message_holds_its_place, votes_that_are_still_needed_stay
 поймана: начатое не считают по байтам: a_started_message_holds_its_place
 поймана: решённую высоту не вытесняют первой: eviction_is_all_or_nothing, votes_that_are_still_needed_stay
-поймана: сверх предела ставят: a_queue_ends_at_bytes_or_at_messages, a_reply_finds_its_question, a_started_message_holds_its_place, eviction_is_all_or_nothing, n13_the_first_matching_row_gives_the_answer, n15_a_full_queue_of_votes_and_addresses, n15_a_full_queue_stops_only_its_class, votes_that_are_still_needed_stay
+поймана: сверх предела ставят: a_queue_ends_at_bytes_or_at_messages, a_reject_without_a_place_is_reported, a_reply_finds_its_question, a_started_message_holds_its_place, eviction_is_all_or_nothing, n13_the_first_matching_row_gives_the_answer, n15_a_full_queue_of_votes_and_addresses, n15_a_full_queue_stops_only_its_class, votes_that_are_still_needed_stay
 поймана: «перегрузка» идёт последней: a_queue_ends_at_bytes_or_at_messages, an_overload_has_one_place_of_its_own
 поймана: номера сверяют в порядке завершения: numbers_follow_the_first_pieces
-поймана: порядок начал берут по числу начатых: a_message_keeps_the_order_of_its_first_piece
+поймана: порядок начал берут по числу начатых: a_message_keeps_the_order_of_its_first_piece, numbers_follow_the_first_pieces
 поймана: ответ другого вопроса: every_answer_fits_its_question
-поймана: ответа у вопроса нет: every_answer_fits_its_question
-поймана: номера не сверяют: numbers_follow_the_first_pieces, numbers_forget_only_what_cannot_matter
-поймана: соседей незаконченного забывают: numbers_forget_only_what_cannot_matter
+поймана: ответа у вопроса нет: a_queue_ends_at_bytes_or_at_messages, an_overload_has_one_place_of_its_own, every_answer_fits_its_question, n13_the_first_matching_row_gives_the_answer
+поймана: номера не сверяют: n13_the_first_matching_row_gives_the_answer, numbers_follow_the_first_pieces, numbers_forget_only_what_cannot_matter
+поймана: соседей незаконченного забывают: numbers_follow_the_first_pieces, numbers_forget_only_what_cannot_matter
 поймана: подходит любой ответ: a_reply_finds_its_question
-поймана: вопрос снимают и без места в очереди: a_reply_finds_its_question
+поймана: вопрос снимают и без места в очереди: a_reply_finds_its_question, an_overload_has_one_place_of_its_own
 поймана: вопрос не снимают: a_reply_finds_its_question
 поймана: вопросы помнят без предела: a_reply_finds_its_question
 поймана: на неверный ответ посылают отказ: a_wrong_reply_gets_no_reject
@@ -38,4 +38,33 @@
 поймана: на ответ К4 без места «перегрузки» нет: a_queue_ends_at_bytes_or_at_messages
 поймана: неизвестную эпоху считают нарушением: n13_the_verdict_gets_the_reaction_of_the_class
 поймана: причины отказа перепутаны: n13_the_verdict_gets_the_reaction_of_the_class
-ошибок 39. ВСЁ СОВПАЛО
+поймана: своя высота ещё не решена: votes_that_are_still_needed_stay
+поймана: финализация не обновляет высоту: votes_that_are_still_needed_stay
+поймана: финализация берёт и меньшую высоту: votes_that_are_still_needed_stay
+поймана: решённое вытесняет нужное: votes_that_are_still_needed_stay
+поймана: новая «перегрузка» заменяет старую в отправке: an_overload_has_one_place_of_its_own
+поймана: новая «перегрузка» заменяет старую в приёме: an_overload_has_one_place_of_its_own
+поймана: «перегрузка» входит в число 64: an_overload_has_one_place_of_its_own
+поймана: «перегрузка» и не на вопрос: an_overload_has_one_place_of_its_own
+поймана: на К2 «перегрузки» нет: a_queue_ends_at_bytes_or_at_messages
+поймана: на К5 «перегрузки» нет: a_queue_ends_at_bytes_or_at_messages, n13_the_first_matching_row_gives_the_answer
+поймана: на ответ К5 без места «перегрузки» нет: a_queue_ends_at_bytes_or_at_messages
+поймана: отброшенная «перегрузка» снимает вопрос: an_overload_has_one_place_of_its_own
+поймана: «перегрузка» без метки: an_overload_has_one_place_of_its_own, n15_a_full_queue_stops_only_its_class
+поймана: отказы К3 входят в счёт нарушений: n13_the_verdict_gets_the_reaction_of_the_class
+поймана: нарушения К1 и К2 считают врозь: n13_the_verdict_gets_the_reaction_of_the_class
+поймана: действие чужой сети прощают: n13_the_verdict_gets_the_reaction_of_the_class
+поймана: о потере отказа К3 молчат: a_reject_without_a_place_is_reported
+поймана: незаконченные не переданы в сверку: numbers_follow_the_first_pieces
+поймана: сеть сверяют раньше номера: n13_the_first_matching_row_gives_the_answer
+поймана: помнят 63 вопроса: a_reply_finds_its_question
+поймана: забывают новейший вопрос: a_reply_finds_its_question
+поймана: размер в приёме меньше настоящего: a_queue_ends_at_bytes_or_at_messages, n13_the_first_matching_row_gives_the_answer
+поймана: размер в отправке меньше настоящего: a_queue_ends_at_bytes_or_at_messages
+поймана: взятое не вычитают: a_started_message_holds_its_place, eviction_is_all_or_nothing
+поймана: места К2–К6 стоят подряд: every_class_gets_five_of_any_hundred_pieces
+поймана: место сдвигают только его классу: every_class_gets_five_of_any_hundred_pieces
+поймана: пауза меняется только вниз: n16_pauses_double_to_a_minute
+поймана: к подготовке не подходит 31: every_answer_fits_its_question
+поймана: к подготовке подходит 35: every_answer_fits_its_question
+ошибок 68. ВСЁ СОВПАЛО

@@ -190,15 +190,18 @@ pub enum Verdict {
     OtherNetwork,
 }
 
+/// Сообщение в очереди. Лежит байтами: разобранное занимает в памяти в несколько раз больше, и предел
+/// в 2 МиБ о ней ничего бы не говорил.
 struct Waiting {
-    message: Message,
-    mark: u64,
+    bytes: Vec<u8>,
+    height: Option<(Label, Positive)>,
+    mark: Option<u64>,
     is_own_vote: bool,
 }
 
 struct Question {
     number: Positive,
-    mark: u64,
+    mark: Option<u64>,
     answers: &'static [u8],
 }
 
@@ -213,7 +216,7 @@ pub struct Exchange {
     /// Номер последнего начатого сообщения.
     sent: u64,
     questions: [VecDeque<Question>; 6],
-    incoming: [Line<Received>; 6],
+    incoming: [Line<Waiting>; 6],
     numbers: Numbers,
     wrong: VecDeque<Instant>,
     send_turn: Turn,
@@ -221,7 +224,7 @@ pub struct Exchange {
 }
 
 /// Комитет и высота сообщения К1. У готовности и нарушения их нет: эти сообщения нужны и после своей высоты.
-fn height(method: &Method) -> Option<(&Label, Positive)> {
+fn height(method: &Method) -> Option<(Label, Positive)> {
     let place = match method {
         Method::Proposal(body) => &body.proposal.message.place,
         Method::Vote(body) => &body.message.place,
@@ -229,15 +232,15 @@ fn height(method: &Method) -> Option<(&Label, Positive)> {
         Method::RoundCertificate(body) => &body.place,
         Method::Decision(body) => &body.quorum.place,
         Method::Block(body) => &body.header.place,
-        Method::Request(body) => return Some((&body.committee, body.height)),
+        Method::Request(body) => return Some((body.committee.clone(), body.height)),
         _ => return None,
     };
-    Some((&place.committee, place.height))
+    Some((place.committee.clone(), place.height))
 }
 
-fn is_over(finalized: &BTreeMap<Label, Positive>, message: &Message) -> bool {
-    height(message.method()).is_some_and(|(committee, height)| {
-        finalized.get(committee).is_some_and(|last| height <= *last)
+fn is_over(finalized: &BTreeMap<Label, Positive>, waiting: &Waiting) -> bool {
+    waiting.height.as_ref().is_some_and(|(committee, height)| {
+        finalized.get(committee).is_some_and(|last| height <= last)
     })
 }
 
@@ -258,9 +261,10 @@ impl Exchange {
         }
     }
 
-    /// Высота комитета финализирована: её сообщения К1 теперь можно вытеснить.
+    /// Высота комитета финализирована: её сообщения К1 и сообщения прежних высот теперь можно вытеснить.
     pub fn finalize(&mut self, committee: Label, height: Positive) {
-        self.finalized.insert(committee, height);
+        let last = self.finalized.entry(committee).or_insert(height);
+        *last = height.max(*last);
     }
 
     /// Поставить сообщение в очередь отправки. `false` — не поставлено: места нет.
@@ -280,10 +284,10 @@ impl Exchange {
         };
         let message = Message::new(class, envelope, method)?;
         let is_notice = matches!(message.method(), Method::Overload(_));
-        let size = message.write().len();
         let waiting = Waiting {
-            message,
-            mark,
+            bytes: message.write(),
+            height: height(message.method()),
+            mark: Some(mark),
             is_own_vote,
         };
         let line = &mut self.outgoing[place(class)];
@@ -293,8 +297,13 @@ impl Exchange {
             return Ok(is_free);
         }
         let finalized = &self.finalized;
+        let size = waiting.bytes.len();
+        let is_needed = !is_over(finalized, &waiting);
         let is_put = line.put(waiting, size, |old| {
-            (class == K1 && !old.is_own_vote).then(|| u8::from(!is_over(finalized, &old.message)))
+            let is_old_needed = !is_over(finalized, old);
+            // Сообщение решённой высоты нужного не вытесняет.
+            let can_go = class == K1 && !old.is_own_vote && (is_needed || !is_old_needed);
+            can_go.then_some(u8::from(is_old_needed))
         });
         if let (false, K4 | K5, Some(question)) = (is_put, class, reply_to) {
             self.overload(class, question)?;
@@ -325,7 +334,8 @@ impl Exchange {
         {
             self.sent += 1;
             let number = Num::new(self.sent)?;
-            let answers = waiting.message.method().answers();
+            let message = Message::read(class, &waiting.bytes)?.numbered(number);
+            let answers = message.method().answers();
             if !answers.is_empty() {
                 let questions = &mut self.questions[at];
                 if questions.len() == QUESTIONS {
@@ -337,8 +347,7 @@ impl Exchange {
                     answers,
                 });
             }
-            let bytes = waiting.message.numbered(number).write();
-            self.sending[at] = pieces(class, &bytes)?.collect();
+            self.sending[at] = pieces(class, &message.write())?.collect();
         }
         let piece = self.sending[at].pop_front();
         if self.sending[at].is_empty() {
@@ -360,8 +369,10 @@ impl Exchange {
         if envelope.chain_id != self.chain_id {
             return Err(Closed::OtherNetwork);
         }
-        let code = message.method().code();
-        let is_notice = matches!(message.method(), Method::Overload(_));
+        let method = message.method();
+        let code = method.code();
+        let is_notice = matches!(method, Method::Overload(_));
+        let is_question = !method.answers().is_empty();
         let questions = &mut self.questions[place(class)];
         let question = match envelope.reply_to {
             None => None,
@@ -374,26 +385,29 @@ impl Exchange {
                 Some(found)
             }
         };
-        let received = Received {
-            message,
-            mark: question.map(|at| questions[at].mark),
+        let waiting = Waiting {
+            bytes: bytes.to_vec(),
+            height: height(method),
+            mark: question.and_then(|at| questions[at].mark),
+            is_own_vote: false,
         };
         let line = &mut self.incoming[place(class)];
         let is_put = if is_notice {
             let is_free = line.notice.is_none();
-            line.notice.get_or_insert(received);
+            line.notice.get_or_insert(waiting);
             is_free
         } else {
             let finalized = &self.finalized;
-            line.put(received, bytes.len(), |old| {
-                (class == K1 && is_over(finalized, &old.message)).then_some(0)
+            line.put(waiting, bytes.len(), |old| {
+                is_over(finalized, old).then_some(0)
             })
         };
         if is_put {
             if let Some(at) = question {
                 questions.remove(at);
             }
-        } else if !is_notice && matches!(class, K2 | K3 | K4 | K5) {
+        } else if is_question && matches!(class, K2 | K3 | K4 | K5) {
+            // Ответ «перегрузка» на другое сообщение пир отбросит, а единственное место оно займёт.
             self.overload(class, number).map_err(Closed::Form)?;
         }
         Ok(())
@@ -405,20 +419,23 @@ impl Exchange {
         let class = self
             .receive_turn
             .next(|class| incoming[place(class)].is_ready())?;
-        self.incoming[place(class)]
-            .take()
-            .map(|(received, _)| received)
+        let (waiting, _) = self.incoming[place(class)].take()?;
+        // Те же байты уже прочитал `accept`.
+        let message = Message::read(class, &waiting.bytes).expect("сообщение уже прочитано");
+        let mark = waiting.mark;
+        Some(Received { message, mark })
     }
 
-    /// Вызывающий проверил содержание. Ошибка — сеанс пора закрыть. `now` не убывает.
+    /// Вызывающий проверил содержание. Ошибка — сеанс пора закрыть, `false` — отказу К3 не хватило места.
+    /// `now` не убывает.
     pub fn judge(
         &mut self,
         received: &Received,
         verdict: Verdict,
         now: Instant,
-    ) -> Result<(), Closed> {
+    ) -> Result<bool, Closed> {
         let why = match verdict {
-            Verdict::Good | Verdict::UnknownEpoch => return Ok(()),
+            Verdict::Good | Verdict::UnknownEpoch => return Ok(true),
             Verdict::NotPermitted => Rejection::Permission,
             Verdict::OtherNetwork => Rejection::Form,
         };
@@ -427,17 +444,17 @@ impl Exchange {
             K3 => {
                 let method = Method::Reject(why);
                 // На ответ отказом не отвечают.
-                if message.method().answers().contains(&method.code()) {
-                    self.put(Outgoing {
-                        class: K3,
-                        method,
-                        reply_to: Some(message.envelope().number),
-                        mark: 0,
-                        is_own_vote: false,
-                    })
-                    .map_err(Closed::Form)?;
+                if !message.method().answers().contains(&method.code()) {
+                    return Ok(true);
                 }
-                Ok(())
+                self.put(Outgoing {
+                    class: K3,
+                    method,
+                    reply_to: Some(message.envelope().number),
+                    mark: 0,
+                    is_own_vote: false,
+                })
+                .map_err(Closed::Form)
             }
             K4 | K5 => Err(Closed::Wrong),
             _ => {
@@ -450,7 +467,7 @@ impl Exchange {
                     self.wrong.pop_front();
                 }
                 if self.wrong.len() < WRONG {
-                    Ok(())
+                    Ok(true)
                 } else {
                     Err(Closed::Wrong)
                 }

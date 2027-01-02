@@ -294,8 +294,35 @@ fn a_message_keeps_the_order_of_its_first_piece() {
     assert_eq!((joiner.order(), joiner.unfinished().count()), (6, 0));
 }
 
-/// Таблица docs/d2/format-net.md#replies: ответ стоит в классе вопроса и называет номер,
-/// а каждый ответ образцов кому-то подходит.
+/// Ответы из таблицы docs/d2/format-net.md#replies: вопрос, как он там назван, и коды.
+fn replies() -> Vec<(String, Vec<u8>)> {
+    let text = include_str!("../../../docs/d2/format-net.md");
+    let (_, table) = text
+        .split_once("| Вопрос | Подходят |\n|---|---|\n")
+        .unwrap();
+    let code = |cell: &str| {
+        cell.trim()
+            .split_once(' ')
+            .unwrap()
+            .0
+            .parse::<u8>()
+            .unwrap()
+    };
+    let mut rows = Vec::new();
+    for row in table.lines().take_while(|row| row.starts_with('|')) {
+        let (left, right) = row.trim_matches('|').split_once('|').unwrap();
+        let mut answers: Vec<u8> = right.split(',').map(code).collect();
+        answers.sort_unstable();
+        // «15 запрос недостающего, «тело»» — один вопрос, «50 подача, 51 статус» — два.
+        for question in left.replace(", «", " «").split(',') {
+            rows.push((question.trim().to_string(), answers.clone()));
+        }
+    }
+    rows
+}
+
+/// Код и таблица говорят одно. Ответ стоит в классе вопроса и называет номер, а каждый ответ образцов кому-то
+/// подходит.
 #[test]
 fn every_answer_fits_its_question() {
     let mut messages = Vec::new();
@@ -310,38 +337,37 @@ fn every_answer_fits_its_question() {
             }
         }
     }
-    let fits = |question: &Message, reply: &Message| {
-        question.class() == reply.class()
-            && question.method().answers().contains(&reply.method().code())
-    };
-    let (mut pairs, mut questions) = (Vec::new(), Vec::new());
+    let rows = replies();
+    assert_eq!(rows.len(), 18);
+    let mut answers = vec![1];
     for question in &messages {
-        let code = question.method().code();
-        let mut answers: Vec<u8> = question.method().answers().into();
-        if !answers.is_empty() {
-            questions.push(code);
-        }
-        for reply in messages.iter().filter(|reply| fits(question, reply)) {
+        let method = question.method();
+        let start = match method {
+            Method::Request(Request { what, .. }) => match what {
+                Wanted::Body(_) => "15 запрос недостающего «тело»".into(),
+                Wanted::Prevotes(_) => "15 запрос недостающего «предголоса»".into(),
+            },
+            _ => format!("{} ", method.code()),
+        };
+        let row = rows.iter().find(|row| row.0.starts_with(&start));
+        let expected = row.map_or(&[][..], |row| &row.1);
+        assert_eq!(method.answers(), expected, "{start}");
+        for code in expected {
+            let reply = messages
+                .iter()
+                .find(|reply| (reply.class(), reply.method().code()) == (question.class(), *code))
+                .unwrap_or_else(|| panic!("нет образца ответа {code} на {start}"));
             let method = reply.method().clone();
             assert!(Message::new(question.class(), envelope(true), method).is_ok());
-            answers.retain(|code| *code != reply.method().code());
-            pairs.push((code, reply.method().code()));
         }
-        assert_eq!(answers, [], "нет образца ответа на {code}");
+        answers.extend(expected);
     }
-    for reply in &messages {
-        let code = reply.method().code();
-        let is_found = code == 1 || pairs.iter().any(|pair| pair.1 == code);
-        assert!(reply.envelope().reply_to.is_none() || is_found, "{code}");
+    for reply in messages
+        .iter()
+        .filter(|reply| reply.envelope().reply_to.is_some())
+    {
+        assert!(answers.contains(&reply.method().code()));
     }
-    questions.sort_unstable();
-    questions.dedup();
-    assert_eq!(
-        questions,
-        [
-            15, 30, 31, 32, 33, 34, 50, 51, 52, 70, 72, 74, 76, 78, 90, 92, 111
-        ]
-    );
 }
 
 fn envelope(reply_to: bool) -> Envelope {

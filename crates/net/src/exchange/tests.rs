@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::json::Json;
+use format::moves::{PartAnswer, PartRequest};
 use format::net::{Data, Relayed};
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -57,6 +58,24 @@ fn bulk(length: usize) -> Message {
     let data = Data::new(vec![7; length]).unwrap();
     let method = Method::Relayed(Relayed { relay: n(1), data });
     Message::new(K5, any(K5).envelope().clone(), method).unwrap()
+}
+
+/// По одному вопросу класса. В образцах сети вопроса К5 нет.
+fn question(class: Class) -> Message {
+    if class != K5 {
+        return any(class);
+    }
+    let method = Method::AskPart(PartRequest {
+        snapshot: [7; 32],
+        number: Num::new(0).unwrap(),
+    });
+    Message::new(K5, any(K5).envelope().clone(), method).unwrap()
+}
+
+/// Ответ К5 «нет такой части».
+fn no_part(number: u64) -> Message {
+    let envelope = reply("К5 перегрузка", number).envelope().clone();
+    Message::new(K5, envelope, Method::Part(PartAnswer::Absent(Nothing {}))).unwrap()
 }
 
 /// То же содержание ответом на вопрос `number`.
@@ -166,6 +185,15 @@ fn heights(messages: impl IntoIterator<Item = Message>) -> Vec<u64> {
 
 const OVERLOAD: u8 = 1;
 
+/// Очередь приёма К5: три сообщения, ровно 2 МиБ.
+fn full_of_bytes() -> End {
+    let extra = bulk(1).write().len() - 1;
+    let mut end = End::new();
+    end.fill(&bulk(1_000_000), 2);
+    end.fill(&bulk(BYTES - 2 * (1_000_000 + extra) - extra), 1);
+    end
+}
+
 /// N13 · а–ж и к–м. Отличия от примеров: вместо пары 2/2 стоит (1, 1), другой в P1 нет; длины взяты у образцов.
 /// N13 · н — строка 1, её держит открытие сеанса: `tests::nothing_goes_before_the_pair`.
 #[test]
@@ -197,6 +225,11 @@ fn n13_the_first_matching_row_gives_the_answer() {
     };
     let other = Message::new(K3, envelope, submit.method().clone()).unwrap();
     assert_eq!(End::new().give(&other), Err(Closed::OtherNetwork));
+    // Строка 3 раньше строки 4: неверен и номер.
+    let mut end = End::new();
+    end.fill(&status, 1);
+    let repeated = end.bytes(K3, &other.numbered(n(1)).write());
+    assert_eq!(repeated, Err(Closed::Form(Refusal::Order)));
 
     // д: строка 3.
     let mut bytes = submit.write();
@@ -218,12 +251,17 @@ fn n13_the_first_matching_row_gives_the_answer() {
         assert_eq!(end.replies(), [(OVERLOAD, 65)]);
     }
 
-    // к: строка 5. Таких больших К2 не бывает, те же числа проверены на К5.
-    let mut end = End::new();
-    end.fill(&bulk(MEBIBYTE * 3 / 2 / 10), 10);
-    assert_eq!(end.give(&bulk(600 * 1024)), Ok(()));
-    assert_eq!(end.received().len(), 10);
-    assert_eq!(end.replies(), [(OVERLOAD, 11)]);
+    // к: строка 5. Вопроса К2 в 600 КиБ не бывает. Числа примера проверены на очереди, а ответ — на К5,
+    // где те же байты занимают данные, а вопрос мал.
+    let mut line = Line::default();
+    for item in 0..10 {
+        assert!(line.put(item, MEBIBYTE * 3 / 2 / 10, |_| None));
+    }
+    assert!(!line.put(10, 600 * 1024, |_| None));
+    let mut end = full_of_bytes();
+    assert_eq!(end.give(&question(K5)), Ok(()));
+    assert_eq!(end.received().len(), 3);
+    assert_eq!(end.replies(), [(OVERLOAD, 4)]);
 
     // л и м: строка 3.
     let greeting = End::new().bytes(Class::Hello, &bytes_of("приветствие P1"));
@@ -248,10 +286,14 @@ fn n13_the_verdict_gets_the_reaction_of_the_class() {
     // з и о: первые два отброшены, третье за 5 минут закрывает сеанс. У К1 и К6 так же.
     for class in [K1, K2, K6] {
         let mut end = End::new();
-        for (seconds, expected) in [(0, Ok(())), (150, Ok(())), (300, Err(Closed::Wrong))] {
+        for (seconds, verdict, expected) in [
+            (0, wrong, Ok(true)),
+            (150, Verdict::OtherNetwork, Ok(true)),
+            (300, wrong, Err(Closed::Wrong)),
+        ] {
             let received = give(&mut end, &any(class));
             let now = now + Duration::from_secs(seconds);
-            assert_eq!(end.exchange.judge(&received, wrong, now), expected);
+            assert_eq!(end.exchange.judge(&received, verdict, now), expected);
         }
         assert_eq!(end.sent(), [], "{class:?}");
     }
@@ -273,12 +315,15 @@ fn n13_the_verdict_gets_the_reaction_of_the_class() {
         let mut end = End::new();
         for number in 1..=3 {
             let received = give(&mut end, &sample("К3 подача"));
-            assert_eq!(end.exchange.judge(&received, verdict, now), Ok(()));
+            assert_eq!(end.exchange.judge(&received, verdict, now), Ok(true));
             let sent = end.sent();
             assert_eq!(sent.len(), 1);
             assert_eq!(*sent[0].method(), Method::Reject(why));
             assert_eq!(sent[0].envelope().reply_to, Some(n(number)));
         }
+        // Отказы К3 в счёт нарушений не входят.
+        let received = give(&mut end, &any(K2));
+        assert_eq!(end.exchange.judge(&received, wrong, now), Ok(true));
     }
 
     // с.
@@ -286,7 +331,7 @@ fn n13_the_verdict_gets_the_reaction_of_the_class() {
     for _ in 0..3 {
         let received = give(&mut end, &any(K2));
         let verdict = Verdict::UnknownEpoch;
-        assert_eq!(end.exchange.judge(&received, verdict, now), Ok(()));
+        assert_eq!(end.exchange.judge(&received, verdict, now), Ok(true));
     }
     assert_eq!(end.sent(), []);
 }
@@ -301,14 +346,28 @@ fn a_wrong_reply_gets_no_reject() {
     let received = end.exchange.receive().unwrap();
     let now = Instant::now();
     let result = end.exchange.judge(&received, Verdict::NotPermitted, now);
-    assert_eq!((result, end.sent()), (Ok(()), vec![]));
+    assert_eq!((result, end.sent()), (Ok(true), vec![]));
+}
+
+/// Отказу не хватило места: вызывающий об этом знает.
+#[test]
+fn a_reject_without_a_place_is_reported() {
+    let mut end = End::new();
+    end.give(&any(K3)).unwrap();
+    let received = end.exchange.receive().unwrap();
+    for _ in 0..MESSAGES {
+        assert!(end.put(&any(K3)));
+    }
+    let now = Instant::now();
+    let result = end.exchange.judge(&received, Verdict::NotPermitted, now);
+    assert_eq!(result, Ok(false));
 }
 
 /// Считают нарушения за 10 минут, а не за всё время.
 #[test]
 fn old_violations_are_forgotten() {
     let start = Instant::now();
-    for (third, expected) in [(599, Err(Closed::Wrong)), (600, Ok(()))] {
+    for (third, expected) in [(599, Err(Closed::Wrong)), (600, Ok(true))] {
         let mut end = End::new();
         end.fill(&any(K2), 3);
         let received = end.received();
@@ -317,7 +376,7 @@ fn old_violations_are_forgotten() {
             end.exchange
                 .judge(&received[at], Verdict::NotPermitted, now)
         };
-        assert_eq!((judge(0, 0), judge(1, 300)), (Ok(()), Ok(())));
+        assert_eq!((judge(0, 0), judge(1, 300)), (Ok(true), Ok(true)));
         assert_eq!(judge(2, third), expected, "{third}");
     }
 }
@@ -462,6 +521,11 @@ fn every_class_gets_five_of_any_hundred_pieces() {
         }
     }
     assert_eq!(Turn::default().next(|_| false), None);
+
+    // Места К2–К6 не стоят подряд, и на стыке кругов тоже.
+    let mut turn = Turn::default();
+    let full: Vec<Class> = (0..40).map(|_| turn.next(|_| true).unwrap()).collect();
+    assert!(full.windows(2).all(|pair| pair.contains(&K1)));
 }
 
 /// То же на самих очередях: в отправке считают куски, в приёме — сообщения.
@@ -519,27 +583,39 @@ fn a_queue_ends_at_bytes_or_at_messages() {
     assert_eq!(sent[0].method().code(), OVERLOAD);
     assert_eq!(sent[0].envelope().reply_to, Some(n(41)));
 
-    let mut end = End::new();
-    end.fill(&bulk(1_000_000), 3);
-    assert_eq!(end.received().len(), 2);
-    assert_eq!(end.replies(), [(OVERLOAD, 3)]);
+    // Ровно 2 МиБ помещаются, ещё одно малое — нет.
+    let mut end = full_of_bytes();
+    assert_eq!(end.exchange.incoming[place(K5)].bytes, BYTES);
+    end.fill(&any(K5), 1);
+    assert_eq!(end.received().len(), 3);
 
     for class in CLASSES {
         let mut end = End::new();
         for _ in 0..MESSAGES {
             assert!(end.put(&any(class)));
         }
-        end.fill(&any(class), MESSAGES + 1);
+        end.sent();
+        end.fill(&question(class), MESSAGES + 1);
         assert_eq!(end.received().len(), MESSAGES, "{class:?}");
+        let is_answered = !matches!(class, K1 | K6);
+        let expected = is_answered.then_some((OVERLOAD, 65));
+        assert_eq!(end.replies(), Vec::from_iter(expected), "{class:?}");
+        for _ in 0..MESSAGES {
+            assert!(end.put(&any(class)));
+        }
         if class != K1 {
             assert!(!end.put(&any(class)), "{class:?}");
         }
     }
 
-    // Ровно 2 МиБ помещаются.
-    let mut line = Line::default();
-    assert!(line.put(1, BYTES, |_| None));
-    assert!(!line.put(2, 1, |_| None));
+    // Не поместился и ответ К5.
+    let mut end = End::new();
+    assert!(end.put(&bulk(1_000_000)) && end.put(&bulk(1_000_000)));
+    for number in 1..=62 {
+        assert!(end.put(&no_part(number)));
+    }
+    assert!(!end.put(&no_part(63)));
+    assert_eq!(end.sent()[0].envelope().reply_to, Some(n(63)));
 }
 
 /// Начатое сообщение держит место, пока не ушёл его последний кусок.
@@ -570,37 +646,59 @@ fn a_started_message_holds_its_place() {
 #[test]
 fn an_overload_has_one_place_of_its_own() {
     for class in [K2, K3, K4, K5] {
-        let name = format!("К{} перегрузка", class as u8);
-        // К5 вопросов из образцов сети нет: спросить можно только «перегрузкой» в ответ.
-        let question = any(class);
-        let mut end = End::new();
-        let is_asked = !question.method().answers().is_empty();
-        for _ in 0..2 {
-            assert!(end.put(&question));
+        let notice = |number| reply(&format!("К{} перегрузка", class as u8), number);
+        let question = question(class);
+        for is_first in [true, false] {
+            let mut end = End::new();
+            for mark in [71, 72] {
+                let asked = with(&question, mark, false);
+                assert_eq!(end.exchange.put(asked), Ok(true));
+            }
+            end.sent();
+            let fill = |end: &mut End| end.fill(&any(class), MESSAGES);
+            if !is_first {
+                fill(&mut end);
+            }
+            end.give(&notice(1)).unwrap();
+            end.give(&notice(2)).unwrap();
+            if is_first {
+                fill(&mut end);
+            }
+            let received = end.received();
+            assert_eq!(received.len(), MESSAGES + 1, "{class:?}");
+            assert_eq!(received[0].message.method().code(), OVERLOAD);
+            assert_eq!(received[0].mark, Some(71), "{class:?}");
+            assert_eq!(end.sent(), [], "{class:?}");
+            // Вторую отбросили, поэтому её вопрос ещё ждёт.
+            end.give(&notice(2)).unwrap();
+            assert_eq!(end.exchange.receive().unwrap().mark, Some(72));
         }
-        end.sent();
-        end.fill(&question, MESSAGES);
-        for number in [1, 2] {
-            end.give(&reply(&name, number)).unwrap();
-        }
-        let received = end.received();
-        let codes = received.iter().map(|got| got.message.method().code());
-        let notices = codes.filter(|code| *code == OVERLOAD).count();
-        assert_eq!(notices, usize::from(is_asked), "{class:?}");
-        assert_eq!(received.len(), MESSAGES + notices, "{class:?}");
-        assert_eq!(received[0].message.method().code() == OVERLOAD, is_asked);
-        assert_eq!(end.sent(), [], "{class:?}");
 
         // В отправке: первая раньше очереди, вторую отбросили. Её ставит и сам вызывающий.
         let mut end = End::new();
+        assert!(end.put(&notice(8)));
         for _ in 0..MESSAGES {
             assert!(end.put(&question));
         }
-        assert!(end.put(&reply(&name, 8)));
-        assert!(!end.put(&reply(&name, 9)));
+        assert!(!end.put(&notice(9)));
         let sent = end.sent();
         assert_eq!(sent.len(), MESSAGES + 1);
         assert_eq!(sent[0].envelope().reply_to, Some(n(8)), "{class:?}");
+    }
+
+    // На сообщение, которое ответа не ждёт, её не посылают.
+    for lonely in [
+        any(K5),
+        reply("К3 ответ записью", 1),
+        reply("К4 истории нет", 1),
+    ] {
+        let class = lonely.class();
+        let mut end = End::new();
+        assert!(end.put(&question(class)));
+        end.sent();
+        end.fill(&any(class), MESSAGES);
+        end.give(&lonely).unwrap();
+        assert_eq!(end.sent(), [], "{class:?}");
     }
 
     // Начатое сообщение она не обгоняет.
@@ -660,6 +758,28 @@ fn votes_that_are_still_needed_stay() {
     let got = heights(end.received().into_iter().map(|received| received.message));
     assert_eq!(got, [499; MESSAGES]);
 
+    // Решённая высота сама входит в решённые. Меньшая её не отменяет, большая — заменяет.
+    let mut end = End::new();
+    for (last, kept) in [(500, 501), (499, 501), (502, 503)] {
+        end.exchange.finalize(label("KA"), n(last));
+        end.fill(&vote("KA", 500), 1);
+        end.fill(&vote("KA", 501), 1);
+        end.fill(&vote("KA", 502), 1);
+        end.fill(&vote("KA", 503), MESSAGES - 3);
+        end.fill(&vote("KA", 600), 3);
+        let received = end.received().into_iter().map(|received| received.message);
+        assert_eq!(heights(received)[0], kept, "{last}");
+    }
+
+    // Сообщение решённой высоты нужного не вытесняет, а решённое — да.
+    let mut end = End::new();
+    end.exchange.finalize(label("KA"), n(500));
+    for height in 501..565 {
+        assert!(end.put(&vote("KA", height)));
+    }
+    assert!(!end.put(&vote("KA", 499)));
+    assert_eq!(heights(end.sent())[0], 501);
+
     // Готовность и нарушение высоты не имеют: решёнными не бывают.
     for name in ["К1 готовность", "К1 нарушение, голоса"] {
         assert_eq!(height(sample(name).method()), None);
@@ -675,7 +795,7 @@ fn votes_that_are_still_needed_stay() {
     ] {
         let message = sample(name);
         let found = height(message.method());
-        assert_eq!(found, Some((&label("KA"), n(60))), "{name}");
+        assert_eq!(found, Some((label("KA"), n(60))), "{name}");
     }
 }
 
@@ -730,6 +850,14 @@ fn numbers_follow_the_first_pieces() {
         assert_eq!(end.feed(&short[0]), Ok(()));
         assert_eq!(end.feed(&long[1]), expected, "{first} {second}");
     }
+    // Пока К5 не кончено, помнят соседей его места: К1 с номером 2 неверен, хотя после него принят номер 6.
+    let parts = cut(K5, long(5));
+    let mut end = End::new();
+    assert_eq!(end.feed(&parts[0]), Ok(()));
+    assert_eq!(end.bytes(K1, &short(2)), Ok(()));
+    assert_eq!(end.bytes(K1, &short(6)), Ok(()));
+    assert_eq!(end.feed(&parts[1]), wrong);
+
     let mut end = End::new();
     assert_eq!(end.bytes(K1, &short(7)), Ok(()));
     assert_eq!(end.bytes(K3, &any(K3).numbered(n(7)).write()), wrong);
