@@ -151,8 +151,8 @@ impl Played {
             let records = journals.next().unwrap().accepted().unwrap();
             let now = start.unwrap().recover(records.iter().cloned()).unwrap();
             match now.role() {
-                State::Participant(side) => side.balances,
-                State::Decider(_) => unreachable!("журнал участника"),
+                State::Participant(side) => side.balances(now.owner()),
+                State::Decider(_) | State::Committee(..) => unreachable!("журнал участника"),
             }
         })
     }

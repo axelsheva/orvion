@@ -5,7 +5,7 @@ integration_tests doc 0
 p0 src/bin/p0.rs 0
 p0 tests/p0.rs 19
 t02 tests/t02.rs 16
-ledger src/lib.rs 76
+ledger src/lib.rs 80
 ledger doc 0
 simulator src/lib.rs 225
 simulator doc 0
@@ -25,3 +25,5 @@ t07 src/bin/t07.rs 1
 net src/lib.rs 47
 net doc 0
 processes tests/processes.rs 2
+epoch src/lib.rs 26
+epoch doc 0

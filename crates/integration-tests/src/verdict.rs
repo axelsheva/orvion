@@ -420,8 +420,10 @@ impl<'a> Watch<'a> {
             .and_then(|ledger| ledger.recover(records.iter().cloned()))
             .map_err(|stop| Reason::Journal(medium::Error::Stop(stop)))?;
         match ledger.role() {
-            State::Participant(side) => Ok(side.balances),
-            State::Decider(_) => unreachable!("отказ добавляют только A и B"),
+            State::Participant(side) => Ok(side.balances(ledger.owner())),
+            State::Decider(_) | State::Committee(..) => {
+                unreachable!("отказ добавляют только A и B")
+            }
         }
     }
 

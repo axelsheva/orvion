@@ -277,6 +277,7 @@ pub(super) fn without_evidence() -> [&'static str; 2] {
         map: number(5),
         rules_v: Version::new(1).unwrap(),
         epoch: number(2),
+        homes: (),
     };
     let rows = [
         ("PREPARED от i, свидетельств i нет", Said::Prepared),

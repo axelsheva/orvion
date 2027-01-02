@@ -1,7 +1,7 @@
 //! Клетки таблицы решения и срок — из docs/d3/a10-ledger.md#decider и #deadline.
 //! AC-9: каждую предложенную переходом запись принимает `Ledger::accept`, это делает `apply`.
 
-use types::{Outcome, Reason};
+use types::{OpId, Outcome, Reason};
 
 use super::*;
 use crate::intake::tests::{

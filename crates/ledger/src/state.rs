@@ -8,8 +8,8 @@ mod tests;
 use std::collections::BTreeMap;
 
 use types::{
-    Action, Amount, AmountError, Answer, FormError, Height, Label, Number, OpId, Outcome, Reason,
-    RequestKey, Seq,
+    Action, Amount, AmountError, Answer, FormError, Height, Ids, IntentFields, Label, Marks,
+    Number, Outcome, Profile, Reason, RequestKey, Seq,
 };
 
 use crate::record::{
@@ -57,8 +57,8 @@ pub struct Reply {
 
 /// Сохранённый ответ D на ключ обращения и содержание, с которым сравнивают повтор.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Saved {
-    pub action: Action,
+pub struct Saved<I: Ids = Marks> {
+    pub action: Action<I>,
     pub reply: Reply,
 }
 
@@ -70,43 +70,56 @@ pub enum Phase {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Operation {
+pub struct Operation<I: Ids = Marks> {
     /// Нет только у ABORT без подготовки.
-    pub binding: Option<Binding>,
+    pub binding: Option<Binding<I>>,
     pub phase: Phase,
 }
 
 /// Состояние `replay_key`. Свободного ключа в таблице нет.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Key {
-    Busy(OpId),
-    Spent(OpId),
+pub enum Key<I: Ids = Marks> {
+    Busy(I::Op),
+    Spent(I::Op),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Participant {
+/// Одно право участника.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Account {
+    pub balances: Balances,
     /// docs/d3/a10-ledger.md#no-credit. За прогон не меняется.
     pub accepts_credit: bool,
-    pub balances: Balances,
-    /// Ключ — право-отправитель и `replay_key`.
-    pub keys: BTreeMap<(Label, Label), Key>,
-    pub operations: BTreeMap<OpId, Operation>,
+    /// Право есть в состоянии: оно из опыта или получило зачисление.
+    /// Подготовка и отказ права не создают: docs/adr/0009-ledger-identity.md#committee.
+    pub exists: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Decider {
-    pub height: Height,
-    pub bindings: BTreeMap<OpId, Binding>,
-    /// Ключ — X и участник. Значение — ответ и высота принятия.
-    pub evidence: BTreeMap<(OpId, Label), (Verdict, Height)>,
-    /// Основание итога и высота решения.
-    pub results: BTreeMap<OpId, (Basis, Height)>,
-    // shortcut: поиск перебором, у `RequestKey` нет порядка. Заменить, когда обращений станут тысячи.
-    requests: Vec<(RequestKey, Saved)>,
+pub struct Participant<I: Ids = Marks> {
+    /// Ноль профиля этого журнала.
+    zero: Amount,
+    // shortcut: карта не меняется. Смену карты исполнит задача, которая переносит диапазоны.
+    homes: I::Homes,
+    pub accounts: BTreeMap<I::Right, Account>,
+    /// Ключ — право-отправитель и `replay_key`.
+    pub keys: BTreeMap<(I::Right, I::ReplayKey), Key<I>>,
+    pub operations: BTreeMap<I::Op, Operation<I>>,
 }
 
-impl Decider {
-    pub fn saved(&self, key: &RequestKey) -> Option<&Saved> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Decider<I: Ids = Marks> {
+    pub height: Height,
+    pub bindings: BTreeMap<I::Op, Binding<I>>,
+    /// Ключ — X и комитет участника. Значение — ответ и высота принятия.
+    pub evidence: BTreeMap<(I::Op, Label), (Verdict, Height)>,
+    /// Основание итога и высота решения.
+    pub results: BTreeMap<I::Op, (Basis, Height)>,
+    // shortcut: поиск перебором, у `RequestKey` нет порядка. Заменить, когда обращений станут тысячи.
+    requests: Vec<(RequestKey<I>, Saved<I>)>,
+}
+
+impl<I: Ids> Decider<I> {
+    pub fn saved(&self, key: &RequestKey<I>) -> Option<&Saved<I>> {
         self.requests
             .iter()
             .find(|(k, _)| k == key)
@@ -115,59 +128,152 @@ impl Decider {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Role {
+pub enum Role<I: Ids = Marks> {
     /// A или B.
-    Participant(Participant),
+    Participant(Participant<I>),
     /// D.
-    Decider(Decider),
+    Decider(Decider<I>),
+    /// Комитет P1: права участника и роль D в одном журнале.
+    Committee(Participant<I>, Decider<I>),
 }
 
-/// Одна роль: владелец, позиция принятого префикса и состояние из него.
+/// Один журнал: владелец, позиция принятого префикса и состояние из него.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Ledger {
+pub struct Ledger<I: Ids = Marks> {
     owner: Label,
     position: Number,
-    role: Role,
+    role: Role<I>,
 }
 
 impl Ledger {
-    /// Начальное состояние участника: все остатки, кроме свободного, равны нулю.
+    /// Начальное состояние участника P0: одно право, равное метке владельца.
     pub fn participant(owner: Label, free: Amount, accepts_credit: bool) -> Result<Self, Stop> {
-        let zero = Amount::new(free.profile(), 0)?;
-        let balances = Balances {
-            free,
+        let rights = [(owner.clone(), free, accepts_credit)];
+        let participant = Participant::start(&owner, (), free.profile(), rights)?;
+        let position = Number::new(0)?;
+        Ok(Self {
+            owner,
+            position,
+            role: Role::Participant(participant),
+        })
+    }
+
+    /// Начальное состояние D из P0.
+    pub fn decider(owner: Label, height: Height) -> Result<Self, Stop> {
+        let position = Number::new(0)?;
+        Ok(Self {
+            owner,
+            position,
+            role: Role::Decider(Decider::start(height)),
+        })
+    }
+}
+
+impl<I: Ids> Participant<I> {
+    /// Начальные права: свободный остаток и отметка о зачислениях. Остальные остатки нулевые.
+    fn start(
+        owner: &Label,
+        homes: I::Homes,
+        profile: Profile,
+        rights: impl IntoIterator<Item = (I::Right, Amount, bool)>,
+    ) -> Result<Self, Stop> {
+        let mut participant = Self {
+            zero: Amount::new(profile, 0)?,
+            homes,
+            accounts: BTreeMap::new(),
+            keys: BTreeMap::new(),
+            operations: BTreeMap::new(),
+        };
+        for (right, free, accepts_credit) in rights {
+            if free.profile() != profile {
+                return Err(AmountError::Profile.into());
+            }
+            if I::home(&participant.homes, &right) != *owner {
+                return Err(Stop::Contradiction);
+            }
+            let account = Account {
+                balances: Balances {
+                    free,
+                    ..participant.balances(&right)
+                },
+                accepts_credit,
+                exists: true,
+            };
+            once(&mut participant.accounts, right, account)?;
+        }
+        Ok(participant)
+    }
+
+    /// Право этого журнала в X: отправителя или получателя, чей комитет по карте — `me`.
+    pub(crate) fn own<'a>(&self, me: &Label, intent: &'a IntentFields<I>) -> Option<&'a I::Right> {
+        [&intent.source, &intent.recipient]
+            .into_iter()
+            .find(|right| I::home(&self.homes, right) == *me)
+    }
+
+    /// Остатки права. У права без записей все нулевые.
+    pub fn balances(&self, right: &I::Right) -> Balances {
+        self.accounts
+            .get(right)
+            .map_or_else(|| self.zeros(), |account| account.balances)
+    }
+
+    fn zeros(&self) -> Balances {
+        let zero = self.zero;
+        Balances {
+            free: zero,
             reserved: zero,
             pending_credit: zero,
             accrued_fee: zero,
             burned: zero,
-        };
-        let participant = Participant {
-            accepts_credit,
-            balances,
-            keys: BTreeMap::new(),
-            operations: BTreeMap::new(),
-        };
-        Self::start(owner, Role::Participant(participant))
+        }
     }
 
-    /// Начальное состояние D.
-    pub fn decider(owner: Label, height: Height) -> Result<Self, Stop> {
-        let decider = Decider {
+    pub fn accepts_credit(&self, right: &I::Right) -> bool {
+        self.accounts
+            .get(right)
+            .is_none_or(|account| account.accepts_credit)
+    }
+
+    /// Запись о праве. Новая несёт только ожидаемое зачисление: самого права ещё нет.
+    fn account(&mut self, right: &I::Right) -> &mut Account {
+        let balances = self.balances(right);
+        self.accounts.entry(right.clone()).or_insert(Account {
+            balances,
+            accepts_credit: true,
+            exists: false,
+        })
+    }
+}
+
+impl<I: Ids> Decider<I> {
+    fn start(height: Height) -> Self {
+        Self {
             height,
             bindings: BTreeMap::new(),
             evidence: BTreeMap::new(),
             results: BTreeMap::new(),
             requests: Vec::new(),
-        };
-        Self::start(owner, Role::Decider(decider))
+        }
     }
+}
 
-    fn start(owner: Label, role: Role) -> Result<Self, Stop> {
-        let position = Number::new(0)?;
+impl<I: Ids> Ledger<I> {
+    /// Начальное состояние комитета: позиция принятого префикса, высота D, карта и его права.
+    /// Право чужого комитета — противоречие.
+    pub fn committee(
+        owner: Label,
+        position: Number,
+        height: Height,
+        profile: Profile,
+        homes: I::Homes,
+        rights: impl IntoIterator<Item = (I::Right, Amount, bool)>,
+    ) -> Result<Self, Stop> {
+        let participant = Participant::start(&owner, homes, profile, rights)?;
         Ok(Self {
             owner,
             position,
-            role,
+            role: Role::Committee(participant, Decider::start(height)),
         })
     }
 
@@ -180,12 +286,20 @@ impl Ledger {
         self.position
     }
 
-    pub fn role(&self) -> &Role {
+    pub fn role(&self) -> &Role<I> {
         &self.role
     }
 
+    /// Права участника, если этот журнал их ведёт.
+    pub(crate) fn rights(&self) -> Result<&Participant<I>, Stop> {
+        match &self.role {
+            Role::Participant(participant) | Role::Committee(participant, _) => Ok(participant),
+            Role::Decider(_) => Err(Stop::Role),
+        }
+    }
+
     /// Запись со следующим номером. Состояние и ответ даёт только [`Self::accept`].
-    pub fn propose(&self, content: Content) -> Result<Record, Stop> {
+    pub fn propose(&self, content: Content<I>) -> Result<Record<I>, Stop> {
         Ok(Record {
             owner: self.owner.clone(),
             seq: self.next()?,
@@ -199,14 +313,14 @@ impl Ledger {
     }
 
     /// Свёртка принятого префикса поверх этого состояния.
-    pub fn recover(self, prefix: impl IntoIterator<Item = Record>) -> Result<Self, Stop> {
+    pub fn recover(self, prefix: impl IntoIterator<Item = Record<I>>) -> Result<Self, Stop> {
         prefix
             .into_iter()
             .try_fold(self, |ledger, record| Ok(ledger.accept(record)?.0))
     }
 
     /// Один принятый переход. `self` забирается: после остановки прежнего состояния тоже нет.
-    pub fn accept(mut self, record: Record) -> Result<(Self, Option<Reply>), Stop> {
+    pub fn accept(mut self, record: Record<I>) -> Result<(Self, Option<Reply>), Stop> {
         if record.owner != self.owner {
             return Err(Stop::Owner);
         }
@@ -217,8 +331,15 @@ impl Ledger {
             return Err(Stop::Prev);
         }
         let reply = match &mut self.role {
-            Role::Participant(participant) => participant.apply(record.content)?,
+            Role::Participant(participant) => participant.apply(&self.owner, record.content)?,
             Role::Decider(decider) => decider.apply(record.content)?,
+            // Позиция общая, а часть состояния выбирает вид записи.
+            Role::Committee(participant, decider) => match record.content {
+                content @ (Content::Prepare { .. }
+                | Content::Refuse { .. }
+                | Content::Apply { .. }) => participant.apply(&self.owner, content)?,
+                content => decider.apply(content)?,
+            },
         };
         self.position = record.seq.number();
         Ok((self, reply))
@@ -237,8 +358,8 @@ fn answer(answer: Answer) -> Reply {
     Reply { answer, read: None }
 }
 
-impl Participant {
-    fn apply(&mut self, content: Content) -> Result<Option<Reply>, Stop> {
+impl<I: Ids> Participant<I> {
+    fn apply(&mut self, me: &Label, content: Content<I>) -> Result<Option<Reply>, Stop> {
         match content {
             Content::Prepare { binding, hold } => {
                 let amount = binding.intent.fields().amount;
@@ -249,7 +370,16 @@ impl Participant {
                 if hold != due {
                     return Err(Stop::Contradiction);
                 }
-                let balances = &mut self.balances;
+                let intent = binding.intent.fields();
+                let right = match hold {
+                    Hold::Reserve(_) => &intent.source,
+                    Hold::Credit(_) => &intent.recipient,
+                }
+                .clone();
+                if I::home(&self.homes, &right) != *me {
+                    return Err(Stop::Contradiction);
+                }
+                let mut balances = self.balances(&right);
                 match hold {
                     Hold::Reserve(amount) => {
                         balances.free = balances.free.checked_sub(amount)?;
@@ -261,6 +391,7 @@ impl Participant {
                         balances.pending_credit = balances.pending_credit.checked_add(amount)?;
                     }
                 }
+                self.account(&right).balances = balances;
                 self.record(binding, Phase::Prepared(hold))?;
                 Ok(Some(answer(Answer::Prepared)))
             }
@@ -269,7 +400,8 @@ impl Participant {
                 reason,
                 balances,
             } => {
-                if balances != self.balances {
+                let right = self.own(me, binding.intent.fields());
+                if balances != self.balances(right.ok_or(Stop::Contradiction)?) {
                     return Err(Stop::Contradiction);
                 }
                 self.record(binding, Phase::Refused(reason))?;
@@ -290,7 +422,7 @@ impl Participant {
     }
 
     /// Первая запись участника по X: подготовка или отказ.
-    fn record(&mut self, binding: Binding, phase: Phase) -> Result<(), Stop> {
+    fn record(&mut self, binding: Binding<I>, phase: Phase) -> Result<(), Stop> {
         let op_id = binding.op_id.clone();
         let operation = Operation {
             binding: Some(binding),
@@ -299,12 +431,26 @@ impl Participant {
         once(&mut self.operations, op_id, operation)
     }
 
-    fn post(&mut self, op_id: OpId, posting: Posting) -> Result<(), Stop> {
+    fn post(&mut self, op_id: I::Op, posting: Posting) -> Result<(), Stop> {
         let operation = self.operations.get(&op_id);
         let binding = operation.and_then(|o| o.binding.clone());
-        let balances = &mut self.balances;
+        let phase = operation.map(|o| o.phase.clone());
+        // Право этой стороны X: списание и возврат — у отправителя, зачисление и отмена — у получателя.
+        let right = binding.as_ref().map(|binding| {
+            let intent = binding.intent.fields();
+            match posting {
+                Posting::Debit { .. } | Posting::Return(_) => intent.source.clone(),
+                Posting::Credit(_) | Posting::Cancel(_) | Posting::Nothing => {
+                    intent.recipient.clone()
+                }
+            }
+        });
+        // Без привязки права нет, и подходит только `Nothing`: эти нули никуда не пишут.
+        let mut balances = right
+            .as_ref()
+            .map_or_else(|| self.zeros(), |right| self.balances(right));
         // Проводка обязана снимать ровно то, что связала эта X, иначе она взяла бы чужой резерв.
-        match (posting, operation.map(|o| &o.phase)) {
+        match (posting, phase.as_ref()) {
             (
                 Posting::Debit {
                     released,
@@ -346,6 +492,11 @@ impl Participant {
             (Posting::Nothing, None | Some(Phase::Refused(_))) => {}
             _ => return Err(Stop::Contradiction),
         }
+        if let Some(right) = right.filter(|_| posting != Posting::Nothing) {
+            let account = self.account(&right);
+            account.balances = balances;
+            account.exists |= matches!(posting, Posting::Credit(_));
+        }
         let phase = Phase::Applied(posting.outcome());
         self.operations.insert(op_id, Operation { binding, phase });
         Ok(())
@@ -353,13 +504,13 @@ impl Participant {
 }
 
 /// Область `replay_key` — право-отправитель из намерения.
-fn replay_key(binding: &Binding) -> (Label, Label) {
+fn replay_key<I: Ids>(binding: &Binding<I>) -> (I::Right, I::ReplayKey) {
     let intent = binding.intent.fields();
     (intent.source.clone(), intent.replay_key.clone())
 }
 
-impl Decider {
-    fn apply(&mut self, content: Content) -> Result<Option<Reply>, Stop> {
+impl<I: Ids> Decider<I> {
+    fn apply(&mut self, content: Content<I>) -> Result<Option<Reply>, Stop> {
         match content {
             Content::Bind { key, binding } => {
                 let action = Action::Submit(binding.intent.clone());
@@ -434,8 +585,8 @@ impl Decider {
 
     fn save(
         &mut self,
-        key: RequestKey,
-        action: Action,
+        key: RequestKey<I>,
+        action: Action<I>,
         reply: Reply,
     ) -> Result<Option<Reply>, Stop> {
         if self.saved(&key).is_some() {

@@ -2,6 +2,7 @@
 //! Неверное значение создать нельзя: конструктор возвращает [`FormError`] и ничего не исправляет.
 
 mod code;
+mod ids;
 mod line;
 mod request;
 mod value;
@@ -9,6 +10,7 @@ mod value;
 pub use code::{
     Answer, Code, EvidenceClass, Kind, Mode, Outcome, Prepared, Priority, Reason, RecordKind,
 };
+pub use ids::{Ids, Marks};
 pub use line::{Certificate, Decision, Evidence, JournalLine};
 pub use request::{Action, Intent, IntentFields, Method, Request, RequestKey};
 pub use value::{

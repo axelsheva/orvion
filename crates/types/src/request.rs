@@ -1,19 +1,20 @@
 //! Намерение: docs/d2/records.md#intent. Запрос и нормализованное действие: docs/d2/records.md#normal.
 
 use crate::code::{Kind, Mode, Priority};
-use crate::value::{Amount, Expiry, FormError, Label, Number, OpId, Version};
+use crate::ids::{Ids, Marks};
+use crate::value::{Amount, Expiry, FormError, Label, Number, Version};
 
 /// Двенадцать полей намерения в порядке документа, до проверки.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct IntentFields {
+pub struct IntentFields<I: Ids = Marks> {
     pub chain_id: Label,
     pub intent_v: Version,
     pub kind: Kind,
-    pub source: Label,
-    pub recipient: Label,
+    pub source: I::Right,
+    pub recipient: I::Right,
     pub amount: Amount,
     pub expiry: Expiry,
-    pub replay_key: Label,
+    pub replay_key: I::ReplayKey,
     pub fee_limit: Amount,
     pub priority: Priority,
     pub mode: Mode,
@@ -24,10 +25,10 @@ pub struct IntentFields {
 ///
 /// Равные `source` и `recipient` и предел m + `fee_limit` проверяет приём в `ledger`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct Intent(IntentFields);
+pub struct Intent<I: Ids = Marks>(IntentFields<I>);
 
-impl Intent {
-    pub fn new(fields: IntentFields) -> Result<Self, FormError> {
+impl<I: Ids> Intent<I> {
+    pub fn new(fields: IntentFields<I>) -> Result<Self, FormError> {
         if fields.amount.units() == 0 {
             return Err(FormError::Zero);
         }
@@ -37,16 +38,16 @@ impl Intent {
         Ok(Self(fields))
     }
 
-    pub fn fields(&self) -> &IntentFields {
+    pub fn fields(&self) -> &IntentFields<I> {
         &self.0
     }
 }
 
 /// Нормализованное действие: только его сравнивают при повторе ключа запроса.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub enum Action {
-    Submit(Intent),
-    Status { op_id: OpId, expiry: Expiry },
+pub enum Action<I: Ids = Marks> {
+    Submit(Intent<I>),
+    Status { op_id: I::Op, expiry: Expiry },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -57,32 +58,32 @@ pub enum Method {
 
 /// Идентичность запроса: docs/d3/a10-ledger.md#ids.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct RequestKey {
+pub struct RequestKey<I: Ids = Marks> {
     pub chain_id: Label,
-    pub authority: Label,
+    pub authority: I::Right,
     pub method: Method,
-    pub request_id: Label,
+    pub request_id: I::RequestId,
 }
 
 /// Запрос клиента к D. Сравнения целиком нет: сравнивают `key` и `action`.
 #[derive(Clone, Debug)]
-pub struct Request {
-    key: RequestKey,
-    op_id: OpId,
-    action: Action,
-    authorization: Option<Label>,
+pub struct Request<I: Ids = Marks> {
+    key: RequestKey<I>,
+    op_id: I::Op,
+    action: Action<I>,
+    authorization: Option<I::Right>,
     route_map: Number,
 }
 
-impl Request {
+impl<I: Ids> Request<I> {
     /// Подача X. `authorization` отсутствует, когда разрешения нет: это отказ разрешения, а не формы.
     pub fn submit(
         chain_id: Label,
-        authority: Label,
-        request_id: Label,
-        op_id: OpId,
-        intent: Intent,
-        authorization: Option<Label>,
+        authority: I::Right,
+        request_id: I::RequestId,
+        op_id: I::Op,
+        intent: Intent<I>,
+        authorization: Option<I::Right>,
         route_map: Number,
     ) -> Result<Self, FormError> {
         if intent.fields().chain_id != chain_id {
@@ -106,11 +107,11 @@ impl Request {
     /// Вопрос о статусе X. Срок нужен D, чтобы узнать старую X.
     pub fn status(
         chain_id: Label,
-        authority: Label,
-        request_id: Label,
-        op_id: OpId,
+        authority: I::Right,
+        request_id: I::RequestId,
+        op_id: I::Op,
         expiry: Expiry,
-        authorization: Option<Label>,
+        authorization: Option<I::Right>,
         route_map: Number,
     ) -> Self {
         let key = RequestKey {
@@ -132,19 +133,19 @@ impl Request {
         }
     }
 
-    pub fn key(&self) -> &RequestKey {
+    pub fn key(&self) -> &RequestKey<I> {
         &self.key
     }
 
-    pub fn op_id(&self) -> &OpId {
+    pub fn op_id(&self) -> &I::Op {
         &self.op_id
     }
 
-    pub fn action(&self) -> &Action {
+    pub fn action(&self) -> &Action<I> {
         &self.action
     }
 
-    pub fn authorization(&self) -> Option<&Label> {
+    pub fn authorization(&self) -> Option<&I::Right> {
         self.authorization.as_ref()
     }
 
@@ -156,7 +157,7 @@ impl Request {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::value::{Height, Profile};
+    use crate::value::{Height, OpId, Profile};
 
     fn label(text: &str) -> Label {
         Label::new(text).unwrap()

@@ -1,6 +1,6 @@
 //! Ожидаемые числа и позиции — из docs/d2/recovery.md#cuts и docs/d3/a10-ledger.md, а не из свёртки.
 
-use types::{Intent, IntentFields, Kind, List, Method, Mode, Priority, Profile, Version};
+use types::{Intent, IntentFields, Kind, List, Method, Mode, OpId, Priority, Profile, Version};
 
 use super::*;
 use Content as C;
@@ -128,14 +128,14 @@ fn step(ledger: Ledger, content: Content) -> (Ledger, Option<Reply>) {
 fn participant(ledger: &Ledger) -> &Participant {
     match ledger.role() {
         Role::Participant(p) => p,
-        Role::Decider(_) => panic!("ожидался участник"),
+        Role::Decider(_) | Role::Committee(..) => panic!("ожидался участник"),
     }
 }
 
 fn decider(ledger: &Ledger) -> &Decider {
     match ledger.role() {
         Role::Decider(d) => d,
-        Role::Participant(_) => panic!("ожидался D"),
+        Role::Participant(_) | Role::Committee(..) => panic!("ожидался D"),
     }
 }
 
@@ -379,7 +379,7 @@ fn ac1_prepare_binds_money_at_the_sender_only() {
     let (a, reply) = step(a(), reserve());
     assert_eq!(reply, Some(saved(Answer::Prepared, None)));
     let at_a = participant(&a);
-    assert_eq!(at_a.balances, balances(75, 25, 0, 0, 0));
+    assert_eq!(at_a.balances(a.owner()), balances(75, 25, 0, 0, 0));
     assert_eq!(
         at_a.keys.get(&(label("A"), label("K1"))),
         Some(&Key::Busy(x()))
@@ -390,7 +390,7 @@ fn ac1_prepare_binds_money_at_the_sender_only() {
 
     let (b, _) = step(b(), credit());
     let at_b = participant(&b);
-    assert_eq!(at_b.balances, balances(7, 0, 25, 0, 0));
+    assert_eq!(at_b.balances(b.owner()), balances(7, 0, 25, 0, 0));
     assert!(at_b.keys.is_empty());
 }
 
@@ -399,7 +399,7 @@ fn ac1_refuse_keeps_the_reason_and_the_balances() {
     let (b, reply) = step(b(), refuse());
     assert_eq!(reply, Some(saved(Answer::Refused(Reason::Recipient), None)));
     let at_b = participant(&b);
-    assert_eq!(at_b.balances, balances(7, 0, 0, 0, 0));
+    assert_eq!(at_b.balances(b.owner()), balances(7, 0, 0, 0, 0));
     assert_eq!(
         at_b.operations[&x()].phase,
         Phase::Refused(Reason::Recipient)
@@ -411,7 +411,10 @@ fn ac1_apply_posts_and_closes_the_operation() {
     let (a, reply) = step(after(a(), vec![reserve()]), debit());
     let answer = Answer::Applied(Outcome::Commit);
     assert_eq!(reply, Some(saved(answer, None)));
-    assert_eq!(participant(&a).balances, balances(75, 0, 0, 0, 0));
+    assert_eq!(
+        participant(&a).balances(a.owner()),
+        balances(75, 0, 0, 0, 0)
+    );
     assert_eq!(
         participant(&a).operations[&x()].phase,
         Phase::Applied(Outcome::Commit)
@@ -420,7 +423,7 @@ fn ac1_apply_posts_and_closes_the_operation() {
     // ABORT без подготовки записывают без проводки: он запрещает позднюю подготовку.
     let (b, reply) = step(b(), apply(Posting::Nothing));
     assert_eq!(reply, Some(saved(Answer::Applied(Outcome::Abort), None)));
-    assert_eq!(participant(&b).balances, balances(7, 0, 0, 0, 0));
+    assert_eq!(participant(&b).balances(b.owner()), balances(7, 0, 0, 0, 0));
     assert_eq!(
         participant(&b).operations[&x()].phase,
         Phase::Applied(Outcome::Abort)
@@ -513,12 +516,12 @@ fn ac2_balances_of_every_cut() {
                 ledger
             });
             assert_eq!(
-                participant(&a).balances,
+                participant(&a).balances(a.owner()),
                 balances(a_free, a_reserved, 0, 0, 0),
                 "A, {row}"
             );
             assert_eq!(
-                participant(&b).balances,
+                participant(&b).balances(b.owner()),
                 balances(b_free, 0, b_pending, 0, 0),
                 "B, {row}"
             );
@@ -546,7 +549,10 @@ fn ac3_no_state_and_no_answer_before_acceptance() {
 
     let start = a();
     start.propose(reserve()).unwrap();
-    assert_eq!(participant(&start).balances, balances(100, 0, 0, 0, 0));
+    assert_eq!(
+        participant(&start).balances(start.owner()),
+        balances(100, 0, 0, 0, 0)
+    );
 }
 
 /// AC-4: запись стоит внутри префикса, после неё идут ещё записи.
@@ -664,8 +670,14 @@ fn ac6_transfer_from_b_to_a_with_a_fee() {
 
     let (sender, _) = step(sender, prepare(Hold::Reserve(m3(2514))));
     let (recipient, _) = step(recipient, prepare(Hold::Credit(m3(2500))));
-    assert_eq!(participant(&sender).balances, expect(7486, 2514, 0, 0, 0));
-    assert_eq!(participant(&recipient).balances, expect(700, 0, 2500, 0, 0));
+    assert_eq!(
+        participant(&sender).balances(sender.owner()),
+        expect(7486, 2514, 0, 0, 0)
+    );
+    assert_eq!(
+        participant(&recipient).balances(recipient.owner()),
+        expect(700, 0, 2500, 0, 0)
+    );
     assert_eq!(
         participant(&sender).keys.get(&(label("B"), label("K1"))),
         Some(&Key::Busy(x()))
@@ -685,8 +697,14 @@ fn ac6_transfer_from_b_to_a_with_a_fee() {
     }
     let (sender, _) = step(sender, debit(9, 5));
     let (recipient, _) = step(recipient, apply(Posting::Credit(m3(2500))));
-    assert_eq!(participant(&sender).balances, expect(7486, 0, 0, 9, 5));
-    assert_eq!(participant(&recipient).balances, expect(3200, 0, 0, 0, 0));
+    assert_eq!(
+        participant(&sender).balances(sender.owner()),
+        expect(7486, 0, 0, 9, 5)
+    );
+    assert_eq!(
+        participant(&recipient).balances(recipient.owner()),
+        expect(3200, 0, 0, 0, 0)
+    );
 }
 
 /// AC-7: после D6 сохранённые ответы на S и S2 не меняются.
