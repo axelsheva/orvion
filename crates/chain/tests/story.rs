@@ -768,6 +768,139 @@ fn a_foreign_record_needs_its_certificate() {
     }
 }
 
+/// Виды записей блока по порядку.
+fn names(checked: &Checked) -> Vec<String> {
+    let records = checked.block().body.records.as_slice().iter();
+    let name = |content: String| content.split('(').next().unwrap().to_owned();
+    records
+        .map(|record| name(format!("{:?}", record.content)))
+        .collect()
+}
+
+/// Перевод первого клиента KA клиенту KB.
+fn plain(story: &Story, amount: u64, expiry: u64, replay: u64) -> (u8, Intent) {
+    let who =
+        |home| (NEW..SENDERS).find(|who| story.home(&story.rights[usize::from(*who)]) == home);
+    let (client, recipient) = (who("KA").unwrap(), who("KB").unwrap());
+    let mut replay_key = [0; 16];
+    replay_key[8..].copy_from_slice(&replay.to_be_bytes());
+    let intent = Intent {
+        chain_id: label("TESTNET"),
+        intent_v: Version,
+        kind: Kind::Transfer,
+        source: story.rights[usize::from(client)],
+        recipient: story.rights[usize::from(recipient)],
+        amount: n(amount),
+        expiry: n(expiry),
+        replay_key,
+        fee_limit: n(0),
+        priority: Priority::Standard,
+        mode: Mode::Model,
+        protection_v: Version,
+    };
+    (client, intent)
+}
+
+/// Порядок записей: высота, итоги по сроку по возрастанию X и не больше 256, затем входы.
+/// Сборка и проверка идут одним кодом, поэтому ответ здесь записан отдельно.
+#[test]
+fn deadlines_come_before_entries() {
+    const ALL: u64 = 257;
+    let mut story = Story::new(1);
+    let mut ask = |expiry, replay| {
+        let (client, intent) = plain(&story, 1, expiry, replay);
+        let request = story.request(client, Method::Submit, intent.source);
+        let op_id = write(&proof::op_id(&story.genesis_id, &intent));
+        (op_id, story.submit(client, &intent, &request))
+    };
+    let (mut ids, mut waiting): (Vec<_>, Vec<_>) = (0..ALL).map(|replay| ask(5, replay)).unzip();
+    let (late, last) = (ask(20, ALL).1, ask(20, ALL + 1).1);
+    ids.sort();
+    let mut state = story.states["KA"].clone();
+    let mut step = |candidates: &[Candidate]| {
+        let built = build(&state, START + state.height() + 1, candidates);
+        state = built.checked.state().clone();
+        built
+    };
+    for _ in 1..=4 {
+        let built = step(&waiting);
+        assert!(built.left.values().all(Option::is_none));
+        waiting = built.left.keys().map(|at| waiting[*at].clone()).collect();
+    }
+    assert!(waiting.is_empty());
+    let entry = ["Bind", "Prepare", "Evidence"];
+    // Срок 5: на высоте 5 он ещё не прошёл.
+    let fifth = step(&[late]).checked;
+    assert_eq!(names(&fifth), [&["Height"][..], &entry].concat());
+    let sixth = step(&[last]).checked;
+    let ended = ["Outcome", "Apply"].repeat(256);
+    assert_eq!(names(&sixth), [&["Height"][..], &ended, &entry].concat());
+    let seventh = step(&[]).checked;
+    assert_eq!(names(&seventh), ["Height", "Outcome", "Apply"]);
+    let records = [&sixth, &seventh].map(|one| one.block().body.records.as_slice().to_vec());
+    let found: Vec<_> = records
+        .concat()
+        .iter()
+        .filter_map(|record| match &record.content {
+            Content::Outcome(result) => Some(write(&result.op_id)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(found, ids);
+}
+
+/// Привязка и ABORT одной X в одном блоке: записей у привязки нет, у итога одна, в любом порядке.
+#[test]
+fn a_binding_beside_its_abort_is_silent() {
+    let mut story = Story::new(1);
+    let (client, intent) = plain(&story, 5_000, 9, 0);
+    let request = story.request(client, Method::Submit, intent.source);
+    let submit = story.submit(client, &intent, &request);
+    story.sent.push((client, intent, request));
+    let built = build(&story.states["KA"], START + 1, &[submit]).checked;
+    let all = ["Height", "Bind", "Refuse", "Evidence", "Outcome", "Apply"];
+    assert_eq!(names(&built), all);
+    story.send("KA", &built);
+    let mut waiting = story.waiting.remove("KB").unwrap();
+    assert_eq!(waiting.len(), 2);
+    for _ in 0..2 {
+        waiting.reverse();
+        let both = waiting.iter().cloned().map(Box::new);
+        let both: Vec<_> = both.map(Candidate::Confirm).collect();
+        let built = build(&story.states["KB"], START + 2, &both);
+        assert!(built.left.is_empty(), "{:?}", built.left);
+        assert_eq!(names(&built.checked), ["Height", "Apply"]);
+    }
+}
+
+/// Рядом с COMMIT привязка даёт подготовку: молчит она только рядом с ABORT.
+#[test]
+fn a_binding_beside_its_commit_speaks() {
+    let mut story = Story::new(1);
+    let fresh = story.states["KB"].clone();
+    let (client, intent) = plain(&story, 1, 9, 0);
+    let request = story.request(client, Method::Submit, intent.source);
+    let mut candidates = vec![story.submit(client, &intent, &request)];
+    story.sent.push((client, intent, request));
+    let mut both = Vec::new();
+    for committee in ["KA", "KB", "KA"] {
+        story.time += 1;
+        let built = build(&story.states[committee], story.time, &candidates).checked;
+        story.send(committee, &built);
+        story.states.insert(committee, built.state().clone());
+        let to = if committee == "KA" { "KB" } else { "KA" };
+        let sent = story.waiting.remove(to).unwrap().into_iter();
+        candidates = sent.map(Box::new).map(Candidate::Confirm).collect();
+        assert_eq!(candidates.len(), 1);
+        if to == "KB" {
+            both.append(&mut candidates.clone());
+        }
+    }
+    let built = build(&fresh, story.time, &both);
+    assert!(built.left.is_empty(), "{:?}", built.left);
+    assert_eq!(names(&built.checked), ["Height", "Prepare", "Apply"]);
+}
+
 /// Предел работы на каждом месте, где его спрашивают: «не проверен», а не «неверен». Потом тот же блок верен.
 #[test]
 fn a_lack_is_not_a_fault() {
@@ -791,6 +924,12 @@ fn a_lack_is_not_a_fault() {
             }
             places += 1;
         }
+        let mut caller = Caller {
+            certified: None,
+            proceed: &mut || Err(Lack::Time),
+        };
+        let built = state.build(n(START + 9_000), &[], &mut caller);
+        assert!(matches!(built, Err(Answer::Unchecked(Lack::Time))));
         // Вход, две подписи, корень. У KB ещё источник и подтверждение.
         assert!(places >= 4, "{places}");
         assert_eq!(state.root(), root);

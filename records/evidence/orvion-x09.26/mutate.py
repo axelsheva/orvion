@@ -52,7 +52,7 @@ BUGS = [
     ("корень до исполнения", [(LIB, "root: next.root(),", "root: self.root(),")]),
     ("итоги по сроку после входов", [(RUN, "        for op_id in late {\n            run.settle(op_id)?;\n        }\n        Ok(run)", "        let _ = late;\n        Ok(run)"),
                                        (RUN, "    pub fn finish(self) -> Result<(Ledger<Bytes>, Vec<Record>), Halt> {\n", "    pub fn finish(mut self) -> Result<(Ledger<Bytes>, Vec<Record>), Halt> {\n        let now = self.decider()?.height.0;\n        let late: Vec<_> = self.decider()?.bindings.iter().filter(|(x, b)| b.intent.fields().expiry.height().0 < now && !self.decider().unwrap().results.contains_key(*x)).map(|(x, _)| *x).collect();\n        for x in late {\n            self.settle(x)?;\n        }\n")]),
-    ("срок наступает на высоту раньше", [(RUN, "binding.intent.fields().expiry.height() < height", "binding.intent.fields().expiry.height() <= height")]),
+    ("срок наступает на высоту позже", [(RUN, "binding.intent.fields().expiry.height() < height", "binding.intent.fields().expiry.height().0.get() + 1 < height.0.get()")]),
     ("итог не применяют у своего комитета", [(RUN, "                && to == *self.ledger()?.owner()", "                && false && to == *self.ledger()?.owner()")]),
     ("своё свидетельство не учитывают", [(RUN, "                && self.decider()?.bindings.contains_key(&op_id)", "                && false && self.decider()?.bindings.contains_key(&op_id)")]),
     ("привязка рядом с ABORT даёт запись", [(RUN, "if aborted.contains_key(&binding.op_id) {", "if false && aborted.contains_key(&binding.op_id) {")]),
@@ -63,7 +63,7 @@ BUGS = [
     ("принимают до границы журнала", [(LIB, "        let journal = self.journal.commit(group, Vec::new)?;\n", "        let journal = self.journal;\n        let _ = group;\n")]),
     ("чужой сертификат принимают", [(LIB, "if certificate.block != next.parent || certificate.place != block.header.place {", "if false {")]),
     ("блок не к месту принимают", [(LIB, "if block.header.parent != self.state.parent {", "if false {")]),
-    ("после запуска состояние начальное", [(LIB, "                state = before.replay(data);\n", "                let _ = (before, data);\n")]),
+    ("после запуска состояние начальное", [(LIB, "state = before.replay(data);", "state = before.replay(data).map(|_| before.clone());")]),
     # Нехватка.
     ("нехватка как «неверен»", [(LIB, "Err(Halt::Lack(lack)) => Answer::Unchecked(lack),\n        }\n    }\n\n    fn checked", "Err(Halt::Lack(_)) => Answer::Invalid(Fault::Rule(2, \"нехватка\")),\n        }\n    }\n\n    fn checked")]),
     ("нехватка при сборке как «неверен»", [(LIB, "            Halt::Lack(lack) => Answer::Unchecked(lack),", "            Halt::Lack(_) => Answer::Invalid(Fault::Rule(2, \"нехватка\")),")]),
