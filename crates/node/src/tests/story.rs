@@ -724,17 +724,18 @@ fn the_largest_record_fits_the_journal() {
         Cause::Points(Box::new(Valid::new(points).unwrap())),
         Cause::Version(newer),
     ];
+    let target = format::trust::Target {
+        number: n(1),
+        height: n(1),
+        block: [1; 32],
+    };
     for halt in halts {
         let state = format::trust::State {
             version: Version,
             genesis_id: [1; 32],
             point: Some(big(0)),
             since: n(1),
-            link: Some(format::trust::Target {
-                number: n(1),
-                height: n(1),
-                block: [1; 32],
-            }),
+            link: List::new(vec![target.clone(); 16]).unwrap(),
             halt: Some(halt),
             open: List::new(vec![height(); 16]).unwrap(),
             closed: List::new(vec![height(); 256]).unwrap(),

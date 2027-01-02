@@ -39,7 +39,7 @@ fn blank(open: Vec<Valid<Pair>>, closed: Vec<Valid<Pair>>) -> State {
         genesis_id: id(),
         point: None,
         since: n(START),
-        link: None,
+        link: List::new(vec![]).unwrap(),
         halt: None,
         open: List::new(open).unwrap(),
         closed: List::new(closed).unwrap(),
@@ -357,7 +357,12 @@ fn a_branch_is_read_down_to_the_lowest_settled_height() {
         pair(of_height("REG", SPOT), [1; 32], low, Some([1; 32])),
         pair(of_height("REG", SPOT + 4), [1; 32], [2; 32], Some([1; 32])),
     ];
-    let (trust, _) = entered(recorded(&folder, vec![], closed), &line, 101);
+    let state = State {
+        point: Some(line.point(101).proof().clone()),
+        since: n(at(101)),
+        ..blank(vec![], closed)
+    };
+    let trust = written(&folder, state);
     let top = lost.last().unwrap();
     let ours = super::story::block(SPOT + 9, at(101), [8; 32], 1);
     let (trust, conflict) = meet(trust, &ours, top, &down(&lost)[..6], &nothing, at(102));
@@ -459,35 +464,281 @@ fn an_unknown_point_waits_for_the_links() {
     }
 }
 
-/// Своя история дошла до номера спора: верной стала своя точка и прежняя перед ней.
+/// Место следующей точки спорное: её берут, только когда верной признана она сама.
 #[test]
-fn an_own_new_point_is_the_true_one() {
+fn an_own_new_point_needs_an_undisputed_place() {
     let line = Line::new(97, 999, 0);
-    let closed = |number| {
-        vec![
-            pair(of_point(number), [7; 32], [6; 32], None),
-            pair(of_height("REG", 961), [7; 32], [6; 32], None),
-            pair(of_height("KA", 961), [7; 32], [6; 32], None),
-        ]
-    };
-    for number in [95, 96] {
+    let id = line.id(96);
+    let cases = [
+        (of_point(96), None, Admission::Unknown),
+        (of_point(96), Some([7; 32]), Admission::No),
+        (of_point(96), Some(id), Admission::Yes),
+        (of_height("REG", 961), None, Admission::Unknown),
+        (of_height("REG", 961), Some([7; 32]), Admission::No),
+        (of_height("REG", 961), Some(id), Admission::Yes),
+        (of_point(97), None, Admission::Yes),
+        (of_height("KA", 961), None, Admission::Yes),
+    ];
+    for (place, truth, admission) in cases {
         let folder = Folder::new();
         let state = State {
             point: Some(line.point(95).proof().clone()),
             since: n(at(95)),
-            ..blank(vec![], closed(number))
+            ..blank(vec![], vec![pair(place, [7; 32], [6; 32], truth)])
         };
         let trust = written(&folder, state);
-        drop(trust.advance(line.point(96)).unwrap());
-        let trust = folder.open();
-        let admits = |committee, height| trust.admits(&label(committee), height, &[7; 32]);
-        assert_eq!(admits("REG", 900), Admission::No);
-        assert_eq!(admits("REG", 961), Admission::No);
-        assert_eq!(admits("KA", 961), Admission::Unknown);
-        assert_eq!(
-            trust.admits(&label("REG"), 961, &line.id(96)),
-            Admission::Yes
-        );
+        assert_eq!(trust.admits_point(&line.point(96)), admission);
+        match admission {
+            Admission::Yes => assert_eq!(trust.advance(line.point(96)).unwrap().own().id, id),
+            _ => assert!(refused(trust.advance(line.point(96))).starts_with("место точки")),
+        }
+    }
+    // Два спора об одном номере: верная известна лишь для одного.
+    let pairs = [Some(id), None].map(|truth| pair(of_point(96), [7; 32], id, truth));
+    let state = State {
+        point: Some(line.point(95).proof().clone()),
+        since: n(at(95)),
+        ..blank(vec![], pairs.to_vec())
+    };
+    let trust = written(&Folder::new(), state);
+    assert_eq!(trust.admits_point(&line.point(96)), Admission::Unknown);
+}
+
+/// Операторы выбрали ветку, а принятая потом точка стоит на другой: верный блок дала она.
+#[test]
+fn an_accepted_point_replaces_the_choice() {
+    let reg = label("REG");
+    // Спор точек, своя точка — ещё genesis.
+    let (line, other) = (Line::new(105, 999, 0), Line::new(105, 101, 1));
+    let folder = Folder::new();
+    let trust = folder
+        .create()
+        .stop_sources(&line.point(103), &other.point(103))
+        .unwrap();
+    let choices = [("А", line.id(103)), ("Б", line.id(103))];
+    let chosen = Closing {
+        recorded: &|_| None,
+        choices: &choices,
+    };
+    let start = crate::External {
+        point: None,
+        since: at(105),
+    };
+    let (trust, _) = trust
+        .resume()
+        .unwrap()
+        .accept(start, &|_| None, chosen)
+        .unwrap();
+    assert_eq!(trust.admits(&reg, 1_031, &line.id(103)), Admission::Yes);
+    let (trust, accepted) = entered(trust, &other, 105);
+    assert_eq!(accepted, Accepted::Checked);
+    let mut trust = folder.restart(trust);
+    while let Some(number) = trust.wanted() {
+        trust = trust.link(&other.bytes(number, &[])).unwrap().0;
+    }
+    assert_eq!(trust.admits(&reg, 1_031, &other.id(103)), Admission::Yes);
+    assert_eq!(trust.admits(&reg, 1_031, &line.id(103)), Admission::No);
+    // Спор высоты между своей точкой 100 и принятой 101.
+    let line = Line::new(101, 999, 0);
+    let [one, two] = split();
+    let choices = [("А", one.id()), ("Б", one.id())];
+    let chosen = Closing {
+        recorded: &|_| None,
+        choices: &choices,
+    };
+    let folder = Folder::new();
+    let (trust, _) = resumed(&folder, &line)
+        .accept(external(&line, 100), &|_| None, chosen)
+        .unwrap();
+    assert_eq!(trust.admits(&reg, SPOT, &one.id()), Admission::Yes);
+    let trust = folder.restart(entered(trust, &line, 101).0);
+    assert_eq!(trust.admits(&reg, SPOT, &one.id()), Admission::Unknown);
+    assert_eq!(trust.admits(&reg, SPOT, &two.id()), Admission::Unknown);
+}
+
+/// Принятая точка забывает выбор только там, куда дошла сама, и не трогает то, что ниже своей прежней.
+#[test]
+fn an_accepted_point_forgets_only_what_it_reached() {
+    let line = Line::new(105, 999, 0);
+    let truth = Some([7; 32]);
+    let places = [
+        (of_point(100), Admission::Yes),
+        (of_point(101), Admission::Unknown),
+        (of_point(102), Admission::Unknown),
+        (of_point(103), Admission::Yes),
+        (of_height("REG", 1_001), Admission::Yes),
+        (of_height("REG", 1_002), Admission::Unknown),
+        (of_height("REG", 1_020), Admission::Unknown),
+        (of_height("REG", 1_031), Admission::No),
+        (of_height("REG", 1_032), Admission::Yes),
+        (of_height("KA", 1_010), Admission::Yes),
+    ];
+    for (place, admission) in places {
+        let (committee, height) = match &place {
+            PairPlace::Height(at) => (at.committee.clone(), at.height.get()),
+            PairPlace::Point(_) => (label("REG"), 1),
+        };
+        let state = State {
+            point: Some(line.point(100).proof().clone()),
+            since: n(at(100)),
+            ..blank(vec![], vec![pair(place.clone(), [7; 32], [6; 32], truth)])
+        };
+        let folder = Folder::new();
+        let (trust, _) = entered(written(&folder, state), &line, 103);
+        // Точка 103 и прежняя перед ней свои места называют сами.
+        let found = match place {
+            PairPlace::Point(at) if at.number.get() > 101 => continue,
+            _ => trust.admits(&committee, height, &[7; 32]),
+        };
+        assert_eq!(found, admission, "{place:?}");
+    }
+}
+
+/// Операторы исправили выбор, пока точка до спора не дошла. Исправляют сразу все споры этого места.
+#[test]
+fn operators_correct_their_choice() {
+    let line = Line::new(103, 999, 0);
+    let reg = label("REG");
+    let [one, two] = split();
+    let third = [5; 32];
+    let chosen = |trust: Trust<Dir>, id: Hash| {
+        let choices = [("А", id), ("Б", id)];
+        let closing = Closing {
+            recorded: &|_| None,
+            choices: &choices,
+        };
+        let saved = |number| Some(line.id(number));
+        trust
+            .accept(external(&line, 100), &saved, closing)
+            .unwrap()
+            .0
+    };
+    let folder = Folder::new();
+    let state = State {
+        point: Some(line.point(100).proof().clone()),
+        since: n(at(100)),
+        ..blank(
+            vec![],
+            vec![
+                pair(of_height("REG", SPOT), one.id(), third, Some(one.id())),
+                pair(of_height("REG", SPOT), one.id(), two.id(), Some(one.id())),
+                pair(of_height("KA", SPOT), one.id(), third, Some(one.id())),
+            ],
+        )
+    };
+    let trust = folder.restart(chosen(written(&folder, state), two.id()));
+    assert_eq!(trust.admits(&reg, SPOT, &two.id()), Admission::Yes);
+    assert_eq!(trust.admits(&reg, SPOT, &one.id()), Admission::No);
+    assert_eq!(trust.admits(&label("KA"), SPOT, &one.id()), Admission::Yes);
+    // Своя точка уже выше спора: выбор ничего не меняет, хотя внешняя точка ниже.
+    let folder = Folder::new();
+    let state = State {
+        point: Some(line.point(103).proof().clone()),
+        since: n(at(103)),
+        ..blank(
+            vec![],
+            vec![pair(
+                of_height("REG", SPOT),
+                one.id(),
+                two.id(),
+                Some(one.id()),
+            )],
+        )
+    };
+    let trust = chosen(written(&folder, state), two.id());
+    assert_eq!(trust.admits(&reg, SPOT, &one.id()), Admission::Yes);
+}
+
+/// Непроверенную свою точку сменила внешняя: ряд сверяют с каждой прежней, а не только с самой старой.
+#[test]
+fn every_replaced_own_point_is_compared() {
+    let line = Line::new(105, 999, 0);
+    // Чья точка 102 и 103 стали своими без сверки с 99, чья потом принята 105, и на каком звене остановка.
+    let cases = [(999, 999, None), (999, 103, Some(104)), (99, 99, Some(100))];
+    for (middle, last, stop) in cases {
+        let middle = Line::new(105, middle, 1);
+        let other = Line::new(105, last, if last == 99 { 1 } else { 2 });
+        let folder = Folder::new();
+        let (trust, accepted) = entered(with_own(&folder, &line, 99), &middle, 102);
+        assert_eq!(accepted, Accepted::Unchecked);
+        let trust = trust.advance(middle.point(103)).unwrap();
+        let (mut trust, accepted) = entered(trust, &other, 105);
+        assert_eq!(accepted, Accepted::Unchecked);
+        let mut passed = Vec::new();
+        let mut linked = Linked::More;
+        while linked == Linked::More {
+            let number = trust.wanted().unwrap();
+            (trust, linked) = trust.link(&other.bytes(number, &[])).unwrap();
+            passed.push(number);
+        }
+        let seen = (linked, *passed.last().unwrap());
+        match stop {
+            Some(number) => assert_eq!(seen, (Linked::Stopped, number)),
+            None => assert_eq!(seen, (Linked::Checked, 100)),
+        }
+        // Что уже сошлось, после перезапуска снова не сверяют. Остановка с остальными не спорит.
+        let trust = folder.restart(trust);
+        assert_eq!(trust.wanted().is_some(), stop == Some(104));
+    }
+}
+
+/// Сверок бывает не больше 16: следующую точку не берут, и прежнее состояние цело.
+#[test]
+fn a_seventeenth_comparison_is_refused() {
+    let line = Line::new(105, 999, 0);
+    let targets = |count: u64| {
+        let target = |number| Target {
+            number: n(number),
+            height: n(number * 10 + 1),
+            block: line.id(number),
+        };
+        State {
+            point: Some(line.point(103).proof().clone()),
+            since: n(at(103)),
+            link: List::new((1..=count).map(target).collect()).unwrap(),
+            ..blank(vec![], vec![])
+        }
+    };
+    let (_, accepted) = entered(written(&Folder::new(), targets(15)), &line, 105);
+    assert_eq!(accepted, Accepted::Unchecked);
+    let folder = Folder::new();
+    let full = written(&folder, targets(16));
+    let why = refused(full.accept(external(&line, 105), &|_| None, NO_CLOSING));
+    assert!(why.starts_with("незаконченных сверок"), "{why}");
+    assert_eq!(folder.open().own().number, 103);
+}
+
+/// Своя точка проиграла, а внешняя стоит на одной из прежних: сверять осталось только то, что ниже неё.
+#[test]
+fn a_matched_older_point_ends_the_comparisons_above_it() {
+    let line = Line::new(105, 999, 0);
+    let target = |number| Target {
+        number: n(number),
+        height: n(number * 10 + 1),
+        block: line.id(number),
+    };
+    for (number, wanted) in [(99, Some(98)), (97, Some(96)), (95, None)] {
+        let state = State {
+            point: Some(line.point(103).proof().clone()),
+            since: n(at(103)),
+            link: List::new([95, 97, 99].map(target).to_vec()).unwrap(),
+            ..blank(
+                vec![pair(of_point(103), line.id(103), [6; 32], None)],
+                vec![],
+            )
+        };
+        let choices = [("А", [6; 32]), ("Б", [6; 32])];
+        let closing = Closing {
+            recorded: &|_| None,
+            choices: &choices,
+        };
+        let saved = |number| Some(line.id(number));
+        let folder = Folder::new();
+        let (trust, _) = written(&folder, state)
+            .accept(external(&line, number), &saved, closing)
+            .unwrap();
+        let trust = folder.restart(trust);
+        assert_eq!((trust.own().number, trust.wanted()), (number, wanted));
     }
 }
 
@@ -794,11 +1045,12 @@ fn a_closing_point_below_the_old_target_is_compared_at_once() {
         let state = State {
             point: Some(line.point(101).proof().clone()),
             since: n(at(101)),
-            link: Some(Target {
+            link: List::new(vec![Target {
                 number: n(95),
                 height: n(target),
                 block: line.id(95),
-            }),
+            }])
+            .unwrap(),
             ..blank(
                 vec![pair(of_height("REG", SPOT), [1; 32], [2; 32], None)],
                 vec![],

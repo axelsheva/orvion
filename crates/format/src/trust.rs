@@ -27,7 +27,7 @@ record! {
         "h" height: Positive,
     }
     OfPoint { "номер" number: Number, }
-    /// Прежняя своя точка, до которой ведут ряд.
+    /// Прежняя своя точка, с которой сверяют ряд.
     Target {
         "номер" number: Number,
         "h" height: Number,
@@ -45,7 +45,7 @@ record! {
         "genesis_id" genesis_id: Hash,
         "точка" point: Option<Valid<CheckpointProof>>,
         "отсчёт" since: Time,
-        "сверка" link: Option<Target>,
+        "сверка" link: List<Target, 0, 16>,
         "остановка" halt: Option<Cause>,
         "открытые" open: List<Valid<Pair>, 0, 16>,
         "разобранные" closed: List<Valid<Pair>, 0, 256>,

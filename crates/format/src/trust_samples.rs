@@ -69,7 +69,7 @@ fn every_field_has_the_name_of_the_description() {
     named!(target(); number "номер", height "h", block "блок",);
     let disputes = |byte| vec![Valid::new(pair(byte, 9)).unwrap()];
     named!(State {
-        link: Some(target()),
+        link: List::new(vec![target()]).unwrap(),
         halt: Some(Cause::Version(Newer { point: None })),
         open: List::new(disputes(1)).unwrap(),
         closed: List::new(disputes(2)).unwrap(),
@@ -129,6 +129,11 @@ fn a_broken_rule_is_refused() {
     assert!(List::<Valid<Pair>, 0, 16>::new(pairs(16)).is_ok());
     assert_eq!(
         List::<Valid<Pair>, 0, 16>::new(pairs(17)),
+        Err(Refusal::Limit)
+    );
+    assert!(List::<Target, 0, 16>::new(vec![target(); 16]).is_ok());
+    assert_eq!(
+        List::<Target, 0, 16>::new(vec![target(); 17]),
         Err(Refusal::Limit)
     );
     assert!(List::<Valid<Pair>, 0, 256>::new(pairs(256)).is_ok());

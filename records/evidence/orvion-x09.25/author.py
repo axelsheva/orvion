@@ -30,8 +30,9 @@ halt = Var(**{
     "версия": (3, Rec(("точка", Option(net.Bytes()))))})
 spot = Var(высота=(1, Rec(("комитет", lab), ("h", pos_num))), точка=(2, Rec(("номер", num))))
 pair = Rec(("место", spot), ("первый", b32), ("второй", b32), ("верный", Option(b32)), rule=lambda v: v["первый"] != v["второй"])
+link = Rec(("номер", num), ("h", num), ("блок", b32))
 state = Rec(("версия", ver), ("genesis_id", b32), ("точка", Option(point)), ("отсчёт", time_),
-            ("сверка", Option(Rec(("номер", num), ("h", num), ("блок", b32)))), ("остановка", Option(halt)),
+            ("сверка", List(link, 16)), ("остановка", Option(halt)),
             ("открытые", List(pair, 16)), ("разобранные", List(pair, 256)))
 KIND = Code(основание=48)
 
@@ -79,8 +80,8 @@ def values():
     assert core.confirm.put(proof) in sample("К4 точка") and source.put(head) in sample("К4 голова")
     assert proof["источник"]["заголовок"]["genesis_id"] == head["заголовок"]["genesis_id"] == G
 
-    def rec(point=None, since=t0, link=None, stop=None, open_=(), done=()):
-        return {"версия": 1, "genesis_id": G, "точка": point, "отсчёт": since, "сверка": link,
+    def rec(point=None, since=t0, links=(), stop=None, open_=(), done=()):
+        return {"версия": 1, "genesis_id": G, "точка": point, "отсчёт": since, "сверка": list(links),
                 "остановка": stop, "открытые": list(open_), "разобранные": list(done)}
 
     # Две точки с номером 1; своя — первая по ID, свидетельства в том же порядке.
@@ -100,7 +101,8 @@ def values():
             dispute(number(2), text("point 2 A"), text("point 2 B"), text("point 2 B"))]
     return G, {
         "основание: genesis": rec(),
-        "основание: точка и сверка": rec(proof, proof["источник"]["заголовок"]["время"], {"номер": 1, "h": 9, "блок": text("link block")}),
+        "основание: точка и сверка": rec(proof, proof["источник"]["заголовок"]["время"], [{"номер": 1, "h": 9, "блок": text("link block 1")},
+                                                                                      {"номер": 2, "h": 10, "блок": text("link block 2")}]),
         "остановка: блоки высоты": rec(stop=["блоки высоты", {"свой": head, "чужой": second}]),
         "остановка: точки": rec(stop=["точки", {"номер": 1, "своя": a, "чужая": b, "свидетельства": [pa, pb]}]),
         "остановка: версия точки": rec(stop=["версия", {"точка": future}]),
@@ -118,6 +120,18 @@ def build():
         b = frame.put(f)
         assert read(frame, b) == f, name
         out[name] = {"вид": "запись журнала основания", "длина": len(b), "поля": short(f), "hex": b.hex()}
+    # 17 сверок не пишет и не читает: счёт стоит после версии, genesis_id, пустой точки и отсчёта.
+    entry = records["основание: точка и сверка"]["сверка"][0]
+    empty = records["основание: genesis"]
+    d, at = state.put(empty), 2 + 32 + 1 + 8
+    over = d[:at] + (17).to_bytes(4, "big") + link.put(entry) * 17 + d[at + 4:]
+    for bad in (lambda: state.put({**empty, "сверка": [entry] * 17}), lambda: read(state, over, 0)):
+        try:
+            bad()
+        except Exception as e:
+            need("предел" in str(e), "17 сверок: не тот отказ")
+        else:
+            need(False, "17 сверок прошли")
     note = "Испытательные образцы, TEST. Ключи получены из открытых затравок и не дают прав ни в одной сети. Описание: docs/d2/format-trust.md."
     line = lambda v: json.dumps(v, ensure_ascii=False)
     body = ",\n".join(line(k) + ": " + line(v) for k, v in out.items())
