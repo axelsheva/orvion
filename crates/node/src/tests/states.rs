@@ -191,6 +191,35 @@ fn every_cell_matches_a07() {
     assert_eq!(count, 30 * 6);
 }
 
+#[test]
+fn numbers_match_n1() {
+    let (_, rest) = A07.split_once("<a id=\"n1\"></a>").unwrap();
+    let number = |name: &str| {
+        let row = rest
+            .lines()
+            .find(|line| line.starts_with(&format!("| {name} |")))
+            .unwrap();
+        row.split('|').nth(2).unwrap().trim()
+    };
+    let seconds = |time: Duration| format!("{} с", time.as_secs());
+    assert_eq!(number("Срок ответа"), seconds(REPLY));
+    assert_eq!(number("Порог «голова не растёт»"), seconds(STALL));
+    assert_eq!(
+        number("Период опроса"),
+        format!("{} после завершения прежнего", seconds(PERIOD))
+    );
+    let pause = format!("{}, удвоение до {}", seconds(PAUSE[0]), seconds(PAUSE[1]));
+    assert_eq!(number("Пауза повтора"), pause);
+    assert_eq!(
+        number("Порог готовности"),
+        format!("{NEAR} высот в каждом комитете")
+    );
+    assert_eq!(
+        number("Порог отставания"),
+        format!("{FAR} высот в любом комитете")
+    );
+}
+
 const G: [u8; 32] = [7; 32];
 const SECOND: Duration = Duration::from_secs(1);
 
@@ -468,7 +497,8 @@ fn n08_lag() {
         (life.state(), life.asked(&Registry)),
         (State::Ready, Some((1, 501)))
     );
-    life.head(2, &Registry, HeadReply::Proven(650));
+    // Общий опрос уже идёт: второй не начинают.
+    assert_eq!(polls(&life.head(2, &Registry, HeadReply::Proven(650))), 0);
     assert_eq!(
         (life.state(), life.asked(&Registry)),
         (State::CatchingUp, Some((1, 501)))
@@ -915,6 +945,26 @@ fn ready_needs_a_new_poll_after_falling_behind() {
 }
 
 #[test]
+fn one_proof_is_enough_for_a_poll() {
+    let proven = HeadReply::Proven(500);
+    for (first, second) in [(proven, HeadReply::Start), (HeadReply::Start, proven)] {
+        let mut life = Life::catching_up(2, 500);
+        life.head(1, &Registry, first);
+        life.head(2, &Registry, second);
+        assert_eq!(life.state(), State::Ready);
+    }
+    // «Не слежу» не доказывает и начало.
+    let mut life = Life::catching_up(1, 0);
+    assert_eq!(life.head(1, &Registry, HeadReply::NotFollowed), [SEEK]);
+    assert_eq!(life.state(), State::CatchingUp);
+    // Ушедшего не ждут.
+    let mut life = Life::catching_up(2, 500);
+    life.head(1, &Registry, proven);
+    life.send(Event::Gone { peer: 2 });
+    assert_eq!(life.state(), State::Ready);
+}
+
+#[test]
 fn polls_follow_the_period() {
     let mut life = Life::catching_up(2, 500);
     life.head(1, &Registry, HeadReply::Proven(500));
@@ -1046,6 +1096,7 @@ fn parts_go_around_the_peers() {
             life.pass(SECOND);
             life.answer_all(&Registry, HeadReply::NotFollowed);
             waited += SECOND;
+            assert!(waited <= PAUSE[1]);
         }
         assert_eq!(waited, pause);
         pause = (pause * 2).min(PAUSE[1]);
@@ -1133,6 +1184,10 @@ fn sleep_and_restart_lead_to_seeking() {
             (State::Seeking, Some(500))
         );
         assert_eq!(life.pass(STALL * 2), []);
+        // Сон был один: новый сеанс живёт.
+        life.send(Event::Session { peer: 3 });
+        assert_eq!(life.pass(SECOND), []);
+        assert_eq!(life.state(), State::Checking);
     }
     let mut life = Life::ready(1, 500);
     life.send(Event::Conflict);
