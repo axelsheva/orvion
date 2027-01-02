@@ -607,7 +607,7 @@ fn a_conflict_is_seen_in_any_part() {
     }
 }
 
-/// Диск не дал прочитать свой блок: пиру «перегрузка», его голова не доказана, узел работает.
+/// Диск не дал прочитать свой блок: пиру «перегрузка», его голова и часть — не спор и не нарушение.
 #[test]
 fn an_unread_block_does_not_end_the_node() {
     let mut stand = Stand::new(1, 3);
@@ -615,6 +615,8 @@ fn an_unread_block_does_not_end_the_node() {
         stand.world.money.blocks[2].clone(),
         stand.world.fork.blocks[2].clone(),
     );
+    let next = stand.world.money.blocks[3].clone();
+    let mark = stand.prove(&next);
     let folder = stand._folder.0.join("node").join("chain-KA");
     let hidden = folder.with_extension("hidden");
     std::fs::rename(&folder, &hidden).unwrap();
@@ -633,16 +635,19 @@ fn an_unread_block_does_not_end_the_node() {
     }
     assert_eq!(stand.replies, [overload(), overload()]);
     assert!(stand.told.contains("блок для пира не прочитан"));
-    stand.answer_head(1, MONEY, found(&other));
+    stand.answer_head(2, MONEY, found(&other));
     assert!(stand.told.contains("свой блок не прочитан"));
+    stand.give(1, mark, &other);
+    assert!(stand.told.contains("часть не взята, спор не решён"));
     assert_eq!(stand.core.phase(), Phase::CatchingUp);
     assert!(stand.closed.is_empty());
     // Диск вернулся.
     std::fs::rename(&hidden, &folder).unwrap();
     stand.hear(1, None, questions[0].clone());
     assert_eq!(stand.replies[2], Method::Head(found(&own)));
-    stand.answer_head(2, MONEY, found(&other));
-    assert_eq!(stand.core.phase(), Phase::Stopped);
+    let mark = stand.asked_block(2, 4).unwrap();
+    stand.give(2, mark, &other);
+    stand.is_stopped_by(&own, &other);
 }
 
 #[test]

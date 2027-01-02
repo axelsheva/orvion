@@ -49,7 +49,7 @@ BUGS = [
     # Голова.
     answers("неверная голова сеанс не закрывает", 'Proof::Bad => return self.violated(peer, "неверное подтверждение головы"),', "Proof::Bad => return self.head_event(peer, question, HeadReply::Unproven),"),
     answers("голову другой эпохи считают пропуском", "return self.head_event(peer, question, HeadReply::Waits);", "return self.head_event(peer, question, HeadReply::Unproven);"),
-    answers("голову со своим блоком не сверяют", "match self.compare(committee, found)? {", "match None::<Conflict> {"),
+    answers("голову со своим блоком не сверяют", "match self.compare(committee, found)? {", "match Compared::Nothing {"),
     answers("спор судят без основания", "let (true, Some(now)) = (self.is_working(), self.clock.time(self.now)) else {", "let (_, Some(now)) = (self.is_working(), self.clock.time(self.now)) else {"),
     answers("нерешённый спор — нарушение", "self.head_event(peer, question, HeadReply::Unproven)\n            }", 'self.violated(peer, "спор не решён")\n            }'),
     answers("старое подтверждение — нарушение", "        self.event(Event::OldConflict { peer })?;\n        Ok(())", "        self.violated(peer, \"старое\")"),

@@ -720,8 +720,13 @@ fn a_lying_peer_is_closed() {
     for (case, seed) in NODES.into_iter().enumerate() {
         let mut long = book.clone();
         long.money = book.money.extended(&sea.genesis, 1);
+        let lies = AtomicU64::new(0);
         let liar = Actor::new(&sea.genesis, ACTORS[0], move |asked| match asked {
             Method::AskHistory(of) if of.committee == label(MONEY) => {
+                // Второй сеанс сам ничего не нарушает: он только молчит.
+                if lies.fetch_add(1, Ordering::Relaxed) > 0 {
+                    return None;
+                }
                 thread::sleep(Duration::from_millis(100));
                 let mut decided = (*long.money.blocks[of.height.get() as usize - 1]).clone();
                 if case != 1 {
