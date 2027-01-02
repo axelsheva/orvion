@@ -1,0 +1,4 @@
+# commit 0522067. Запуск: python3 records/evidence/orvion-x09.27/search.py <папка для копии>
+test tests::search::oracle_full ... полный перебор: цепочек 2657205, событий 21175708
+test tests::search::oracle_random ... цепочек 300000, событий 14553197, по состояниям [932219, 1219954, 1434881, 4421116, 5436711, 1108316], отказов 777350, из них с действиями 2077
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 115 filtered out; finished in 58.03s

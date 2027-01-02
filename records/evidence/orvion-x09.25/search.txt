@@ -1,0 +1,11 @@
+# Повтор 2 января 2027 года на 59f5a13. Запуск: python3 records/evidence/orvion-x09.25/search.py <папка для копии>. Предел — 20 с.
+FUZZ bfs KA stands false: depth 0 complete states 1, events 51
+FUZZ bfs KA stands false: depth 1 complete states 23, events 777
+FUZZ bfs KA stands false: depth 2 PARTIAL states 127, events 1504
+FUZZ bfs KA stands true: depth 0 complete states 1, events 51
+FUZZ bfs KA stands true: depth 1 complete states 23, events 771
+FUZZ sequences 568 events 5763 seconds 20
+test tests::search::fuzz_random ... ok
+FUZZ bfs KA stands true: depth 2 PARTIAL states 127, events 1481
+test tests::search::fuzz_exhaustive ... ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 76 filtered out; finished in 20.35s

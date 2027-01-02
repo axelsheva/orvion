@@ -1,17 +1,24 @@
-//! Основание доверия узла: docs/d3/a07-network.md#trust. С какой истории начать и когда остановиться.
+//! Основание доверия и состояния узла: docs/d3/a07-network.md#trust, #states. С какой истории начать,
+//! когда остановиться и догнал ли узел каждый комитет.
 //!
 //! Сокета, часов и случайности здесь нет: байты, показания счётчика и одноразовые числа даёт вызывающий.
 
 mod clock;
+mod heads;
 mod point;
 mod sources;
+mod states;
 #[cfg(test)]
 mod tests;
 mod trust;
 
 pub use clock::{Clock, Doubt, RECHECK};
+pub use heads::{
+    Action, Committee, Event, FAR, HeadReply, NEAR, Node, PAUSE, PERIOD, PartReply, STALL, Voter,
+};
 pub use point::{Answer, Fault, Known, Network, NoNetwork, Point, Transition, check};
 pub use sources::{External, Judgement, Poll, REPLY, Source, Unheard, fits};
+pub use states::{Change, Deed, Impossible, Order, State, step};
 pub use trust::{
     Accepted, Admission, Basis, Closing, Conflict, Error, Kept, Linked, NotAccepted, Trust,
 };

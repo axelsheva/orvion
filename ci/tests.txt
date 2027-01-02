@@ -29,6 +29,6 @@ epoch src/lib.rs 26
 epoch doc 0
 chain src/lib.rs 1
 chain doc 0
-node src/lib.rs 76
+node src/lib.rs 115
 node doc 0
 story tests/story.rs 31
