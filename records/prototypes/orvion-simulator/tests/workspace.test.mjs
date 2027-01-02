@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { readFile, writeFile, copyFile } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -51,7 +52,7 @@ test('each link needs both current trial results even when a browser submits the
   const api = await fixture(t)
   const { call, web, view, desktop } = await pair(api)
   const { offers, trial } = await call({ type: 'estimate', brief })
-  const submit = { type: 'propose', offer: offers[1], trial: [trial, trial] }
+  const submit = { type: 'propose', intent: randomUUID(), offer: offers[1], trial: [trial, trial] }
   await call(submit, web, 409)
   const first = await call({ type: 'trial', brief, altered: false })
   await call(submit, web, 409)
@@ -73,7 +74,9 @@ test('a single desktop draft can be dismissed, revoked and safely retried', asyn
   const { call, web, view, desktop } = await pair(api)
   const s = await view()
   const { offers, trial } = await tested(call)
-  const draft = { type: 'propose', offer: offers[1], trial: [trial, trial] }
+  const draft = { type: 'propose', intent: randomUUID(), offer: offers[1], trial: [trial, trial] }
+  await call({ ...draft, intent: '' }, web, 409)
+  await call({ ...draft, intent: 'invalid/number' }, web, 409)
   await call({ ...draft, trial: [trial, 'different'] }, web, 409)
   await call({ ...draft, offer: { ...draft.offer, estimate: 1 } }, web, 409)
   await call({ type: 'propose', ...draft }, desktop, 409)
@@ -103,17 +106,37 @@ test('a single desktop draft can be dismissed, revoked and safely retried', asyn
   assert.equal((await api.get()).net.customers[0].available, s.data.account.available)
 })
 
+test('the only frame 37 must stop before payment for review, even without an outage', async (t) => {
+  const api = await fixture(t)
+  const { call, view, desktop } = await pair(api)
+  const { offers, trial } = await tested(call, { ...brief, first: 37, count: 1, outage: false })
+  const { pending } = await call({
+    type: 'propose',
+    intent: randomUUID(),
+    offer: offers[1],
+    trial: [trial, trial],
+  })
+  const { receipt } = await call({ type: 'decide', ticket: pending.ticket, accept: true }, desktop)
+  const job = receipt.job
+  await call({ type: 'advance', job, stop: 'review' })
+  const { data } = await view({ job })
+  assert.equal(data.orders.find((o) => o.id === job).paid, 0)
+  assert.equal(data.detail.review?.frame, 1)
+  assert.equal(data.detail.frames[0].state, 'checking')
+})
+
 test('confirmed order, disputed frame, restart and ZIP source use one journal', async (t) => {
   const api = await fixture(t)
   const { call, view, web, desktop } = await pair(api)
   const path = join(api.dir, 'runs.json')
   const old = await readFile(path)
   const { offers, trial } = await tested(call)
-  const { nextTicket } = await view()
-  const d = await call({ type: 'propose', offer: offers[1], trial: [trial, trial] })
-  assert.ok(nextTicket)
+  const { ticketPrefix } = await view()
+  const intent = randomUUID()
+  const nextTicket = ticketPrefix + '-' + intent
+  const d = await call({ type: 'propose', intent, offer: offers[1], trial: [trial, trial] })
   assert.equal(d.pending.ticket, nextTicket)
-  assert.equal(d.nextTicket, undefined)
+  assert.equal(d.ticketPrefix, undefined)
   const approve = { type: 'decide', ticket: d.pending.ticket, accept: true }
   await call(approve, desktop)
   await call(approve, desktop, 409, d)
@@ -123,7 +146,7 @@ test('confirmed order, disputed frame, restart and ZIP source use one journal', 
   const o = result.data.orders.find((o) => o.id === job)
   assert.equal(o.reserved, offers[1].draft.budget)
   assert.equal(o.render.ticket, nextTicket)
-  assert.notEqual(result.nextTicket, nextTicket)
+  assert.notEqual(result.ticketPrefix, ticketPrefix)
   assert.deepEqual(await readFile(path + '.v5.bak'), old)
   await call({ type: 'advance', job, stop: 'review' })
   const review = (await view(scope)).data.detail.review
@@ -182,7 +205,12 @@ test('confirmed order, disputed frame, restart and ZIP source use one journal', 
   await api.boot()
   const a = await pair(api)
   await tested(a.call)
-  const pending = await a.call({ type: 'propose', offer: offers[1], trial: [trial, trial] })
+  const pending = await a.call({
+    type: 'propose',
+    intent: randomUUID(),
+    offer: offers[1],
+    trial: [trial, trial],
+  })
   await a.call({ type: 'decide', ticket: pending.pending.ticket, accept: true }, a.desktop, 409)
   assert.deepEqual(await readFile(path), old)
   assert.equal((await api.get()).net.orders.length, JSON.parse(old).record.plan.orders)

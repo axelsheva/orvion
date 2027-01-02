@@ -20,7 +20,7 @@ import {
   publicInfo,
   tiers,
 } from '../../../orvion-simulator/ui/network/render/terms.js'
-import { cleanBrief, demo, readRoute, route, scenes } from './domain.js'
+import { cleanBrief, demo, route, scenes } from './domain.js'
 import { Approval, AppLink, Block, Head, Pending, imageSrc } from './parts.jsx'
 
 const steps = ['Сцена', 'Параметры', 'Две пробы', 'Расчёт', 'Подтверждение']
@@ -172,7 +172,8 @@ function Setup(props) {
             onChange={(e) => update({ outage: e.target.checked })}
           />
           <span>
-            Смоделировать сбой кадра 37<small>Первая нода опоздает. Simulator назначит другую ноду.</small>
+            Смоделировать сбой кадра 37
+            <small>Первая нода опоздает. После истечения аренды кадр вернётся в очередь.</small>
           </span>
         </label>
       )}
@@ -359,7 +360,7 @@ function Consent({ a, ok, set }) {
 }
 
 export function Studio() {
-  const { s, panel } = useSession()
+  const { s, panel, r, replaceRoute } = useSession()
   const [form, set] = useState(demo)
   const [step, setStep] = useState(0)
   const [trial, setTrial] = useState([])
@@ -368,8 +369,9 @@ export function Studio() {
   const [quotes, save] = useState(null)
   const [consent, agree] = useState(false)
   const [version, updateVersion] = useState(0)
-  const [ticket, remember] = useState(() => readRoute(location.hash).ticket)
-  const active = ticket || s.pending?.ticket
+  const ticket = r.ticket
+  const pending = (!ticket && step === 0) || ticket === s.pending?.ticket ? s.pending : null
+  const active = ticket || pending?.ticket
   const recorded = active && s.data.orders.find((o) => o.render?.ticket === active)
   const receipt = recorded
     ? { ticket: active, job: recorded.id, status: 'accepted' }
@@ -388,13 +390,10 @@ export function Studio() {
     document.querySelector('main')?.focus({ preventScroll: true })
   }
   useEffect(() => {
-    if (s.pending && !ticket) {
-      remember(s.pending.ticket)
-      history.replaceState(null, '', route('new', 0, { ticket: s.pending.ticket }))
-    }
+    if (pending && !ticket) replaceRoute(route('new', 0, { ticket: pending.ticket }))
     if (receipt?.status === 'accepted' && receipt.job)
       location.replace(route('job', receipt.job, { frame: receipt.frame }))
-  }, [s.pending?.ticket, receipt?.ticket])
+  }, [ticket, pending?.ticket, receipt?.ticket])
   useEffect(() => {
     if (step !== 3 || s.pending) return
     let valid = true
@@ -434,21 +433,28 @@ export function Studio() {
     }
   }
   const send = async () => {
-    if (!consent || !offer || !match || s.pending || panel.busy || !s.nextTicket) return
-    // Desktop can decide before Web receives even the first response.
-    history.replaceState(null, '', route('new', 0, { ticket: s.nextTicket }))
-    remember(s.nextTicket)
-    await panel.send({ type: 'propose', offer, trial: trial.map((sample) => sample.trial) })
+    if (!consent || !offer || !match || s.pending || panel.busy || !s.ticketPrefix) return
+    // Two tabs can submit different scenes against the same snapshot. Persist
+    // the full ticket before Desktop can decide, even if the reply never arrives.
+    const intent = crypto.randomUUID()
+    replaceRoute(route('new', 0, { ticket: s.ticketPrefix + '-' + intent }))
+    await panel.send({ type: 'propose', intent, offer, trial: trial.map((sample) => sample.trial) })
   }
-  if (s.pending || receipt || ticket)
+  if (s.pending && !pending && !ticket)
     return (
       <>
-        <Head
-          title={s.pending ? 'Запрос в Desktop' : 'Решение Desktop'}
-          caption="Студия заказа · Шаг 5 из 5"
-        />
+        <Head title="Студия заказа" />
+        <Notice title="В Desktop уже есть другой запрос" action={<AppLink />}>
+          Завершите его в Desktop. Затем можно продолжить работу с этим черновиком.
+        </Notice>
+      </>
+    )
+  if (pending || receipt || ticket)
+    return (
+      <>
+        <Head title={pending ? 'Запрос в Desktop' : 'Решение Desktop'} caption="Студия заказа · Шаг 5 из 5" />
         <div className="rw-stack">
-          {s.pending ? (
+          {pending ? (
             <Pending />
           ) : !receipt && panel.busy ? (
             <p role="status">
@@ -466,11 +472,11 @@ export function Studio() {
                   : 'Активного запроса нет. Сверьте список заказов перед повтором.'}
             </Notice>
           )}
-          {s.pending?.edit.offer && (
+          {pending?.edit.offer && (
             <div className="rw-split">
-              <Block title={s.pending.edit.offer.brief.title}>
+              <Block title={pending.edit.offer.brief.title}>
                 <div className="rw-stack">
-                  <Approval a={s.pending.edit.offer} full />
+                  <Approval a={pending.edit.offer} full />
                 </div>
               </Block>
               <Block title="Дальше в Desktop">
@@ -481,14 +487,18 @@ export function Studio() {
               </Block>
             </div>
           )}
+          {s.pending && !pending && (
+            <Notice title="В Desktop другой запрос" action={<AppLink />}>
+              Его решение не относится к этому черновику.
+            </Notice>
+          )}
           {!s.pending && !panel.busy && (
             <div className="button-row">
               <Btn href={route('orders')}>Заказы</Btn>
               <Btn
                 kind="primary"
                 onClick={() => {
-                  history.replaceState(null, '', route('new'))
-                  remember('')
+                  replaceRoute(route('new'))
                   go(match ? 3 : 0)
                 }}
               >

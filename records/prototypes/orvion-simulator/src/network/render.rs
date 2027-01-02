@@ -212,6 +212,28 @@ impl Experiment {
         self.fund(id)
     }
 
+    /// Prefer an independent example for objections in the outage scenario.
+    /// The sole open case must still be visible, including a one-frame job.
+    pub fn render_review(&self, o: &Order) -> Option<&Case> {
+        let first = o.render.as_ref().map_or(1, |r| r.offer.brief.first);
+        let mut fallback = None;
+        for c in self
+            .cases
+            .iter()
+            .rev()
+            .take_while(|c| self.time - c.time <= 12)
+        {
+            if c.job != o.id || c.resolved.is_some() || c.disputed || c.due <= self.time {
+                continue;
+            }
+            if first + c.frame - 1 != 37 {
+                return Some(c);
+            }
+            fallback.get_or_insert(c);
+        }
+        fallback
+    }
+
     pub(super) fn milestone(&mut self, job: u32, stop: Milestone) -> Checked<()> {
         let j = job.wrapping_sub(1) as usize;
         let order = self
@@ -232,21 +254,7 @@ impl Experiment {
                 break;
             }
             match stop {
-                Milestone::Review
-                    if self
-                        .cases
-                        .iter()
-                        .rev()
-                        .take_while(|c| self.time - c.time <= 12)
-                        .any(|c| {
-                            c.job == job
-                                && c.resolved.is_none()
-                                && !c.disputed
-                                && Some(c.frame) != number
-                        }) =>
-                {
-                    break;
-                }
+                Milestone::Review if self.render_review(o).is_some() => break,
                 Milestone::Recovery if o.frames[number.unwrap() as usize - 1].attempt > 1 => break,
                 _ => self.advance(1)?,
             }

@@ -76,7 +76,7 @@ async function confirmRender() {
   const trial = []
   for (let n = 0; n < 2; n++) trial.push((await web({ type: 'trial', brief })).trial)
   const { offers } = await web({ type: 'estimate', brief })
-  const intent = await web({ type: 'propose', offer: offers[1], trial })
+  const intent = await web({ type: 'propose', intent: randomUUID(), offer: offers[1], trial })
   const result = await send('desktop', {
     type: 'decide',
     ticket: intent.pending.ticket,

@@ -134,7 +134,6 @@ pub(super) fn projection(
     };
     if let Some(o) = order {
         let frame = frame.unwrap_or(0);
-        let first = o.render.as_ref().map_or(1, |r| r.offer.brief.first);
         let mut events: Vec<_> = net
             .events
             .iter()
@@ -143,14 +142,7 @@ pub(super) fn projection(
             .take(100)
             .collect();
         events.reverse();
-        let review = net
-            .cases
-            .iter()
-            .rev()
-            .take_while(|c| net.time - c.time <= 12)
-            .find(|c| {
-                c.job == o.id && c.resolved.is_none() && !c.disputed && c.frame + first - 1 != 37
-            });
+        let review = net.render_review(o);
         let current = net
             .cases
             .iter()

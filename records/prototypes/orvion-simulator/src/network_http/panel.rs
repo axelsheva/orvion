@@ -65,6 +65,7 @@ enum Call {
         stamp: Stamp,
         offer: Box<Offer>,
         trial: [String; 2],
+        intent: String,
     },
     Object {
         #[serde(flatten)]
@@ -299,7 +300,19 @@ impl Panel {
                             json!({"trial":trial,"offers":lab.net.estimate(brief)?,"time":lab.net.time}),
                         );
                     }
-                    Call::Propose { offer, trial, .. } if !desktop && self.pending.is_none() => {
+                    Call::Propose {
+                        offer,
+                        trial,
+                        intent,
+                        ..
+                    } if !desktop && self.pending.is_none() => {
+                        if !(1..=36).contains(&intent.len())
+                            || !intent
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                        {
+                            return Err("Проверьте номер запроса.");
+                        }
                         let expected = offer.brief.trial();
                         if trial != self.trials || trial.iter().any(|proof| proof != &expected) {
                             return Err(
@@ -309,7 +322,7 @@ impl Panel {
                         if !lab.net.estimate(offer.brief.clone())?.contains(&offer) {
                             return Err("Ставки изменились. Обновите оценку и проверьте условия.");
                         }
-                        let ticket = self.next_ticket();
+                        let ticket = format!("{}-{intent}", self.next_ticket());
                         self.pending = Some(Pending {
                             ticket: ticket.clone(),
                             edit: Edit::Render { offer, ticket },
@@ -398,9 +411,9 @@ impl Panel {
             }
             out["until"] = json!(self.link.as_ref().unwrap().1);
             if !desktop && self.pending.is_none() {
-                // Bind the Web request to its result before the first network round trip.
-                // A stale stamp cannot claim a later ticket.
-                out["nextTicket"] = json!(self.next_ticket());
+                // Two tabs can share a stamp. Web appends an independent intent
+                // before sending, so a rejected or lost request cannot claim another result.
+                out["ticketPrefix"] = json!(self.next_ticket());
             }
             out["pending"] = json!(self.pending);
             out["receipt"] = json!(self.receipt);

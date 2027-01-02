@@ -398,6 +398,10 @@ function Signals() {
 
 export function RenderWorkspace() {
   const [r, setRoute] = useState(readHash)
+  const replaceRoute = (hash) => {
+    history.replaceState(null, '', hash)
+    setRoute(readHash())
+  }
   const [dark, theme] = useState(readTheme)
   const [collapsed, collapse] = useState(false)
   const [dialog, show] = useState(r.connect ? 'pair' : '')
@@ -412,7 +416,7 @@ export function RenderWorkspace() {
   const close = () => {
     show('')
     panel.clear()
-    if (r.connect) history.replaceState(null, '', route())
+    if (r.connect) replaceRoute(route())
   }
   const pair = () => {
     panel.clear()
@@ -452,6 +456,7 @@ export function RenderWorkspace() {
         s,
         panel,
         r,
+        replaceRoute,
         o,
         dark,
         theme,
