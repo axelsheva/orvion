@@ -21,11 +21,11 @@ pub type Signature = Box<[u8; 3309]>;
 
 only! {
     /// Версия 1.
-    Version = b"\x00\x01", Version;
+    Version = b"\x00\x01", Version, true;
     /// ML-DSA-65. Код 0 занят условной подписью TEST из P0.
-    Algorithm = b"\x01", Code;
+    Algorithm = b"\x01", Code, true;
     /// Право на средства. Код 2 занят служебным правом.
-    Funds = b"\x01", Code;
+    Funds = b"\x01", Code, false;
 }
 
 code! {

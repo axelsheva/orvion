@@ -12,6 +12,7 @@ pub mod record;
 pub mod registry;
 pub mod root;
 pub mod snapshot;
+pub mod trust;
 pub mod votes;
 mod wire;
 
@@ -27,6 +28,8 @@ mod proof_samples;
 mod samples;
 #[cfg(test)]
 mod snapshot_samples;
+#[cfg(test)]
+mod trust_samples;
 
 pub use wire::{Coded, List, Num, Refusal, Rule, Valid};
 
@@ -85,6 +88,7 @@ kinds! {
     node::Boundary,
     votes::ReadyMessage,
     votes::VoteFrame,
+    trust::TrustFrame,
     net::AddressMessage,
     net::SourceMessage,
     net::SliceQuestion,

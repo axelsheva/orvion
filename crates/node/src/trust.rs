@@ -1,0 +1,672 @@
+//! Своя точка, сверка с внешней, остановка и разбор спора: docs/d3/a07-network.md#link, #conflict, #after-conflict.
+//!
+//! Действие, которое меняет состояние, забирает [`Trust`] и возвращает его после границы журнала.
+
+use crate::point::{bound, content};
+use crate::{External, Known, Lack, Network, Point, WINDOW, age, independent};
+use format::block::{Header, Source, Time};
+use format::net::{CheckpointProof, Data, NamedCheckpoint};
+use format::proof::{PointBytes, block_id, quorum, read_point};
+use format::record::{Hash, Number, Positive, Version};
+use format::registry::Committee;
+use format::trust::{
+    Cause, Heights, Newer, OfHeight, OfPoint, Pair, PairPlace, Points, State, TrustData,
+};
+use format::{List, Num, Refusal, Valid};
+use store::{Disk, Journal};
+use types::Label;
+
+/// Столько разобранных пар помнят. Самую старую забывают.
+const PAIRS: usize = 256;
+
+/// После ошибки журнал открывают заново.
+#[derive(Debug)]
+pub enum Error {
+    Store(store::Error),
+    /// В журнале другая сеть.
+    OtherNetwork,
+    /// Вызов не подходит состоянию. На диск ничего не писали.
+    Refused(&'static str),
+}
+
+impl From<store::Error> for Error {
+    fn from(error: store::Error) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<Refusal> for Error {
+    fn from(_: Refusal) -> Self {
+        Self::Refused("значение вне предела формата")
+    }
+}
+
+pub struct Trust<S> {
+    journal: Journal<TrustData, S>,
+    network: Network,
+    state: State,
+    own: Option<Point>,
+    /// Номер и ID, которые обязано иметь следующее звено сверки. После запуска ряд ведут от своей точки.
+    next: Option<(u64, Hash)>,
+}
+
+/// Можно ли продолжать от своей точки.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Basis<'a> {
+    Enough { age: u64 },
+    Lack(Lack),
+    Stopped(&'a Cause),
+}
+
+/// Чем закрывают открытые споры вместе с внешней точкой. Без споров их не читают.
+#[derive(Clone, Copy)]
+pub struct Closing<'a> {
+    /// Наибольшая высота комитета, подтверждение которой назвала история реестра до внешней точки.
+    /// Для самого реестра не спрашивают.
+    pub recorded: &'a dyn Fn(&Label) -> Option<u64>,
+    /// Выбор веток: оператор источника и блок, который он считает верным.
+    pub choices: &'a [(&'a str, Hash)],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotAccepted {
+    /// Точка или выбор не закрывают спор.
+    Open,
+    /// Своей точки с этим номером вызывающий не дал.
+    NoOwn { number: u64 },
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Accepted {
+    /// Своя голова остаётся, или сверять нечего.
+    Checked,
+    /// Голова — высота этой точки. Показывать «связь со своей историей не проверена».
+    Unchecked,
+    Stopped,
+    Not(NotAccepted),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Linked {
+    /// Звено негодно: спросить другого.
+    Bad,
+    /// Нужно следующее.
+    More,
+    /// Пометку снять.
+    Checked,
+    Stopped,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Conflict {
+    /// Тот же блок.
+    Same,
+    /// Подтверждение неверно.
+    Bad,
+    /// Старая подпись или разобранная ветка: отбросить, сохранить как свидетельство.
+    Old,
+    /// Заголовки кончились раньше своего или отвергнутого блока: спросить ещё.
+    Headers,
+    /// Верный блок разобранной высоты не известен: спросить недостающую свою историю.
+    OwnHistory,
+    /// Остановлен, сохранены оба.
+    Stopped,
+}
+
+/// Может ли блок войти в свою историю.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Admission {
+    Yes,
+    /// Отвергнутая ветка.
+    No,
+    /// Верный блок спорной высоты не известен: сначала [`Trust::settle`].
+    Unknown,
+}
+
+fn points(
+    number: u64,
+    ours: Hash,
+    theirs: Hash,
+    proofs: Vec<Valid<CheckpointProof>>,
+) -> Result<Cause, Refusal> {
+    let points = Points {
+        number: Number::new(number)?,
+        ours,
+        theirs,
+        proofs: List::new(proofs)?,
+    };
+    Ok(Cause::Points(Box::new(Valid::new(points)?)))
+}
+
+/// Дошёл ли ряд до прежней своей точки. `last` — последняя пройденная: она называет блок следующей.
+fn arrive(state: &mut State, last: &Point) -> Result<Linked, Error> {
+    let Some(target) = &state.link else {
+        return Ok(Linked::Checked);
+    };
+    let (number, id) = next(last);
+    if number > target.number.get() {
+        return Ok(Linked::More);
+    }
+    if id == target.block {
+        state.link = None;
+        return Ok(Linked::Checked);
+    }
+    let proofs = vec![last.proof().clone()];
+    state.halt = Some(points(number, target.block, id, proofs)?);
+    state.link = None;
+    Ok(Linked::Stopped)
+}
+
+impl<S: Disk> Trust<S> {
+    /// Новый журнал. `number` — 32 случайных байта. Начинают от genesis.
+    pub fn create(disk: S, number: Hash, network: Network) -> Result<Self, Error> {
+        let state = State {
+            version: Version,
+            genesis_id: network.trusted().genesis_id,
+            point: None,
+            since: Time::new(network.genesis().time)?,
+            link: None,
+            halt: None,
+            open: List::new(Vec::new())?,
+            closed: List::new(Vec::new())?,
+        };
+        let trust = Self {
+            journal: Journal::create(disk, number)?,
+            network,
+            state: state.clone(),
+            own: None,
+            next: None,
+        };
+        trust.commit(state)
+    }
+
+    pub fn open(disk: S, number: Option<Hash>, network: Network) -> Result<Self, Error> {
+        let mut last = None;
+        let journal = Journal::open(disk, number, |_, TrustData::State(state)| {
+            last = Some(state)
+        })?;
+        // Остановка до первой записи: журнал начинают заново.
+        let state = *last.ok_or(store::Error::Lost("в журнале основания нет записи"))?;
+        if state.genesis_id != network.trusted().genesis_id {
+            return Err(Error::OtherNetwork);
+        }
+        let own = state.point.clone().map(Point::new);
+        let next = own.as_ref().map(next);
+        Ok(Self {
+            journal,
+            network,
+            state,
+            own,
+            next,
+        })
+    }
+
+    /// Каждая запись несёт всё состояние, поэтому прежние части журнала не нужны.
+    /// Предел рамки ей не мешает: docs/d2/format-trust.md#size.
+    fn commit(mut self, state: State) -> Result<Self, Error> {
+        let data = TrustData::State(Box::new(state.clone()));
+        let before = self.journal.part();
+        self.journal = self.journal.commit(vec![data], Vec::new)?;
+        let part = self.journal.part();
+        if part > before {
+            self.journal = self.journal.drop_before(part)?;
+        }
+        self.state = state;
+        Ok(self)
+    }
+
+    pub fn network(&self) -> &Network {
+        &self.network
+    }
+
+    /// Своя точка или genesis.
+    pub fn own(&self) -> Known<'_> {
+        match &self.own {
+            Some(point) => point.known(),
+            None => self.network.genesis(),
+        }
+    }
+
+    pub fn basis(&self, now: Option<u64>) -> Basis<'_> {
+        if let Some(cause) = &self.state.halt {
+            return Basis::Stopped(cause);
+        }
+        if !self.state.open.as_slice().is_empty() {
+            return Basis::Lack(Lack::Dispute);
+        }
+        match now.ok_or(Lack::NoTime) {
+            Ok(now) => age(self.state.since.get(), now)
+                .map_or_else(Basis::Lack, |age| Basis::Enough { age }),
+            Err(lack) => Basis::Lack(lack),
+        }
+    }
+
+    /// Принять внешнюю точку. `saved` — ID своей точки по номеру.
+    pub fn accept(
+        self,
+        external: External,
+        saved: &dyn Fn(u64) -> Option<Hash>,
+        closing: Closing<'_>,
+    ) -> Result<(Self, Accepted), Error> {
+        self.running()?;
+        let External { point, since } = external;
+        let mut state = self.state.clone();
+        let (number, height, id) = {
+            let genesis = self.network.genesis();
+            let found = point.as_ref().map_or(genesis, |point| point.known());
+            (found.number, found.height, found.id)
+        };
+        let registry = &self.network.trusted().committee;
+        let mut own = Some(self.own()).filter(|own| own.number > 0);
+        let mut closed = state.closed.as_slice().to_vec();
+        for pair in state.open.as_slice() {
+            let Some(pair) = self.close(pair, (number, height, id), closing)? else {
+                return Ok((self, Accepted::Not(NotAccepted::Open)));
+            };
+            let is_lost = match &pair.place {
+                // Точки разошлись: верна внешняя, своё выше общей точки уходит в архив.
+                PairPlace::Point(_) => true,
+                PairPlace::Height(at) => {
+                    at.committee == *registry
+                        && own.is_some_and(|own| own.height >= at.height.get())
+                }
+            };
+            if is_lost {
+                (own, state.link) = (None, None);
+            }
+            closed.push(pair);
+        }
+        closed.drain(..closed.len().saturating_sub(PAIRS));
+        state.closed = List::new(closed)?;
+        state.open = List::new(Vec::new())?;
+        if let Some(own) = own
+            && number <= own.number
+        {
+            let mine = if number == own.number {
+                Some(own.id)
+            } else {
+                saved(number)
+            };
+            let Some(mine) = mine else {
+                return Ok((self, Accepted::Not(NotAccepted::NoOwn { number })));
+            };
+            if mine != id {
+                let theirs = point.ok_or(Error::Refused("своя точка 0 — не genesis"))?;
+                state.halt = Some(points(number, mine, id, vec![theirs.proof().clone()])?);
+                return Ok((self.commit(state)?, Accepted::Stopped));
+            }
+            let accepted = match &state.link {
+                Some(_) => Accepted::Unchecked,
+                None => Accepted::Checked,
+            };
+            state.since = Time::new(since.max(state.since.get()))?;
+            return Ok((self.commit(state)?, accepted));
+        }
+        if let (None, Some(own)) = (&state.link, own) {
+            state.link = Some(NamedCheckpoint {
+                number: Num::new(own.number)?,
+                block: own.id,
+            });
+        }
+        state.since = Time::new(since)?;
+        state.point = point.as_ref().map(|point| point.proof().clone());
+        let accepted = match point.as_deref().map(|point| arrive(&mut state, point)) {
+            Some(result) => match result? {
+                Linked::More => Accepted::Unchecked,
+                Linked::Stopped => Accepted::Stopped,
+                Linked::Bad | Linked::Checked => Accepted::Checked,
+            },
+            None => Accepted::Checked,
+        };
+        let mut trust = self.commit(state)?;
+        trust.next = point.as_deref().map(next);
+        trust.own = point.map(|point| *point);
+        Ok((trust, accepted))
+    }
+
+    /// Закрыт ли спор, и чем он кончился. `found` — номер, высота и ID внешней точки.
+    fn close(
+        &self,
+        pair: &Valid<Pair>,
+        found: (u64, u64, Hash),
+        closing: Closing<'_>,
+    ) -> Result<Option<Valid<Pair>>, Error> {
+        let (number, height, id) = found;
+        let registry = &self.network.trusted().committee;
+        // Сколько достигнуто, сколько нужно и стоит ли сама точка на спорном месте, если это одно число.
+        let (reached, wanted, is_here) = match &pair.place {
+            PairPlace::Point(at) => (Some(number), at.number.get(), true),
+            PairPlace::Height(at) if at.committee == *registry => {
+                (Some(height), at.height.get(), true)
+            }
+            PairPlace::Height(at) => ((closing.recorded)(&at.committee), at.height.get(), false),
+        };
+        let truth = if reached.is_some_and(|reached| reached >= wanted) {
+            (is_here && reached == Some(wanted)).then_some(id)
+        } else {
+            let sides = [pair.first, pair.second];
+            let choices = closing.choices.iter();
+            let choices: Vec<_> = choices.filter(|(_, block)| sides.contains(block)).collect();
+            let Some((_, branch)) = choices.first() else {
+                return Ok(None);
+            };
+            if !independent(choices.iter().map(|(operator, _)| *operator))
+                || choices.iter().any(|(_, other)| other != branch)
+            {
+                return Ok(None);
+            }
+            Some(*branch)
+        };
+        Ok(Some(Valid::new(Pair {
+            truth,
+            ..Pair::clone(pair)
+        })?))
+    }
+
+    /// Номер точки, которую просят для сверки.
+    pub fn wanted(&self) -> Option<u64> {
+        self.state.link.as_ref()?;
+        self.next.map(|(number, _)| number)
+    }
+
+    /// Звено сверки. Его доказывает ID из следующей точки, поэтому подписи не читают.
+    pub fn link(mut self, bytes: &[u8]) -> Result<(Self, Linked), Error> {
+        self.running()?;
+        let (Some(_), Some((number, id))) = (&self.state.link, self.next) else {
+            return Err(Error::Refused("сверка не начата"));
+        };
+        let Ok(PointBytes::Known(proof)) = read_point(bytes) else {
+            return Ok((self, Linked::Bad));
+        };
+        let is_it = block_id(&proof.confirmation.source.header) == id
+            && content(&proof).0 == number
+            && bound(&proof, &self.network).is_ok();
+        if !is_it {
+            return Ok((self, Linked::Bad));
+        }
+        let point = Point::new(*proof);
+        let mut state = self.state.clone();
+        let linked = arrive(&mut state, &point)?;
+        self.next = Some(next(&point));
+        // Пройденные звенья не хранят: после перезапуска ряд ведут заново.
+        if linked != Linked::More {
+            self = self.commit(state)?;
+        }
+        Ok((self, linked))
+    }
+
+    /// Следующая точка своей проверенной истории.
+    pub fn advance(self, point: Point) -> Result<Self, Error> {
+        let (known, own) = (point.known(), self.own());
+        self.undisputed()?;
+        if known.number != own.number + 1 || point.before() != own.id || known.height <= own.height
+        {
+            return Err(Error::Refused("точка не продолжает свою"));
+        }
+        let mut state = self.state.clone();
+        // Отсчёт стоявшей сети наследуют, пока время высоты его не обгонит.
+        state.since = Time::new(known.time.max(state.since.get()))?;
+        state.point = Some(point.proof().clone());
+        let mut trust = self.commit(state)?;
+        // Начатый ряд назад идёт дальше с того же места.
+        trust.next = trust.next.or(Some(next(&point)));
+        trust.own = Some(point);
+        Ok(trust)
+    }
+
+    fn stop(self, cause: Cause) -> Result<Self, Error> {
+        self.running()?;
+        let mut state = self.state.clone();
+        state.halt = Some(cause);
+        self.commit(state)
+    }
+
+    fn running(&self) -> Result<(), Error> {
+        match self.state.halt {
+            Some(_) => Err(Error::Refused("узел остановлен")),
+            None => Ok(()),
+        }
+    }
+
+    fn undisputed(&self) -> Result<(), Error> {
+        self.running()?;
+        if self.state.open.as_slice().is_empty() {
+            Ok(())
+        } else {
+            Err(Error::Refused("спор открыт: основания нет"))
+        }
+    }
+
+    /// Источники назвали две верные точки с одним номером: [`crate::Judgement::Conflict`].
+    pub fn stop_sources(self, first: &Point, second: &Point) -> Result<Self, Error> {
+        let (one, two) = (first.known(), second.known());
+        if one.number != two.number {
+            return Err(Error::Refused("у точек разные номера"));
+        }
+        let proofs = vec![first.proof().clone(), second.proof().clone()];
+        self.stop(points(one.number, one.id, two.id, proofs)?)
+    }
+
+    /// Версии не знает узел: её требует точка двух источников, тогда даны её байты, или своя история.
+    pub fn stop_version(self, point: Option<&[u8]>) -> Result<Self, Error> {
+        let point = point.map(|bytes| Data::new(bytes.to_vec())).transpose()?;
+        self.stop(Cause::Version(Newer { point }))
+    }
+
+    /// Оператор устранил причину. После спора своей точки мало, после смены версии она годится.
+    /// Свидетельства в записи больше не лежат: до вызова их берут из [`Trust::basis`] и кладут в архив.
+    pub fn resume(self) -> Result<Self, Error> {
+        let mut state = self.state.clone();
+        let pair = match state.halt.take() {
+            None => return Err(Error::Refused("узел не остановлен")),
+            Some(Cause::Version(_)) => None,
+            Some(Cause::Heights(pair)) => {
+                let at = &pair.ours.header.place;
+                let place = OfHeight {
+                    committee: at.committee.clone(),
+                    height: at.height,
+                };
+                let (first, second) = (block_id(&pair.ours.header), block_id(&pair.theirs.header));
+                Some((PairPlace::Height(place), first, second))
+            }
+            Some(Cause::Points(pair)) => {
+                let number = pair.number;
+                Some((PairPlace::Point(OfPoint { number }), pair.ours, pair.theirs))
+            }
+        };
+        if let Some((place, first, second)) = pair {
+            let mut open = state.open.as_slice().to_vec();
+            open.push(Valid::new(Pair {
+                place,
+                first,
+                second,
+                truth: None,
+            })?);
+            state.open = List::new(open)?;
+        }
+        self.commit(state)
+    }
+
+    /// Чужое подтверждение высоты, которую узел уже проверил.
+    ///
+    /// `members` — состав, который назначила на неё своя история. `headers` — заголовки чужой ветки вниз
+    /// от прежнего блока, `mine` — ID своего проверенного блока по высоте.
+    pub fn conflict(
+        self,
+        members: &Committee,
+        ours: &Valid<Source>,
+        theirs: &Valid<Source>,
+        headers: &[Header],
+        mine: &dyn Fn(u64) -> Option<Hash>,
+        now: u64,
+    ) -> Result<(Self, Conflict), Error> {
+        self.undisputed()?;
+        let (id, place) = (block_id(&theirs.header), &theirs.header.place);
+        if id == block_id(&ours.header) {
+            return Ok((self, Conflict::Same));
+        }
+        let certified = |source: &Source| {
+            source.certificate.block == block_id(&source.header)
+                && source.certificate.place == source.header.place
+                && quorum(members, &source.certificate)
+        };
+        if !certified(ours) {
+            return Err(Error::Refused("своё подтверждение неверно"));
+        }
+        // Другая эпоха — другой состав: своя история его на эту высоту не назначала.
+        if *place != ours.header.place {
+            return Ok((self, Conflict::Old));
+        }
+        if !certified(theirs) {
+            return Ok((self, Conflict::Bad));
+        }
+        // Время чужого блока написали те, кого проверяют.
+        if now.saturating_sub(ours.header.time.get()) > WINDOW {
+            return Ok((self, Conflict::Old));
+        }
+        let own = block_id(&ours.header);
+        let height = place.height.get();
+        let is_closed = self.heights(&place.committee).any(|(at, pair)| {
+            at == height && [[own, id], [id, own]].contains(&[pair.first, pair.second])
+        });
+        if is_closed {
+            return Ok((self, Conflict::Old));
+        }
+        let answer = self.branch(&theirs.header, id, headers, mine);
+        if answer != Conflict::Stopped {
+            return Ok((self, answer));
+        }
+        let pair = Heights {
+            ours: ours.clone(),
+            theirs: theirs.clone(),
+        };
+        let trust = self.stop(Cause::Heights(Box::new(Valid::new(pair)?)))?;
+        Ok((trust, Conflict::Stopped))
+    }
+
+    /// Идёт ли блок от разобранной ветки: docs/d3/a07-network.md#old-branch.
+    fn branch(
+        &self,
+        header: &Header,
+        id: Hash,
+        headers: &[Header],
+        mine: &dyn Fn(u64) -> Option<Hash>,
+    ) -> Conflict {
+        let committee = &header.place.committee;
+        let top = header.place.height.get();
+        let pairs = || self.heights(committee).filter(|(at, _)| *at <= top);
+        let (mut height, mut id, mut before) = (top, id, header.parent);
+        let mut rest = headers.iter();
+        while pairs().any(|(at, _)| at <= height) {
+            for (_, pair) in pairs().filter(|(at, _)| *at == height) {
+                match pair.truth {
+                    Some(truth) if truth == id => {}
+                    Some(_) if [pair.first, pair.second].contains(&id) => return Conflict::Old,
+                    None if [pair.first, pair.second].contains(&id) => return Conflict::OwnHistory,
+                    _ => {}
+                }
+            }
+            (height, id) = (height - 1, before);
+            let own = self.own();
+            let is_point = *committee == self.network.trusted().committee
+                && (own.height, own.id) == (height, id);
+            if is_point || mine(height) == Some(id) {
+                return Conflict::Stopped;
+            }
+            if !pairs().any(|(at, _)| at <= height) {
+                break;
+            }
+            match rest.next() {
+                Some(header) if block_id(header) == id && header.place.height.get() == height => {
+                    before = header.parent;
+                }
+                _ => return Conflict::Headers,
+            }
+        }
+        Conflict::Stopped
+    }
+
+    /// Разобранные пары комитета и их высоты.
+    fn heights(&self, committee: &Label) -> impl Iterator<Item = (u64, &Valid<Pair>)> {
+        self.state.closed.as_slice().iter().filter_map(move |pair| {
+            let PairPlace::Height(at) = &pair.place else {
+                return None;
+            };
+            (at.committee == *committee).then_some((at.height.get(), pair))
+        })
+    }
+
+    /// Разобраны ли две точки с одним номером. Для [`crate::Poll::judge`].
+    pub fn is_settled(&self, number: u64, first: &Hash, second: &Hash) -> bool {
+        self.state.closed.as_slice().iter().any(|pair| {
+            matches!(&pair.place, PairPlace::Point(at) if at.number.get() == number)
+                && [pair.first, pair.second].contains(first)
+                && [pair.first, pair.second].contains(second)
+        })
+    }
+
+    /// Можно ли взять блок в свою историю. Сертификат и продолжение проверяет вызывающий.
+    pub fn admits(&self, committee: &Label, height: u64, id: &Hash) -> Admission {
+        let mut answer = Admission::Yes;
+        for (at, pair) in self.heights(committee) {
+            match pair.truth {
+                Some(truth) if at == height && truth != *id => return Admission::No,
+                None if at <= height => answer = Admission::Unknown,
+                _ => {}
+            }
+        }
+        answer
+    }
+
+    /// Найти верный блок разобранной высоты по ссылкам назад. `anchor` — блок, которому узел верит:
+    /// в реестре это своя точка, в другом комитете — блок, который назвал реестр. `headers` идут от него вниз
+    /// до спорной высоты. `false` — ряд не сошёлся, спросить другого.
+    pub fn settle(
+        self,
+        committee: &Label,
+        height: Positive,
+        anchor: Option<Hash>,
+        headers: &[Header],
+    ) -> Result<(Self, bool), Error> {
+        self.undisputed()?;
+        let is_registry = *committee == self.network.trusted().committee;
+        let mut wanted = match anchor {
+            Some(anchor) if !is_registry => anchor,
+            None if is_registry => self.own().id,
+            _ => return Err(Error::Refused("опору реестра даёт своя точка")),
+        };
+        let mut found = None;
+        for header in headers {
+            let place = &header.place;
+            if block_id(header) != wanted || place.committee != *committee || found.is_some() {
+                return Ok((self, false));
+            }
+            if place.height == height {
+                found = Some(wanted);
+            }
+            wanted = header.parent;
+        }
+        let Some(found) = found else {
+            return Ok((self, false));
+        };
+        let mut state = self.state.clone();
+        let mut pairs = state.closed.as_slice().to_vec();
+        for pair in &mut pairs {
+            let is_it = matches!(&pair.place, PairPlace::Height(at)
+                if at.committee == *committee && at.height == height);
+            if is_it && pair.truth.is_none() {
+                *pair = Valid::new(Pair {
+                    truth: Some(found),
+                    ..Pair::clone(pair)
+                })?;
+            }
+        }
+        state.closed = List::new(pairs)?;
+        Ok((self.commit(state)?, true))
+    }
+}
+
+/// Что обязано стоять перед точкой.
+fn next(point: &Point) -> (u64, Hash) {
+    (point.known().number - 1, point.before())
+}

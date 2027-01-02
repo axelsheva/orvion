@@ -13,6 +13,7 @@ members = [
     "crates/net",
     "crates/epoch",
     "crates/chain",
+    "crates/node",
 ]
 
 [workspace.package]

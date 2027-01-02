@@ -2,17 +2,19 @@
 //! Назначения: docs/d2/format.md#purposes, проверки: docs/d2/format.md#proofs.
 
 use crate::block::{
-    Body, Header, Quorum, RecordPath, RoundCertificate, RoundVote, Source, VoteMessage,
+    Body, Header, Quorum, RecordPath, RoundCertificate, RoundVote, Source, VoteKind, VoteMessage,
 };
 use crate::hash;
 use crate::moves::SnapshotHead;
+use crate::net::{CheckpointProof, Class};
 use crate::record::{
     Algorithm, Content, Funds, Hash, Intent, OpId, Permit, Position, Positive, PublicKey, Record,
     RequestKey, Right, Signature, Version,
 };
+use crate::registry::Committee;
 use crate::root::{Key, KeyProof, OtherLeaf, ProofHead, Roots, Row, Tail, Value};
 use crate::votes::Stop;
-use crate::wire::{List, Refusal, Valid, Wire, write};
+use crate::wire::{List, Refusal, Valid, Wire, read_foreign, write};
 use aws_lc_rs::digest::{Context, SHA256};
 use aws_lc_rs::error::Unspecified;
 use aws_lc_rs::signature::{
@@ -141,6 +143,31 @@ impl RoundCertificate {
             target: vote.target,
         }
     }
+}
+
+/// Шаг 3 проверки docs/d2/format.md#confirm: каждая подпись верна, вес подписавших больше 2/3 состава.
+/// Тот ли это блок и тот ли состав, решает вызывающий.
+pub fn quorum(members: &Committee, certificate: &Quorum) -> bool {
+    let members = members.as_slice();
+    let signatures = certificate.signatures.as_slice();
+    let signers: Option<Vec<_>> = signatures
+        .iter()
+        .map(|signed| members.get(signed.index.get() as usize))
+        .collect();
+    let Some(signers) = signers else {
+        return false;
+    };
+    let weight: u64 = signers.iter().map(|signer| signer.weight.get()).sum();
+    let all: u64 = members.iter().map(|member| member.weight.get()).sum();
+    let purpose = match certificate.kind {
+        VoteKind::Prevote => Purpose::Prevote,
+        VoteKind::Precommit => Purpose::Precommit,
+    };
+    let message = write(&certificate.message());
+    weight * 3 > all * 2
+        && signers.iter().zip(signatures).all(|(signer, signed_by)| {
+            signed(purpose, &signer.vote_key, &message, &signed_by.signature)
+        })
 }
 
 pub fn block_id(header: &Header) -> Hash {
@@ -289,6 +316,55 @@ pub fn check_path(
             && wanted(&path.record.content),
         PathFault::Record,
     )
+}
+
+/// Контрольная точка из байтов: docs/d3/a08-consensus.md#point-version.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PointBytes {
+    Known(Box<Valid<CheckpointProof>>),
+    /// Чужая версия или алгоритм стоит в заголовке или в записи точки, и путь записи сошёлся с заголовком.
+    /// Второе — ID блока по байтам как есть. Поля версии в первом уже не те, что в байтах.
+    Newer(Box<Valid<CheckpointProof>>, Hash),
+    /// Чужое значение только вокруг них: пир мог его подставить, ID точки его не закрывает.
+    Wrapper,
+}
+
+pub fn read_point(bytes: &[u8]) -> Result<PointBytes, Refusal> {
+    if bytes.len() > Class::History.limit() {
+        return Err(Refusal::Limit);
+    }
+    let (proof, foreign) = read_foreign::<Valid<CheckpointProof>>(bytes)?;
+    if foreign.is_empty() {
+        return Ok(PointBytes::Known(Box::new(proof)));
+    }
+    let (source, path) = (&proof.confirmation.source, &proof.confirmation.path);
+    // Версия подтверждения, заголовок, сертификат, путь. Запись стоит в пути последней.
+    let start = write(&Version).len();
+    let header = start..start + write(&source.header).len();
+    let record = bytes.len() - write(&path.record).len()..bytes.len();
+    if !foreign
+        .iter()
+        .any(|end| (header.start < *end && *end <= header.end) || record.start < *end)
+    {
+        return Ok(PointBytes::Wrapper);
+    }
+    let id = hash(0x30, &bytes[header]);
+    let count = source.header.records.get();
+    let root = (path.place.get() < count)
+        .then(|| {
+            climb(
+                hash(0x20, &bytes[record]),
+                path.place.get() as usize,
+                count as usize,
+                path.siblings.as_slice(),
+            )
+        })
+        .flatten()
+        .ok_or(Refusal::Link)?;
+    if journal_hash(&path.before, count as u32, &root) != source.header.journal {
+        return Err(Refusal::Link);
+    }
+    Ok(PointBytes::Newer(Box::new(proof), id))
 }
 
 /// Пара дерева состояния: путь ключа и хеш значения.
