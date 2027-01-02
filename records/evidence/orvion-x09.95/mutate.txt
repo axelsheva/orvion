@@ -1,36 +1,38 @@
 совпало: без ошибки
-поймана: читают сокет под блокировкой: a_change_of_keys_breaks_nothing, a_fallen_thread_does_not_keep_the_socket, a_peer_that_does_not_read_stops_nothing, a_silent_peer_stops_nothing, a_violation_is_not_a_cut, a_vote_passes_what_the_kernel_did_not_take, a_wait_can_have_no_end, an_answer_of_the_node_wakes_the_writer, everyone_who_waits_wakes, messages_go_both_ways, the_first_reason_stays, the_reader_never_waits_for_a_place_to_answer, two_full_sides_do_not_stop_each_other
+поймана: читают сокет под блокировкой: a_change_of_keys_breaks_nothing, a_peer_that_does_not_read_stops_nothing, a_silent_peer_stops_nothing, a_violation_is_not_a_cut, a_vote_passes_what_the_kernel_did_not_take, a_wait_can_have_no_end, an_answer_of_the_node_wakes_the_writer, closing_goes_in_order, everyone_who_waits_wakes, messages_go_both_ways, the_reader_never_waits_for_a_place_to_answer, two_full_sides_do_not_stop_each_other
 поймана: пишут в сокет под блокировкой: a_peer_that_does_not_read_stops_nothing
 поймана: читающий поток ждёт места в очереди отправки: two_full_sides_do_not_stop_each_other
-поймана: закрытие не будит пишущий поток: a_change_of_keys_breaks_nothing, a_silent_peer_stops_nothing, a_wait_can_have_no_end, an_answer_of_the_node_wakes_the_writer, closing_goes_in_order, everyone_who_waits_wakes, messages_go_both_ways, the_first_reason_stays, whole_messages_survive_a_goodbye_only
+поймана: закрытие не будит пишущий поток: a_change_of_keys_breaks_nothing, a_silent_peer_stops_nothing, a_violation_is_not_a_cut, a_wait_can_have_no_end, an_answer_of_the_node_wakes_the_writer, closing_goes_in_order, everyone_who_waits_wakes, messages_go_both_ways, small_messages_are_not_held_back, two_full_sides_do_not_stop_each_other, whole_messages_survive_a_goodbye_only
 поймана: второе приветствие пропускают: a_violation_is_not_a_cut
 поймана: остаётся последняя причина: the_first_reason_stays, what_came_before_the_break_is_read_while_the_node_sends
 поймана: ядро держит сколько хочет: a_vote_passes_what_the_kernel_did_not_take
 поймана: класс выбирают, не дождавшись ядра: a_vote_passes_what_the_kernel_did_not_take
-поймана: TCP_NODELAY не включён: small_messages_are_not_held_back
+поймана: TCP_NODELAY не включён: a_vote_passes_what_the_kernel_did_not_take, small_messages_are_not_held_back
 поймана: закрытие не трогает сокет: a_fallen_thread_does_not_keep_the_socket, a_peer_that_does_not_read_stops_nothing, a_silent_peer_stops_nothing, a_violation_is_not_a_cut, closing_goes_in_order, messages_go_both_ways
 поймана: закрытие не будит вызывающего: a_peer_that_does_not_read_stops_nothing, everyone_who_waits_wakes
 поймана: сообщение пира не будит вызывающего: a_change_of_keys_breaks_nothing, a_peer_that_does_not_read_stops_nothing, a_wait_can_have_no_end, an_answer_of_the_node_wakes_the_writer, everyone_who_waits_wakes, messages_go_both_ways
 поймана: «перегрузка» не будит пишущий поток: an_answer_of_the_node_wakes_the_writer
 поймана: отказ по вердикту не будит пишущий поток: an_answer_of_the_node_wakes_the_writer
-поймана: новое сообщение не будит пишущий поток: a_change_of_keys_breaks_nothing, a_silent_peer_stops_nothing, messages_go_both_ways
+поймана: новое сообщение не будит пишущий поток: a_change_of_keys_breaks_nothing, a_silent_peer_stops_nothing, messages_go_both_ways, two_full_sides_do_not_stop_each_other
 поймана: нарушение по вердикту не закрывает сеанс: a_violation_is_not_a_cut
-поймана: после нарушения очередь отдают: a_violation_is_not_a_cut, what_came_before_the_break_is_read_while_the_node_sends, whole_messages_survive_a_goodbye_only
+поймана: после нарушения очередь отдают: a_violation_is_not_a_cut, what_came_before_the_break_is_read_while_the_node_sends
 поймана: после прощания очередь теряют: a_message_next_to_the_opening_is_not_lost, what_came_before_the_break_is_read_while_the_node_sends, whole_messages_survive_a_goodbye_only
 поймана: прощание пира не замечают: whole_messages_survive_a_goodbye_only
 поймана: остаток открытия теряют: a_message_next_to_the_opening_is_not_lost
 поймана: в закрытый сеанс ставят: a_peer_that_does_not_read_stops_nothing
 поймана: ждут дольше срока: messages_go_both_ways, two_full_sides_do_not_stop_each_other
-поймана: конец значения сеанс не закрывает: a_silent_peer_stops_nothing
+поймана: конец значения сеанс не закрывает: a_silent_peer_stops_nothing, closing_goes_in_order
 поймана: ошибка записи закрывает сеанс сразу: what_came_before_the_break_is_read_while_the_node_sends
 поймана: прощание проверяют до текста из того же чтения: a_message_next_to_the_opening_is_not_lost, what_came_before_the_break_is_read_while_the_node_sends
 поймана: конец, пришедший при открытии, забыт: a_message_next_to_the_opening_is_not_lost
 поймана: закрытие будит одного ждущего: everyone_who_waits_wakes
 поймана: приём будит одного ждущего: everyone_who_waits_wakes
 поймана: конец значения не ждёт потоков: closing_goes_in_order
-поймана: сокет закрывают раньше причины: closing_goes_in_order
+поймана: сокет закрывают раньше причины: a_violation_is_not_a_cut, closing_goes_in_order
 поймана: закрытие падает после упавшего потока: прогон оборвался
 поймана: предупреждение TLS при открытии не уходит: a_refused_opening_tells_the_peer
 поймана: срок вне часов роняет вызов: a_wait_can_have_no_end
+поймана: три куска за один выбор класса: a_vote_passes_what_the_kernel_did_not_take
+поймана: ядро держит лишнюю запись TLS: a_vote_passes_what_the_kernel_did_not_take
 поймана: конец TCP не замечают: a_violation_is_not_a_cut
-ошибок 34. ВСЁ СОВПАЛО
+ошибок 36. ВСЁ СОВПАЛО
