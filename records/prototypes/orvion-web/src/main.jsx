@@ -20,7 +20,7 @@ function Root() {
     (!location.hash ||
       location.hash === '#/' ||
       location.hash.startsWith('#/workspace') ||
-      /^#\/cloud(?:\/|$)/.test(location.hash))
+      /^#\/(?:cloud|storage)(?:[/?]|$)/.test(location.hash))
   const [workspace, select] = React.useState(useWorkspace)
   React.useEffect(() => {
     const onHash = () => select(useWorkspace())

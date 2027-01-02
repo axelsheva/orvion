@@ -4,6 +4,7 @@ pub mod admission;
 pub use access::*;
 pub mod cloud;
 mod commands;
+pub mod storage;
 pub use commands::*;
 mod engine;
 mod render;

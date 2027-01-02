@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { readFile, writeFile, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, copyFile, link } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fixture, exe } from './network-fixture.mjs'
@@ -350,4 +350,219 @@ test('Cloud persists across an ambiguous reply and a format 6 restart with one r
   assert.equal(after.account.available, funds)
   assert.equal(await readFile(path, 'utf8'), previous)
   assert.equal(await readFile(path + '.v6.bak', 'utf8'), 'unrelated')
+})
+
+const placeFile = { kind: 'place', intervals: 4 }
+const proposeStorage = (terms = placeFile, epoch = 0) => ({
+  type: 'storagePropose',
+  terms,
+  epoch,
+  intent: randomUUID(),
+})
+const storageStep = (epoch, kind, other = {}) => ({
+  type: 'storageAdvance',
+  order: 1,
+  epoch,
+  event: { kind, ...other },
+})
+
+test('storage uses one Desktop consent slot, hides private fields and rejects stale or competing terms', async (t) => {
+  const api = await fixture(t)
+  const { call, web, desktop, view } = await pair(api)
+  const initial = (await view()).data.account.available
+  const quote = await call({ type: 'storageQuote', terms: placeFile })
+  assert.equal(quote.amount, 960000)
+  assert.equal((await view()).data.account.available, initial)
+  await call(proposeStorage(placeFile, 1), web, 409)
+  await call(proposeStorage({ ...placeFile, intervals: 61 }), web, 409)
+  await call(proposeStorage(), desktop, 409)
+  const { offers, trial } = await tested(call)
+  const render = { type: 'propose', offer: offers[0], intent: randomUUID(), trial: [trial, trial] }
+  const pending = (await call(proposeStorage())).pending
+  await call(requestCloud(), web, 409)
+  await call(render, web, 409)
+  await call({ ...decision(pending), file: 'atlas' }, web, 409)
+  await call(decision(pending), desktop, 409)
+  await api.send(
+    api.command(await api.get(), { type: 'edit', edit: { ...pending.edit, file: 'atlas' } }, 'desktop'),
+    409,
+  )
+  await call(decision(pending, false), desktop)
+  assert.equal((await view()).data.account.available, initial)
+  for (const change of [requestCloud(), render]) {
+    const req = (await call(change)).pending
+    await call(proposeStorage(), web, 409)
+    await call({ type: 'withdraw', ticket: req.ticket })
+  }
+  const previous = await view()
+  const request = proposeStorage()
+  const accepted = await call(request)
+  await call(request, web, 409, previous)
+  const authorise = { ...decision(accepted.pending), file: 'atlas' }
+  await call(authorise, desktop)
+  await call(authorise, desktop, 409, accepted)
+  const current = await view()
+  assert.equal(current.data.account.available, initial - quote.amount)
+  assert.equal(current.data.storage.orders.length, 1)
+  assert.equal(current.data.storage.receipts[0].ticket, accepted.pending.ticket)
+  assert.equal(current.data.storage.orders[0].reference, undefined)
+  const ref = (await desktop({ type: 'status' })).data.storage.orders[0].reference
+  assert.match(ref.original, /^[a-f0-9]{64}$/)
+  assert.notEqual(ref.root, ref.original)
+  const publicOrder = (await api.get()).storage.orders[0]
+  for (const key of ['file', 'reference', 'localCopy', 'receipts', 'ticket']) assert.ok(!(key in publicOrder))
+  await call(storageStep(1, 'remove'), web, 409)
+  const cancel = (await call(proposeStorage({ kind: 'cancel', order: 1 }, 1))).pending
+  const remove = { type: 'edit', edit: { type: 'storageTime', order: 1, event: { kind: 'remove' } } }
+  await api.send(api.command(await api.get(), remove, 'web'), 409)
+  await api.send(api.command(await api.get(), remove, 'operator'), 409)
+  await api.send(api.command(await api.get(), remove))
+  await call(decision(cancel), desktop, 409)
+  assert.equal((await view()).receipt.status, 'expired')
+  await call(storageStep(1, 'inspect'), web, 409)
+  await call({ type: 'revoke' }, desktop)
+  const unlinked = await view()
+  for (const key of ['data', 'pending', 'receipt', 'desktopStorage']) assert.ok(!(key in unlinked))
+  await api.stop()
+  await api.boot()
+  const again = await pair(api)
+  const state = await again.view()
+  assert.equal(state.data.storage.orders[0].replicas[0].removed, true)
+  assert.equal(state.data.account.available, initial - quote.amount)
+  assert.equal(state.data.storage.receipts.length, 1)
+  assert.equal(
+    (await again.desktop({ type: 'status' })).data.storage.orders[0].reference.original,
+    ref.original,
+  )
+})
+
+test('an unaffordable file has a free quote, no pending approval and no journal entry', async (t) => {
+  const api = await fixture(t)
+  const source = (await api.get('catalog')).find((p) => p.scenario === 'normal')
+  assert.ok(source)
+  const plan = { ...source, orders: 1, frames: 1, limit: 1, funds: 239999 }
+  await api.send(api.command(await api.get(), { type: 'run', plan, play: false }))
+  const { view, web, call } = await pair(api)
+  const before = await view()
+  const path = join(api.dir, 'runs.json')
+  const journal = await readFile(path)
+  const terms = { ...placeFile, intervals: 1 }
+  const quote = await call({ type: 'storageQuote', terms })
+  assert.equal(quote.amount, 240000)
+  assert.ok(before.data.account.available < quote.amount)
+  await call(proposeStorage(terms), web, 409)
+  const after = await view()
+  assert.equal(after.pending, null)
+  assert.deepEqual(after.data, before.data)
+  assert.deepEqual(await readFile(path), journal)
+})
+
+test('a direct 6 to 8 retry preserves the Render journal after interruption at backup creation', async (t) => {
+  const api = await fixture(t, process.env.WEB02_BINARY)
+  const old = await pair(api)
+  const { offers, trial } = await tested(old.call)
+  const render = await old.call({
+    type: 'propose',
+    trial: [trial, trial],
+    offer: offers[1],
+    intent: randomUUID(),
+  })
+  await old.call(decision(render.pending), old.desktop)
+  const before = (await old.view()).data
+  const file = join(api.dir, 'runs.json')
+  const backup = file + '.v6.bak'
+  await api.stop()
+  const bytes = await readFile(file)
+  assert.equal(JSON.parse(bytes).format, 6)
+  // Layout after keep_legacy() succeeds but before the new file replaces the old one.
+  await link(file, backup)
+  await api.boot()
+  const current = await pair(api)
+  assert.deepEqual((await current.view()).data.orders, before.orders)
+  const { pending } = await current.call(proposeStorage())
+  await current.call({ ...decision(pending), file: 'atlas' }, current.desktop)
+  assert.equal(JSON.parse(await readFile(file)).format, 8)
+  assert.deepEqual(await readFile(backup), bytes)
+  await api.stop()
+  await api.boot()
+  const next = await pair(api)
+  const { data } = await next.view()
+  assert.deepEqual(data.orders, before.orders)
+  assert.equal(data.account.available, before.account.available - 960000)
+  assert.equal(data.storage.receipts.length, 1)
+  assert.equal(data.storage.receipts[0].ticket, pending.ticket)
+  assert.deepEqual(await readFile(backup), bytes)
+})
+
+test('format 7 retains real Render and Cloud holds, restores a partial transfer and rolls back a failed upgrade', async (t) => {
+  const api = await fixture(t, process.env.WEB03_BINARY)
+  const old = await pair(api)
+  const { offers, trial } = await tested(old.call)
+  const render = await old.call({
+    type: 'propose',
+    trial: [trial, trial],
+    offer: offers[1],
+    intent: randomUUID(),
+  })
+  await old.call(decision(render.pending), old.desktop)
+  const cloud = await old.call(requestCloud())
+  await old.call(decision(cloud.pending), old.desktop)
+  const expected = (await old.view()).data
+  const path = join(api.dir, 'runs.json')
+  const original = await readFile(path, 'utf8')
+  assert.equal(JSON.parse(original).format, 7)
+  await api.stop()
+  await api.boot()
+  const check = async (link, delta) => {
+    const { data } = await link.view()
+    assert.deepEqual(data.orders, expected.orders)
+    assert.deepEqual(data.cloud, expected.cloud)
+    assert.equal(data.account.available, expected.account.available - delta)
+  }
+  const fresh = await pair(api)
+  await check(fresh, 0)
+  const held = await fresh.call(proposeStorage())
+  assert.equal(await readFile(path, 'utf8'), original)
+  // Lose the reply between commit and observation. No second authorisation.
+  await fresh.call({ ...decision(held.pending), file: 'halo' }, fresh.desktop)
+  const backup = path + '.v7.bak'
+  assert.equal(await readFile(backup, 'utf8'), original)
+  assert.equal(JSON.parse(await readFile(path, 'utf8')).format, 8)
+  await check(fresh, 960000)
+  const attempt = await fresh.call(proposeStorage({ kind: 'recover', order: 1, replica: 1 }, 1))
+  await fresh.call(decision(attempt.pending), fresh.desktop)
+  await fresh.call(storageStep(2, 'read'))
+  await api.stop()
+  await api.boot()
+  const restored = await pair(api)
+  await check(restored, 960000)
+  const data = (await restored.view()).data.storage
+  assert.equal(data.receipts[0].ticket, held.pending.ticket)
+  assert.equal(data.orders[0].attempt.parts, 64)
+  assert.equal(data.orders[0].attempt.outcome, 'reading')
+  for (let epoch = 3; epoch < 6; epoch++) await restored.call(storageStep(epoch, 'read'))
+  const final = (await restored.view()).data.storage.orders[0]
+  assert.equal(final.attempt.outcome, 'accepted')
+  assert.ok(!('localBands' in final))
+  assert.ok(!('localBands' in (await api.get()).storage.orders[0]))
+  const saved = (await restored.desktop({ type: 'status' })).data.storage.orders[0]
+  assert.equal(saved.localBands.length, 512)
+  assert.deepEqual(saved.localBands[0], [255, 0, 74, 255])
+  assert.deepEqual(saved.localBands[511], [0, 255, 92, 255])
+  assert.equal(saved.reference.original, '4d855428f020493b556b83b14296ca418b3e2fb7115b42bd56b4ee47adec8131')
+  await check(restored, 960000)
+  await api.stop()
+  await copyFile(backup, path)
+  await api.boot(process.env.WEB03_BINARY)
+  await check(await pair(api), 0)
+  await api.stop()
+  await writeFile(backup, 'unrelated')
+  await api.boot()
+  const conflict = await pair(api)
+  const pending = await conflict.call(proposeStorage())
+  await conflict.call({ ...decision(pending.pending), file: 'atlas' }, conflict.desktop, 409)
+  await check(conflict, 0)
+  assert.equal((await conflict.view()).data.storage.orders.length, 0)
+  assert.equal(await readFile(path, 'utf8'), original)
+  assert.equal(await readFile(backup, 'utf8'), 'unrelated')
 })

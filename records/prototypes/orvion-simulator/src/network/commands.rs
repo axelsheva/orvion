@@ -4,6 +4,15 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Storage {
+        quote: storage::Quote,
+        file: Option<storage::FileKind>,
+        ticket: String,
+    },
+    StorageTime {
+        order: u32,
+        event: storage::EventAction,
+    },
     Cloud {
         approval: Box<cloud::Approval>,
         ticket: String,
@@ -128,6 +137,21 @@ impl Experiment {
             _ => None,
         };
         match change {
+            Edit::Storage {
+                quote,
+                file,
+                ticket,
+            } => self.storage.approve(
+                quote,
+                file,
+                ticket,
+                self.plan.seed,
+                &mut self.customers[0].available,
+            )?,
+            Edit::StorageTime { order, event } => {
+                self.storage
+                    .pulse(order, event, &mut self.customers[0].available)?
+            }
             Edit::Cloud { approval, ticket } => {
                 self.cloud
                     .approve(&approval, &ticket, &mut self.customers[0].available)?
@@ -332,7 +356,9 @@ impl Experiment {
         let mut credited = vec![(0u32, 0u64); self.nodes.len()];
         let mut spent = vec![0; self.customers.len()];
         self.cloud.audit()?;
-        spent[0] = self.cloud.funded - self.cloud.refunded;
+        self.storage.audit()?;
+        let storage = self.storage.totals();
+        spent[0] = self.cloud.funded - self.cloud.refunded + storage.funded - storage.returned;
         let mut paid = 0;
         for o in &self.orders {
             if o.frames.is_empty() {
