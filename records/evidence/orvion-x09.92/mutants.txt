@@ -1,0 +1,14 @@
+commit b66e0acc3f1a2818f409db7b457bc8b0c027afd3
+без ошибки: пройдено 80, упало 0
+переход смотрит остаток чужого права: поймана, упало 1: committee::one_committee_journal_answers_as_separate_roles_do
+подготовка пишет остаток чужого права: поймана, упало 3: committee::rights_and_decider_share_one_seq, committee::a_right_without_records_appears_with_its_first_credit, committee::one_committee_journal_answers_as_separate_roles_do
+проводка по остатку чужого права: поймана, упало 2: committee::a_right_without_records_appears_with_its_first_credit, committee::one_committee_journal_answers_as_separate_roles_do
+отмена зачисления создаёт право: поймана, упало 1: committee::a_right_without_records_appears_with_its_first_credit
+резерв берут по всем правам: поймана, упало 1: committee::one_committee_journal_answers_as_separate_roles_do
+ожидание берут по всем правам: поймана, упало 2: participant::tests::ac2_expected_credits_count_towards_the_limit, committee::one_committee_journal_answers_as_separate_roles_do
+сторона по members, а не по карте: поймана, упало 2: committee::a_committee_does_not_take_a_foreign_right, participant::tests::ac11_a_request_for_another_side_stops
+свёртка подготовки не сверяет карту: поймана, упало 1: committee::a_committee_does_not_take_a_foreign_right
+replay_key чужого права: поймана, упало 1: committee::one_committee_journal_answers_as_separate_roles_do
+пропуск общего seq: номер не проверяют: поймана, упало 2: state::tests::ac4_a_broken_prefix_stops_the_role, committee::rights_and_decider_share_one_seq
+пропуск общего seq: записи прав его не двигают: поймана, упало 1: committee::rights_and_decider_share_one_seq
+ошибок 11, расхождений 0
