@@ -14,11 +14,11 @@ online(){
 }
 show(){
   target="${url}#/admission"
-  if [ "${ORVION_OPEN_WEB:-0}" = 1 ] || [ "${ORVION_OPEN_WEB:-0}" = cloud ] || [ "${ORVION_OPEN_WEB:-0}" = storage ]; then
+  if [ "${ORVION_OPEN_WEB:-0}" = 1 ] || [ "${ORVION_OPEN_WEB:-0}" = cloud ] || [ "${ORVION_OPEN_WEB:-0}" = storage ] || [ "${ORVION_OPEN_WEB:-0}" = inference ]; then
     if ! curl --noproxy '*' -fs --max-time 4 -H 'Content-Type: application/json' \
       -d '{"role":"web","client":"launcher","action":{"type":"status"}}' \
-      "${url}api/network/panel" | grep -q '"storageVersion":1'; then
-      echo "Сервер на порту $port не поддерживает Web 0.4. Проверьте версию Simulator."
+      "${url}api/network/panel" | grep -q '"inferenceVersion":1'; then
+      echo "Сервер на порту $port не поддерживает Web 0.5. Проверьте версию Simulator."
       exit 1
     fi
     target="${url}web"

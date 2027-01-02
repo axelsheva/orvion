@@ -23,6 +23,20 @@ export const cloudPages = {
   services: 'Сервисы и мониторинг',
   data: 'Данные и доступ',
 }
+export const inferencePages = {
+  inference: 'Запуски',
+  inferenceNew: 'Новый запуск',
+  progress: 'Ход выполнения',
+  compare: 'Сверка результата',
+  settlement: 'Расчёт и споры',
+}
+const inferenceRoutes = {
+  inference: '',
+  inferenceNew: 'new',
+  progress: 'progress',
+  compare: 'compare',
+  settlement: 'billing',
+}
 export const storagePages = {
   storage: 'Файлы',
   storageNew: 'Новый заказ',
@@ -39,6 +53,7 @@ const storageRoutes = {
 }
 export const pages = {
   ...storagePages,
+  ...inferencePages,
   ...cloudPages,
   overview: 'Обзор',
   orders: 'Заказы',
@@ -49,6 +64,12 @@ export const pages = {
 }
 export function route(page = 'overview', job = 0, fields = {}) {
   if (Object.hasOwn(cloudPages, page)) return '#/cloud' + (page === 'cloud' ? '' : '/' + page)
+  if (Object.hasOwn(inferenceRoutes, page)) {
+    const name = inferenceRoutes[page]
+    const q = new URLSearchParams(Object.entries(fields).filter(([, v]) => v))
+    const path = name ? '/' + name + (name !== 'new' && job ? '/' + job : '') : ''
+    return '#/inference' + path + (q.size ? '?' + q : '')
+  }
   if (Object.hasOwn(storageRoutes, page)) {
     if (page === 'storage' && fields.file) return '#/storage?file=' + fields.file
     const name = storageRoutes[page]
@@ -63,6 +84,27 @@ export function readRoute(hash) {
   const [path, q] = hash.split('?')
   const [, area, name, n] = path.split('/')
   if (area === 'cloud') return { page: Object.hasOwn(cloudPages, name) ? name : 'cloud', job: 0, cloud: true }
+  if (area === 'inference') {
+    const page = Object.keys(inferenceRoutes).find((k) => inferenceRoutes[k] === name) || 'inference'
+    const qv = new URLSearchParams(q)
+    const number = (v, max) => (v == null ? 0 : id(v, max) || -1)
+    const launch =
+      page === 'inference'
+        ? number(qv.get('order'), 100)
+        : page === 'inferenceNew'
+          ? 0
+          : path.split('/').length > 4
+            ? -1
+            : number(n, 100)
+    return {
+      page,
+      job: 0,
+      inference: true,
+      launch,
+      unit: number(qv.get('unit'), 10),
+      attempt: number(qv.get('attempt'), 2),
+    }
+  }
   if (area === 'storage') {
     const page = Object.keys(storageRoutes).find((k) => storageRoutes[k] === name) || 'storage'
     const selected = new URLSearchParams(q).get('file')
@@ -77,7 +119,10 @@ export function readRoute(hash) {
     return { page, job: 0, storage: true, file }
   }
   const page =
-    Object.hasOwn(pages, name) && !Object.hasOwn(cloudPages, name) && !Object.hasOwn(storagePages, name)
+    Object.hasOwn(pages, name) &&
+    !Object.hasOwn(cloudPages, name) &&
+    !Object.hasOwn(storagePages, name) &&
+    !Object.hasOwn(inferencePages, name)
       ? name
       : 'overview'
   const params = new URLSearchParams(q)

@@ -21,6 +21,8 @@ import {
 import { route } from './domain.js'
 import { storageAction, storageId } from '../../../orvion-simulator/ui/network/storage.js'
 
+import { intentName, runId } from '../../../orvion-simulator/ui/network/inference.js'
+
 export function AppLink({
   app = 'desktop',
   page = 'connection',
@@ -232,6 +234,7 @@ function cloudRequest(q) {
 export function Pending() {
   const { s, panel } = useSession()
   const p = s.pending
+  const run = p?.edit.run
   const q = p?.edit.quote
   const o = p && s.data.orders.find((o) => o.id === p.job)
   if (!p) return null
@@ -239,13 +242,15 @@ export function Pending() {
     <Notice
       tone="orange"
       title={
-        q
-          ? 'Хранение ждёт подтверждения'
-          : p.edit.approval
-            ? 'Cloud ждёт подтверждения'
-            : p.job
-              ? 'Возражение ждёт подтверждения'
-              : 'Заказ ждёт подтверждения'
+        run
+          ? 'Инференс ждёт подтверждения'
+          : q
+            ? 'Хранение ждёт подтверждения'
+            : p.edit.approval
+              ? 'Cloud ждёт подтверждения'
+              : p.job
+                ? 'Возражение ждёт подтверждения'
+                : 'Заказ ждёт подтверждения'
       }
       action={
         <div className="button-row">
@@ -263,14 +268,19 @@ export function Pending() {
           ' · До конца срока ' +
           duration(Math.max(0, p.due - s.time)) +
           '. Спор ещё не открыт.'
-        : q
-          ? storageAction[q.terms.kind] +
+        : run
+          ? intentName[run.terms.kind] +
             ' · ' +
-            storageId(q.order) +
-            (q.amount ? ' · Резерв ' + cash(q.amount) : ' · Без нового резерва')
-          : p.edit.approval
-            ? cloudRequest(p.edit.approval)
-            : p.edit.offer.brief.title + ' · Резерв пока не создан.'}
+            runId(run.order) +
+            (run.amount ? ' · ' + cash(run.amount) + ' · Резерв пока не создан.' : ' · Без нового резерва')
+          : q
+            ? storageAction[q.terms.kind] +
+              ' · ' +
+              storageId(q.order) +
+              (q.amount ? ' · Резерв ' + cash(q.amount) : ' · Без нового резерва')
+            : p.edit.approval
+              ? cloudRequest(p.edit.approval)
+              : p.edit.offer.brief.title + ' · Резерв пока не создан.'}
     </Notice>
   )
 }

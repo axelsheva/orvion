@@ -72,7 +72,7 @@ export async function fixture(t, firstBinary = exe) {
       body: JSON.stringify(data),
     })
     assert.equal(response.status, code)
-    return response.json()
+    return code === 422 ? response.text() : response.json()
   }
   const quote = (data, code) => post('quote', data, code)
   return { boot, stop, get, send, command, until, dir, quote, post }

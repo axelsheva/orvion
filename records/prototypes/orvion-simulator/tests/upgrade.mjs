@@ -47,7 +47,7 @@ async function act(s, action, requestId = randomUUID()) {
   assert.equal(r.status, 200)
   return r.json()
 }
-async function confirmPanel(cloud = false, storage = false) {
+async function confirmPanel(service = 'render') {
   const send = async (role, action) => {
     const reply = await fetch(url + 'panel', {
       method: 'POST',
@@ -74,14 +74,17 @@ async function confirmPanel(cloud = false, storage = false) {
     outage: true,
   }
   let intent
-  if (storage) {
+  if (service === 'inference') {
+    const quote = await web({ type: 'inferenceQuote', terms: { kind: 'launch', model: 'lyra', seed: 42 } })
+    intent = await web({ type: 'inferencePropose', quote, intent: randomUUID() })
+  } else if (service === 'storage') {
     intent = await web({
       type: 'storagePropose',
       terms: { kind: 'place', intervals: 2 },
       epoch: 0,
       intent: randomUUID(),
     })
-  } else if (cloud) {
+  } else if (service === 'cloud') {
     const spec = {
       replicas: 3,
       image: 1,
@@ -112,7 +115,10 @@ async function confirmPanel(cloud = false, storage = false) {
   const result = await send('desktop', {
     type: 'decide',
     ticket: intent.pending.ticket,
-    ...(storage ? { file: 'atlas' } : {}),
+    ...(service === 'storage' ? { file: 'atlas' } : {}),
+    ...(service === 'inference'
+      ? { consent: { choice: { sample: 'brief', mode: 'encrypted' }, skipTrial: true, confirmed: true } }
+      : {}),
     accept: true,
     workspace,
     run,
@@ -183,7 +189,7 @@ try {
   await copyFile(backup, cloud)
   await link(cloud, previous)
   assert.deepEqual((await boot(current, cloud)).summary, old.summary)
-  await confirmPanel(true)
+  await confirmPanel('cloud')
   await stop()
   assert.deepEqual(await readFile(previous), before)
   assert.equal(JSON.parse(await readFile(cloud)).format, 7)
@@ -198,7 +204,7 @@ try {
   const storage = join(temp, 'storage.json')
   await copyFile(backup, storage)
   assert.deepEqual((await boot(current, storage)).summary, old.summary)
-  await confirmPanel(false, true)
+  await confirmPanel('storage')
   await stop()
   assert.deepEqual(await readFile(storage + '.v' + format + '.bak'), before)
   assert.equal(JSON.parse(await readFile(storage)).format, 8)
@@ -208,9 +214,22 @@ try {
   assert.deepEqual(stored.net.orders, imported.net.orders)
   assert.deepEqual((await get('report/' + old.run)).events, original.events)
   await stop()
+  const inference = join(temp, 'inference.json')
+  await copyFile(backup, inference)
+  assert.deepEqual((await boot(current, inference)).summary, old.summary)
+  await confirmPanel('inference')
+  await stop()
+  assert.deepEqual(await readFile(inference + '.v' + format + '.bak'), before)
+  assert.equal(JSON.parse(await readFile(inference)).format, 9)
+  const run = await boot(current, inference)
+  assert.equal(run.inference.totals.held, 10000000)
+  assert.equal(run.net.customers[0].available, old.net.customers[0].available - 10000000)
+  assert.deepEqual(run.net.orders, imported.net.orders)
+  assert.deepEqual((await get('report/' + old.run)).events, original.events)
+  await stop()
   await copyFile(previous, copy)
   assert.deepEqual(await boot(older, copy), old)
-  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6, 7, 8')
+  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6, 7, 8, 9')
 } finally {
   await stop()
   await rm(temp, { recursive: true, force: true })

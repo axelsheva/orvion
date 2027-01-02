@@ -4,6 +4,20 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Inference {
+        run: inference::Quote,
+        consent: Option<inference::Consent>,
+        ticket: String,
+    },
+    InferenceTime {
+        order: u32,
+        epoch: u32,
+        event: inference::Event,
+    },
+    InferenceSeries {
+        epoch: u32,
+        drift: bool,
+    },
     Storage {
         quote: storage::Quote,
         file: Option<storage::FileKind>,
@@ -137,6 +151,21 @@ impl Experiment {
             _ => None,
         };
         match change {
+            Edit::Inference {
+                run,
+                consent,
+                ticket,
+            } => self
+                .inference
+                .approve(run, consent, ticket, &mut self.customers[0].available)?,
+            Edit::InferenceTime {
+                order,
+                epoch,
+                event,
+            } => self
+                .inference
+                .pulse(epoch, order, event, &mut self.customers[0].available)?,
+            Edit::InferenceSeries { epoch, drift } => self.inference.check_profile(epoch, drift)?,
             Edit::Storage {
                 quote,
                 file,
@@ -357,8 +386,12 @@ impl Experiment {
         let mut spent = vec![0; self.customers.len()];
         self.cloud.audit()?;
         self.storage.audit()?;
+        self.inference.audit()?;
+        let inference = self.inference.totals();
         let storage = self.storage.totals();
-        spent[0] = self.cloud.funded - self.cloud.refunded + storage.funded - storage.returned;
+        spent[0] = self.cloud.funded - self.cloud.refunded + storage.funded - storage.returned
+            + inference.funded
+            - inference.returned;
         let mut paid = 0;
         for o in &self.orders {
             if o.frames.is_empty() {
