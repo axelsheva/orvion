@@ -14,6 +14,7 @@ ALLOWED = {
     "votes": {"format", "store"},
     "time": set(),
     "economy": set(),
+    "epoch": {"format"},
 }
 # Новую цель добавляют сюда тем же коммитом.
 TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"], "economy": ["bin", "lib"]}
