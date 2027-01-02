@@ -515,7 +515,8 @@ impl State {
         Ok(Checked { block, next })
     }
 
-    /// Собрать следующий блок. Неверные входы пропускают, лишние ждут.
+    /// Собрать следующий блок. Неверные входы пропускают, лишние ждут. Длину очереди ограничивает вызывающий:
+    /// сертификат каждого источника проверяют и тогда, когда вход в блок не поместится.
     pub fn build(
         &self,
         time: Time,
@@ -551,7 +552,7 @@ impl State {
         caller: &mut Caller<'_>,
     ) -> Result<Ready, Halt> {
         let (mut entries, mut sources) = (Vec::new(), Vec::<Valid<Source>>::new());
-        let (mut seen, mut used) = (BTreeSet::new(), 0);
+        let mut seen = BTreeSet::new();
         for (place, candidate) in candidates.iter().enumerate() {
             let confirmation = match candidate {
                 Candidate::Client(entry) => {
@@ -568,12 +569,6 @@ impl State {
                 path: confirmation.path.clone(),
             };
             let entry = Entry::Confirm(Box::new(confirm.clone()));
-            let more = length(&entry, known.is_none().then_some(source));
-            if used + more > BLOCK_MAX {
-                // В этот блок оно уже не войдёт.
-                left.insert(place, None);
-                continue;
-            }
             let done = if known.is_none() {
                 caller.certifies(source)
             } else {
@@ -590,7 +585,6 @@ impl State {
                     continue;
                 }
             }
-            used += more;
             entries.push((place, entry, Some(at)));
         }
         Ok(Ready { entries, sources })

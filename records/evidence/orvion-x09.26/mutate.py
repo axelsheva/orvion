@@ -99,6 +99,7 @@ BUGS = [
     ("путь при сборке не проверяют", [(LIB, "            .and_then(|()| run::proven(self, source, &confirm))\n", "")]),
     ("повтор записи доходит до разбора пар", [(LIB, "run::once(seen.insert((at, confirm.path.place)))", "run::once(seen.insert((at, confirm.path.place)) || true)")]),
     ("источник по всем байтам, а не по блоку", [(LIB, "sources.iter().position(|k| k.header == source.header)", "sources.iter().position(|k| k == source)")]),
+    ("отвергнутый вход отнимает место", [(LIB, "                    left.insert(place, Some(fault));\n                    if run", "                    left.insert(place, Some(fault));\n                    used += more;\n                    if run")]),
     ("время сборки любое", [(LIB, "if time <= self.time {", "if false {")]),
     # Состояние и файл.
     ("право без денег в корне", [(LIB, "if !account.exists {", "if false {")]),

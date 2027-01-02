@@ -1082,6 +1082,47 @@ fn forged_pairs_cost_one_pass() {
     assert_eq!((left.len(), asked, certified), (80, 1 + 40 + 1, 1));
 }
 
+/// Старые подтверждения с верными сертификатами записей не дают, и места у новых не отнимают.
+#[test]
+fn stale_confirmations_take_no_room() {
+    let mut story = Story::new(1);
+    let (client, intent) = plain(&story, 1, 9, 0);
+    let request = story.request(client, Method::Submit, intent.source);
+    let submit = story.submit(client, &intent, &request);
+    let bound = build(&story.states["KA"], START + 1, &[submit]).checked;
+    let bind = bound.block().body.records.as_slice()[1].content.clone();
+    let result = Content::Outcome(Box::new(Outcome {
+        op_id: proof::op_id(&story.genesis_id, &intent),
+        basis: Basis::Expired,
+        height: n(1),
+    }));
+    let one = |content| brought(&story, "KA", 0, content);
+    let wrap = |one: Confirmation| Candidate::Confirm(Box::new(one));
+    let all = [wrap(one(bind.clone())), wrap(one(result.clone()))];
+    let ended = build(&story.states["KB"], START + 2, &all).checked;
+    // Итоги той же X из 120 разных блоков: вместе они больше блока.
+    let mut queue: Vec<_> = (0..120)
+        .map(|number| {
+            let mut stale = one(result.clone());
+            let mut source = Source::clone(&stale.source);
+            source.header.time = n(START + number);
+            source.certificate = signed(&source.header);
+            stale.source = Valid::new(source).unwrap();
+            wrap(stale)
+        })
+        .collect();
+    const { assert!(120 * 3 * 3_309 > format::block::BLOCK_MAX) };
+    let Content::Bind(mut fresh) = bind else {
+        panic!()
+    };
+    fresh.binding.intent.replay_key = [9; 16];
+    fresh.binding.op_id = proof::op_id(&story.genesis_id, &fresh.binding.intent);
+    queue.push(wrap(one(Content::Bind(fresh))));
+    let built = build(ended.state(), START + 3, &queue);
+    assert_eq!(names(&built.checked), ["Height", "Prepare"]);
+    assert!(built.left.values().all(Option::is_some));
+}
+
 /// Неверная по смыслу половина пары уходит, и другую исполняют без неё.
 #[test]
 fn a_lone_half_is_executed_alone() {
