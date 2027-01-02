@@ -4,6 +4,7 @@ use super::*;
 use crate::world::*;
 
 const LAUNCH: u64 = 1_800_000_000_000;
+const HERE: &str = "127.0.0.1:0";
 
 /// Сообщение до конца открытия: строка 1 docs/d3/a07-network.md#receive.
 #[test]
@@ -18,7 +19,7 @@ fn a_violation_while_opening_bans_the_key() {
             .flat_map(|member| member.node_keys.as_slice());
         known.find(|known| ***known == *key).unwrap().clone()
     });
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let listener = TcpListener::bind(HERE).unwrap();
     let nowhere = listener.local_addr().unwrap();
     let config = Config {
         network: network(&genesis),
@@ -57,7 +58,7 @@ fn source(operator: &str, answers: u8, session: u8, at: SocketAddr) -> SourceAt 
 #[test]
 fn a_source_keeps_its_place() {
     let (folder, genesis) = (Folder::new(), genesis(LAUNCH));
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let listener = TcpListener::bind(HERE).unwrap();
     let at = listener.local_addr().unwrap();
     let config = Config {
         network: network(&genesis),
@@ -83,7 +84,7 @@ fn a_source_keeps_its_place() {
 /// Неверный список источников: docs/d3/a07-network.md#source-session.
 #[test]
 fn a_wrong_list_of_sources_is_refused() {
-    let at = TcpListener::bind("127.0.0.1:0").unwrap();
+    let at = TcpListener::bind(HERE).unwrap();
     let at = at.local_addr().unwrap();
     let all = |count: u8| {
         (0..count)

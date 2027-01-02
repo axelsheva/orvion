@@ -8,6 +8,7 @@ use node::Source;
 type Point = Valid<CheckpointProof>;
 
 /// Что говорит источник: `часы последняя ветка стоит`. Прочерк — ответа нет.
+/// `ветка` — с какой точки ряд чужой; 200 — ряд честный, как у пиров теста.
 fn say(genesis: &Valid<Genesis>, line: &str) -> Say {
     let words: Vec<_> = line.split_whitespace().collect();
     let [time, last, from, halted] = words[..] else {
@@ -196,7 +197,7 @@ impl Process {
 fn two_source_processes_let_a_new_node_in() {
     let sea = Sea::new();
     let (own, other) = (
-        Row::new(&sea.genesis, 199, 0, 1),
+        Row::new(&sea.genesis, 199, 200, 1),
         Row::new(&sea.genesis, 199, 199, 1),
     );
     let first = giver(&sea, ACTORS[0], points(&own, [199]));
@@ -230,7 +231,7 @@ fn two_source_processes_let_a_new_node_in() {
 fn a_node_returns_with_the_point_it_saved() {
     let sea = Sea::new();
     let (own, other) = (
-        Row::new(&sea.genesis, 110, 0, 1),
+        Row::new(&sea.genesis, 110, 200, 1),
         Row::new(&sea.genesis, 110, 100, 1),
     );
     let friend = giver(&sea, ACTORS[0], points(&own, [100]));
@@ -294,7 +295,7 @@ fn a_halted_network_waits_for_two_operators() {
 #[test]
 fn a_young_network_depends_on_its_age_and_point() {
     let sea = Sea::new();
-    let row = Row::new(&sea.genesis, 12, 0, 1);
+    let row = Row::new(&sea.genesis, 12, 200, 1);
     let peer = giver(&sea, ACTORS[0], points(&row, [12]));
     let peers = [peer.address()];
     let run = |seed: u8, words: &str| {
@@ -320,7 +321,7 @@ fn a_young_network_depends_on_its_age_and_point() {
 #[test]
 fn sources_are_independent_operators() {
     let sea = Sea::new();
-    let row = Row::new(&sea.genesis, 199, 0, 1);
+    let row = Row::new(&sea.genesis, 199, 200, 1);
     let peer = giver(&sea, ACTORS[0], points(&row, [199]));
     let peers = [peer.address()];
     let words = "200 199 200 -";
@@ -355,7 +356,7 @@ fn sources_are_independent_operators() {
 fn a_hostile_source_and_a_hostile_peer_change_nothing() {
     let sea = Sea::new();
     let (own, other) = (
-        Row::new(&sea.genesis, 199, 0, 1),
+        Row::new(&sea.genesis, 199, 200, 1),
         Row::new(&sea.genesis, 199, 199, 1),
     );
     let words = "200 199 200 -";
@@ -418,7 +419,7 @@ fn a_hostile_source_and_a_hostile_peer_change_nothing() {
 fn the_way_back_goes_on_after_a_kill() {
     let sea = Sea::new();
     let (own, other) = (
-        Row::new(&sea.genesis, 101, 0, 1),
+        Row::new(&sea.genesis, 101, 200, 1),
         Row::new(&sea.genesis, 101, 98, 1),
     );
     let start = giver(&sea, ACTORS[0], points(&own, [97]));

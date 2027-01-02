@@ -97,17 +97,17 @@ impl Poor {
         let folder = Folder::new();
         let mut files = World::new().files(&folder);
         files.trust = prepare(files.trust);
-        Self::start(say, files, folder)
+        Self::over(say, files, folder)
     }
 
-    fn start(say: &[Say], files: files::Files, folder: Folder) -> Self {
+    fn over(say: &[Say], files: files::Files, folder: Folder) -> Self {
         let sources = say.iter().zip(SEED..).map(|(say, seed)| Source {
             operator: say.operator.into(),
             key: public(seed),
         });
         let sources = sources.collect();
         Self {
-            stand: Stand::start(files, folder, node::Clock::default(), sources),
+            stand: Stand::alone(files, folder, node::Clock::default(), sources),
             say: say.to_vec(),
             gives: BTreeMap::new(),
             points: Vec::new(),
@@ -684,7 +684,7 @@ fn only_named_points_are_kept() {
 
 /// Ряд из трёх точек: негодное звено заменяет другой пир, перезапуск ряд не отменяет.
 #[test]
-fn the_way_back_survives_a_bad_link_and_a_restart() {
+fn the_way_back_survives_a_bad_link_and_a_new_run() {
     let (own, other) = (row(0), row(99));
     let start = |trust: Trust| {
         let (trust, _) = take(trust, &own.point(96));
@@ -721,7 +721,7 @@ fn the_way_back_survives_a_bad_link_and_a_restart() {
     drop(core);
     let files = World::new().files(&_folder);
     assert_eq!(files.trust.wanted(), Some(99));
-    let mut poor = Poor::start(&say, files, _folder).gives(1, own, &[97, 98, 99]);
+    let mut poor = Poor::over(&say, files, _folder).gives(1, own, &[97, 98, 99]);
     assert!(poor.stand.core.opened(1).unwrap());
     poor.join(0);
     poor.join(1);

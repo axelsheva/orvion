@@ -136,7 +136,7 @@ impl Stand {
         fill(&mut files, REGISTRY, &world.registry.blocks[..registry]);
         fill(&mut files, MONEY, &money(world));
         files.trust = prepare(files.trust, world);
-        let mut stand = Self::start(files, folder, hour(), Vec::new());
+        let mut stand = Self::alone(files, folder, hour(), Vec::new());
         for peer in [1, 2] {
             assert!(stand.core.opened(peer).unwrap());
         }
@@ -145,7 +145,7 @@ impl Stand {
     }
 
     /// Узел без пиров.
-    fn start(
+    fn alone(
         files: files::Files,
         folder: Folder,
         clock: node::Clock,
