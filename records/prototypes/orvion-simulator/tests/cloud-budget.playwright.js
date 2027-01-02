@@ -49,7 +49,33 @@ async (page) => {
     await by('Подтвердить в Cloud', desk).waitFor({ state: 'hidden' })
     await page.bringToFront()
   }
+  // Desktop accepts the first price. Preserve a newer YAML edit but reprice it at that fixed rate.
+  await link('Открыть черновик')
+  await page.getByLabel('Ставка API за час в Simulator').first().selectOption('30000')
+  const editor = page.getByLabel('Манифест YAML')
+  const draft = (await editor.inputValue()).replace('size_gib: 20', 'size_gib: 25')
+  await editor.fill(draft)
   await approval()
+  await page.getByText('Ревизия 1', { exact: true }).first().waitFor()
+  check((await editor.inputValue()) === draft, 'lost the larger volume')
+  await page.getByText('Ставка одной реплики API на этот запуск — 0,04 ORV / ч.').waitFor()
+  await snapshot('fixed-rate')
+  await link('Рассчитать план')
+  await click('Обновить план')
+  check((await page.getByLabel('Добавить к резерву, ORV').inputValue()) === '0', 'repeated the deposit')
+  await page
+    .getByText(/142,56 ORV|Тариф задают до первой ревизии/)
+    .first()
+    .waitFor()
+  check(
+    !(await page.locator('main').innerText()).includes('Тариф задают до первой ревизии'),
+    'hidden rate conflicts with the first accepted price',
+  )
+  await see('142,56 ORV')
+  await see('0,19 ORV')
+  await link('Развёртывание')
+  await click('Вернуть текущий YAML')
+  await link('Мониторинг')
   await click('Разместить реплики')
   await click('Проверить готовность')
   await see('До остановки · 627 ч')

@@ -273,8 +273,8 @@ export function CloudWorkspace() {
     if (!accepted) return
     setDraft((now) => {
       if (!now || now === submitted.draft) return null
-      // An initial deposit becomes a top-up on the next revision.
-      return now.revision === 0 ? { ...now, reserve: '0' } : now
+      // The accepted transfer belongs to the submitted revision only.
+      return { ...now, reserve: '0' }
     })
     sent(null)
     if (r.page === 'plan') replaceRoute(route('services'))
@@ -282,7 +282,10 @@ export function CloudWorkspace() {
   const doc = pending?.edit.approval.change.spec || c?.spec || example
   const serialized = JSON.stringify(doc)
   const text = useMemo(() => manifest(JSON.parse(serialized)), [serialized])
-  const current = draft || { text, rate: doc.apiRate, reserve: c ? '0' : '120', revision: c?.revision || 0 }
+  // The first accepted price applies to the run, including drafts from other tabs.
+  const current = draft
+    ? { ...draft, rate: c?.spec.apiRate ?? draft.rate }
+    : { text, rate: doc.apiRate, reserve: c ? '0' : '120', revision: c?.revision || 0 }
   const prepare = (spec, page = 'deploy', note = '') => {
     setDraft({
       text: manifest(spec),

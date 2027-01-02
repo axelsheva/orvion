@@ -153,7 +153,11 @@ function Config({ spec, c, change }) {
           Проверка API с чтением БД
         </label>
       </div>
-      {!c && (
+      {c ? (
+        <p className="rw-muted">
+          Ставка одной реплики API на этот запуск — {amount(spec.apiRate)} / ч. Её задаёт первая ревизия.
+        </p>
+      ) : (
         <Field
           title="Ставка API за час в Simulator"
           options={[

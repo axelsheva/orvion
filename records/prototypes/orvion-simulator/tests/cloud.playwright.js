@@ -379,6 +379,9 @@ async (page) => {
   await field.fill(four)
   await link('Рассчитать план')
   await see('137,088 ORV')
+  const extra = page.getByLabel('Добавить к резерву, ORV')
+  await extra.fill('1')
+  await expectRow(page, 'Свободно после резерва на хранение', '117,084 ORV')
   await click('Передать в Desktop')
   await see('Отправленный план')
   await link('Открыть черновик')
@@ -394,6 +397,7 @@ async (page) => {
   await link('Развёртывание')
   await link('Рассчитать план')
   await click('Обновить план')
+  check((await extra.inputValue()) === '0', 'unexpected second transfer in a newer draft')
   await see('142,56 ORV')
   await confirm()
   // A disk-only revision cannot be a rollback target. Revert the scale but keep the disk.
