@@ -12,8 +12,8 @@ use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::thread::{scope, sleep};
 
-const OWN: u8 = 1;
-const FRIEND: u8 = 2;
+pub(crate) const OWN: u8 = 1;
+pub(crate) const FRIEND: u8 = 2;
 const STRANGER: u8 = 3;
 const G: Hash = [7; 32];
 const H: Hash = [8; 32];
@@ -26,11 +26,11 @@ fn node_of(genesis_id: Hash, chain: &str, number: u8) -> Node {
     Node::new(genesis_id, label(chain), &private(number)).unwrap()
 }
 
-fn node(number: u8) -> Node {
+pub(crate) fn node(number: u8) -> Node {
     node_of(G, "ORVION_TEST", number)
 }
 
-fn greet(pairs: &[(u16, u16)]) -> Hello {
+pub(crate) fn greet(pairs: &[(u16, u16)]) -> Hello {
     hello(G, label("ORVION_TEST"), pairs)
 }
 
@@ -45,7 +45,7 @@ fn local() -> (TcpListener, SocketAddr) {
 }
 
 /// Соединить узел с пиром, который делает `act` со своим концом сокета.
-fn meet<T: Send>(
+pub(crate) fn meet<T: Send>(
     node: &Node,
     is_client: bool,
     known: &mut Option<PublicKey>,
@@ -70,7 +70,7 @@ fn meet<T: Send>(
 }
 
 /// То же с пиром, который дальше ведёт себя как верный узел.
-fn against(
+pub(crate) fn against(
     node: &Node,
     is_client: bool,
     known: &mut Option<PublicKey>,
@@ -131,7 +131,7 @@ fn honest_nodes_open_and_talk() {
 }
 
 /// Приветствие и подтверждение верного пира, готовые байты.
-fn introduction() -> Vec<u8> {
+pub(crate) fn introduction() -> Vec<u8> {
     let hello = greet(&PAIRS);
     let agree = Agree {
         kind: format::net::AgreeKind::Agree,
@@ -146,7 +146,7 @@ fn introduction() -> Vec<u8> {
 }
 
 /// Рукопожатие пира с узлом. Дальше пир делает что хочет.
-fn shaken(socket: TcpStream, is_client: bool) -> Link {
+pub(crate) fn shaken(socket: TcpStream, is_client: bool) -> Link {
     let mut link = Link::new(socket, Peer::honest(FRIEND).end(!is_client));
     link.handshake(Some(soon())).unwrap();
     link
