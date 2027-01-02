@@ -15,6 +15,7 @@ ALLOWED = {
     "time": set(),
     "economy": set(),
     "net": {"types", "format", "rustls", "aws-lc-rs"},
+    "epoch": {"format"},
 }
 # Новую цель добавляют сюда тем же коммитом.
 TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"], "economy": ["bin", "lib"], "net": ["lib", "test"]}

@@ -1,0 +1,32 @@
+# AC-6 orvion-x09.61: one input for t07 and for the epoch test. Profile numbers are G1.
+orvion-economy 1
+profile unit 1000000
+profile max 999999999999999999
+profile pool 100000000000000
+profile batch 100
+profile sample 2
+profile alpha 7/10
+profile beta 1/2
+profile weight 1000
+profile minimum 1000
+profile price 170
+launch
+class cpu 1
+receipt K1 cpu 1 1,2 -
+receipt K2 cpu 1 1,2 -
+receipt K3 cpu 1 1,2 -
+receipt K4 cpu 1 1,2 -
+receipt K5 cpu 1 1,2 -
+receipt K6 cpu 1 1,2 -
+stake K1 1000000000 O1
+stake K2 1000000000 O1
+stake K3 2000000000 O2
+stake K4 2000000000 O3
+stake K5 2000000000 O4
+stake K6 2000000000 O5
+synced K1
+synced K2
+synced K3
+synced K4
+synced K5
+synced K6

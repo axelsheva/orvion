@@ -25,3 +25,5 @@ t07 src/bin/t07.rs 1
 net src/lib.rs 26
 net doc 0
 processes tests/processes.rs 2
+epoch src/lib.rs 26
+epoch doc 0

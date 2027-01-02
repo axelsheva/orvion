@@ -1,0 +1,8 @@
+t07 fifth: ответ совпал с records/evidence/orvion-x09.61/t07-fifth.out
+t07 over: ответ совпал с records/evidence/orvion-x09.61/t07-over.out
+
+running 1 test
+test tests::t07_and_epoch_agree_on_one_fifth ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.00s
+
