@@ -144,6 +144,8 @@ BUGS = [
     one("спорная точка закрывает прежние споры", TRUST, "if accepted != Accepted::Stopped {", "if true {"),
     one("внешняя точка не говорит о верном блоке", TRUST, "            learn(state, &self.network.trusted().committee, point)?;\n", "            let _ = point;\n"),
     one("своя точка проигрывает сама себе", TRUST, "own = own.filter(|own| is_won || ", "own = own.filter(|own| "),
+    one("после выигранного спора ряд не начат", TRUST, "trust.next = trust.own.as_ref().map(next);", ""),
+    one("ряд начат заново и без спора", TRUST, "if has_ended {", "if true {"),
     one("выигранный спор отменяет сверку", TRUST, "link.filter(|link| is_won || ", "link.filter(|link| "),
     one("выбор веток второй раз не берут", TRUST, "if let Some(chosen) = self.close(pair, number, height, closing)? {", "if let Some(chosen) = self.close(pair, number, height, closing)?.filter(|_| false) {"),
     one("выбор меняет известный верный блок", TRUST, "closed.iter_mut().filter(|pair| pair.truth.is_none())", "closed.iter_mut().filter(|_| true)"),

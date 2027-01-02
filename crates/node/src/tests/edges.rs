@@ -620,6 +620,45 @@ fn a_won_dispute_forgets_nothing() {
     assert_eq!(trust.admits(&reg, 1_001, &line.id(100)), Admission::Yes);
 }
 
+/// Спор ниже своей точки выигран: ряд ведут от своей точки до спорного номера, где бы он ни стоял раньше.
+#[test]
+fn a_won_dispute_starts_the_links_again() {
+    let line = Line::new(105, 999, 0);
+    let fake = Line::new(105, 100, 1);
+    let reg = label("REG");
+    let won = |trust: Trust<Dir>, own: u64| {
+        let trust = trust
+            .stop_sources(&line.point(102), &fake.point(102))
+            .unwrap();
+        let (trust, accepted) = entered(trust.resume().unwrap(), &line, own);
+        assert_eq!(accepted, Accepted::Checked);
+        assert_eq!(trust.wanted(), Some(own - 1));
+        let (trust, _) = trust.link(&line.bytes(own - 1, &[])).unwrap();
+        // Та же точка без спора начатый ряд не сбрасывает.
+        let (mut trust, _) = entered(trust, &line, own);
+        assert_eq!(trust.wanted(), (own > 104).then_some(own - 2));
+        while let Some(number) = trust.wanted() {
+            trust = trust.link(&line.bytes(number, &[])).unwrap().0;
+        }
+        assert_eq!(trust.admits(&reg, 1_021, &line.id(102)), Admission::Yes);
+        assert_eq!(trust.admits(&reg, 1_021, &fake.id(102)), Admission::No);
+    };
+    // Своя точка росла сама, ряда ещё не было.
+    let folder = Folder::new();
+    let mut trust = with_own(&folder, &line, 99);
+    for number in 100..=104 {
+        trust = trust.advance(line.point(number)).unwrap();
+    }
+    won(trust, 104);
+    // Ряд до прежней точки 95 уже пройден.
+    let folder = Folder::new();
+    let (mut trust, _) = entered(with_own(&folder, &line, 95), &line, 105);
+    while let Some(number) = trust.wanted() {
+        trust = trust.link(&line.bytes(number, &[])).unwrap().0;
+    }
+    won(trust, 105);
+}
+
 /// Верный блок стоящего комитета забыт вместе с проигравшей точкой: операторы выбирают снова.
 #[test]
 fn a_forgotten_choice_can_be_given_again() {

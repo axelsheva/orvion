@@ -335,6 +335,7 @@ impl<S: Disk> Trust<S> {
                 };
                 state.link = link;
                 state.since = Time::new(since.max(state.since.get()))?;
+                let has_ended = !ended.is_empty();
                 self.end(
                     &mut state,
                     ended,
@@ -342,7 +343,12 @@ impl<S: Disk> Trust<S> {
                     closing,
                     point.as_deref(),
                 )?;
-                return Ok((self.commit(state)?, accepted));
+                let mut trust = self.commit(state)?;
+                if has_ended {
+                    // Спорный номер бывает выше места, где ряд стоит сейчас.
+                    trust.next = trust.own.as_ref().map(next);
+                }
+                return Ok((trust, accepted));
             }
             // Своей точки уже нет, а прежняя с внешней сошлась.
             link = None;
