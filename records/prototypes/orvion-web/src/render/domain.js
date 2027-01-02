@@ -16,7 +16,15 @@ export const demo = {
   risk: '0,02',
   outage: true,
 }
+export const cloudPages = {
+  cloud: 'Приложения',
+  deploy: 'Развёртывание',
+  plan: 'План и бюджет',
+  services: 'Сервисы и мониторинг',
+  data: 'Данные и доступ',
+}
 export const pages = {
+  ...cloudPages,
   overview: 'Обзор',
   orders: 'Заказы',
   new: 'Студия заказа',
@@ -25,6 +33,7 @@ export const pages = {
   billing: 'Расходы и споры',
 }
 export function route(page = 'overview', job = 0, fields = {}) {
+  if (Object.hasOwn(cloudPages, page)) return '#/cloud' + (page === 'cloud' ? '' : '/' + page)
   const base = '#/workspace' + (page === 'overview' ? '' : '/' + page) + (job ? '/' + job : '')
   const q = new URLSearchParams(Object.entries(fields).filter(([, v]) => v))
   return base + (q.size ? '?' + q : '')
@@ -32,8 +41,9 @@ export function route(page = 'overview', job = 0, fields = {}) {
 const id = (v, max) => (/^\d+$/.test(v) && +v <= max ? +v : 0)
 export function readRoute(hash) {
   const [path, q] = hash.split('?')
-  const [, , name, n] = path.split('/')
-  const page = Object.hasOwn(pages, name) ? name : 'overview'
+  const [, area, name, n] = path.split('/')
+  if (area === 'cloud') return { page: Object.hasOwn(cloudPages, name) ? name : 'cloud', job: 0, cloud: true }
+  const page = Object.hasOwn(pages, name) && !Object.hasOwn(cloudPages, name) ? name : 'overview'
   const params = new URLSearchParams(q)
   return {
     page,

@@ -1,3 +1,4 @@
+import { CloudHistory } from './CloudNetwork.jsx'
 import { displayFrame } from './render/terms.js'
 import { frameCount } from '../scenario.js'
 import { useState } from 'react'
@@ -19,7 +20,19 @@ import { cash, pct, number, financial, jobId } from './model.js'
 
 const extra = (orders) => orders.reduce((sum, o) => sum + charges(o), 0)
 const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0)
+
+function cloudTotals(s, id) {
+  // The network ledger reconciles both workloads. Attribute only the Cloud
+  // portion to Studio 01, leaving the original render orders untouched.
+  if (id !== 1 || !s.cloud) return { reserved: 0, spent: 0, returned: 0 }
+  return {
+    reserved: s.summary.balance.reserved - total(s.net.orders, 'reserved'),
+    spent: s.cloud.hostingPaid + s.cloud.copiesPaid,
+    returned: s.summary.balance.returned - total(s.net.orders, 'returned'),
+  }
+}
 function AccountList({ net }) {
+  const { state: s } = useSim()
   return (
     <Card title="Заказчики" extra={<small>Суммы в ORV</small>} cls="nl-data">
       <Listing items={net.customers} limit={6}>
@@ -33,6 +46,7 @@ function AccountList({ net }) {
               <span>Возврат</span>
             </div>
             {customers.map((c) => {
+              const totals = cloudTotals(s, c.id)
               const own = net.orders.filter((o) => o.customer === c.id)
               return (
                 <div key={c.id} className="nl-grid-row nl-customer">
@@ -41,9 +55,9 @@ function AccountList({ net }) {
                     <b>{c.name}</b>
                   </span>
                   <strong>{cash(c.available, false)}</strong>
-                  <span>{cash(total(own, 'reserved'), false)}</span>
-                  <span>{cash(total(own, 'spent') + extra(own), false)}</span>
-                  <span>{cash(total(own, 'returned'), false)}</span>
+                  <span>{cash(total(own, 'reserved') + totals.reserved, false)}</span>
+                  <span>{cash(total(own, 'spent') + extra(own) + totals.spent, false)}</span>
+                  <span>{cash(total(own, 'returned') + totals.returned, false)}</span>
                 </div>
               )
             })}
@@ -79,7 +93,7 @@ function Earnings({ open, net }) {
   )
 }
 
-export function Wallet({ open }) {
+export function Wallet({ open, panel }) {
   const { state: s } = useSim()
   const { orders, customers } = s.net
   const [id, select] = useState(1)
@@ -95,6 +109,8 @@ export function Wallet({ open }) {
     )
     .sort((a, b) => a.access.firstPaid.time - b.access.firstPaid.time || a.id - b.id)
   const balance = account.available
+  const totals = cloudTotals(s, id)
+  const c = panel.state?.run === s.run && (panel.state?.data?.cloud || panel.state?.desktopCloud)
   return (
     <>
       <Header title="Кошелёк" subtitle="Тестовые ORV · Локальный симулятор">
@@ -120,7 +136,7 @@ export function Wallet({ open }) {
             ].map(([t, k]) => (
               <span key={k}>
                 <small>{t}</small>
-                <b>{cash(total(own, k) + (k === 'spent' ? extra(own) : 0))}</b>
+                <b>{cash(total(own, k) + totals[k] + (k === 'spent' ? extra(own) : 0))}</b>
               </span>
             ))}
           </div>
@@ -132,7 +148,7 @@ export function Wallet({ open }) {
               ['Начальная сумма', cash(s.summary.balance.initial)],
               ['Доступно', cash(s.summary.balance.available)],
               ['Резерв', cash(s.summary.balance.reserved)],
-              ['Исполнителям', cash(s.summary.balance.paid)],
+              [s.cloud ? 'Выплаты за рендер и Cloud' : 'Исполнителям', cash(s.summary.balance.paid)],
               [
                 s.net.admission ? 'Пробы, срывы, проверки и комиссии' : 'Проверки, споры, комиссии',
                 cash(s.summary.balance.charges || 0),
@@ -141,6 +157,7 @@ export function Wallet({ open }) {
           />
         </Card>
       </div>
+      {c && id === 1 && <CloudHistory c={c} />}
       {!!first.length && (
         <Card title="Первые выплаты новым нодам" extra={<small>По этому счёту в запуске</small>}>
           <Listing items={first} limit={5}>
@@ -205,6 +222,7 @@ export function Economy({ open }) {
     net,
     summary: { balance: b },
   } = s
+  const renderPaid = total(net.nodes, 'earned')
   const paidCosts = b.charges || 0
   const funded = b.paid + b.returned + b.reserved + paidCosts
   const parts = [
@@ -243,8 +261,20 @@ export function Economy({ open }) {
       <KPI
         items={[
           ['Доступно', cash(b.available, false), 'Кошельки · ' + net.customers.length, WalletIcon, 'blue'],
-          ['В резерве', cash(b.reserved, false), 'Действующие заказы', LockKeyIcon, 'orange'],
-          ['Выплачено', cash(b.paid, false), frameCount(net.stats.paid), CoinsIcon, 'green'],
+          [
+            'В резерве',
+            cash(b.reserved, false),
+            s.cloud ? 'Рендер и Cloud' : 'Действующие заказы',
+            LockKeyIcon,
+            'orange',
+          ],
+          [
+            'Выплачено',
+            cash(b.paid, false),
+            s.cloud ? 'Рендер и Cloud' : frameCount(net.stats.paid),
+            CoinsIcon,
+            'green',
+          ],
           [
             'Возвращено',
             cash(b.returned, false),
@@ -278,7 +308,7 @@ export function Economy({ open }) {
           </div>
           <div className="nl-pair nl-soft">
             <span>Средняя цена кадра</span>
-            <b>{net.stats.paid ? cash(Math.round(b.paid / net.stats.paid)) : '—'}</b>
+            <b>{net.stats.paid ? cash(Math.round(renderPaid / net.stats.paid)) : '—'}</b>
           </div>
         </Card>
         <Card
@@ -331,6 +361,23 @@ export function Economy({ open }) {
           )}
         </Card>
       </div>
+      {s.cloud && (
+        <Card
+          title="Выплаты Cloud"
+          extra={
+            <a className="btn" href="#/cloud">
+              Открыть Cloud
+            </a>
+          }
+        >
+          <Rows
+            items={[
+              ['Хостинг', cash(s.cloud.hostingPaid)],
+              ['Хранение', cash(s.cloud.copiesPaid)],
+            ]}
+          />
+        </Card>
+      )}
       <AccountList net={net} />
     </>
   )

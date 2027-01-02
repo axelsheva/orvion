@@ -38,6 +38,7 @@ import { Monitor } from './Monitor.jsx'
 import { Results } from './Results.jsx'
 import { Billing } from './Billing.jsx'
 import './workspace.css'
+import { CloudWorkspace, CloudLinks } from '../cloud/CloudWorkspace.jsx'
 
 const screens = {
   overview: Overview,
@@ -105,7 +106,8 @@ function Nav({ mobile = false }) {
             )
           })}
         </div>
-        {orders.length > 0 && (
+        <CloudLinks />
+        {!r.cloud && orders.length > 0 && (
           <div className="nav-group pins">
             <h2>Последние заказы</h2>
             {orders.slice(0, 3).map((o) => (
@@ -147,7 +149,7 @@ function Nav({ mobile = false }) {
           <span className="avatar">{s?.linked ? 'S1' : <DesktopIcon size={18} />}</span>
           <span>
             <b>{s?.data?.account.name || 'Orvion Web'}</b>
-            <small>{s?.linked ? 'На связи' : 'Версия 0.2 · демо'}</small>
+            <small>{s?.linked ? 'На связи' : 'Версия 0.3 · демо'}</small>
           </span>
           <CaretRightIcon size={15} />
         </button>
@@ -193,7 +195,11 @@ function Topbar() {
       <div className="tools">
         <span className="rw-time" title="Время Simulator">
           <ClockIcon size={16} />
-          Демо {s && <time>{clock(s.time)}</time>}
+          {r.cloud ? (
+            <>Cloud · {s?.data?.cloud?.hour ?? 0} ч</>
+          ) : (
+            <>Демо {s && <time>{clock(s.time)}</time>}</>
+          )}
         </span>
         <button
           className={'link-state ' + (s?.linked ? '' : 'disconnected')}
@@ -215,7 +221,7 @@ function Topbar() {
 }
 
 function Connection() {
-  const { s, panel, close } = useSession()
+  const { s, panel, close, r } = useSession()
   const [code, enter] = useState('')
   const [confirmFor, ask] = useState(null)
   const revoke = confirmFor === panel.stamp
@@ -228,15 +234,15 @@ function Connection() {
   return (
     <Modal
       title={s.linked ? 'Desktop подключён' : 'Подключить Desktop'}
-      eyebrow="Orvion Web 0.2 · Демо"
+      eyebrow="Orvion Web 0.3 · Демо"
       close={close}
     >
       <div className="rw-stack">
         {s.linked ? (
           <>
             <p>
-              Web видит баланс и заказы {s.data.account.name}. Только Desktop подтверждает резерв и
-              возражения.
+              Web видит баланс, заказы и приложения {s.data.account.name}. В Desktop вы подтверждаете расходы,
+              развёртывание и восстановление снимков.
             </p>
             <p className="rw-muted">
               Доступ до {new Date(s.until * 1000).toLocaleString('ru-RU')} или до перезапуска Simulator.
@@ -258,7 +264,7 @@ function Connection() {
                   if (!revoke) return ask(panel.stamp)
                   if (await panel.send({ type: 'revoke' })) {
                     close()
-                    location.hash = route()
+                    location.hash = route(r.cloud ? 'cloud' : 'overview')
                   }
                 }}
               >
@@ -288,8 +294,8 @@ function Connection() {
                 />
               </label>
               <p className="rw-muted">
-                Web увидит заказы и баланс студии. Право подтверждения останется в Desktop. Связь действует до
-                30 суток.
+                Web увидит заказы, приложения и баланс студии. Право подтверждения останется в Desktop. Связь
+                действует до 30 суток.
               </p>
               <Btn
                 type="submit"
@@ -310,9 +316,40 @@ function Connection() {
 }
 
 function Help() {
-  const { close, s, pair } = useSession()
+  const { close, s, pair, r } = useSession()
+  if (r.cloud)
+    return (
+      <Modal title="Первое приложение" eyebrow="Web 0.3 · Simulator 0.5" close={close}>
+        <div className="rw-stack">
+          <ol className="rw-guide">
+            <li>Подключите Desktop по коду. Оставьте обе вкладки открытыми.</li>
+            <li>Откройте «Развёртывание». Используйте пример shop или загрузите YAML.</li>
+            <li>
+              Чтобы проверить остановку через 627 часов, выберите ставку API 0,04 ORV до первой ревизии.
+            </li>
+            <li>Сверьте план с запросом в Desktop. Подтвердите резерв.</li>
+            <li>Нажмите «Разместить реплики», затем «Проверить готовность».</li>
+            <li>В Simulator отключите ноду базы данных. В Web пройдите этапы замены.</li>
+            <li>Выберите другой шлюз в «Данных и доступе». Создайте снимок и выгрузите тестовые записи.</li>
+          </ol>
+          <Notice>
+            Один запуск содержит один магазин. Часы Cloud продвигаются по кнопке. Учебные данные и платежи
+            остаются на этом устройстве.
+          </Notice>
+          {s?.linked ? (
+            <Btn kind="primary" href={route(s.data.cloud ? 'services' : 'deploy')} onClick={close}>
+              {s.data.cloud ? 'К сервисам' : 'Развернуть из YAML'}
+            </Btn>
+          ) : (
+            <Btn kind="primary" onClick={pair}>
+              Подключить Desktop
+            </Btn>
+          )}
+        </div>
+      </Modal>
+    )
   return (
-    <Modal title="Первый рендер" eyebrow="Web 0.2 · Simulator 0.5" close={close}>
+    <Modal title="Первый рендер" eyebrow="Web 0.3 · Simulator 0.5" close={close}>
       <div className="rw-stack">
         <ol className="rw-guide">
           <li>Подключите Desktop по коду. Оставьте обе вкладки открытыми.</li>
@@ -369,7 +406,11 @@ function Signals() {
         (receipt.status !== 'accepted' || (receipt.frame && r.page === 'job') || r.page === 'overview') && (
           <Notice
             tone={receipt.status === 'accepted' ? 'green' : 'orange'}
-            title={outcomes[receipt.status]}
+            title={
+              receipt.status === 'expired' && receipt.ticket.endsWith('-cloud')
+                ? 'Условия Cloud изменились'
+                : outcomes[receipt.status]
+            }
             action={<IconBtn icon={XIcon} label="Скрыть сообщение" onClick={() => dismiss(receipt.ticket)} />}
           >
             {receipt.job ? (
@@ -386,6 +427,10 @@ function Signals() {
                   ? 'Посмотреть спор'
                   : 'Открыть ' + jobId(receipt.job)}{' '}
                 <ArrowRightIcon size={14} />
+              </a>
+            ) : receipt.ticket.endsWith('-cloud') ? (
+              <a className="rw-link" href={route('cloud')}>
+                Открыть Cloud
               </a>
             ) : (
               'Новый резерв не создан.'
@@ -422,12 +467,12 @@ export function RenderWorkspace() {
     panel.clear()
     show('pair')
   }
-  const Screen = s?.linked ? screens[r.page] : Overview
+  const Screen = r.cloud ? CloudWorkspace : s?.linked ? screens[r.page] : Overview
   useEffect(() => {
     const onHash = () => {
       const next = readHash()
       setRoute(next)
-      show(next.connect || (!s?.linked && next.page !== 'overview') ? 'pair' : '')
+      show(next.connect || (!next.cloud && !s?.linked && next.page !== 'overview') ? 'pair' : '')
       panel.clear()
     }
     window.addEventListener('hashchange', onHash)
@@ -440,7 +485,7 @@ export function RenderWorkspace() {
     } catch {}
   }, [dark])
   useLayoutEffect(() => {
-    document.title = (s?.linked ? pages[r.page] : 'Обзор') + ' · Orvion Web 0.2'
+    document.title = (s?.linked || r.cloud ? pages[r.page] : 'Обзор') + ' · Orvion Web 0.3'
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
   }, [r.page, r.job, s?.linked])
@@ -483,7 +528,10 @@ export function RenderWorkspace() {
           <Topbar />
           <main ref={main} tabIndex={-1}>
             <Signals />
-            <div className="page" key={[s?.workspace, s?.run, r.page, r.job].join('-')}>
+            <div
+              className="page"
+              key={[s?.workspace, s?.run, r.cloud ? 'cloud-' + s?.linked : r.page, r.job].join('-')}
+            >
               {panel.offline ? (
                 <Empty
                   icon={PlugsConnectedIcon}

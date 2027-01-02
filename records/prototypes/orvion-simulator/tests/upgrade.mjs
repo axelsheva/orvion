@@ -47,7 +47,7 @@ async function act(s, action, requestId = randomUUID()) {
   assert.equal(r.status, 200)
   return r.json()
 }
-async function confirmRender() {
+async function confirmPanel(cloud = false) {
   const send = async (role, action) => {
     const reply = await fetch(url + 'panel', {
       method: 'POST',
@@ -73,10 +73,35 @@ async function confirmRender() {
     risk: 20000,
     outage: true,
   }
-  const trial = []
-  for (let n = 0; n < 2; n++) trial.push((await web({ type: 'trial', brief })).trial)
-  const { offers } = await web({ type: 'estimate', brief })
-  const intent = await web({ type: 'propose', intent: randomUUID(), offer: offers[1], trial })
+  let intent
+  if (cloud) {
+    const spec = {
+      replicas: 3,
+      image: 1,
+      apiRate: 30000,
+      cpu: 500,
+      memory: 512,
+      dbCpu: 1000,
+      dbMemory: 2048,
+      regions: ['north', 'west', 'east'],
+      disk: 20,
+      port: 3000,
+      browser: true,
+      check: true,
+      startExtra: 0,
+      cap: 120000000,
+    }
+    intent = await web({
+      type: 'cloudPropose',
+      change: { kind: 'deploy', spec, funding: 120000000 },
+      epoch: 0,
+    })
+  } else {
+    const trial = []
+    for (let n = 0; n < 2; n++) trial.push((await web({ type: 'trial', brief })).trial)
+    const { offers } = await web({ type: 'estimate', brief })
+    intent = await web({ type: 'propose', intent: randomUUID(), offer: offers[1], trial })
+  }
   const result = await send('desktop', {
     type: 'decide',
     ticket: intent.pending.ticket,
@@ -102,7 +127,7 @@ try {
   const first = await boot(current, path)
   const request = { type: 'compare', spec: (await get('market')).presets[0] }
   const id = randomUUID()
-  const ticket = format === '5' ? await confirmRender() : null
+  const ticket = format === '5' ? await confirmPanel() : null
   if (!ticket) await act(first, request, id)
   await stop()
   const backup = path + '.v' + format + '.bak'
@@ -136,7 +161,7 @@ try {
   await link(resume, retained)
   const outstanding = await boot(current, resume)
   assert.deepEqual(outstanding.summary, old.summary)
-  const accepted = await confirmRender()
+  const accepted = await confirmPanel()
   await stop()
   assert.deepEqual(await readFile(retained), before)
   assert.equal(JSON.parse(await readFile(resume)).format, 6)
@@ -144,7 +169,27 @@ try {
   assert.equal(restored.net.orders.length, old.net.orders.length + 1)
   assert.equal(restored.net.orders.at(-1).render.ticket, accepted)
   assert.deepEqual((await get('report/' + old.run)).events.slice(0, original.events.length), original.events)
-  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6')
+  await stop()
+  const cloud = join(temp, 'cloud.json')
+  const previous = cloud + '.v' + format + '.bak'
+  await copyFile(backup, cloud)
+  await link(cloud, previous)
+  assert.deepEqual((await boot(current, cloud)).summary, old.summary)
+  await confirmPanel(true)
+  await stop()
+  assert.deepEqual(await readFile(previous), before)
+  assert.equal(JSON.parse(await readFile(cloud)).format, 7)
+  const app = await boot(current, cloud)
+  assert.equal(app.cloud.revision, 1)
+  assert.equal(app.cloud.ready, 0)
+  assert.equal(app.net.customers[0].available, old.net.customers[0].available - 120000000)
+  // Compare both sets of orders in the current schema. Older binaries omit cost fields.
+  assert.deepEqual(app.net.orders, imported.net.orders)
+  assert.deepEqual((await get('report/' + old.run)).events, original.events)
+  await stop()
+  await copyFile(previous, copy)
+  assert.deepEqual(await boot(older, copy), old)
+  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6, 7')
 } finally {
   await stop()
   await rm(temp, { recursive: true, force: true })
