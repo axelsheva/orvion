@@ -10,7 +10,7 @@ use std::sync::LazyLock;
 const G: &str = "TESTNET";
 const MEBIBYTE: usize = 1024 * 1024;
 
-fn n(value: u64) -> Positive {
+pub(crate) fn n(value: u64) -> Positive {
     Num::new(value).unwrap()
 }
 
@@ -26,13 +26,13 @@ fn bytes_of(name: &str) -> Vec<u8> {
 }
 
 /// Имя образца начинается с класса: «К3 статус».
-fn sample(name: &str) -> Message {
+pub(crate) fn sample(name: &str) -> Message {
     let class = name.chars().nth(1).and_then(|digit| digit.to_digit(10));
     Message::read(CLASSES[class.unwrap() as usize - 1], &bytes_of(name)).unwrap()
 }
 
 /// По одному сообщению класса, которому вопрос не нужен.
-fn any(class: Class) -> Message {
+pub(crate) fn any(class: Class) -> Message {
     sample(match class {
         K1 => "К1 голос",
         K2 => "К2 подготовка",
@@ -43,7 +43,7 @@ fn any(class: Class) -> Message {
     })
 }
 
-fn vote(committee: &str, height: u64) -> Message {
+pub(crate) fn vote(committee: &str, height: u64) -> Message {
     let message = any(K1);
     let Method::Vote(mut body) = message.method().clone() else {
         panic!("не голос")
@@ -54,7 +54,7 @@ fn vote(committee: &str, height: u64) -> Message {
 }
 
 /// Сообщение К5 с `length` байт данных.
-fn bulk(length: usize) -> Message {
+pub(crate) fn bulk(length: usize) -> Message {
     let data = Data::new(vec![7; length]).unwrap();
     let method = Method::Relayed(Relayed { relay: n(1), data });
     Message::new(K5, any(K5).envelope().clone(), method).unwrap()
@@ -89,7 +89,7 @@ fn reply(name: &str, number: u64) -> Message {
 }
 
 /// Просьба отправить. Метку берут свою, номер в сообщении ничего не значит.
-fn with(message: &Message, mark: u64, is_own_vote: bool) -> Outgoing {
+pub(crate) fn with(message: &Message, mark: u64, is_own_vote: bool) -> Outgoing {
     Outgoing {
         class: message.class(),
         method: message.method().clone(),

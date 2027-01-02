@@ -6,7 +6,9 @@
 mod exchange;
 mod greeting;
 mod link;
+mod running;
 mod tls;
+mod unsent;
 
 #[cfg(test)]
 mod hostile;
@@ -25,6 +27,7 @@ use format::net::{Class, Hello, Joiner, Pair};
 use format::record::{Hash, PublicKey};
 use greeting::{Greeting, Step};
 use link::Link;
+pub use running::Running;
 use std::fmt;
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpStream};
@@ -55,8 +58,10 @@ pub enum Closed {
     /// Подтверждения или права в сообщениях неверны.
     Wrong,
     Tls(rustls::Error),
-    /// Пир закрыл соединение.
+    /// Пир закрыл соединение или связь пропала.
     Cut,
+    /// Закрыл вызывающий: остановка узла, отзыв ключа, срок.
+    Here,
     Io(ErrorKind),
 }
 
@@ -94,6 +99,7 @@ impl fmt::Display for Closed {
             Self::Wrong => f.write_str("неверные подтверждения"),
             Self::Tls(why) => write!(f, "TLS: {why}"),
             Self::Cut => f.write_str("обрыв"),
+            Self::Here => f.write_str("закрыл этот узел"),
             Self::Io(kind) => write!(f, "сокет: {kind}"),
         }
     }
@@ -193,6 +199,9 @@ fn open(
     let end = Some(end);
     // На macOS принятый сокет наследует режим слушателя, а срок здесь ждут в самом вызове.
     socket.set_nonblocking(false).map_err(link::unset)?;
+    // Голос не ждёт, пока ядро соберёт полный пакет.
+    socket.set_nodelay(true).map_err(link::unset)?;
+    unsent::limit(&socket).map_err(link::unset)?;
     let mut link = Link::new(socket, tls);
     link.handshake(end)?;
     let actual = tls::protection(&link.tls).ok_or(Closed::Mismatch)?;
@@ -208,19 +217,19 @@ fn open(
     Ok(Session {
         peer: tls::peer(&link.tls)?,
         pair,
+        chain_id: hello.chain_id.clone(),
         joiner: greeting.joiner,
         link,
     })
 }
 
-/// Открытый сеанс.
-///
-/// shortcut: один поток ждёт и чтения, и записи. Два потока и очереди классов — orvion-x09.23.
+/// Открытый сеанс. Сообщения идут после [`Session::start`].
 pub struct Session {
     link: Link,
     joiner: Joiner,
     peer: PublicKey,
     pair: Pair,
+    chain_id: Label,
 }
 
 impl Session {
@@ -232,12 +241,20 @@ impl Session {
         &self.pair
     }
 
-    pub fn send(&mut self, class: Class, message: &[u8]) -> Result<(), Closed> {
+    /// Запустить два потока и очереди классов.
+    pub fn start(self) -> Result<Running, Closed> {
+        Running::start(self)
+    }
+
+    /// Мимо очередей шлют только тесты.
+    #[cfg(test)]
+    fn send(&mut self, class: Class, message: &[u8]) -> Result<(), Closed> {
         self.link.send(class, message, None)
     }
 
-    /// Следующее целое сообщение. Его содержание не проверено.
-    pub fn receive(&mut self) -> Result<(Class, Vec<u8>), Closed> {
+    /// Следующее целое сообщение мимо очередей.
+    #[cfg(test)]
+    fn receive(&mut self) -> Result<(Class, Vec<u8>), Closed> {
         loop {
             let ready = self.link.read(|stream| self.joiner.next(stream));
             match ready.map_err(Closed::Form)? {

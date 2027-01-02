@@ -1,0 +1,33 @@
+Образцы и программы — как в commit 3380dab, запуск из корня репозитория. Последние две строки каждого вывода.
+
+$ python3 -B records/evidence/orvion-x09.5/author.py check
+порча пути: 88
+все проверки прошли
+код 0
+
+$ python3 -B records/evidence/orvion-x09.15/author.py check
+неверные планы: 10
+все проверки прошли
+код 0
+
+$ python3 -B records/evidence/orvion-x09.5/reader.py
+non-zero padding refused: 4095 ok, 0 failed
+total 22954 ok, 0 failed
+код 0
+
+$ python3 -B records/evidence/orvion-x09.12/reader.py docs/d2 docs/d2/format-net-samples.json
+подписи по назначениям: {'80': 3, '81': 3, '82': 60, '83': 4, '84': 1, '85': 2, '86': 1, '87': 4, '88': 2}
+проверок 19249, ошибок 0, 1.2 с
+код 0
+
+$ python3 -B records/evidence/orvion-x09.15/reader.py docs/d2/format-move-samples.json
+checks: 111920, errors: 0
+код 0
+
+$ python3 -B records/evidence/orvion-6yc.13/reader.py docs/d2
+образцов вызова: 47; пар «правка, ответ»: 1236; образцов ядра: 59; расхождений: 0
+код 0
+
+$ python3 -B records/evidence/orvion-6yc.25/reader.py docs/d2
+образцов рынка: 85; пар «правка, ответ»: 2854; ответов open_jobs: 7; пересчитано хешей и подписанных байтов: 15; образцов ядра: 59; расхождений: 0
+код 0

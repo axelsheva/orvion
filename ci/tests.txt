@@ -22,8 +22,8 @@ time doc 0
 economy src/lib.rs 44
 economy doc 0
 t07 src/bin/t07.rs 1
-net src/lib.rs 47
+net src/lib.rs 67
 net doc 0
-processes tests/processes.rs 2
+processes tests/processes.rs 3
 epoch src/lib.rs 26
 epoch doc 0
