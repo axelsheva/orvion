@@ -374,7 +374,7 @@ export function Studio() {
   const [submitted, remember] = useState('')
   const ticket = r.ticket || submitted
   const pending = (!ticket && step === 0) || ticket === s.pending?.ticket ? s.pending : null
-  const active = ticket || (!pending?.edit.approval && pending?.ticket)
+  const active = ticket || (!pending?.edit.approval && !pending?.edit.quote && pending?.ticket)
   const recorded = active && s.data.orders.find((o) => o.render?.ticket === active)
   const receipt = recorded
     ? { ticket: active, job: recorded.id, status: 'accepted' }

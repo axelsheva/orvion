@@ -263,9 +263,11 @@ export function Billing() {
   const orders = o ? [o] : s.data.orders
   const t = combine(orders)
   const wallet = combine(s.data.orders)
-  const { cloud } = s.data
+  const { cloud, storage } = s.data
+  const storageDebit = storage ? storage.totals.held + storage.totals.paid : 0
   const cloudDebit = cloud ? cloud.held + cloud.spent : 0
-  const diff = s.data.initial - wallet.expense - wallet.reserved - cloudDebit - s.data.account.available
+  const diff =
+    s.data.initial - wallet.expense - wallet.reserved - cloudDebit - storageDebit - s.data.account.available
   const csv = () =>
     saveFile(
       new Blob([rowsCSV(orders)], { type: 'text/csv;charset=utf-8' }),
@@ -292,6 +294,12 @@ export function Billing() {
           ['Доступно', <Money n={s.data.account.available} />, s.data.account.name, WalletIcon, 'violet'],
         ]}
       />
+      {!!storage?.orders.length && !o && (
+        <Notice title="Общий кошелёк · Хранение" action={<Btn href={route('storage')}>К файлам</Btn>}>
+          На хранение в резерве {cash(storage.totals.held)}. Хранители получили {cash(storage.totals.paid)}.
+          Сводка и CSV на этой странице содержат только рендер.
+        </Notice>
+      )}
       {cloud && !o && (
         <Notice title="Общий кошелёк · Cloud" action={<Btn href={route('cloud')}>К приложению</Btn>}>
           В резерве shop {cash(cloud.held)}. Расходы Cloud {cash(cloud.spent)}. Сводка заказов и CSV содержат

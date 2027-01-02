@@ -169,7 +169,8 @@ async fn command(State(server): State<Shared>, Json(input): Json<network::Reques
     if matches!(
         input.action,
         network::Action::Edit {
-            edit: network::Edit::Cloud { .. }
+            edit: network::Edit::Storage { .. }
+                | network::Edit::Cloud { .. }
                 | network::Edit::CloudManage { .. }
                 | network::Edit::Render { .. }
                 | network::Edit::Contest { .. }
