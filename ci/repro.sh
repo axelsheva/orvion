@@ -10,8 +10,10 @@ set -euo pipefail
 export LC_ALL=C
 
 # Заявленные результаты сборки: пути в target/release, у библиотек внешних пакетов без хешей Cargo.
-declared="build/aws-lc-rs/libaws_lc_rs.rlib build/aws-lc-sys/libaws_lc_sys.rlib build/zeroize/libzeroize.rlib \
-libeconomy.rlib libformat.rlib libintegration_tests.rlib libledger.rlib libsimulator.rlib libstore.rlib libtime.rlib \
+declared="build/aws-lc-rs/libaws_lc_rs.rlib build/aws-lc-sys/libaws_lc_sys.rlib build/once_cell/libonce_cell.rlib \
+build/rustls-pki-types/librustls_pki_types.rlib build/rustls-webpki/libwebpki.rlib build/rustls/librustls.rlib \
+build/subtle/libsubtle.rlib build/untrusted/libuntrusted.rlib build/zeroize/libzeroize.rlib \
+libeconomy.rlib libformat.rlib libintegration_tests.rlib libledger.rlib libnet.rlib libsimulator.rlib libstore.rlib libtime.rlib \
 libtypes.rlib libvotes.rlib p0 t07"
 image_sha=ce8aacfc51dca2628edf87901336f21d0443bb9961d8523e727f33d76c2c77e2
 channel_sha=5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273
@@ -154,9 +156,9 @@ network после
 
 mkdir -p /tmp/out/files
 cd target/release
-cp p0 t07 lib{economy,format,integration_tests,ledger,simulator,store,time,types,votes}.rlib /tmp/out/files/
-for package in aws-lc-rs aws-lc-sys zeroize; do
-  found=(build/$package/*/out/lib${package//-/_}-*.rlib)
+cp p0 t07 lib{economy,format,integration_tests,ledger,net,simulator,store,time,types,votes}.rlib /tmp/out/files/
+for package in aws-lc-rs aws-lc-sys once_cell rustls rustls-pki-types rustls-webpki subtle untrusted zeroize; do
+  found=(build/$package/*/out/lib*.rlib)
   [ ${#found[@]} = 1 ] && [ -f "${found[0]}" ] || stop "$package: нужен ровно один файл, есть ${found[*]}"
   cp --parents "${found[0]}" /tmp/out/files/
 done

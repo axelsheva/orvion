@@ -1,0 +1,47 @@
+совпало: без ошибки
+поймана: подпись не сверяют: a_key_is_checked_before_it_is_remembered, hostile_peers_are_refused
+поймана: схему подписи не сверяют: hostile_peers_are_refused
+поймана: ключ запоминают до подписи: a_key_is_checked_before_it_is_remembered, a_key_revoked_during_the_opening_gives_no_session, hostile_peers_are_refused
+поймана: профиль после рукопожатия не сверяют: a_session_outside_the_profile_is_closed
+поймана: группу после рукопожатия не сверяют: a_session_outside_the_profile_is_closed
+поймана: пару не сверяют с фактической защитой: n11
+поймана: сообщение до подтверждения пропускают: nothing_is_taken_before_the_pair_is_confirmed
+поймана: кусок до подтверждения принимают: a_foreign_class_ends_the_opening_at_once, nothing_is_taken_before_the_pair_is_confirmed
+поймана: срока нет: a_stuck_opening_ends_in_time
+поймана: срок у каждого чтения свой: a_stuck_opening_ends_in_time
+поймана: открытия не считают: an_extra_opening_is_refused_before_the_handshake
+поймана: место не освобождают: a_key_is_checked_before_it_is_remembered, a_peer_that_leaves_is_a_cut, a_stuck_opening_ends_in_time, an_extra_opening_is_refused_before_the_handshake, hostile_peers_are_refused, other_limits_close_the_session, other_protocols_are_refused, replayed_bytes_are_refused
+поймана: исходящие открытия не считают: an_extra_opening_is_refused_before_the_handshake
+поймана: исходящее открытие места не держит: an_extra_opening_is_refused_before_the_handshake
+поймана: срок 12 с: limits_are_those_of_n1
+поймана: открытий 64: limits_are_those_of_n1
+поймана: отзыв во время открытия не видят: a_key_revoked_during_the_opening_gives_no_session
+поймана: прощание TLS не замечают: a_peer_that_leaves_is_a_cut
+поймана: сброс на macOS называют сбоем сокета: a_peer_that_leaves_is_a_cut, socket_errors_keep_their_meaning
+поймана: неверный адрес называют обрывом: socket_errors_keep_their_meaning
+поймана: соединения не дождались — называют обрывом: socket_errors_keep_their_meaning
+поймана: обрыв ядра в сеансе называют сроком: socket_errors_keep_their_meaning
+поймана: отзыв сверяют только после открытия: a_revoked_key_is_refused_in_the_handshake
+поймана: режим слушателя не меняют: a_nonblocking_socket_is_accepted
+поймана: ожидаемый ключ сверяют по началу: a_key_is_checked_before_it_is_remembered
+поймана: из пределов сверяют только К6: other_limits_close_the_session
+поймана: имя узла уходит в сеть: sessions_are_never_resumed
+поймана: версии сверяют раньше сети: n11
+поймана: ожидаемый ключ не сверяют: a_key_is_checked_before_it_is_remembered, hostile_peers_are_refused
+поймана: отзыв не проверяют: a_key_is_checked_before_it_is_remembered, a_key_revoked_during_the_opening_gives_no_session, a_revoked_key_is_refused_in_the_handshake
+поймана: свой ключ у пира принимают: a_key_is_checked_before_it_is_remembered
+поймана: ключ первого сеанса не запоминают: a_key_is_checked_before_it_is_remembered, honest_nodes_open_and_talk
+поймана: подтверждение не сверяют: a_pair_removed_on_the_way_closes_the_session, a_revoked_pair_is_neither_offered_nor_taken
+поймана: в подтверждении сверяют только пару: a_pair_removed_on_the_way_closes_the_session
+поймана: chain_id не сверяют: a_foreign_network_is_refused_and_others_go_on, n11
+поймана: genesis ID не сверяют: a_foreign_network_is_refused_and_others_go_on, n11
+поймана: пределы не сверяют: other_limits_close_the_session
+поймана: для старшей защиты нет обмена — берут слабее: n11
+поймана: объявлена вторая пара: a_key_revoked_during_the_opening_gives_no_session, a_refusal_does_not_shrink_the_offer, honest_nodes_open_and_talk, nothing_is_taken_before_the_pair_is_confirmed
+поймана: сервер выдаёт билеты: sessions_are_never_resumed, settings_outlive_sessions
+поймана: сервер выдаёт билеты по просьбе: sessions_are_never_resumed, settings_outlive_sessions
+поймана: сервер берёт 0-RTT: settings_outlive_sessions
+поймана: клиент возобновляет сеансы: sessions_are_never_resumed
+поймана: настройка клиента своя у каждого сеанса: settings_outlive_sessions
+поймана: секреты сеанса наружу: node_code_never_exports_secrets
+ошибок 45. ВСЁ СОВПАЛО

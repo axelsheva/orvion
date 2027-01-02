@@ -61,7 +61,7 @@ spoil() {
     lock) rm Cargo.lock ;;
     stale) change 's/^version = "0.1.0"/version = "0.1.1"/' Cargo.toml ;;
     external) change '/^shlex /d' ci/external.txt ;;
-    feature) change 's/"alloc", /"alloc", "prebuilt-nasm", /' crates/format/Cargo.toml; cargo metadata --format-version 1 > /dev/null ;;
+    feature) change 's/"alloc", /"alloc", "non-fips", /' crates/format/Cargo.toml; cargo metadata --format-version 1 > /dev/null ;;
     crate) printf 'x' >> ci/crates/zeroize-1.9.2.crate ;;
     channel) change 's/^channel = .*/channel = "stable"/' rust-toolchain.toml ;;
     version) rustup toolchain install 1.99.0 --no-self-update --profile minimal -c clippy -c rustfmt; export RUSTUP_TOOLCHAIN=1.99.0; return ;;
