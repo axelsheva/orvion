@@ -305,6 +305,27 @@ fn any_other_record_stops_the_journal() {
     }
 }
 
+/// Привязка с одним участником, которая спорит с картой: право, участник или D — не этот журнал.
+#[test]
+fn a_local_binding_must_fit_the_map() {
+    let start = committee("KB");
+    let bind = |to, spoil: fn(&mut Binding<Bytes>)| {
+        let request = submit("R", "X", "B1", to, 25, "K");
+        let Content::Bind { key, mut binding } = first(&start, &request) else {
+            panic!()
+        };
+        binding.members = types::List::new(vec![label("KB")]).unwrap();
+        spoil(&mut binding);
+        accept(start.clone(), Content::Bind { key, binding }).map(|_| ())
+    };
+    assert_eq!(bind("B2", |_| ()), Ok(()));
+    let stop = Err(Stop::Contradiction);
+    assert_eq!(bind("A1", |_| ()), stop);
+    assert_eq!(bind("B2", |b| b.decider = label("KA")), stop);
+    let other = |b: &mut Binding<Bytes>| b.members = types::List::new(vec![label("KA")]).unwrap();
+    assert_eq!(bind("B2", other), stop);
+}
+
 /// Обрыв на любом месте: состояние то же, что при исполнении, и продолжает его та же запись.
 #[test]
 fn a_recovered_chain_continues() {

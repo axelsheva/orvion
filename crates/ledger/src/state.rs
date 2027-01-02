@@ -217,6 +217,18 @@ impl<I: Ids> Participant<I> {
             .find(|right| I::home(&self.homes, right) == *me)
     }
 
+    /// Местную X ведёт один комитет во всех ролях: оба права живут в этом журнале, и D — он же.
+    fn leads(&self, me: &Label, binding: &Binding<I>) -> Result<(), Stop> {
+        let intent = binding.intent.fields();
+        let homes = [&intent.source, &intent.recipient].map(|right| I::home(&self.homes, right));
+        let named = [&binding.decider, &binding.members.as_slice()[0]];
+        if homes.iter().chain(named).all(|name| name == me) {
+            Ok(())
+        } else {
+            Err(Stop::Contradiction)
+        }
+    }
+
     /// Остатки права. У права без записей все нулевые.
     pub fn balances(&self, right: &I::Right) -> Balances {
         self.accounts
@@ -367,6 +379,7 @@ impl<I: Ids> Ledger<I> {
                 },
                 Content::Bind { key, binding } => {
                     if is_local(&binding) {
+                        participant.leads(&self.owner, &binding)?;
                         self.due = local::chain(&self.owner, participant, decider, &binding)?;
                     }
                     decider.apply(Content::Bind { key, binding })?

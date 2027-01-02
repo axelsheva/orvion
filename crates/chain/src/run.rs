@@ -496,6 +496,7 @@ impl<'a> Run<'a> {
         entries: impl Iterator<Item = (&'e Entry, Option<&'e Source>)> + Clone,
     ) -> Result<Aborted, Stop> {
         let known = &self.rights()?.operations;
+        let me = self.ledger()?.owner();
         let brought = |(entry, source): (&'e Entry, Option<&'e Source>)| match (entry, source) {
             (Entry::Confirm(confirm), Some(source)) => {
                 Some((&confirm.path.record.content, &source.header))
@@ -518,6 +519,8 @@ impl<'a> Run<'a> {
                 Content::Bind(bind) => binding_in(&bind.binding).ok(),
                 _ => None,
             })
+            // Чужая X сюда не годится ни с какой парой: сборку из-за неё не начинают заново.
+            .filter(|binding| binding.members.as_slice().contains(me))
             .filter(|binding| ended.contains(&binding.op_id) && !known.contains_key(&binding.op_id))
             .map(|binding| (binding.op_id, binding))
             .collect())

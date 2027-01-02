@@ -1154,6 +1154,44 @@ fn forged_pairs_cost_one_pass() {
     assert_eq!((left.len(), asked, certified), (80, 1 + 40 + 1, 1));
 }
 
+/// Пары «привязка, ABORT» чужой X: сборку не начинают заново, сколько бы честных входов ни стояло раньше.
+#[test]
+fn foreign_pairs_cost_one_pass() {
+    let mut story = Story::new(1);
+    let whole = origin(&WHOLE, &[(0, 1), (1, 1)]);
+    let refused: Vec<_> = (0..20)
+        .map(|key| ask(&mut story, (0, 1, 2), 50, key).0)
+        .collect();
+    let refused = block_of(&whole, &refused);
+    let records = refused.block().body.records.as_slice().iter();
+    let pairs: Vec<_> = records
+        .filter(|one| matches!(one.content, Content::Bind(_) | Content::Outcome(_)))
+        .map(|one| brought(&story, "KA", 0, one.content.clone()))
+        .map(|one| Candidate::Confirm(Box::new(one)))
+        .collect();
+    assert_eq!(pairs.len(), 40);
+    let (from, state) = (4, story.states[story.home(&right_of(4))].clone());
+    let honest: Vec<_> = (0..10)
+        .map(|key| ask(&mut story, (from, from + 1, 1), 50, key).0)
+        .collect();
+    let asked = |honest: &[Candidate], pairs: &[Candidate]| {
+        let mut asked = 0;
+        let mut caller = Caller {
+            certified: Some(&|_| true),
+            proceed: &mut || {
+                asked += 1;
+                Ok(())
+            },
+        };
+        let all = [honest, pairs].concat();
+        let built = state.build(n(START + 1), &all, &mut caller).unwrap();
+        assert_eq!(built.left.len(), pairs.len());
+        asked
+    };
+    let alone = asked(&[], &pairs) - asked(&[], &[]);
+    assert_eq!(asked(&honest, &pairs) - asked(&honest, &[]), alone);
+}
+
 /// Старые подтверждения с верными сертификатами записей не дают, и места у новых не отнимают.
 #[test]
 fn stale_confirmations_take_no_room() {

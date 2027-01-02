@@ -122,6 +122,8 @@ BUGS = [
     ("участник назван дважды", [(INTAKE, "    members.dedup();\n", "")]),
     ("местной X шлют сообщения", [(INTAKE, "let asked = if is_local(&binding) {", "let asked = if false {")]),
     ("цепочку не пишут", [(RUN, "        self.local()?;\n", "")]),
+    ("местная привязка спорит с картой", [(STATE, "                        participant.leads(&self.owner, &binding)?;\n", "")]),
+    ("чужая пара начинает сборку заново", [(RUN, "            .filter(|binding| binding.members.as_slice().contains(me))\n", "            .filter(|_| me == me)\n")]),
     ("зачисление не создаёт право", [(STATE, "        account.exists = true;\n", "")]),
     ("зачисленное не свободно", [(STATE, "        balances.free = balances.free.checked_add(sum)?;\n", "")]),
     ("ожидаемое не снимают", [(STATE, "        balances.pending_credit = balances.pending_credit.checked_sub(sum)?;\n", "")]),
