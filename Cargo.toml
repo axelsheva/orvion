@@ -14,6 +14,7 @@ members = [
     "crates/epoch",
     "crates/chain",
     "crates/node",
+    "crates/peers",
 ]
 
 [workspace.package]

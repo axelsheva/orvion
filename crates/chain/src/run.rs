@@ -264,7 +264,7 @@ impl<'a> Run<'a> {
             (Entry::Submit(submit), _) => self.submit(submit, caller).map(|()| false)?,
             (Entry::Status(status), _) => self.status(status, caller).map(|()| false)?,
             (Entry::Confirm(confirm), Some(source)) => self.confirm(confirm, source, aborted)?,
-            _ => return Err(wrong("вход, которого P1 не исполняет")),
+            _ => return Err(Fault::Later("вход, которого P1 не исполняет").into()),
         };
         need(
             may_be_silent || self.records.len() > before,
