@@ -374,9 +374,20 @@ impl State {
             })
             .collect();
         let sources = body.sources.as_slice();
+        let mut named = 0;
+        for confirm in &confirms {
+            let place = confirm.source.get() as usize;
+            if place > named {
+                return Err(halt("источники не по порядку"));
+            }
+            named = named.max(place + 1);
+        }
+        if named < sources.len() {
+            return Err(halt("источник без входа"));
+        }
         for (place, source) in sources.iter().enumerate() {
-            if !confirms.iter().any(|c| c.source.get() as usize == place) {
-                return Err(halt("источник без входа"));
+            if sources[..place].iter().any(|s| s.header == source.header) {
+                return Err(halt("источник повторён"));
             }
             caller.certifies(source)?;
         }
@@ -560,7 +571,7 @@ impl State {
             caller.proceed()?;
             let known = source
                 .as_ref()
-                .and_then(|s| sources.iter().position(|k| k == s));
+                .and_then(|s| sources.iter().position(|k| k.header == s.header));
             let more = length(&entry, source.as_ref().filter(|_| known.is_none()));
             if used + more + YIELD > BLOCK_MAX {
                 left.insert(place, None);

@@ -37,7 +37,9 @@ BUGS = [
     ("чужие правила — «форма»", [(LIB, "refusal == Refusal::Version && names_other_rules(bytes)", "false")]),
     ("чужая версия — «правила»", [(LIB, "names_other_rules(bytes)", "true")]),
     # Источники и входы.
-    ("лишний источник пропускают", [(LIB, "if !confirms.iter().any(|c| c.source.get() as usize == place) {", "if false {")]),
+    ("лишний источник пропускают", [(LIB, "if named < sources.len() {", "if false {")]),
+    ("порядок источников любой", [(LIB, "if place > named {", "if false {")]),
+    ("источник повторяют", [(LIB, "if sources[..place].iter().any(|s| s.header == source.header) {", "if false {")]),
     ("сертификат не проверяют", [(LIB, "            caller.certifies(source)?;\n        }\n        for confirm", "        }\n        for confirm")]),
     ("без функции проверки верят", [(LIB, "            Some(certified) if certified(source) => Ok(()),", "            Some(certified) if certified(source) => Ok(()),\n            None => Ok(()),")]),
     ("путь не проверяют", [(RUN, "    proof::check_path(source, &confirm.path, &trusted, |_| true)\n        .map_err(|_| wrong(\"путь до записи не сходится\"))", "    let _ = (source, &confirm.path, &trusted);\n    Ok(())")]),

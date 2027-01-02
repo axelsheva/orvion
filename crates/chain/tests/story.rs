@@ -697,6 +697,38 @@ fn a_foreign_record_needs_its_certificate() {
     let refused = (2, "сертификат источника не проверен");
     assert_eq!(with(None), refused);
     assert_eq!(with(Some(&|_| false)), refused);
+    let second = |b: &mut Block, spoil: fn(&mut Source)| {
+        edit(&mut b.body.sources, |all| {
+            let mut source = Source::clone(&all[0]);
+            spoil(&mut source);
+            all.push(Valid::new(source).unwrap());
+        });
+        edit(&mut b.body.entries, |all| {
+            let Entry::Confirm(confirm) = all[0].clone() else {
+                panic!()
+            };
+            let source = n(1);
+            let confirm = format::block::Confirm { source, ..*confirm };
+            all.insert(1, Entry::Confirm(Box::new(confirm)));
+        });
+    };
+    let twice = spoiled(&block, |b| second(b, |_| ()));
+    assert_eq!(rule(check(&state, &twice)), (2, "источник повторён"));
+    // Тот же блок с сертификатом другого раунда — тоже повтор.
+    let twice = spoiled(&block, |b| {
+        second(b, |source| {
+            source.certificate.round = n(1);
+        });
+    });
+    assert_eq!(rule(check(&state, &twice)), (2, "источник повторён"));
+    let swapped = spoiled(&block, |b| {
+        second(b, |source| source.header.place.height = n(9));
+        edit(&mut b.body.entries, |all| all.swap(0, 1));
+    });
+    assert_eq!(
+        rule(check(&state, &swapped)),
+        (2, "источники не по порядку")
+    );
     let cases: [(&str, Spoil); 5] = [
         ("источник без входа", |b| {
             edit(&mut b.body.entries, |all| drop(all.remove(0)));
