@@ -22,7 +22,7 @@ const RIGHTS: [(&str, &str, Option<u64>, bool); 6] = [
     ("A2", "KA", Some(3_000), true),
     ("B1", "KB", Some(700), true),
     ("B2", "KB", Some(0), true),
-    ("B3", "KB", Some(MAX), true),
+    ("B3", "KB", Some(MAX - 10), true),
     ("C", "KB", Some(5), false),
 ];
 const ABSENT: (&str, &str) = ("Z", "KB");
@@ -143,11 +143,20 @@ enum Input {
     /// R, X.
     Status(&'static str, &'static str),
     Height(u64),
+    /// Итоги не проверяют: X остаются открытыми.
+    Hold,
+    Flow,
+    /// Получатель X не получает запрос подготовки.
+    Lose(&'static str),
+    /// Истекло местное время по X у обеих сторон.
+    Timeout(&'static str),
+    /// Перезапуск: X повторяют обе стороны и D.
+    Restart(&'static str),
 }
 
-use Input::{Height as At, Status, Submit};
+use Input::{Flow, Height as At, Hold, Lose, Restart, Status, Submit, Timeout};
 
-const SCRIPT: [Input; 23] = [
+const SCRIPT: &[Input] = &[
     Submit("R1", "X1", "A1", "B1", 2500, "K1", 50),
     Status("S1", "X1"),
     Status("S2", "X2"),
@@ -155,17 +164,34 @@ const SCRIPT: [Input; 23] = [
     Submit("R2", "X2", "A2", "B2", 1000, "K1", 50),
     // У того же права занят.
     Submit("R3", "X3", "A1", "B2", 10, "K1", 50),
-    // Свободного у A1 не хватает, даже вместе с A2.
+    // Свободного у A1 не хватает, а вместе с A2 хватило бы: права не складывают.
     Submit("R4", "X4", "A1", "B1", 9000, "K4", 50),
     // Отправитель в KB, получатель в комитете D.
     Submit("R5", "X5", "B1", "A2", 100, "K1", 50),
     // Права Z нет: списать нечего, а зачисление его создаёт.
     Submit("R6", "X6", "Z", "A1", 1, "K6", 50),
+    // Отмена зачисления праву без записей его не создаёт.
+    Submit("R14", "X14", "A2", "Z", 50_000, "K14", 50),
     Submit("R7", "X7", "A2", "Z", 40, "K7", 50),
     Submit("R8", "X8", "Z", "A1", 12, "K8", 50),
     // Получатель не принимает зачисления и получатель на пределе.
     Submit("R9", "X9", "A1", "C", 1, "K9", 50),
-    Submit("R10", "X10", "A1", "B3", 1, "K10", 50),
+    Submit("R10", "X10", "A1", "B3", 11, "K10", 50),
+    // Несколько открытых X сразу: ожидания одного получателя и резервы одного отправителя.
+    Hold,
+    Submit("R15", "X15", "A1", "B3", 6, "K15", 50),
+    Submit("R16", "X16", "A2", "B3", 6, "K16", 50),
+    Submit("R17", "X17", "A2", "B1", 1500, "K17", 50),
+    Submit("R18", "X18", "A2", "B1", 600, "K18", 50),
+    Timeout("X17"),
+    Restart("X17"),
+    // Получатель молчит, и срок проходит.
+    Lose("X19"),
+    Submit("R19", "X19", "A1", "B1", 5, "K19", 41),
+    At(42),
+    Timeout("X19"),
+    Restart("X19"),
+    Flow,
     // Повтор R с тем же и с другим содержанием, второй R той же X.
     Submit("R1", "X1", "A1", "B1", 2500, "K1", 50),
     Submit("R1", "X1", "A1", "B1", 2501, "K1", 50),
@@ -182,13 +208,15 @@ const SCRIPT: [Input; 23] = [
 
 /// Имя по значению: X в ответах обеих схем называют одинаково.
 fn named<I: Names>(op: &I::Op) -> &'static str {
-    SCRIPT
-        .iter()
-        .find_map(|input| match *input {
-            Submit(_, x, ..) if I::op(x) == *op => Some(x),
-            _ => None,
-        })
-        .unwrap()
+    submitted().find(|x| I::op(x) == *op).unwrap()
+}
+
+/// X сценария в порядке подачи. Порядок ключей у наборов разный, поэтому по нему не идут.
+fn submitted() -> impl Iterator<Item = &'static str> {
+    SCRIPT.iter().filter_map(|input| match *input {
+        Submit(_, x, ..) => Some(x),
+        _ => None,
+    })
 }
 
 /// То, что видно снаружи: ответы клиенту, ответы участников и итоги. Без позиций журналов:
@@ -215,6 +243,8 @@ struct Net<I: Names> {
     decider: Label,
     /// Журнал, который ведёт право.
     holder: fn(&str) -> Label,
+    held: bool,
+    lost: BTreeSet<&'static str>,
     seen: Seen,
 }
 
@@ -277,6 +307,12 @@ impl<I: Names> Net<I> {
         while let Some(message) = queue.pop_front() {
             match message {
                 Message::To(to, message) => {
+                    if let ToParticipant::Prepare(binding) = &message
+                        && self.lost.contains(named::<I>(&binding.op_id))
+                        && side(binding.members.as_slice(), &to) == "получатель"
+                    {
+                        continue;
+                    }
                     let event = participant::Event::Message(message);
                     let step = participant::step(&self.journals[&to], event).unwrap();
                     if let Some(content) = step.record {
@@ -315,26 +351,12 @@ impl<I: Names> Net<I> {
     fn run(mut self) -> Self {
         let settings = settings::<I>();
         let chain = label("N");
-        for input in SCRIPT {
+        for &input in SCRIPT {
             let mut queue = VecDeque::new();
             let ledger = &self.journals[&self.decider];
             let step = match input {
                 Submit(r, x, from, to, m, key, expiry) => {
-                    let intent = Intent::new(IntentFields::<I> {
-                        chain_id: chain.clone(),
-                        intent_v: Version::new(1).unwrap(),
-                        kind: Kind::Transfer,
-                        source: I::right(from),
-                        recipient: I::right(to),
-                        amount: amount(m),
-                        expiry: Expiry::new(height(expiry)).unwrap(),
-                        replay_key: I::replay(key),
-                        fee_limit: amount(14),
-                        priority: Priority::Standard,
-                        mode: Mode::Model,
-                        protection_v: Version::new(1).unwrap(),
-                    })
-                    .unwrap();
+                    let intent = intent::<I>(from, to, m, key, expiry);
                     let request = Request::<I>::submit(
                         chain.clone(),
                         I::right("W"),
@@ -360,21 +382,68 @@ impl<I: Names> Net<I> {
                     intake::receive(ledger, &settings, &request, amount(14), amount(11))
                 }
                 At(new) => decision::step(ledger, &settings, decision::Event::Height(height(new))),
+                Hold | Flow => {
+                    self.held = matches!(input, Hold);
+                    self.check();
+                    continue;
+                }
+                Lose(x) => {
+                    self.lost.insert(x);
+                    continue;
+                }
+                Timeout(x) => {
+                    let op_id = I::op(x);
+                    self.remind(x, participant::Event::Timeout(op_id), &mut queue);
+                    self.deliver(queue);
+                    continue;
+                }
+                Restart(x) => {
+                    let op_id = I::op(x);
+                    self.remind(x, participant::Event::Restart(op_id.clone()), &mut queue);
+                    let ledger = &self.journals[&self.decider];
+                    decision::step(ledger, &settings, decision::Event::Restart(op_id))
+                }
             };
             self.decided(step.unwrap(), &mut queue);
             self.deliver(queue);
-            // Итог проверяют после доставки, как ведущий.
-            let bound = intake::decider(&self.journals[&self.decider]).unwrap();
-            for op_id in bound.bindings.keys().cloned().collect::<Vec<_>>() {
-                let ledger = &self.journals[&self.decider];
-                let step = decision::step(ledger, &settings, decision::Event::Check(op_id));
-                let mut queue = VecDeque::new();
-                self.decided(step.unwrap(), &mut queue);
-                self.deliver(queue);
-            }
+            self.check();
         }
         self.sum_up();
         self
+    }
+
+    /// Событие обеим сторонам X: отправителю, затем получателю.
+    fn remind(&mut self, x: &str, event: participant::Event<I>, queue: &mut VecDeque<Message<I>>) {
+        let decider = intake::decider(&self.journals[&self.decider]).unwrap();
+        for member in decider.bindings[&I::op(x)].members.as_slice() {
+            // Получатель, который X не видел, молчит.
+            let step = participant::step(&self.journals[member], event.clone()).unwrap();
+            assert_eq!(step.record, None);
+            queue.extend(step.send.into_iter().map(Message::Back));
+        }
+    }
+
+    /// Итог проверяют после доставки, как ведущий.
+    fn check(&mut self) {
+        if self.held {
+            return;
+        }
+        let settings = settings::<I>();
+        for x in submitted() {
+            let ledger = &self.journals[&self.decider];
+            let op_id = I::op(x);
+            if !intake::decider(ledger)
+                .unwrap()
+                .bindings
+                .contains_key(&op_id)
+            {
+                continue;
+            }
+            let step = decision::step(ledger, &settings, decision::Event::Check(op_id));
+            let mut queue = VecDeque::new();
+            self.decided(step.unwrap(), &mut queue);
+            self.deliver(queue);
+        }
     }
 
     fn sum_up(&mut self) {
@@ -409,6 +478,24 @@ impl<I: Names> Net<I> {
     }
 }
 
+fn intent<I: Names>(from: &str, to: &str, units: u64, key: &str, expiry: u64) -> Intent<I> {
+    Intent::new(IntentFields::<I> {
+        chain_id: label("N"),
+        intent_v: Version::new(1).unwrap(),
+        kind: Kind::Transfer,
+        source: I::right(from),
+        recipient: I::right(to),
+        amount: amount(units),
+        expiry: Expiry::new(height(expiry)).unwrap(),
+        replay_key: I::replay(key),
+        fee_limit: amount(14),
+        priority: Priority::Standard,
+        mode: Mode::Model,
+        protection_v: Version::new(1).unwrap(),
+    })
+    .unwrap()
+}
+
 fn rights<I: Ids>(ledger: &Ledger<I>) -> &Participant<I> {
     match ledger.role() {
         Role::Participant(state) | Role::Committee(state, _) => state,
@@ -434,6 +521,8 @@ fn roles() -> Net<Marks> {
         records: BTreeMap::new(),
         decider: label("D"),
         holder: label,
+        held: false,
+        lost: BTreeSet::new(),
         seen: Seen::default(),
     }
 }
@@ -444,7 +533,8 @@ fn committee(name: &str) -> Ledger<Bytes> {
         .iter()
         .filter(|(_, home, ..)| *home == name)
         .map(|&(right, _, free, accepts)| (bytes(right), amount(free.unwrap()), accepts));
-    Ledger::committee(label(name), number(0), height(40), Profile::M3, rights).unwrap()
+    let (owner, homes) = (label(name), Bytes::homes());
+    Ledger::committee(owner, number(0), height(40), Profile::M3, homes, rights).unwrap()
 }
 
 fn committees() -> Net<Bytes> {
@@ -455,6 +545,8 @@ fn committees() -> Net<Bytes> {
         records: BTreeMap::new(),
         decider: label("KA"),
         holder: |right| Bytes::home(&Bytes::homes(), &bytes(right)),
+        held: false,
+        lost: BTreeSet::new(),
         seen: Seen::default(),
     }
 }
@@ -468,6 +560,7 @@ fn one_committee_journal_answers_as_separate_roles_do() {
     let answers: Vec<_> = roles.seen.participants.iter().map(|(_, _, s)| s).collect();
     for reason in [
         Reason::Replay,
+        Reason::Conflict,
         Reason::Insufficient,
         Reason::Recipient,
         Reason::Limit,
@@ -490,11 +583,17 @@ fn one_committee_journal_answers_as_separate_roles_do() {
             "{answer:?}"
         );
     }
+    assert!(answers.contains(&&Said::Asked));
+    // Итог по сроку: без отказа и без набора.
+    assert_eq!(
+        roles.seen.results["X19"],
+        (Outcome::Abort, None, height(42))
+    );
     let money = |name| {
         let (balances, _) = &committees.seen.rights[name];
         [balances.free, balances.accrued_fee, balances.burned].map(types::Amount::units)
     };
-    assert_eq!(money("A1"), [7498, 9, 5]);
+    assert_eq!(money("A1"), [7478, 18, 10]);
     assert_eq!(money("Z"), [14, 9, 5]);
 }
 
@@ -543,6 +642,38 @@ fn a_right_without_records_appears_with_its_first_credit() {
             }
         }
     }
-    // Отказ X6 записи о праве не оставил. Подготовка X7 даёт только ожидание, COMMIT — право.
-    assert_eq!(seen, [(false, 40), (true, 0)]);
+    // Отказ X6 записи о праве не оставил. X14 отменена, право не появилось. X7 его создаёт.
+    assert_eq!(seen, [(false, 50_000), (false, 0), (false, 40), (true, 0)]);
+}
+
+/// Право чужого комитета не принимают ни в начале, ни по привязке, которая называет этот комитет.
+#[test]
+fn a_committee_does_not_take_a_foreign_right() {
+    let (homes, foreign) = (Bytes::homes(), [(Bytes::right("B1"), amount(1), true)]);
+    let start = Ledger::<Bytes>::committee(
+        label("KA"),
+        number(0),
+        height(40),
+        Profile::M3,
+        homes.clone(),
+        foreign,
+    );
+    assert_eq!(start, Err(Stop::Contradiction));
+
+    let intent = intent::<Bytes>("A1", "B1", 1, "K1", 50);
+    let mut binding = intake::binding(
+        &settings(),
+        label("KA"),
+        Bytes::op("X1"),
+        intent,
+        amount(14),
+        amount(11),
+    )
+    .unwrap();
+    binding.members = types::List::new(vec![label("KA"), label("KC")]).unwrap();
+    let kc = Ledger::<Bytes>::committee(label("KC"), number(0), height(40), Profile::M3, homes, [])
+        .unwrap();
+    let prepare = ToParticipant::Prepare(Box::new(binding));
+    let step = participant::step(&kc, participant::Event::Message(prepare));
+    assert_eq!(step, Err(Stop::Contradiction));
 }

@@ -9,7 +9,7 @@ use types::{Amount, AmountError, Ids, Label, Marks, Outcome, Reason};
 
 use crate::message::{Step, ToDecider, ToParticipant};
 use crate::record::{Binding, Content, Hold, Posting, Verdict};
-use crate::state::{Ledger, Operation, Participant, Phase, Stop, refusing};
+use crate::state::{Ledger, Operation, Participant, Phase, Stop};
 
 /// Одно событие участника.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -103,7 +103,8 @@ fn prepare<I: Ids>(
     let (content, phase) = match check(me, state, &binding)? {
         Ok(hold) => (Content::Prepare { binding, hold }, Phase::Prepared(hold)),
         Err(reason) => {
-            let balances = state.balances(refusing(binding.intent.fields(), reason));
+            let right = state.own(me, binding.intent.fields());
+            let balances = state.balances(right.ok_or(Stop::Contradiction)?);
             let content = Content::Refuse {
                 binding,
                 reason,
@@ -125,9 +126,9 @@ fn check<I: Ids>(
     binding: &Binding<I>,
 ) -> Result<Result<Hold, Reason>, Stop> {
     let intent = binding.intent.fields();
-    // Сторона — место своего комитета в `members`: сначала отправитель, затем получатель.
-    let members = binding.members.as_slice();
-    if members.first() == Some(me) {
+    // Сторону даёт карта: в X участвует только право своего комитета.
+    let own = state.own(me, intent).ok_or(Stop::Contradiction)?;
+    if *own == intent.source {
         let balances = state.balances(&intent.source);
         let due = intent.amount.checked_add(binding.fee)?;
         let key = (intent.source.clone(), intent.replay_key.clone());
@@ -144,7 +145,7 @@ fn check<I: Ids>(
         } else {
             Err(Reason::Insufficient)
         })
-    } else if members.get(1) == Some(me) {
+    } else {
         let balances = state.balances(&intent.recipient);
         if !state.accepts_credit(&intent.recipient) {
             return Ok(Err(Reason::Recipient));
@@ -162,8 +163,6 @@ fn check<I: Ids>(
             Err(AmountError::Overflow) => Ok(Err(Reason::Limit)),
             Err(error) => Err(error.into()),
         }
-    } else {
-        Err(Stop::Contradiction)
     }
 }
 

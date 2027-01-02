@@ -98,6 +98,8 @@ pub struct Account {
 pub struct Participant<I: Ids = Marks> {
     /// Ноль профиля этого журнала.
     zero: Amount,
+    // shortcut: карта не меняется. Смену карты исполнит задача, которая переносит диапазоны.
+    homes: I::Homes,
     pub accounts: BTreeMap<I::Right, Account>,
     /// Ключ — право-отправитель и `replay_key`.
     pub keys: BTreeMap<(I::Right, I::ReplayKey), Key<I>>,
@@ -147,7 +149,7 @@ impl Ledger {
     /// Начальное состояние участника P0: одно право, равное метке владельца.
     pub fn participant(owner: Label, free: Amount, accepts_credit: bool) -> Result<Self, Stop> {
         let rights = [(owner.clone(), free, accepts_credit)];
-        let participant = Participant::start(free.profile(), rights)?;
+        let participant = Participant::start(&owner, (), free.profile(), rights)?;
         let position = Number::new(0)?;
         Ok(Self {
             owner,
@@ -170,11 +172,14 @@ impl Ledger {
 impl<I: Ids> Participant<I> {
     /// Начальные права: свободный остаток и отметка о зачислениях. Остальные остатки нулевые.
     fn start(
+        owner: &Label,
+        homes: I::Homes,
         profile: Profile,
         rights: impl IntoIterator<Item = (I::Right, Amount, bool)>,
     ) -> Result<Self, Stop> {
         let mut participant = Self {
             zero: Amount::new(profile, 0)?,
+            homes,
             accounts: BTreeMap::new(),
             keys: BTreeMap::new(),
             operations: BTreeMap::new(),
@@ -182,6 +187,9 @@ impl<I: Ids> Participant<I> {
         for (right, free, accepts_credit) in rights {
             if free.profile() != profile {
                 return Err(AmountError::Profile.into());
+            }
+            if I::home(&participant.homes, &right) != *owner {
+                return Err(Stop::Contradiction);
             }
             let account = Account {
                 balances: Balances {
@@ -194,6 +202,13 @@ impl<I: Ids> Participant<I> {
             once(&mut participant.accounts, right, account)?;
         }
         Ok(participant)
+    }
+
+    /// Право этого журнала в X: отправителя или получателя, чей комитет по карте — `me`.
+    pub(crate) fn own<'a>(&self, me: &Label, intent: &'a IntentFields<I>) -> Option<&'a I::Right> {
+        [&intent.source, &intent.recipient]
+            .into_iter()
+            .find(|right| I::home(&self.homes, right) == *me)
     }
 
     /// Остатки права. У права без записей все нулевые.
@@ -244,15 +259,17 @@ impl<I: Ids> Decider<I> {
 }
 
 impl<I: Ids> Ledger<I> {
-    /// Начальное состояние комитета: позиция принятого префикса, высота D и его права.
+    /// Начальное состояние комитета: позиция принятого префикса, высота D, карта и его права.
+    /// Право чужого комитета — противоречие.
     pub fn committee(
         owner: Label,
         position: Number,
         height: Height,
         profile: Profile,
+        homes: I::Homes,
         rights: impl IntoIterator<Item = (I::Right, Amount, bool)>,
     ) -> Result<Self, Stop> {
-        let participant = Participant::start(profile, rights)?;
+        let participant = Participant::start(&owner, homes, profile, rights)?;
         Ok(Self {
             owner,
             position,
@@ -314,13 +331,13 @@ impl<I: Ids> Ledger<I> {
             return Err(Stop::Prev);
         }
         let reply = match &mut self.role {
-            Role::Participant(participant) => participant.apply(record.content)?,
+            Role::Participant(participant) => participant.apply(&self.owner, record.content)?,
             Role::Decider(decider) => decider.apply(record.content)?,
             // Позиция общая, а часть состояния выбирает вид записи.
             Role::Committee(participant, decider) => match record.content {
                 content @ (Content::Prepare { .. }
                 | Content::Refuse { .. }
-                | Content::Apply { .. }) => participant.apply(content)?,
+                | Content::Apply { .. }) => participant.apply(&self.owner, content)?,
                 content => decider.apply(content)?,
             },
         };
@@ -342,7 +359,7 @@ fn answer(answer: Answer) -> Reply {
 }
 
 impl<I: Ids> Participant<I> {
-    fn apply(&mut self, content: Content<I>) -> Result<Option<Reply>, Stop> {
+    fn apply(&mut self, me: &Label, content: Content<I>) -> Result<Option<Reply>, Stop> {
         match content {
             Content::Prepare { binding, hold } => {
                 let amount = binding.intent.fields().amount;
@@ -380,8 +397,8 @@ impl<I: Ids> Participant<I> {
                 reason,
                 balances,
             } => {
-                let right = refusing(binding.intent.fields(), reason);
-                if balances != self.balances(right) {
+                let right = self.own(me, binding.intent.fields());
+                if balances != self.balances(right.ok_or(Stop::Contradiction)?) {
                     return Err(Stop::Contradiction);
                 }
                 self.record(binding, Phase::Refused(reason))?;
@@ -480,15 +497,6 @@ impl<I: Ids> Participant<I> {
         let phase = Phase::Applied(posting.outcome());
         self.operations.insert(op_id, Operation { binding, phase });
         Ok(())
-    }
-}
-
-/// Право стороны, которая дала отказ: RECIPIENT и LIMIT даёт получатель,
-/// остальные причины — отправитель (docs/d3/a10-ledger.md#limits).
-pub(crate) fn refusing<I: Ids>(intent: &IntentFields<I>, reason: Reason) -> &I::Right {
-    match reason {
-        Reason::Recipient | Reason::Limit => &intent.recipient,
-        Reason::Replay | Reason::Conflict | Reason::Insufficient => &intent.source,
     }
 }
 

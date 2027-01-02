@@ -26,6 +26,20 @@ MUTANTS = {
         (STATE, "            let account = self.account(&right);\n",
          f"            let other = {OTHER};\n            let account = self.account(&other);\n"),
     ],
+    "отмена зачисления создаёт право": [
+        (STATE, "account.exists |= matches!(posting, Posting::Credit(_));", "account.exists = true;"),
+    ],
+    "резерв и ожидание берут по всем правам": [
+        (PARTICIPANT, "        let balances = state.balances(&intent.recipient);\n",
+         "        let mut balances = state.balances(&intent.recipient);\n"
+         "        for other in state.accounts.values() {\n"
+         "            balances.pending_credit = balances.pending_credit.checked_add(other.balances.pending_credit)?;\n"
+         "        }\n"),
+    ],
+    "сторона по members, а не по карте": [
+        (PARTICIPANT, "let own = state.own(me, intent).ok_or(Stop::Contradiction)?;",
+         "let own = if binding.members.as_slice().first() == Some(me) { &intent.source } else { &intent.recipient };"),
+    ],
     "replay_key чужого права": [
         (PARTICIPANT, "if state.keys.contains_key(&key) {",
          "if state.keys.keys().any(|(_, used)| *used == intent.replay_key) {"),
