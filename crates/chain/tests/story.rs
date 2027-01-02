@@ -12,10 +12,11 @@ use format::block::{
 };
 use format::proof::{self, Purpose};
 use format::record::{
-    Algorithm, Basis, Binding, Content, Funds, Hash, Intent, Kind, Method, Mode, OpId, Outcome,
-    Position, Prepare, Priority, Record, RequestId, RequestKey, Side, Version,
+    Algorithm, Balances, Basis, Binding, Content, Funds, Ground, Hash, Intent, Kind, Method, Mode,
+    OpId, Outcome, Position, Posting, Prepare, Priority, Reason, Record, Refuse, RequestId,
+    RequestKey, Side, Version,
 };
-use format::registry::genesis_id;
+use format::registry::{MapRow, genesis_id};
 use format::root::{BalanceKey, BalanceName, Key, SpentKey};
 use format::{List, Num, Valid, write};
 use std::collections::BTreeMap;
@@ -185,6 +186,11 @@ struct Story {
     kinds: BTreeMap<String, usize>,
     /// Почему входы не взяли.
     faults: BTreeMap<String, usize>,
+    /// Сколько каждая X связала и сколько ушло, но ещё не пришло. Считают по записям блоков.
+    held: BTreeMap<Vec<u8>, u64>,
+    flying: BTreeMap<Vec<u8>, u64>,
+    /// Местные X и их итоги.
+    local: BTreeMap<Vec<u8>, Basis>,
 }
 
 impl Story {
@@ -205,6 +211,9 @@ impl Story {
             out: String::new(),
             kinds: BTreeMap::new(),
             faults: BTreeMap::new(),
+            held: BTreeMap::new(),
+            flying: BTreeMap::new(),
+            local: BTreeMap::new(),
         }
     }
 
@@ -255,13 +264,19 @@ impl Story {
         })))
     }
 
-    /// Новый перевод клиента этого комитета праву другого.
+    /// Новый перевод клиента этого комитета: чаще праву другого комитета, реже — своего.
     fn transfer(&mut self, committee: &str, height: u64) -> Candidate {
         let (own, others): (Vec<u8>, Vec<u8>) =
             (0..SENDERS).partition(|who| self.home(&self.rights[usize::from(*who)]) == committee);
         let client = own[self.dice.below(own.len() as u64) as usize];
         let source = self.rights[usize::from(client)];
-        let recipient = others[self.dice.below(others.len() as u64) as usize];
+        let near: Vec<_> = own.into_iter().filter(|who| *who != client).collect();
+        let to = if self.dice.below(3) == 0 && !near.is_empty() {
+            near
+        } else {
+            others
+        };
+        let recipient = to[self.dice.below(to.len() as u64) as usize];
         let recipient = self.rights[usize::from(recipient)];
         // Прежний `replay_key`: после COMMIT — отказ повтора, рядом с открытой X — конфликт.
         let old = self.sent.iter().rev().find(|(who, ..)| *who == client);
@@ -367,6 +382,54 @@ impl Story {
             .insert(committee, late.map(|(_, one)| one).chain(later).collect());
         self.send(committee, &checked);
         self.states.insert(committee, checked.state().clone());
+        self.weigh(&checked);
+    }
+
+    /// Сверка денег после блока: docs/d3/a10-ledger.md#check. Комиссии в P1 нет.
+    fn weigh(&mut self, checked: &Checked) {
+        for record in checked.block().body.records.as_slice() {
+            match &record.content {
+                Content::Bind(bind) if bind.binding.members.as_slice().len() == 1 => {
+                    self.local
+                        .insert(write(&bind.binding.op_id), Basis::Expired);
+                }
+                Content::Prepare(one) if one.side == Side::Sender => {
+                    let x = write(&one.binding.op_id);
+                    self.held.insert(x, one.amount.get());
+                }
+                Content::Outcome(result) => {
+                    if let Some(basis) = self.local.get_mut(&write(&result.op_id)) {
+                        *basis = result.basis;
+                    }
+                }
+                Content::Apply(apply) => {
+                    let x = write(&apply.op_id);
+                    match &apply.posting {
+                        Posting::Debit(debit) => {
+                            assert_eq!(self.held.remove(&x), Some(debit.released.get()));
+                            self.flying.insert(x, debit.released.get());
+                        }
+                        Posting::Return(back) => {
+                            assert_eq!(self.held.remove(&x), Some(back.amount.get()));
+                        }
+                        Posting::Credit(credit) => {
+                            assert_eq!(self.flying.remove(&x), Some(credit.amount.get()));
+                        }
+                        Posting::Cancel(_) | Posting::Nothing(_) => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        for x in self.local.keys() {
+            assert!(!self.held.contains_key(x) && !self.flying.contains_key(x));
+        }
+        let accounts = || self.states.values().flat_map(|s| s.accounts().values());
+        let free: u64 = accounts().map(|a| a.balances.free.units()).sum();
+        let tied: u64 = accounts().map(|a| a.balances.reserved.units()).sum();
+        assert_eq!(tied, self.held.values().sum::<u64>());
+        let flying: u64 = self.flying.values().sum();
+        assert_eq!(free + tied + flying, u64::from(SENDERS - NEW) * 1_000);
     }
 
     /// Разложить подтверждения по комитетам, которым они нужны.
@@ -416,6 +479,10 @@ impl Story {
             *self.kinds.entry(kind.into()).or_default() += 1;
             let Some(right) = right else { continue };
             let to = self.home(&right);
+            if to == committee {
+                // Местная X: чужим о ней ничего не говорят.
+                continue;
+            }
             self.waiting.entry(to).or_default().push(Confirmation {
                 version: Version,
                 source: source.clone(),
@@ -465,6 +532,11 @@ fn a_random_story_keeps_the_money() {
     println!("{:?}", story.kinds);
     println!("{:?}", story.faults);
     assert!(story.waiting.values().all(Vec::is_empty));
+    let ended = |basis| story.local.values().filter(|one| **one == basis).count();
+    let (done, refused) = (ended(Basis::Complete), ended(Basis::SenderRefused));
+    println!("местных COMMIT {done}, отказов отправителя {refused}");
+    assert!(done > 0 && refused > 0);
+    assert_eq!(done + refused, story.local.len());
     let total: u64 = story.rights.iter().map(|right| story.free(right)).sum();
     assert_eq!(total, u64::from(SENDERS - NEW) * 1_000);
     if let Some(folder) = std::env::var_os("ORVION_CHAIN_OUT") {
@@ -1080,6 +1152,44 @@ fn forged_pairs_cost_one_pass() {
     assert_eq!(found, applied);
     assert!((40..120).all(|at| left[&at] == Some(Fault::Rule(2, "подтверждение повторено"))));
     assert_eq!((left.len(), asked, certified), (80, 1 + 40 + 1, 1));
+}
+
+/// Пары «привязка, ABORT» чужой X: сборку не начинают заново, сколько бы честных входов ни стояло раньше.
+#[test]
+fn foreign_pairs_cost_one_pass() {
+    let mut story = Story::new(1);
+    let whole = origin(&WHOLE, &[(0, 1), (1, 1)]);
+    let refused: Vec<_> = (0..20)
+        .map(|key| ask(&mut story, (0, 1, 2), 50, key).0)
+        .collect();
+    let refused = block_of(&whole, &refused);
+    let records = refused.block().body.records.as_slice().iter();
+    let pairs: Vec<_> = records
+        .filter(|one| matches!(one.content, Content::Bind(_) | Content::Outcome(_)))
+        .map(|one| brought(&story, "KA", 0, one.content.clone()))
+        .map(|one| Candidate::Confirm(Box::new(one)))
+        .collect();
+    assert_eq!(pairs.len(), 40);
+    let (from, state) = (4, story.states[story.home(&right_of(4))].clone());
+    let honest: Vec<_> = (0..10)
+        .map(|key| ask(&mut story, (from, from + 1, 1), 50, key).0)
+        .collect();
+    let asked = |honest: &[Candidate], pairs: &[Candidate]| {
+        let mut asked = 0;
+        let mut caller = Caller {
+            certified: Some(&|_| true),
+            proceed: &mut || {
+                asked += 1;
+                Ok(())
+            },
+        };
+        let all = [honest, pairs].concat();
+        let built = state.build(n(START + 1), &all, &mut caller).unwrap();
+        assert_eq!(built.left.len(), pairs.len());
+        asked
+    };
+    let alone = asked(&[], &pairs) - asked(&[], &[]);
+    assert_eq!(asked(&honest, &pairs) - asked(&honest, &[]), alone);
 }
 
 /// Старые подтверждения с верными сертификатами записей не дают, и места у новых не отнимают.
@@ -2017,5 +2127,485 @@ fn root_time() {
             "пар {pairs}: медиана {:?}, наибольшее {:?}",
             times[5], times[10]
         );
+    }
+}
+
+/// Комитет KA с этой картой и остатками клиентов. Файл опыта, сеть и genesis — общие.
+/// Карта — верхние края строк и их комитеты.
+fn origin(map: &[(u8, &str)], grants: &[(u8, u64)]) -> State {
+    let mut origin = starts(&read_genesis(&experiment()).unwrap()).remove(0);
+    let at = |edge: u8| {
+        let mut out = [0; 33];
+        out[..2].copy_from_slice(&[1, edge]);
+        out
+    };
+    let mut start = [0; 33];
+    let mut rows = Vec::new();
+    for (edge, committee) in map {
+        let end = if *edge == 0xff { [0xff; 33] } else { at(*edge) };
+        let committee = label(committee);
+        rows.push(
+            Valid::new(MapRow {
+                start,
+                end,
+                committee,
+            })
+            .unwrap(),
+        );
+        start = end;
+    }
+    origin.rows = Valid::new(List::new(rows).unwrap()).unwrap();
+    let grants = grants.iter();
+    origin.grants = grants.map(|(who, free)| (right_of(*who), *free)).collect();
+    State::new(origin).unwrap()
+}
+
+/// Подача: от кого, кому, сколько, срок, `replay_key`.
+fn ask(story: &mut Story, of: (u8, u8, u64), expiry: u64, replay: u8) -> (Candidate, OpId) {
+    let (from, to, amount) = of;
+    let (_, intent) = plain(story, amount, expiry, 0);
+    let intent = Intent {
+        source: right_of(from),
+        recipient: right_of(to),
+        replay_key: [replay; 16],
+        ..intent
+    };
+    let request = story.request(from, Method::Submit, intent.source);
+    let op_id = proof::op_id(&story.genesis_id, &intent);
+    (story.submit(from, &intent, &request), op_id)
+}
+
+/// Все записи блока словами: сторона, сумма, причина, на что ссылаются.
+fn lines(checked: &Checked) -> Vec<String> {
+    let records = checked.block().body.records.as_slice().iter();
+    let line = |content: &Content| match content {
+        Content::Height(height) => format!("высота {}", height.after.get()),
+        Content::Bind(bind) => {
+            let members = bind.binding.members.as_slice().iter();
+            let members: Vec<_> = members.map(|one| one.as_str()).collect();
+            format!("привязка {}", members.join(" "))
+        }
+        Content::Link(_) => "ссылка".into(),
+        Content::Deny(deny) => format!("отказ приёма {:?}", deny.answer),
+        Content::Read(read) => format!("статус {:?}", read.answer),
+        Content::Prepare(one) => format!("{:?} готов {}", one.side, one.amount.get()),
+        Content::Refuse(one) => {
+            let (free, tied) = (one.balances.free.get(), one.balances.reserved.get());
+            format!("{:?} {:?} {free} {tied}", one.side, one.reason)
+        }
+        Content::Evidence(one) => format!("учёт {:?}", one.side),
+        Content::Outcome(one) => format!("итог {:?} {}", one.basis, one.height.get()),
+        Content::Apply(one) => {
+            let Ground::Own(own) = &one.outcome else {
+                panic!()
+            };
+            let posting = match &one.posting {
+                Posting::Debit(d) => {
+                    format!(
+                        "-{} {} {}",
+                        d.released.get(),
+                        d.accrued.get(),
+                        d.burned.get()
+                    )
+                }
+                Posting::Credit(one) => format!("+{}", one.amount.get()),
+                Posting::Return(one) => format!("возврат {}", one.amount.get()),
+                Posting::Cancel(one) => format!("отмена {}", one.amount.get()),
+                Posting::Nothing(_) => "нет".into(),
+            };
+            format!("{:?} по {} {posting}", one.side, own.seq.get())
+        }
+        other => panic!("{other:?}"),
+    };
+    records.map(|record| line(&record.content)).collect()
+}
+
+/// Блок из этих входов. Все входы взяты, проверка даёт тот же блок.
+fn block_of(state: &State, candidates: &[Candidate]) -> Checked {
+    let built = build(state, START + 1_000 * (state.height() + 1), candidates);
+    assert!(built.left.is_empty(), "{:?}", built.left);
+    valid(check(state, &write(built.checked.block())))
+}
+
+/// Свободно и связано у клиента. Нет записи — `None`.
+fn money(state: &State, who: u8) -> Option<(u64, u64)> {
+    let account = state.accounts().get(&right_of(who))?;
+    let all = account.balances;
+    assert_eq!(all.pending_credit.units(), 0);
+    account
+        .exists
+        .then(|| (all.free.units(), all.reserved.units()))
+}
+
+/// Вся карта у KA.
+const WHOLE: [(u8, &str); 1] = [(0xff, "KA")];
+const COMMIT_25: [&str; 7] = [
+    "высота 1",
+    "привязка KA",
+    "Sender готов 25",
+    "Recipient готов 25",
+    "итог Complete 1",
+    "Sender по 5 -25 0 0",
+    "Recipient по 5 +25",
+];
+
+/// docs/d3/a08-examples.md, Q15: у A 100, у B 7. Записи каждого случая записаны до прогона.
+#[test]
+fn the_local_examples_answer() {
+    let mut story = Story::new(1);
+    let start = origin(&WHOLE, &[(0, 100), (1, 7)]);
+    // а) 75 и 32, в пути 0.
+    let (submit, _) = ask(&mut story, (0, 1, 25), 9, 1);
+    let done = block_of(&start, std::slice::from_ref(&submit));
+    assert_eq!(lines(&done), COMMIT_25);
+    assert_eq!(money(done.state(), 0), Some((75, 0)));
+    assert_eq!(money(done.state(), 1), Some((32, 0)));
+    // в) До принятия блока прежнее состояние не меняется: записей X нет.
+    assert_eq!(money(&start, 0), Some((100, 0)));
+    assert_eq!(money(&start, 1), Some((7, 0)));
+    // б) ABORT, INSUFFICIENT, 100 и 7.
+    let (big, _) = ask(&mut story, (0, 1, 101), 9, 2);
+    let refused = block_of(&start, &[big]);
+    let expected = [
+        "высота 1",
+        "привязка KA",
+        "Sender Insufficient 100 0",
+        "итог SenderRefused 1",
+        "Sender по 4 нет",
+        "Recipient по 4 нет",
+    ];
+    assert_eq!(lines(&refused), expected);
+    assert_eq!(money(refused.state(), 0), Some((100, 0)));
+    assert_eq!(money(refused.state(), 1), Some((7, 0)));
+    assert_eq!(refused.state().root(), start.root());
+    // г) Срок 1 в блоке 2 — EXPIRED и ничего больше, в блоке 1 — COMMIT.
+    let (late, _) = ask(&mut story, (0, 1, 25), 1, 3);
+    assert_eq!(
+        lines(&block_of(&start, std::slice::from_ref(&late))),
+        COMMIT_25
+    );
+    let first = block_of(&start, &[]);
+    let second = block_of(first.state(), &[late]);
+    assert_eq!(lines(&second), ["высота 2", "отказ приёма Expired"]);
+    assert_eq!(second.state().root(), start.root());
+    // д) Та же подача, когда карта разделила стороны: два участника, местной цепочки нет.
+    let (low, high) = if right_of(0) < right_of(1) {
+        (0, 1)
+    } else {
+        (1, 0)
+    };
+    let middle = right_of(high)[0];
+    assert!(right_of(low)[0] < middle);
+    let map = if low == 0 {
+        [(middle, "KA"), (0xff, "KB")]
+    } else {
+        [(middle, "KB"), (0xff, "KA")]
+    };
+    let split = origin(&map, &[(0, 100)]);
+    let half = block_of(&split, &[submit]);
+    let expected = [
+        "высота 1",
+        "привязка KA KB",
+        "Sender готов 25",
+        "учёт Sender",
+    ];
+    assert_eq!(lines(&half), expected);
+    assert_eq!(money(half.state(), 0), Some((75, 25)));
+}
+
+/// Отказ получателя: MAX у него уже есть. В сети суммы genesis не больше MAX, поэтому состояние собрано отдельно.
+/// С ORVION_CHAIN_OUT состояние и блок ложатся в `limit.txt`: их сверяет вторая программа.
+#[test]
+fn a_recipient_refuses_over_the_limit() {
+    let mut story = Story::new(1);
+    let start = origin(&WHOLE, &[(0, 100), (1, types::MAX)]);
+    let (submit, _) = ask(&mut story, (0, 1, 25), 9, 1);
+    let done = block_of(&start, &[submit]);
+    let refuse = format!("Recipient Limit {} 0", types::MAX);
+    let expected = [
+        "высота 1",
+        "привязка KA",
+        "Sender готов 25",
+        &refuse,
+        "итог RecipientRefused 1",
+        "Sender по 5 возврат 25",
+        "Recipient по 5 нет",
+    ];
+    assert_eq!(lines(&done), expected);
+    assert_eq!(money(done.state(), 0), Some((100, 0)));
+    assert_eq!(money(done.state(), 1), Some((types::MAX, 0)));
+    assert_eq!(done.state().root(), start.root());
+    if let Some(folder) = std::env::var_os("ORVION_CHAIN_OUT") {
+        let (place, parent) = (&done.block().header.place, done.block().header.parent);
+        let text = format!(
+            "genesis_id {}\nсеть TESTNET\nкомитет KA\nэпоха {}\nкарта 0 {} {} KA\nвысота 0\nпрежний {}\n\
+             время {START}\nхеш журнала {}\nseq 0\nостаток {} 100\nостаток {} {}\nкорень {}\nблок {}\n",
+            hex(&place.genesis_id),
+            place.epoch.get(),
+            "00".repeat(33),
+            "ff".repeat(33),
+            hex(&parent),
+            hex(start.journal()),
+            hex(&right_of(0)),
+            hex(&right_of(1)),
+            types::MAX,
+            hex(&start.root()),
+            hex(&write(done.block())),
+        );
+        std::fs::write(std::path::Path::new(&folder).join("limit.txt"), text).unwrap();
+    }
+}
+
+/// Рядом с открытой межшардовой X: нехватка — CONFLICT, её ключ — REPLAY. Ключ после COMMIT — тоже REPLAY.
+#[test]
+fn an_open_transfer_limits_a_local_one() {
+    let mut story = Story::new(1);
+    let mut all: Vec<_> = (0..SENDERS).collect();
+    all.sort_by_key(|who| right_of(*who));
+    let (one, two, far) = (all[0], all[1], all[11]);
+    let map = [(right_of(far)[0], "KA"), (0xff, "KB")];
+    let start = origin(&map, &[(one, 100), (two, 7)]);
+    let asked = [
+        (one, far, 60, 1),
+        (one, two, 50, 2),
+        (one, two, 101, 3),
+        (one, two, 1, 1),
+        (one, two, 40, 4),
+        (one, two, 1, 4),
+    ];
+    let asked = asked.map(|(from, to, sum, key)| ask(&mut story, (from, to, sum), 9, key).0);
+    let done = block_of(&start, &asked);
+    let refused = |why: &str, tied: &str, seq: u64| {
+        [
+            "привязка KA".to_owned(),
+            format!("Sender {why} {tied}"),
+            "итог SenderRefused 1".into(),
+            format!("Sender по {seq} нет"),
+            format!("Recipient по {seq} нет"),
+        ]
+    };
+    let mut expected: Vec<String> = [
+        "высота 1",
+        "привязка KA KB",
+        "Sender готов 60",
+        "учёт Sender",
+    ]
+    .map(Into::into)
+    .into();
+    expected.extend(refused("Conflict", "40 60", 7));
+    expected.extend(refused("Insufficient", "40 60", 12));
+    expected.extend(refused("Replay", "40 60", 17));
+    expected.extend(
+        [
+            "привязка KA",
+            "Sender готов 40",
+            "Recipient готов 40",
+            "итог Complete 1",
+            "Sender по 23 -40 0 0",
+            "Recipient по 23 +40",
+        ]
+        .map(Into::into),
+    );
+    expected.extend(refused("Replay", "0 60", 28));
+    assert_eq!(lines(&done), expected);
+    assert_eq!(money(done.state(), one), Some((0, 60)));
+    assert_eq!(money(done.state(), two), Some((47, 0)));
+}
+
+/// Один остаток, встречные переводы и трата зачисленного в том же блоке. Порядок дают входы.
+#[test]
+fn local_transfers_follow_each_other() {
+    let mut story = Story::new(1);
+    let start = origin(&WHOLE, &[(0, 100), (1, 7)]);
+    // 2 записи не имеет, пока не получит деньги.
+    let asked = [
+        (0, 1, 80),
+        (0, 1, 30),
+        (1, 0, 87),
+        (0, 2, 107),
+        (2, 1, 107),
+        (2, 1, 1),
+    ];
+    let mut key = 0;
+    let asked = asked.map(|of| {
+        key += 1;
+        ask(&mut story, of, 9, key).0
+    });
+    let done = block_of(&start, &asked);
+    let found: Vec<_> = lines(&done)
+        .into_iter()
+        .filter(|line| line.contains("готов") || line.contains("Insufficient"))
+        .collect();
+    let expected = [
+        "Sender готов 80",
+        "Recipient готов 80",
+        "Sender Insufficient 20 0",
+        "Sender готов 87",
+        "Recipient готов 87",
+        "Sender готов 107",
+        "Recipient готов 107",
+        "Sender готов 107",
+        "Recipient готов 107",
+        "Sender Insufficient 0 0",
+    ];
+    assert_eq!(found, expected);
+    let found = [0, 1, 2].map(|who| money(done.state(), who));
+    assert_eq!(found, [Some((0, 0)), Some((107, 0)), Some((0, 0))]);
+}
+
+/// Значение ключа «свободно» в корне состояния.
+fn proven(state: &State, who: u8) -> (String, Vec<Hash>) {
+    let key = Key::Balance(BalanceKey {
+        position: Position {
+            code: Funds,
+            right: right_of(who),
+        },
+        name: BalanceName::Free,
+    });
+    let proof = state.prove(key.clone()).unwrap();
+    assert_eq!(proof::check_key(&proof, &key, &state.root()), Ok(()));
+    let rows = proof.head().roots.rows.as_slice().iter();
+    (
+        format!("{:?}", proof.end()),
+        rows.map(|row| row.root).collect(),
+    )
+}
+
+/// Права в двух диапазонах одного комитета: перевод местный, корни меняют обе строки.
+/// Получатель без записей появляется в корне с COMMIT, отказ его не создаёт.
+#[test]
+fn a_local_transfer_changes_both_ranges() {
+    let mut story = Story::new(1);
+    let (low, high) = if right_of(0) < right_of(1) {
+        (0, 1)
+    } else {
+        (1, 0)
+    };
+    let map = [(right_of(high)[0], "KA"), (0xff, "KA")];
+    let start = origin(&map, &[(low, 100)]);
+    let (big, _) = ask(&mut story, (low, high, 101), 9, 1);
+    let refused = block_of(&start, &[big]);
+    assert_eq!(proven(refused.state(), high), proven(&start, high));
+    assert_eq!(money(refused.state(), high), None);
+    let (submit, _) = ask(&mut story, (low, high, 25), 9, 2);
+    let done = block_of(&start, &[submit]);
+    assert_eq!(lines(&done), COMMIT_25);
+    let (before, after) = (proven(&start, high), proven(done.state(), high));
+    assert!(!before.0.contains("Value(") && after.0.contains("Value("));
+    assert_eq!((before.1.len(), after.1.len()), (2, 2));
+    assert!(before.1[0] != after.1[0] && before.1[1] != after.1[1]);
+}
+
+/// Новый R той же X даёт одну ссылку, статус — итог.
+#[test]
+fn a_finished_local_transfer_is_only_linked() {
+    for (sum, answer) in [(25, "статус Commit"), (101, "статус Abort")] {
+        let mut story = Story::new(1);
+        let start = origin(&WHOLE, &[(0, 100), (1, 7)]);
+        let (submit, op_id) = ask(&mut story, (0, 1, sum), 9, 1);
+        let done = block_of(&start, &[submit]);
+        let (again, same) = ask(&mut story, (0, 1, sum), 9, 1);
+        assert_eq!(same, op_id);
+        let next = [again, story.status(0, op_id)];
+        let next = block_of(done.state(), &next);
+        assert_eq!(lines(&next), ["высота 2", "ссылка", answer]);
+        assert_eq!(next.state().root(), done.state().root());
+    }
+}
+
+/// Части цепочки в блоке нет: без любой её записи и с лишней блок неверен.
+/// Чужие слова о местной X неверны и у её комитета, и у другого.
+#[test]
+fn a_local_transfer_is_whole_and_private() {
+    let mut story = Story::new(1);
+    let start = origin(&WHOLE, &[(0, 100), (1, 7)]);
+    let (submit, op_id) = ask(&mut story, (0, 1, 25), 9, 1);
+    let done = block_of(&start, &[submit]);
+    for at in 1..COMMIT_25.len() {
+        for is_twice in [false, true] {
+            let bytes = spoiled(done.block(), |block| {
+                edit(&mut block.body.records, |all| {
+                    if is_twice {
+                        all.insert(at, all[at].clone());
+                    } else {
+                        all.remove(at);
+                    }
+                });
+                block.header.records = n(block.body.records.as_slice().len() as u64);
+            });
+            assert!(matches!(check(&start, &bytes), Answer::Invalid(_)), "{at}");
+        }
+    }
+    let records = done.block().body.records.as_slice();
+    let Content::Bind(bind) = &records[1].content else {
+        panic!()
+    };
+    let binding = &bind.binding;
+    let side = Side::Recipient;
+    let refuse = Content::Refuse(Box::new(Refuse {
+        side,
+        binding: binding.clone(),
+        reason: Reason::Limit,
+        balances: Balances {
+            free: n(0),
+            reserved: n(0),
+            order_reserved: n(0),
+            pledged: n(0),
+            accrued_fee: n(0),
+            pending_credit: n(0),
+        },
+    }));
+    let outcome = |basis| {
+        let (op_id, height) = (op_id.clone(), n(1));
+        Content::Outcome(Box::new(Outcome {
+            op_id,
+            basis,
+            height,
+        }))
+    };
+    let other = story.states["KB"].clone();
+    for (state, owner, content, why) in [
+        (
+            done.state(),
+            "KB",
+            records[1].content.clone(),
+            "привязал не комитет отправителя",
+        ),
+        (
+            done.state(),
+            "KB",
+            records[3].content.clone(),
+            "свидетель не участник",
+        ),
+        (done.state(), "KB", refuse.clone(), "свидетель не участник"),
+        (done.state(), "KB", outcome(Basis::Complete), "итог не от D"),
+        (done.state(), "KB", outcome(Basis::Expired), "итог не от D"),
+        (
+            &other,
+            "KA",
+            records[1].content.clone(),
+            "этот комитет не участник",
+        ),
+        (
+            &other,
+            "KA",
+            records[3].content.clone(),
+            "свидетельство без привязки",
+        ),
+        (&other, "KA", refuse, "свидетельство без привязки"),
+        (&other, "KA", outcome(Basis::Complete), "итог без привязки"),
+    ] {
+        let one = brought(&story, owner, 0, content);
+        let empty = block_of(state, &[]);
+        let bytes = spoiled(empty.block(), |block| {
+            edit(&mut block.body.sources, |all| all.push(one.source.clone()));
+            edit(&mut block.body.entries, |all| {
+                all.push(Entry::Confirm(Box::new(format::block::Confirm {
+                    source: n(0),
+                    path: one.path.clone(),
+                })));
+            });
+        });
+        assert_eq!(rule(check(state, &bytes)), (2, why));
     }
 }

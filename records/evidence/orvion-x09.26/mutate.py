@@ -1,4 +1,4 @@
-"""Намеренные ошибки пакета `chain`: каждую должен поймать хотя бы один тест пакета.
+"""Намеренные ошибки пакета `chain` и местного перевода в `ledger`: каждую должен поймать хотя бы один их тест.
 
 Запуск: python3 records/evidence/orvion-x09.26/mutate.py <пустая папка для копий>
 Код 0 — без ошибки тесты прошли, а с каждой ошибкой хотя бы один тест отказал.
@@ -8,6 +8,7 @@ import concurrent.futures, os, pathlib, queue, re, shutil, signal, subprocess, s
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORK = pathlib.Path(sys.argv[1]).resolve()
 LIB, RUN, FILE = "crates/chain/src/lib.rs", "crates/chain/src/run.rs", "crates/chain/src/genesis.rs"
+LOCAL, STATE, INTAKE = (f"crates/ledger/src/{name}.rs" for name in ("local", "state", "intake"))
 
 
 def skip(line):
@@ -108,12 +109,30 @@ BUGS = [
     ("отказ повтора при запуске не замечают", [(LIB, "_ => Err(store::Error::Lost(\"принятый блок не исполняется\")),", "_ => Ok(self.clone()),")]),
     ("второй раздел genesis берут", [(FILE, "if section.0.any(|(_, line)| line == \"[genesis]\") {", "if false {")]),
     ("лишние нули берут", [(FILE, ".filter(|n: &u64| n.to_string() == word)", ".filter(|_: &u64| true)")]),
+    # Перевод внутри одного комитета, orvion-x09.28.
+    ("сторона B записана как A", [(RUN, "&[], Some(side))?", "&[], side.into_sender())?"), (LOCAL, "    Recipient,\n}\n", "    Recipient,\n}\n\nimpl Side {\n    pub fn into_sender(self) -> Option<Self> {\n        Some(Self::Sender)\n    }\n}\n")]),
+    ("«итог» ссылается на другую запись", [(RUN, "if is_outcome {", "if outcome.is_none() || is_outcome && false {")]),
+    ("лишний учёт свидетельства", [(LOCAL, "    due.push_back((who, result));\n", "    due.push_back((who, Content::Evidence { op_id: op_id(), participant: me.clone(), verdict: crate::record::Verdict::Prepared, height: decider.height }));\n    due.push_back((who, result));\n"), (STATE, "self.bindings.get(&op_id).is_some_and(is_local)", "false")]),
+    ("B проверяют после отказа A", [(LOCAL, "            due.push_back((Sender, refuse(&intent.source, reason)));\n", "            due.push_back((Sender, refuse(&intent.source, reason)));\n            if let Err(reason) = check_recipient(participant, binding)? {\n                due.push_back((Recipient, refuse(&intent.recipient, reason)));\n            }\n")]),
+    ("«нет» вместо возврата", [(LOCAL, "[Posting::Return(held), Posting::Nothing]", "[Posting::Nothing, Posting::Nothing]")]),
+    ("второе применение пропущено", [(LOCAL, ".zip(postings) {", ".zip(postings).take(1) {")]),
+    ("остаток цепочки не сверяют", [(STATE, "            && *expected != record.content\n", "            && false && *expected != record.content\n")]),
+    ("свидетельство о местной X учитывают", [(STATE, "self.bindings.get(&op_id).is_some_and(is_local)", "false")]),
+    ("местную X готовят без привязки", [(STATE, "if is_local(binding) =>", "if false && is_local(binding) =>")]),
+    ("участник назван дважды", [(INTAKE, "    members.dedup();\n", "")]),
+    ("местной X шлют сообщения", [(INTAKE, "let asked = if is_local(&binding) {", "let asked = if false {")]),
+    ("цепочку не пишут", [(RUN, "        self.local()?;\n", "")]),
+    ("местная привязка спорит с картой", [(STATE, "                        participant.leads(&self.owner, &binding)?;\n", "")]),
+    ("чужая пара начинает сборку заново", [(RUN, "            .filter(|binding| binding.members.as_slice().contains(me))\n", "            .filter(|_| me == me)\n")]),
+    ("зачисление не создаёт право", [(STATE, "        account.exists = true;\n", "")]),
+    ("зачисленное не свободно", [(STATE, "        balances.free = balances.free.checked_add(sum)?;\n", "")]),
+    ("ожидаемое не снимают", [(STATE, "        balances.pending_credit = balances.pending_credit.checked_sub(sum)?;\n", "")]),
 ]
 
 
 def start(copy, target):
     """Своя группа процессов: по сроку останавливают и тесты, а не только Cargo."""
-    command = ["cargo", "test", "-p", "chain", "--locked", "--lib", "--tests", "--no-fail-fast", "--target-dir", str(target)]
+    command = ["cargo", "test", "-p", "chain", "-p", "ledger", "--locked", "--lib", "--tests", "--no-fail-fast", "--target-dir", str(target)]
     process = subprocess.Popen(command, cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
         return process.communicate(timeout=300)[0]
@@ -141,7 +160,7 @@ def check(folder, name, edits):
     text = start(copy, folder / "target")
     if text is None:
         return None
-    assert text.count("\nrunning ") == 2, f"{name}: не собралось\n{text[-3000:]}"
+    assert text.count("\nrunning ") == 3, f"{name}: не собралось\n{text[-3000:]}"
     return sorted(re.findall(r"^test (?:[\w:]*::)?(\w+) \.\.\. FAILED", text, re.M))
 
 

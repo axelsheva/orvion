@@ -128,42 +128,72 @@ fn check<I: Ids>(
     let intent = binding.intent.fields();
     // Сторону даёт карта: в X участвует только право своего комитета.
     let own = state.own(me, intent).ok_or(Stop::Contradiction)?;
-    if *own == intent.source {
-        let balances = state.balances(&intent.source);
-        let due = intent.amount.checked_add(binding.fee)?;
-        let key = (intent.source.clone(), intent.replay_key.clone());
-        Ok(if state.keys.contains_key(&key) {
-            Err(Reason::Replay)
-        } else if due.compare(balances.free)?.is_le() {
-            Ok(Hold::Reserve(due))
-        // Всё связанное принадлежит другим X.
-        } else if due
-            .compare(balances.free.checked_add(balances.reserved)?)?
-            .is_le()
-        {
-            Err(Reason::Conflict)
-        } else {
-            Err(Reason::Insufficient)
-        })
+    Ok(if *own == intent.source {
+        check_sender(state, binding)?.map(Hold::Reserve)
     } else {
-        let balances = state.balances(&intent.recipient);
-        if !state.accepts_credit(&intent.recipient) {
-            return Ok(Err(Reason::Recipient));
-        }
-        let total = [
-            balances.reserved,
-            balances.accrued_fee,
-            balances.pending_credit,
-            intent.amount,
-        ]
-        .into_iter()
-        .try_fold(balances.free, Amount::checked_add);
-        match total {
-            Ok(_) => Ok(Ok(Hold::Credit(intent.amount))),
-            Err(AmountError::Overflow) => Ok(Err(Reason::Limit)),
-            Err(error) => Err(error.into()),
-        }
+        check_recipient(state, binding)?.map(Hold::Credit)
+    })
+}
+
+/// Строки A: сколько связать или причина отказа.
+pub(crate) fn check_sender<I: Ids>(
+    state: &Participant<I>,
+    binding: &Binding<I>,
+) -> Result<Result<Amount, Reason>, Stop> {
+    let intent = binding.intent.fields();
+    let balances = state.balances(&intent.source);
+    let due = intent.amount.checked_add(binding.fee)?;
+    let key = (intent.source.clone(), intent.replay_key.clone());
+    Ok(if state.keys.contains_key(&key) {
+        Err(Reason::Replay)
+    } else if due.compare(balances.free)?.is_le() {
+        Ok(due)
+    // Всё связанное принадлежит другим X.
+    } else if due
+        .compare(balances.free.checked_add(balances.reserved)?)?
+        .is_le()
+    {
+        Err(Reason::Conflict)
+    } else {
+        Err(Reason::Insufficient)
+    })
+}
+
+/// Строки B: сколько зачислят или причина отказа.
+pub(crate) fn check_recipient<I: Ids>(
+    state: &Participant<I>,
+    binding: &Binding<I>,
+) -> Result<Result<Amount, Reason>, Stop> {
+    let intent = binding.intent.fields();
+    let balances = state.balances(&intent.recipient);
+    if !state.accepts_credit(&intent.recipient) {
+        return Ok(Err(Reason::Recipient));
     }
+    let total = [
+        balances.reserved,
+        balances.accrued_fee,
+        balances.pending_credit,
+        intent.amount,
+    ]
+    .into_iter()
+    .try_fold(balances.free, Amount::checked_add);
+    match total {
+        Ok(_) => Ok(Ok(intent.amount)),
+        Err(AmountError::Overflow) => Ok(Err(Reason::Limit)),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// Проводка COMMIT у отправителя.
+pub(crate) fn debit<I: Ids>(binding: &Binding<I>, released: Amount) -> Result<Posting, Stop> {
+    // docs/d3/a10-ledger.md#fee: сжигают половину базы с округлением вниз.
+    let base = binding.fee_base;
+    let burned = Amount::new(base.profile(), base.units() / 2)?;
+    Ok(Posting::Debit {
+        released,
+        accrued: binding.fee.checked_sub(burned)?,
+        burned,
+    })
 }
 
 /// Строки COMMIT и ABORT таблицы участников и проводки под ней.
@@ -184,15 +214,7 @@ fn decide<I: Ids>(
         (Outcome::Commit, Some(&Phase::Prepared(Hold::Credit(held)))) => Posting::Credit(held),
         (Outcome::Commit, Some(&Phase::Prepared(Hold::Reserve(released)))) => {
             let binding = operation.and_then(|o| o.binding.as_ref());
-            let binding = binding.ok_or(Stop::Contradiction)?;
-            // docs/d3/a10-ledger.md#fee: сжигают половину базы с округлением вниз.
-            let base = binding.fee_base;
-            let burned = Amount::new(base.profile(), base.units() / 2)?;
-            Posting::Debit {
-                released,
-                accrued: binding.fee.checked_sub(burned)?,
-                burned,
-            }
+            debit(binding.ok_or(Stop::Contradiction)?, released)?
         }
         _ => return Err(Stop::Contradiction),
     };

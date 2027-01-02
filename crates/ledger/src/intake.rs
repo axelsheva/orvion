@@ -8,6 +8,7 @@ use types::{
     Action, Amount, Answer, FormError, Ids, Intent, Label, List, Marks, Number, Request, Version,
 };
 
+use crate::local::is_local;
 use crate::message::{FromDecider, Step, ToParticipant};
 use crate::record::{Binding, Content, Denial, Status};
 use crate::state::{Decider, Ledger, Reply, Role, Stop};
@@ -112,9 +113,13 @@ pub fn receive<I: Ids>(
     // Строка 10.
     let decider = ledger.owner().clone();
     let binding = binding(settings, decider, op_id, intent.clone(), fee, fee_base)?;
-    let send = binding
-        .members
-        .as_slice()
+    // Местную X дальше ведут записи `Ledger::due`, а не сообщения.
+    let asked = if is_local(&binding) {
+        &[]
+    } else {
+        binding.members.as_slice()
+    };
+    let send = asked
         .iter()
         .map(|to| FromDecider::Participant {
             to: to.clone(),
@@ -137,12 +142,13 @@ pub fn binding<I: Ids>(
     fee_base: Amount,
 ) -> Result<Binding<I>, FormError> {
     let fields = intent.fields();
-    // shortcut: оба права у одного комитета дают `FormError::List`, приём останавливается.
-    // Такой перевод исполняет orvion-x09.28.
-    let members = List::new(vec![
+    let mut members = vec![
         I::home(&settings.homes, &fields.source),
         I::home(&settings.homes, &fields.recipient),
-    ])?;
+    ];
+    // Оба права у одного комитета: участник один, docs/d3/a08-consensus.md#local.
+    members.dedup();
+    let members = List::new(members)?;
     Ok(Binding {
         op_id,
         intent,

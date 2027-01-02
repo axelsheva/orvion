@@ -1,6 +1,7 @@
 """Вторая программа для orvion-x09.26: строит и проверяет блоки пакета chain по документам.
 
 python3 check.py <папка out>   — experiment.txt, genesis.hex, roots.txt, blocks.txt
+python3 check.py block <файл>  — один блок от искусственного состояния: строки «имя значение»
 Записи блока выводятся из входов заново и сверяются с телом. Затем то же для образцов docs/d2/format-samples.json.
 Подписи (назначения 84 и 85) и сертификаты (подписи и вес) здесь не проверяются.
 Типы, хеши и деревья — из orvion-x09.5/author.py. Код Rust здесь не участвует.
@@ -180,6 +181,35 @@ def apply_sender(st, out, h, X, X_, basis):
         X_["a"] = "abort"
         post = ["возврат", {"amount": total}]
     emit(st, out, "APPLY", op_id=X, сторона="отправитель", итог=own(seq), проводка=post)
+    if len(X_["bind"]["members"]) == 1:        # местный перевод: получатель тоже здесь
+        apply_recipient(st, out, X_["bind"], basis == "набор полон", own(seq), "местный итог")
+
+
+def receive(st, out, b):
+    """Получатель: проверки a10-ledger.md#limits, подготовка или отказ."""
+    X, to, m = b["op_id"], b["намерение"]["recipient"], b["намерение"]["amount"]
+    bal = st["bal"].get(to, dict.fromkeys(NAMES, 0))
+    if sum(bal.values()) + st["pending"][to] + m > a.MAX:
+        emit(st, out, "REFUSE", сторона="получатель", привязка=b, **refusal(st, to, "LIMIT"))
+        st["part"][xid(X)] = dict(bind=b, s="отказ")
+    else:
+        emit(st, out, "PREPARE", сторона="получатель", привязка=b, сумма=m)
+        st["pending"][to] += m
+        st["part"][xid(X)] = dict(bind=b, s="готов")
+    return st["part"][xid(X)]["s"]
+
+
+def apply_recipient(st, out, b, commit, ground, at):
+    X, to, m = b["op_id"], b["намерение"]["recipient"], b["намерение"]["amount"]
+    s = st["part"].get(xid(X), {}).get("s", "нет")
+    must(s in ("нет", "готов", "отказ") and (not commit or s == "готов"), at, f"итог в состоянии «{s}»: повтор или остановка")
+    if s == "готов":
+        st["pending"][to] -= m
+    if commit:
+        st["bal"].setdefault(to, dict.fromkeys(NAMES, 0))["free"] += m
+    post = ["нет", {}] if s != "готов" else ["зачисление" if commit else "отмена", {"amount": m}]
+    emit(st, out, "APPLY", op_id=X, сторона="получатель", итог=ground, проводка=post)
+    st["part"][xid(X)] = dict(bind=b, s="commit" if commit else "abort")
 
 
 def evidence(st, out, h, X, side, verdict, ground):
@@ -213,8 +243,8 @@ def submit(st, out, h, f, at):
         emit(st, out, "DENY", запрос=key, op_id=X, намерение=i, height=h, fee=fee, ответ="EXPIRED")
         return
     A, B = st["name"], owner(st, i["recipient"])
-    must(A != B, at, "перевод внутри комитета в P1 делает блок неверным")
-    bind = dict(op_id=X, намерение=i, rules_v=1, epoch=st["epoch"], bound_map=st["map_no"], members=[A, B], decider=A, fee=fee, fee_base=0)
+    bind = dict(op_id=X, намерение=i, rules_v=1, epoch=st["epoch"], bound_map=st["map_no"], members=[A] if A == B else [A, B], decider=A,
+                fee=fee, fee_base=0)
     emit(st, out, "BIND", запрос=key, привязка=bind)
     X_ = st["x"][xid(X)] = dict(bind=bind, ev={}, result=None, a="отказ")
     b = st["bal"].get(r, dict.fromkeys(NAMES, 0))
@@ -229,7 +259,12 @@ def submit(st, out, h, f, at):
         st["busy"][k] = X
         X_["a"] = "готов"
         seq = emit(st, out, "PREPARE", сторона="отправитель", привязка=bind, сумма=m + fee)
-    evidence(st, out, h, X, "отправитель", why or "PREPARED", own(seq))
+    if A != B:
+        evidence(st, out, h, X, "отправитель", why or "PREPARED", own(seq))
+        return
+    # a08-consensus.md#local: учёта нет; после отказа A получателя не проверяют
+    basis = "отказ отправителя" if why else "набор полон" if receive(st, out, bind) == "готов" else "отказ получателя"
+    apply_sender(st, out, h, X, X_, basis)
 
 
 def status(st, out, h, f, at):
@@ -263,20 +298,12 @@ def confirm(st, out, h, src, p, block, aborts, binds, fresh_abort, at):
             count["привязок без записей из-за ABORT в том же блоке"] += 1
             return
         must(xid(X) not in st["part"], at, "у участника уже есть ответ по X: повтор, записи нет")
-        to, m = i["recipient"], i["amount"]
-        bal = st["bal"].get(to, dict.fromkeys(NAMES, 0))
-        if sum(bal.values()) + st["pending"][to] + m > a.MAX:
-            emit(st, out, "REFUSE", сторона="получатель", привязка=b, **refusal(st, to, "LIMIT"))
-            st["part"][xid(X)] = dict(bind=b, s="отказ")
-        else:
-            emit(st, out, "PREPARE", сторона="получатель", привязка=b, сумма=m)
-            st["pending"][to] += m
-            st["part"][xid(X)] = dict(bind=b, s="готов")
+        receive(st, out, b)
     elif kind in ("PREPARE", "REFUSE"):
         b = f["привязка"]
         X = b["op_id"]
         X_ = st["x"].get(xid(X))
-        must(X_ and f["сторона"] == "получатель" and X_["bind"] == b and c == b["members"][1], at, "свидетельство не к нашей привязке")
+        must(X_ and f["сторона"] == "получатель" and X_["bind"] == b and b["members"][1:] == [c], at, "свидетельство не к нашей привязке")
         must("получатель" not in X_["ev"] and X_["result"] is None and h <= b["намерение"]["expiry"], at, "свидетельство повторное, после итога или после срока: записи нет")
         evidence(st, out, h, X, "получатель", "PREPARED" if kind == "PREPARE" else f["причина"], ground)
     elif kind == "RESULT":
@@ -284,18 +311,8 @@ def confirm(st, out, h, src, p, block, aborts, binds, fresh_abort, at):
         part = st["part"].get(xid(X))
         b = part["bind"] if part else binds.get(xid(X))
         must(b, at, "нет ни подготовки, ни BIND в этом блоке")
-        must(c == b["decider"] and b["members"][1] == me, at, "итог не того комитета")
-        s = part["s"] if part else "нет"
-        to, m = b["намерение"]["recipient"], b["намерение"]["amount"]
-        commit = f["основание"] == "набор полон"
-        must(s in ("нет", "готов", "отказ") and (not commit or s == "готов"), at, f"итог в состоянии «{s}»: повтор или остановка")
-        if s == "готов":
-            st["pending"][to] -= m
-        if commit:
-            st["bal"].setdefault(to, dict.fromkeys(NAMES, 0))["free"] += m
-        post = ["нет", {}] if s != "готов" else ["зачисление" if commit else "отмена", {"amount": m}]
-        emit(st, out, "APPLY", op_id=X, сторона="получатель", итог=ground, проводка=post)
-        st["part"][xid(X)] = dict(bind=b, s="commit" if commit else "abort")
+        must(c == b["decider"] and b["members"][1:] == [me], at, "итог не того комитета")
+        apply_recipient(st, out, b, f["основание"] == "набор полон", ground, at)
     else:
         must(False, at, f"подтверждение записи {kind} записей не даёт")
 
@@ -378,9 +395,14 @@ def tally(st, b, genesis_rights):
     records = b["тело"]["записи"]
     count[f"блоков {st['name']}"] += 1
     count["пустых высот (только HEIGHT)"] += len(records) == 1
+    for name in ("местных COMMIT", "местных отказов отправителя", "местных отказов получателя"):
+        count[name] += 0
     for r in records:
         kind, f = r["содержание"]
         count[f"записей {kind}"] += 1
+        if kind == "RESULT" and len(st["x"][xid(f["op_id"])]["bind"]["members"]) == 1:
+            count[{"набор полон": "местных COMMIT", "отказ отправителя": "местных отказов отправителя",
+                   "отказ получателя": "местных отказов получателя"}[f["основание"]]] += 1
         if kind == "RESULT":
             count[f"итог {'COMMIT' if f['основание'] == 'набор полон' else 'ABORT'}: {f['основание']}"] += 1
         if kind == "REFUSE":
@@ -406,12 +428,61 @@ def money(states):
     for st in states.values():
         for k, X_ in st["x"].items():
             i, fee = X_["bind"]["намерение"], X_["bind"]["fee"]
-            credited = states[X_["bind"]["members"][1]]["part"].get(k, {}).get("s") == "commit"
+            credited = states[X_["bind"]["members"][-1]]["part"].get(k, {}).get("s") == "commit"
             if X_["a"] == "готов":
                 transit += fee if credited else i["amount"] + fee
             elif X_["a"] == "commit" and not credited:
                 transit += i["amount"]
     return held, transit, burned
+
+
+def report(states, total, source, complete):
+    for k in sorted(count):
+        print(f"  {k}: {count[k]}")
+    held, transit, burned = money(states)
+    print(f"деньги: остатки {held} + в пути {transit} + сожжено {burned} = {held + transit + burned}; в {source} {total}")
+    if complete and held + transit + burned != total:
+        print(f"РАСХОЖДЕНИЕ: сумма не сходится с {source}")
+        return True
+    return False
+
+
+def one_block(file):
+    """Один блок от состояния из файла. Сумма остатков может быть больше MAX: состояние искусственное."""
+    v, rows, rights, maps = {}, [], [], set()
+    for line in open(file, encoding="utf-8").read().split("\n"):
+        if not line:
+            continue
+        k = "хеш журнала" if line.startswith("хеш журнала ") else line.split(" ")[0]
+        f = line[len(k) + 1:].split(" ")
+        if k == "карта":
+            maps.add(int(f[0]))
+            rows.append(dict(начало=f[1], конец=f[2], комитет=f[3]))
+        elif k == "остаток":
+            rights.append((f[0], int(f[1])))
+        else:
+            a.need(k not in v, "повтор строки " + k)
+            v[k], = f
+    map_no, = maps
+    st = state(v["комитет"], v["genesis_id"], v["сеть"], rows, rights, epoch=int(v["эпоха"]), map_no=map_no, h=int(v["высота"]),
+               prev=v["прежний"], time=int(v["время"]), jh=v["хеш журнала"], seq=int(v["seq"]))
+    a.need(len(st["bal"]) == len(rights), "остаток повторён или право чужого комитета")
+    bad = root(st) != v["корень"]
+    if bad:
+        print(f"РАСХОЖДЕНИЕ начальный корень: мой {root(st)}, в файле {v['корень']}")
+    else:
+        print("начальный корень совпал", v["корень"])
+    try:
+        b = a.read(a.block, bytes.fromhex(v["блок"]))
+        bid, top = check_block(st, b, {})
+    except (Differ, a.Refuse) as e:
+        field, mine, theirs = e.args if isinstance(e, Differ) else ("чтение", "байты блока", str(e))
+        print(f"РАСХОЖДЕНИЕ поле «{field}»:\n  моё:    {a.short(mine)}\n  в блоке: {a.short(theirs)}")
+        return True
+    tally(st, b, dict(rights))
+    bad = report({st["name"]: st}, sum(s for _, s in rights), "файле", True) or bad
+    print(f"принят блок {st['name']} {st['h']} {bid} {top}")
+    return bad
 
 
 def run(folder):
@@ -457,14 +528,7 @@ def run(folder):
         tally(states[c], b, dict(rights))
         lines.append(f"{c} {height} {bid} {top}")
 
-    for k in sorted(count):
-        print(f"  {k}: {count[k]}")
-    held, transit, burned = money(states)
-    total = sum(s for _, s in rights)
-    print(f"деньги: остатки {held} + в пути {transit} + сожжено {burned} = {held + transit + burned}; в genesis {total}")
-    if not stopped and held + transit + burned != total:
-        print("РАСХОЖДЕНИЕ: сумма не сходится с genesis")
-        bad = True
+    bad = report(states, sum(s for _, s in rights), "genesis", not stopped) or bad
     print("принято блоков", len(lines), "SHA-256 списка", hashlib.sha256("".join(x + "\n" for x in sorted(lines)).encode()).hexdigest())
     return bad
 
@@ -497,8 +561,11 @@ def samples():
 
 
 if __name__ == "__main__":
-    bad = run(sys.argv[1])
-    count.clear()
-    bad = samples() or bad
+    if sys.argv[1] == "block":
+        bad = one_block(sys.argv[2])
+    else:
+        bad = run(sys.argv[1])
+        count.clear()
+        bad = samples() or bad
     print("ЕСТЬ РАСХОЖДЕНИЯ" if bad else "ВСЁ СОВПАЛО")
     sys.exit(bad)
