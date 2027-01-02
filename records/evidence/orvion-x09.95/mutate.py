@@ -10,7 +10,7 @@ WORK = pathlib.Path(sys.argv[1]).resolve()
 CODE, LINK, LIB, QUEUE = "crates/net/src/running.rs", "crates/net/src/link.rs", "crates/net/src/lib.rs", "crates/net/src/exchange.rs"
 UNLOCKED = "        drop(state);\n        // Очередь могла"
 
-# Первые девять — из критерия AC-6, дальше добавил автор, последние одиннадцать — из чтения проверяющего.
+# Первые девять — из критерия AC-6, дальше добавил автор, последние тринадцать — из чтения проверяющего.
 BUGS = [
     ("читают сокет под блокировкой", [(CODE, UNLOCKED, "        // Очередь могла"), (CODE, "        count = loop {\n", "        let _held = state;\n        count = loop {\n")]),
     ("пишут в сокет под блокировкой", [(CODE, "        drop(state);\n        let mut rest", "        let _held = state;\n        let mut rest")]),
@@ -48,6 +48,8 @@ BUGS = [
     ("закрытие падает после упавшего потока", [(CODE, "self.state.lock().unwrap_or_else(PoisonError::into_inner)", "self.state.lock().map_err(|error: PoisonError<_>| error).unwrap()")]),
     ("предупреждение TLS при открытии не уходит", [(LINK, "                let _ = self.flush(end);\n", "                let _ = end;\n")]),
     ("срок вне часов роняет вызов", [(CODE, "Instant::now().checked_add(wait);", "Some(Instant::now() + wait);")]),
+    ("три куска за один выбор класса", [(CODE, "                tls.writer().write_all(&piece).map_err(closed)?;\n", "                tls.writer().write_all(&piece).map_err(closed)?;\n                for _ in 0..2 {\n                    if let Some(piece) = exchange.next_piece().map_err(Closed::Form)? {\n                        tls.writer().write_all(&piece).map_err(closed)?;\n                    }\n                }\n")]),
+    ("ядро держит лишнюю запись TLS", [("crates/net/src/unsent.rs", "const LIMIT: i32 = 1;", "const LIMIT: i32 = 16_384;")]),
     ("конец TCP не замечают", [(CODE, "        is_ended = count == 0;\n", "")]),
 ]
 

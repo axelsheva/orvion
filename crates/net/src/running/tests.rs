@@ -122,6 +122,10 @@ fn a_peer_that_does_not_read_stops_nothing() {
             let (own, mut peer) = pair(is_client);
             if is_small {
                 unsent::shrink(&own.shared.socket);
+                // Столько разом ядра обеих сторон не берут: пишущий поток стоит в самой записи.
+                let tls = &mut own.shared.lock().tls;
+                tls.set_buffer_limit(None);
+                tls.writer().write_all(&vec![0; 8_000_000]).unwrap();
             }
             stuff(&own);
             say(&mut peer, &vote("KA", 7), 1);
@@ -499,8 +503,14 @@ fn everyone_who_waits_wakes() {
 #[test]
 fn closing_goes_in_order() {
     within(LONG, || {
-        let (own, peer) = pair(true);
+        let (mut own, peer) = pair(true);
         let shared = own.shared.clone();
+        // Сами потоки кончают сразу, и без медленного не видно, ждут ли их.
+        let slow = shared.clone();
+        own.threads.push(spawn(move || {
+            sleep(4 * SHORT);
+            drop(slow);
+        }));
         let mut socket = peer.link.socket.try_clone().unwrap();
         socket.set_read_timeout(Some(SHORT)).unwrap();
         scope(|threads| {
