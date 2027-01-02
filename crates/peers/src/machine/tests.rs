@@ -27,7 +27,7 @@ fn a_violation_while_opening_bans_the_key() {
         listener,
         peers: keys.clone().map(|key| (nowhere, key)).to_vec(),
         clock: clock(LAUNCH),
-        random: counter(1),
+        random: counter(),
         limit: Arc::new(|| Ok(())),
         genesis,
     };

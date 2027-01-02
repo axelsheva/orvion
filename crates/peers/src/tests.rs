@@ -79,7 +79,7 @@ impl World {
     fn try_files(&self, folder: &Folder) -> Result<files::Files, Error> {
         let starts = states(&self.genesis).into_values().collect();
         let network = network(&self.genesis);
-        files::open(&folder.0.join("node"), network, starts, &mut counter(1))
+        files::open(&folder.0.join("node"), network, starts, &mut counter())
     }
 }
 

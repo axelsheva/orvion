@@ -293,11 +293,12 @@ impl Drop for Folder {
 }
 
 /// Разные числа на каждый вызов: в тесте случайность не нужна.
-pub fn counter(seed: u8) -> Box<dyn FnMut() -> Hash> {
+/// Числа идут в журналы, поэтому затравок ключей в них нет: 0 — не затравка.
+pub fn counter() -> Box<dyn FnMut() -> Hash> {
     let mut count = 0_u64;
     Box::new(move || {
         count += 1;
-        let mut out = [seed; 32];
+        let mut out = [0; 32];
         out[..8].copy_from_slice(&count.to_be_bytes());
         out
     })

@@ -9,7 +9,9 @@ import concurrent.futures, os, pathlib, queue, re, shutil, signal, subprocess, s
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORK = pathlib.Path(sys.argv[1]).resolve()
-LOGIC = ["-p", "peers", "--lib"]
+# `machine::tests` открывает узел с ключом, поэтому он отдельно.
+LOGIC = ["-p", "peers", "--lib", "--", "--skip", "machine::tests"]
+OPENING = ["-p", "peers", "--lib", "machine::tests"]
 PROCESSES = ["-p", "peers", "--test", "three"]
 STORE = ["-p", "store", "--lib", "real_files"]
 CHAIN = ["-p", "chain", "--test", "story"]
@@ -109,7 +111,7 @@ BUGS = [
     machine("место ушедшего не освобождают", "        self.incoming.remove(&peer);\n", ""),
     machine("другой сеанс нарушителя оставляют", "if self.banned.contains_key(&link.key) {\n                Err", "if false {\n                Err"),
     machine("ушедшего нарушителя не запоминают", "                        self.banned.insert(key, Instant::now() + PENALTY);", "                        drop(key);"),
-    ("нарушение при открытии прощают", LOGIC, [("crates/peers/src/machine.rs", "                if is_violation(&why) {", "                if false {")]),
+    ("нарушение при открытии прощают", OPENING, [("crates/peers/src/machine.rs", "                if is_violation(&why) {", "                if false {")]),
     # Чтение по высоте.
     store("место без смещения группы", "            at: start + layout.start,", "            at: layout.start,"),
     store("хеш по месту не сверяют", "            .filter(|frame| frame.hash == frame.expected_hash(&place.before))\n", ""),
@@ -171,14 +173,14 @@ for number in range(4):
     folders.put(WORK / str(number))
 
 
-# Ключи узлов во всех копиях одни, поэтому тесты процессов идут по одному (условие 8).
+# Ключи узлов во всех копиях одни, поэтому тесты с ключом узла идут по одному (условие 8).
 one = threading.Lock()
 
 
 def run(case):
     folder = folders.get()
     try:
-        if case[1] != PROCESSES:
+        if case[1] not in (PROCESSES, OPENING):
             return check(folder, *case)
         with one:
             return check(folder, *case)
@@ -191,7 +193,7 @@ for name, _, edits in BUGS:
         found = (ROOT / file).read_text(encoding="utf-8").count(old)
         assert found == 1, f"{name}: правка нашла {found} мест: {old}"
 wrong = False
-for tests in (LOGIC, PROCESSES, STORE, CHAIN):
+for tests in (LOGIC, OPENING, PROCESSES, STORE, CHAIN):
     clean = run(("без ошибки", tests, []))
     wrong |= clean != []
     print(f"{'совпало' if clean == [] else 'РАСХОЖДЕНИЕ'}: без ошибки, {' '.join(tests)}: {clean}", flush=True)

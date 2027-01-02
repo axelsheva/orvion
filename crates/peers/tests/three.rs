@@ -118,7 +118,7 @@ fn node_process() {
         listener,
         peers,
         clock: clock(LAUNCH + number(TIME)),
-        random: counter(seed),
+        random: counter(),
         // За блок с одной подачей предел спрашивают четыре раза: вход, две подписи и корень.
         limit: Arc::new(move || {
             if worked.fetch_add(1, Ordering::Relaxed).is_multiple_of(4) {
