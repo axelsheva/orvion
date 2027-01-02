@@ -73,6 +73,9 @@ kinds! {
     Valid<block::RoundCertificate>,
     block::Header,
     block::Body,
+    // Части тела: тот, кто собирает блок, считает их длину.
+    block::Entry,
+    Valid<block::Source>,
     Valid<block::Block>,
     block::Confirmation,
     root::Key,

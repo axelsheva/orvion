@@ -131,6 +131,18 @@ macro_rules! ends {
                 }
             }
 
+            /// Конец доказательства ключа `key` из его значения.
+            fn of(key: &Key, tail: Tail<Value>) -> Result<Self, Refusal> {
+                match key {
+                    $($(Key::$key(_))|+ => Ok(Self::$end(match tail {
+                        Tail::Value(Value::$end(value)) => Tail::Value(value),
+                        Tail::Value(_) => return Err(Refusal::Link),
+                        Tail::Empty => Tail::Empty,
+                        Tail::Other(leaf) => Tail::Other(leaf),
+                    })),)*
+                }
+            }
+
             fn get(key: &Key, input: &mut Input<'_>) -> Result<Self, Refusal> {
                 match key {
                     $($(Key::$key(_))|+ => Wire::get(input).map(Self::$end),)*
@@ -214,6 +226,11 @@ pub struct KeyProof {
 impl KeyProof {
     pub fn new(head: ProofHead, end: End) -> Result<Self, Refusal> {
         link(end.fits(&head.key))?;
+        Ok(Self { head, end })
+    }
+
+    pub(crate) fn of(head: ProofHead, tail: Tail<Value>) -> Result<Self, Refusal> {
+        let end = End::of(&head.key, tail)?;
         Ok(Self { head, end })
     }
 
