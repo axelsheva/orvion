@@ -293,9 +293,12 @@ impl Core {
             }
             Step::Older => {
                 // Genesis — точка 0, её байты узел знает.
+                // На один номер источники могли назвать две точки, а поиск у него один.
                 let named = round.poll.named().into_iter().map(|(number, _)| number);
+                let named: BTreeSet<u64> = named.collect();
                 let (at, back) = &mut self.sources.back;
                 round.hunts = named
+                    .into_iter()
                     .filter(|number| *number > 0 && !round.wanted(*number).is_empty())
                     .map(|number| {
                         // Ряд назад уже просит этот номер: второй запрос не нужен.
@@ -345,11 +348,12 @@ impl Core {
     fn hunt(&mut self, number: u64, hunt: &mut Hunt) -> bool {
         let sources = &mut self.sources;
         let is_open = |peer: &u64| sources.peers.contains(peer) || sources.open.contains_key(peer);
-        if let Some((peer, _, since)) = hunt.asked
-            && is_open(&peer)
-            && self.now.count.saturating_sub(since) < REPLY
-        {
-            return false;
+        if let Some((peer, _, since)) = hunt.asked {
+            // Круг начали заново, а этого уже спросили.
+            hunt.left.retain(|left| *left != peer);
+            if is_open(&peer) && self.now.count.saturating_sub(since) < REPLY {
+                return false;
+            }
         }
         hunt.asked = None;
         let Ok(asked) = Num::new(number) else {

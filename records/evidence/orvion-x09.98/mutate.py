@@ -46,7 +46,7 @@ BUGS = [
     # Точки.
     sources("чужую точку хранят", "checked.filter(|_| wanted.contains(&id))", "checked.filter(|_| !wanted.is_empty())"),
     sources("одну точку просят у одного", "            hunt.left.pop_front()\n", "            std::mem::take(&mut hunt.left).pop_front()\n"),
-    sources("молчащего пира ждут всегда", "            && self.now.count.saturating_sub(since) < REPLY\n", "            && since <= self.now.count\n"),
+    sources("молчащего пира ждут всегда", "is_open(&peer) && self.now.count.saturating_sub(since) < REPLY", "is_open(&peer) && since <= self.now.count"),
     sources("поздняя точка годится", "hunt.asked.is_some_and(|(_, own, _)| own == mark)", "hunt.asked.is_some_and(|(..)| mark > 0)"),
     sources("байты genesis просят", ".filter(|number| *number > 0 && ", ".filter(|number| "),
     sources("спор источников узел не останавливает", "                self.event(Event::SourcesDisagree)?;\n", ""),
@@ -62,6 +62,8 @@ BUGS = [
     sources("чужой номер точки отдают как свой", "own.filter(|own| own.known().number == asked.number.get())", "own.filter(|own| own.known().number >= asked.number.get())"),
     sources("звено берут и без пиров", "bytes.filter(|_| self.link_wanted() == Some(number))", "bytes.filter(|_| self.trust().wanted() == Some(number))"),
     sources("новый круг забывает запрос в пути", "hunt.asked.filter(|_| at == number)", "hunt.asked.filter(|_| at == 0)"),
+    sources("опрос забывает запрос ряда", "back.asked.take_if(|_| *at == number)", "back.asked.take_if(|_| *at == 0)"),
+    sources("спрошенного спрашивают ещё раз", "            hunt.left.retain(|left| *left != peer);\n", ""),
     # Сон и остановка.
     answers("сон сеансов источников не закрывает", "        if !is_awake(self.now, now) {\n            self.close_sources();\n        }\n", ""),
     answers("ответ после сна читают раньше", "        if !is_awake(self.now, now) {\n            self.tick(now)?;\n        }\n", ""),

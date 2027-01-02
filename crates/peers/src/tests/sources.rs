@@ -17,10 +17,10 @@ fn genesis_of() -> &'static Valid<Genesis> {
     &World::new().genesis
 }
 
-/// Своя история и та, что отошла с точки 199, с 100 и с 99.
+/// Своя история и та, что отошла с точки 199, 100, 99 или 98.
 fn row(from: u64) -> &'static Row {
-    static ROWS: [OnceLock<Row>; 4] = [const { OnceLock::new() }; 4];
-    let at = [0, 199, 100, 99].iter().position(|own| *own == from);
+    static ROWS: [OnceLock<Row>; 5] = [const { OnceLock::new() }; 5];
+    let at = [0, 199, 100, 99, 98].iter().position(|own| *own == from);
     ROWS[at.unwrap()].get_or_init(|| {
         let (from, salt) = if from == 0 { (0, 0) } else { (from, 1) };
         Row::new(genesis_of(), 199, from, salt)
@@ -769,6 +769,33 @@ fn one_link_is_asked_once_at_a_time() {
     assert!(poor.wanted().is_empty(), "второй запрос");
     poor.give(3, mark, Some(&own.point(98)));
     assert_eq!(poor.stand.core.trust().wanted(), Some(97));
+}
+
+/// Опрос и ряд назад просят один номер, источники назвали на нём две точки: запрос в пути один.
+#[test]
+fn the_poll_takes_over_the_question_of_the_way_back() {
+    let (own, other) = (row(0), row(98));
+    let start = |trust: Trust| take(take(trust, &own.point(96)).0, &own.point(99)).0;
+    let say = ["А", "Б", "В"].map(|operator| Say::new(operator, 111.0));
+    let [a, b, c] = say;
+    let say = [a.knows(own, 98), b.knows(own, 98), c.knows(other, 98)];
+    let mut poor = Poor::alone(&say, start);
+    for who in 0..3 {
+        poor.join(who);
+    }
+    assert!(poor.stand.core.opened(1).unwrap());
+    let [(FIRST, mark, 98)] = poor.wanted()[..] else {
+        panic!("звено не просят")
+    };
+    for _ in 0..4 {
+        let questions = poor.questions();
+        poor.answer(questions);
+    }
+    assert!(poor.wanted().is_empty(), "второй запрос");
+    poor.give(FIRST, mark, Some(&own.point(98)));
+    assert_eq!(poor.stand.core.kept(), 1, "ответ потерян");
+    let wanted = poor.wanted();
+    assert!(matches!(wanted[..], [(12, _, 98)]), "{wanted:?}");
 }
 
 /// Никто не дал звена: всех спрашивают снова после паузы повтора.
