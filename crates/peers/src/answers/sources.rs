@@ -192,7 +192,8 @@ impl Core {
     /// После сна и при остановке: docs/d3/a07-network.md#source-session.
     pub(super) fn close_sources(&mut self) {
         self.drop_round();
-        for peer in std::mem::take(&mut self.sources.open).into_keys() {
+        for peer in self.sources.open.keys().copied().collect::<Vec<_>>() {
+            self.sources.left(peer);
             self.close(peer, false);
         }
     }
@@ -261,14 +262,12 @@ impl Core {
         match round.step {
             Step::Time => {
                 let doubt = self.clock.check(round.begun, &round.poll.times()).err();
-                if let Some(doubt) = doubt {
-                    let why = format!("время не подтверждено, {doubt:?}");
-                    // Прежнее время неудача не отменяет, и точку искать можно.
-                    if !is_checking || self.clock.time(now).is_none() {
-                        self.fail(why);
-                        return Ok(false);
-                    }
-                    self.told.push(format!("источники: {why}"));
+                // Прежнее время неудача не отменяет, и точку искать можно.
+                if let Some(doubt) = doubt
+                    && (!is_checking || self.clock.time(now).is_none())
+                {
+                    self.fail(format!("время не подтверждено, {doubt:?}"));
+                    return Ok(false);
                 } else if !is_checking {
                     self.succeed();
                     return Ok(false);
@@ -295,11 +294,14 @@ impl Core {
             Step::Older => {
                 // Genesis — точка 0, её байты узел знает.
                 let named = round.poll.named().into_iter().map(|(number, _)| number);
+                let (at, back) = &mut self.sources.back;
                 round.hunts = named
                     .filter(|number| *number > 0 && !round.wanted(*number).is_empty())
                     .map(|number| {
+                        // Ряд назад уже просит этот номер: второй запрос не нужен.
+                        let asked = back.asked.take_if(|_| *at == number);
                         let left = givers.clone();
-                        (number, Hunt { left, asked: None })
+                        (number, Hunt { left, asked })
                     })
                     .collect();
                 round.go(Step::Bodies, Vec::new(), now);
@@ -447,13 +449,18 @@ impl Core {
         Ok(())
     }
 
-    /// Просить точки назад, пока сверка не закончена.
-    fn walk_back(&mut self) -> Result<(), Error> {
+    /// Какое звено ряда назад нужно. В остальных состояниях расхождение ряда узел принять не может.
+    fn link_wanted(&self) -> Option<u64> {
         let is_on = matches!(
             self.phase(),
             Phase::Checking | Phase::CatchingUp | Phase::Ready
         );
-        let Some(number) = self.trust().wanted().filter(|_| is_on) else {
+        self.trust().wanted().filter(|_| is_on)
+    }
+
+    /// Просить точки назад, пока сверка не закончена.
+    fn walk_back(&mut self) -> Result<(), Error> {
+        let Some(number) = self.link_wanted() else {
             return Ok(());
         };
         // Один запрос на номер: опрос уже просит эту точку.
@@ -467,7 +474,12 @@ impl Core {
             self.sources.back_pause = Pause::default();
         }
         if at != number || is_again.is_some_and(|again| self.now.count >= again) {
-            hunt = self.sources.givers();
+            // Тот же номер ещё в пути — второй запрос не нужен.
+            let asked = hunt.asked.filter(|_| at == number);
+            hunt = Hunt {
+                asked,
+                ..self.sources.givers()
+            };
             self.sources.back_new.clear();
             self.sources.back_again = None;
         }
@@ -549,7 +561,7 @@ impl Core {
         }
         hunt.asked = None;
         let number = *number;
-        let Some(bytes) = bytes.filter(|_| self.trust().wanted() == Some(number)) else {
+        let Some(bytes) = bytes.filter(|_| self.link_wanted() == Some(number)) else {
             return Ok(());
         };
         let trust = self.trust.take().expect("журнал основания открыт");

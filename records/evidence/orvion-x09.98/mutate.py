@@ -38,7 +38,7 @@ BUGS = [
     sources("неудачный опрос повторяют без паузы", "            self.sources.again = self.now.count + pause;", "            let _ = pause;"),
     sources("неудачный опрос не повторяют", "            self.sources.again = self.now.count + pause;", "            self.sources.again = Duration::MAX;\n            let _ = pause;"),
     sources("о неудаче говорят каждый раз", "            self.sources.told = why;", "            let _ = why;"),
-    sources("без времени точку ищут", "if !is_checking || self.clock.time(now).is_none() {", "if !is_checking {"),
+    sources("без времени точку ищут", "(!is_checking || self.clock.time(now).is_none())", "!is_checking"),
     sources("своей точки хватает, а опрос идёт дальше", "if let Basis::Enough { .. } = self.trust().basis(self.clock.time(now)) {", "if let Basis::Enough { age: u64::MAX } = self.trust().basis(self.clock.time(now)) {"),
     # Ответ источника.
     sources("неверный ответ источника прощают", 'Err(why) => self.violated(peer, &format!("ответ источника неверен, {why:?}"))?,', 'Err(why) => self.told.push(format!("ответ источника неверен, {why:?}")),'),
@@ -60,6 +60,8 @@ BUGS = [
     sources("о непроверенной связи молчат", '                .push("связь со своей историей не проверена".into());', '                .push(String::new());'),
     sources("семнадцатая сверка завершает процесс", "            Accepted::Not(NotAccepted::TooMany) => self.fail(", '            Accepted::Not(NotAccepted::TooMany) if true => panic!("слишком много"),\n            Accepted::Not(NotAccepted::TooMany) => self.fail('),
     sources("чужой номер точки отдают как свой", "own.filter(|own| own.known().number == asked.number.get())", "own.filter(|own| own.known().number >= asked.number.get())"),
+    sources("звено берут и без пиров", "bytes.filter(|_| self.link_wanted() == Some(number))", "bytes.filter(|_| self.trust().wanted() == Some(number))"),
+    sources("новый круг забывает запрос в пути", "hunt.asked.filter(|_| at == number)", "hunt.asked.filter(|_| at == 0)"),
     # Сон и остановка.
     answers("сон сеансов источников не закрывает", "        if !is_awake(self.now, now) {\n            self.close_sources();\n        }\n", ""),
     answers("ответ после сна читают раньше", "        if !is_awake(self.now, now) {\n            self.tick(now)?;\n        }\n", ""),

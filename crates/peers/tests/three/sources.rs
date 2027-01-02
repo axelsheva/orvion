@@ -34,8 +34,10 @@ pub fn process(genesis: &Valid<Genesis>, session: u8) {
     let word = Arc::new(Mutex::new(say(genesis, words)));
     let (said, known, begun) = (word.clone(), genesis.clone(), Instant::now());
     let actor = Actor::new(genesis, session, move |asked| {
-        let Method::AskSource(asked) = asked else {
-            return None;
+        let asked = match asked {
+            Method::AskSource(asked) => asked,
+            // Точки даёт пир. Молчание держало бы узел до срока ответа.
+            _ => return Some(Method::Checkpoint(CheckpointAnswer::Absent(Nothing {}))),
         };
         let now = begun.elapsed().as_millis() as u64;
         let answer = said.lock().unwrap().answer(LAUNCH, &asked.question, now);
@@ -361,7 +363,7 @@ fn a_hostile_source_and_a_hostile_peer_change_nothing() {
         let known = sea.genesis.clone();
         let liar = Actor::new(&sea.genesis, SESSIONS + 2, move |asked| {
             let Method::AskSource(asked) = asked else {
-                return None;
+                return Some(Method::Checkpoint(CheckpointAnswer::Absent(Nothing {})));
             };
             let mut asked = asked.clone();
             let say = Say::new("", 300.0);

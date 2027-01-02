@@ -62,7 +62,7 @@ fn a_source_keeps_its_place() {
     let config = Config {
         network: network(&genesis),
         follow: label(MONEY),
-        key: private(NODES),
+        key: private(NODES + 3),
         listener,
         peers: vec![(at, public(NODES + 1)); 9],
         sources: vec![source("А", 0, 0, at), source("Б", 1, 1, at)],

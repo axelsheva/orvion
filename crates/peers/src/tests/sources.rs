@@ -165,6 +165,19 @@ impl Poor {
             .hear(peer, Some(mark), Method::Checkpoint(answer));
     }
 
+    fn answer(&mut self, questions: Vec<(u64, u64, AskSource)>) {
+        for (peer, mark, asked) in questions {
+            let who = (peer - FIRST) as usize;
+            let answer = self.say[who].answer(LAUNCH, &asked.question, self.stand.now);
+            if let Some(answer) = answer {
+                let seed = SEED + who as u8;
+                let answer = reply(genesis_of(), seed, asked.nonce, asked.question, answer);
+                let answer = Method::SourceAnswer(Box::new(answer));
+                self.stand.hear(peer, Some(mark), answer);
+            }
+        }
+    }
+
     /// Источники и пиры отвечают, пока их спрашивают.
     fn talk(&mut self) -> &mut Self {
         self.stand.pass(100);
@@ -173,16 +186,7 @@ impl Poor {
             if questions.is_empty() && wanted.is_empty() {
                 return self;
             }
-            for (peer, mark, asked) in questions {
-                let who = (peer - FIRST) as usize;
-                let answer = self.say[who].answer(LAUNCH, &asked.question, self.stand.now);
-                if let Some(answer) = answer {
-                    let seed = SEED + who as u8;
-                    let answer = reply(genesis_of(), seed, asked.nonce, asked.question, answer);
-                    let answer = Method::SourceAnswer(Box::new(answer));
-                    self.stand.hear(peer, Some(mark), answer);
-                }
-            }
+            self.answer(questions);
             for (peer, mark, number) in wanted {
                 self.points.push((peer, number));
                 let is_it = |proof: &&Valid<format::net::CheckpointProof>| {
@@ -578,32 +582,10 @@ fn a_foreign_point_is_dropped_and_another_is_asked() {
     // Молчащего ждут срок ответа, потом спрашивают другого. Поздний ответ не нужен.
     let mut poor = Poor::new(&say, same).gives(2, own, &[199]);
     poor.stand.pass(100);
-    for (peer, mark, asked) in poor.questions() {
-        let who = (peer - FIRST) as usize;
-        let answer = say[who].answer(LAUNCH, &asked.question, 100).unwrap();
-        let answer = reply(
-            genesis_of(),
-            SEED + who as u8,
-            asked.nonce,
-            asked.question,
-            answer,
-        );
-        poor.stand
-            .hear(peer, Some(mark), Method::SourceAnswer(Box::new(answer)));
-    }
-    for (peer, mark, asked) in poor.questions() {
-        let who = (peer - FIRST) as usize;
-        let answer = say[who].answer(LAUNCH, &asked.question, 100).unwrap();
-        let answer = reply(
-            genesis_of(),
-            SEED + who as u8,
-            asked.nonce,
-            asked.question,
-            answer,
-        );
-        poor.stand
-            .hear(peer, Some(mark), Method::SourceAnswer(Box::new(answer)));
-    }
+    let questions = poor.questions();
+    poor.answer(questions);
+    let questions = poor.questions();
+    poor.answer(questions);
     for who in [FIRST, FIRST + 1] {
         let [(peer, mark, 199)] = poor.wanted()[..] else {
             panic!("источник не спросили")
@@ -643,14 +625,8 @@ fn a_guest_with_new_sessions_holds_nobody() {
     poor.stand.pass(100);
     let mut guest = 20;
     for _ in 0..60 {
-        for (peer, mark, asked) in poor.questions() {
-            let who = (peer - FIRST) as usize;
-            let answer = say[who].answer(LAUNCH, &asked.question, poor.stand.now);
-            let (seed, answer) = (SEED + who as u8, answer.unwrap());
-            let answer = reply(genesis_of(), seed, asked.nonce, asked.question, answer);
-            let answer = Method::SourceAnswer(Box::new(answer));
-            poor.stand.hear(peer, Some(mark), answer);
-        }
+        let questions = poor.questions();
+        poor.answer(questions);
         for (peer, mark, _) in poor.wanted() {
             if (FIRST..FIRST + 2).contains(&peer) {
                 poor.give(peer, mark, None);
@@ -682,15 +658,8 @@ fn only_named_points_are_kept() {
     let mut most = 0;
     poor.stand.pass(100);
     for _ in 0..200 {
-        for (peer, mark, asked) in poor.questions() {
-            let who = (peer - FIRST) as usize;
-            let answer = say[who].answer(LAUNCH, &asked.question, poor.stand.now);
-            let seed = SEED + who as u8;
-            let answer = answer.unwrap();
-            let answer = reply(genesis_of(), seed, asked.nonce, asked.question, answer);
-            let answer = Method::SourceAnswer(Box::new(answer));
-            poor.stand.hear(peer, Some(mark), answer);
-        }
+        let questions = poor.questions();
+        poor.answer(questions);
         let wanted = poor.wanted();
         let mut numbers: Vec<_> = wanted.iter().map(|(.., number)| *number).collect();
         numbers.sort();
@@ -760,6 +729,46 @@ fn the_way_back_survives_a_bad_link_and_a_restart() {
         .is(Phase::CatchingUp, "связь со своей историей проверена");
     assert_eq!(poor.asked_peers(), [(1, 99), (1, 98), (1, 97)]);
     assert_eq!(poor.stand.core.trust().wanted(), None);
+}
+
+/// Последний пир ушёл, а источник дал звено, которое расходится со своей точкой. В «Ищет пиров»
+/// остановка невозможна, поэтому ответ не берут, а звено просят снова.
+#[test]
+fn a_link_that_comes_without_peers_is_asked_again() {
+    let (own, other) = (row(0), row(99));
+    let start = |trust: Trust| take(take(trust, &own.point(99)).0, &other.point(101)).0;
+    let say = [Say::new("А", 101.0), Say::new("Б", 101.0)];
+    let mut poor = Poor::alone(&say, start).gives(3, other, &[100]);
+    poor.join(0);
+    poor.join(1);
+    assert!(poor.stand.core.opened(1).unwrap());
+    let [(FIRST, mark, 100)] = poor.wanted()[..] else {
+        panic!("источник не спросили")
+    };
+    poor.stand.core.gone(1).unwrap();
+    poor.give(FIRST, mark, Some(&other.point(100)));
+    poor.is(Phase::Seeking, "");
+    assert_eq!(poor.stand.core.trust().wanted(), Some(100));
+    assert!(poor.stand.core.opened(3).unwrap());
+    poor.talk().is(Phase::Stopped, "противоречит своей истории");
+}
+
+/// Пауза вышла, пока новый пир ещё думает: второго запроса того же номера нет.
+#[test]
+fn one_link_is_asked_once_at_a_time() {
+    let own = row(0);
+    let start = |trust: Trust| take(take(trust, &own.point(96)).0, &own.point(99)).0;
+    let say = [Say::new("А", 101.0), Say::new("Б", 101.0)];
+    let mut poor = Poor::new(&say, start);
+    poor.talk().is(Phase::CatchingUp, "");
+    assert!(poor.stand.core.opened(3).unwrap());
+    let [(3, mark, 98)] = poor.wanted()[..] else {
+        panic!("нового пира не спросили")
+    };
+    poor.stand.pass(5_000);
+    assert!(poor.wanted().is_empty(), "второй запрос");
+    poor.give(3, mark, Some(&own.point(98)));
+    assert_eq!(poor.stand.core.trust().wanted(), Some(97));
 }
 
 /// Никто не дал звена: всех спрашивают снова после паузы повтора.
