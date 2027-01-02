@@ -129,7 +129,7 @@ fn an_own_point_below_the_dispute_is_still_compared() {
         .unwrap();
     assert_eq!(conflict, Conflict::Stopped);
     let closing = Closing {
-        recorded: &|_| Some(480),
+        recorded: &|_, _| Some(480),
         choices: &[],
     };
     let trust = trust.resume().unwrap();
@@ -502,6 +502,14 @@ fn an_own_new_point_needs_an_undisputed_place() {
     };
     let trust = written(&Folder::new(), state);
     assert_eq!(trust.admits_point(&line.point(96)), Admission::Unknown);
+    // Спор об этом номере ещё открыт, а точка — третья.
+    let state = State {
+        point: Some(line.point(95).proof().clone()),
+        since: n(at(95)),
+        ..blank(vec![pair(of_point(96), [7; 32], [6; 32], None)], vec![])
+    };
+    let trust = written(&Folder::new(), state);
+    assert_eq!(trust.admits_point(&line.point(96)), Admission::Unknown);
 }
 
 /// Операторы выбрали ветку, а принятая потом точка стоит на другой: верный блок дала она.
@@ -517,7 +525,7 @@ fn an_accepted_point_replaces_the_choice() {
         .unwrap();
     let choices = [("А", line.id(103)), ("Б", line.id(103))];
     let chosen = Closing {
-        recorded: &|_| None,
+        recorded: &|_, _| None,
         choices: &choices,
     };
     let start = crate::External {
@@ -543,7 +551,7 @@ fn an_accepted_point_replaces_the_choice() {
     let [one, two] = split();
     let choices = [("А", one.id()), ("Б", one.id())];
     let chosen = Closing {
-        recorded: &|_| None,
+        recorded: &|_, _| None,
         choices: &choices,
     };
     let folder = Folder::new();
@@ -604,7 +612,7 @@ fn operators_correct_their_choice() {
     let chosen = |trust: Trust<Dir>, id: Hash| {
         let choices = [("А", id), ("Б", id)];
         let closing = Closing {
-            recorded: &|_| None,
+            recorded: &|_, _| None,
             choices: &choices,
         };
         let saved = |number| Some(line.id(number));
@@ -647,6 +655,32 @@ fn operators_correct_their_choice() {
     };
     let trust = chosen(written(&folder, state), two.id());
     assert_eq!(trust.admits(&reg, SPOT, &one.id()), Admission::Yes);
+    // Блок другого комитета реестр назвал между внешней точкой 100 и своей 103: выбор ничего не меняет.
+    let ka = label("KA");
+    let folder = Folder::new();
+    let state = State {
+        point: Some(line.point(103).proof().clone()),
+        since: n(at(103)),
+        ..blank(
+            vec![],
+            vec![pair(
+                of_height("KA", 480),
+                one.id(),
+                two.id(),
+                Some(one.id()),
+            )],
+        )
+    };
+    let choices = [("А", two.id()), ("Б", two.id())];
+    let closing = Closing {
+        recorded: &|_, number| Some(if number < 103 { 470 } else { 481 }),
+        choices: &choices,
+    };
+    let saved = |number| Some(line.id(number));
+    let (trust, _) = written(&folder, state)
+        .accept(external(&line, 100), &saved, closing)
+        .unwrap();
+    assert_eq!(trust.admits(&ka, 480, &one.id()), Admission::Yes);
 }
 
 /// Непроверенную свою точку сменила внешняя: ряд сверяют с каждой прежней, а не только с самой старой.
@@ -729,7 +763,7 @@ fn a_matched_older_point_ends_the_comparisons_above_it() {
         };
         let choices = [("А", [6; 32]), ("Б", [6; 32])];
         let closing = Closing {
-            recorded: &|_| None,
+            recorded: &|_, _| None,
             choices: &choices,
         };
         let saved = |number| Some(line.id(number));
@@ -838,7 +872,7 @@ fn a_won_dispute_forgets_nothing() {
     let same = || enough(judge(&said, &[(&line, 100)], at(120)));
     let choices = [("А", ours.id()), ("Б", ours.id())];
     let chosen = Closing {
-        recorded: &|_| None,
+        recorded: &|_, _| None,
         choices: &choices,
     };
     let folder = Folder::new();
@@ -968,7 +1002,7 @@ fn a_forgotten_choice_can_be_given_again() {
     assert_eq!(trust.admits(&ka, 480, &ours.id()), Admission::Unknown);
     let choices = [("А", ours.id()), ("Б", ours.id())];
     let closing = Closing {
-        recorded: &|_| Some(470),
+        recorded: &|_, _| Some(470),
         choices: &choices,
     };
     let (trust, _) = trust

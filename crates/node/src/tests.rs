@@ -304,7 +304,7 @@ impl Drop for Folder {
 
 /// Без споров закрывать нечего.
 const NO_CLOSING: Closing<'_> = Closing {
-    recorded: &|_| None,
+    recorded: &|_, _| None,
     choices: &[],
 };
 

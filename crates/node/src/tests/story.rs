@@ -335,7 +335,7 @@ fn n07_the_choice_of_a_branch() {
         let folder = Folder::new();
         let trust = resumed(&folder, &line);
         let external = enough(judge(&said, &[(&line, 100)], at(120)));
-        let recorded = |_: &Label| None;
+        let recorded = |_: &Label, _| None;
         let closing = Closing {
             recorded: &recorded,
             choices,
@@ -585,7 +585,10 @@ fn a_dispute_of_another_committee_needs_its_own_height() {
         (Some(480), Accepted::Checked),
     ] {
         let external = enough(judge(&said, &[(&line, 101)], at(102)));
-        let recorded = |committee: &Label| height.filter(|_| *committee == ka);
+        let recorded = |committee: &Label, number| {
+            assert_eq!(number, 101);
+            height.filter(|_| *committee == ka)
+        };
         let closing = Closing {
             recorded: &recorded,
             choices: &[],

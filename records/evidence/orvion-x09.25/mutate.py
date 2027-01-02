@@ -161,6 +161,7 @@ BUGS = [
     one("следующую точку берут и на спорном месте", TRUST, "        if self.admits_point(&point) != Admission::Yes {", "        if false {"),
     one("неизвестную точку берут как свою", TRUST, "        if self.admits_point(&point) != Admission::Yes {", "        if self.admits_point(&point) == Admission::No {"),
     one("номер следующей точки не сверяют", TRUST, "any(|truth| truth != known.id)", "any(|_| false)"),
+    one("точка на месте открытого спора годится", TRUST, "let pairs = pairs.chain(self.state.closed.as_slice());", "let pairs = pairs.take(0).chain(self.state.closed.as_slice());"),
     one("неизвестный номер следующей точки пропускают", TRUST, "any(|truth| truth.is_none())", "any(|_| false)"),
     one("высоту следующей точки не сверяют", TRUST, "        self.admits(&self.network.trusted().committee, known.height, &known.id)\n", "        Admission::Yes\n"),
     one("точку сверяют со спором другого номера", TRUST, "if at.number.get() == known.number => Some(pair.truth),", "if at.number.get() > 0 => Some(pair.truth),"),

@@ -61,9 +61,9 @@ pub enum Basis<'a> {
 /// Чем закрывают открытые споры вместе с внешней точкой. Без споров их не читают.
 #[derive(Clone, Copy)]
 pub struct Closing<'a> {
-    /// Наибольшая высота комитета, подтверждение которой назвала история реестра до внешней точки.
-    /// Для самого реестра не спрашивают.
-    pub recorded: &'a dyn Fn(&Label) -> Option<u64>,
+    /// Наибольшая высота комитета, подтверждение которой назвала история реестра до точки с этим номером:
+    /// внешней или своей, если своя остаётся. Для самого реестра не спрашивают.
+    pub recorded: &'a dyn Fn(&Label, u64) -> Option<u64>,
     /// Выбор веток: оператор источника и блок, который он считает верным.
     pub choices: &'a [(&'a str, Hash)],
 }
@@ -458,7 +458,7 @@ impl<S: Disk> Trust<S> {
         let (reached, wanted) = match &pair.place {
             PairPlace::Point(at) => (Some(number), at.number.get()),
             PairPlace::Height(at) if at.committee == *registry => (Some(height), at.height.get()),
-            PairPlace::Height(at) => ((closing.recorded)(&at.committee), at.height.get()),
+            PairPlace::Height(at) => ((closing.recorded)(&at.committee, number), at.height.get()),
         };
         let truth = if reached.is_some_and(|reached| reached >= wanted) {
             None
@@ -757,7 +757,8 @@ impl<S: Disk> Trust<S> {
     /// [`Trust::admits`] для блока реестра с точкой: её номер тоже бывает спорным, а верной — третья точка.
     pub fn admits_point(&self, point: &Point) -> Admission {
         let known = point.known();
-        let pairs = self.state.closed.as_slice().iter();
+        let pairs = self.state.open.as_slice().iter();
+        let pairs = pairs.chain(self.state.closed.as_slice());
         let mut truths = pairs.filter_map(|pair| match &pair.place {
             PairPlace::Point(at) if at.number.get() == known.number => Some(pair.truth),
             _ => None,
