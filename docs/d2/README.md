@@ -12,7 +12,7 @@
 | Основной документ | Разделы по плану |
 |---|---|
 | [A06. Устройство системы](a06-architecture.md) | [A06.1 контекст и размещение](a06-architecture.md#a06-1) · [A06.2 карта компонентов](a06-architecture.md#a06-2) · [A06.3 схемы взаимодействия](a06-architecture.md#a06-3) |
-| [A11. Форматы и хранение](a11-data.md) | [A11.1 словарь записей](a11-data.md#a11-1) · [A11.2 журнал P0](a11-data.md#a11-2) · [A11.3 совместимость](a11-data.md#a11-3) · [A11.4 хранение](a11-data.md#a11-4) · [байты ядра P1](format.md) · [байты сети и реестра P1](format-net.md) · [журнал голосов P1](format-votes.md) · [перенос и снимок P1](format-move.md) · [байты вызова](format-call.md) · [байты заказа и спора](format-market.md) |
+| [A11. Форматы и хранение](a11-data.md) | [A11.1 словарь записей](a11-data.md#a11-1) · [A11.2 журнал P0](a11-data.md#a11-2) · [A11.3 совместимость](a11-data.md#a11-3) · [A11.4 хранение](a11-data.md#a11-4) · [байты ядра P1](format.md) · [байты сети и реестра P1](format-net.md) · [журнал голосов P1](format-votes.md) · [журнал основания P1](format-trust.md) · [перенос и снимок P1](format-move.md) · [байты вызова](format-call.md) · [байты заказа и спора](format-market.md) |
 | [A12. Защита и приватность](a12-protection.md) | [A12.1 модель угроз](a12-protection.md#a12-1) · [A12.2 профиль защиты](a12-protection.md#a12-2) · [A12.3 матрица видимости](a12-protection.md#a12-3) · [A12.4 программа исследования PRIV](a12-protection.md#a12-4) · [A12.5 изоляция](a12-protection.md#a12-5) |
 | [A18. Разработка и сопровождение](a18-development.md) | [A18.1 правила разработки](a18-development.md#a18-1) · [A18.2 контроль качества](a18-development.md#a18-2) · [A18.3 поставка исходников](a18-development.md#a18-3) |
 

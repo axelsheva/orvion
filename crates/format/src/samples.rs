@@ -14,6 +14,8 @@ use crate::node::{Boundary, NodeFrame};
 use crate::record::{self, Binding, Intent, Members, OpId, Permit, Record, RequestId, RequestKey};
 use crate::registry::Genesis;
 use crate::root::{End, Key, KeyProof, Roots, Tail};
+use crate::trust::TrustFrame;
+use crate::trust_samples::trust_samples;
 use crate::votes::{self, VoteData, VoteFrame};
 use crate::wire::{self, Wire};
 use crate::{Kind, List, Num, Refusal, Valid, hash, read, write};
@@ -53,6 +55,7 @@ pub fn reader(kind: &str) -> fn(&[u8]) -> Reading {
         "запись журнала узла" => attempt::<NodeFrame>,
         "граница" => attempt::<Boundary>,
         "запись журнала" => attempt::<VoteFrame>,
+        "запись журнала основания" => attempt::<TrustFrame>,
         "genesis" => attempt::<Valid<Genesis>>,
         "элемент снимка" => attempt::<Valid<Element>>,
         "голова снимка" => attempt::<Valid<SnapshotHead>>,
@@ -104,6 +107,7 @@ fn every_sample_has_its_length_fields_and_bytes() {
         (vote_samples(), 49),
         (net_samples(), 78),
         (move_samples(), 103),
+        (trust_samples(), 7),
     ] {
         let samples = file.at("образцы").map();
         assert_eq!(samples.len(), count);
@@ -207,7 +211,13 @@ fn every_damaged_sample_gets_the_expected_answer() {
 /// Обрыв в любом месте — отказ. Порча любого байта — отказ или другое значение с теми же байтами.
 #[test]
 fn no_byte_is_ignored_and_no_value_has_a_second_form() {
-    let files = [samples(), vote_samples(), net_samples(), move_samples()];
+    let files = [
+        samples(),
+        vote_samples(),
+        net_samples(),
+        move_samples(),
+        trust_samples(),
+    ];
     for (name, sample) in files.iter().flat_map(|file| file.at("образцы").map()) {
         let (good, read) = (sample.at("hex").hex(), reader(sample.at("вид").text()));
         // Внутри ключей и подписей разбора нет: у длинных записей берут каждый 17-й байт.
