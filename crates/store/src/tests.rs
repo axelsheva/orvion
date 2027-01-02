@@ -749,22 +749,16 @@ fn real_files_match_the_model() {
     }
     // Часть удалили, место не от этой записи, место за концом файла.
     let place = places[3];
-    for (wrong, is_lost) in [
-        (Place { part: 1, ..place }, false),
-        (
-            Place {
-                before: places[4].before,
-                ..place
-            },
-            true,
-        ),
-        (Place { at: SIZE, ..place }, false),
+    for wrong in [
+        Place { part: 1, ..place },
+        Place {
+            before: places[4].before,
+            ..place
+        },
+        Place { at: SIZE, ..place },
     ] {
-        match journal.read(&wrong).unwrap_err() {
-            Error::Lost(_) => assert!(is_lost),
-            Error::Unread(_) => assert!(!is_lost),
-            other => panic!("{other:?}"),
-        }
+        let error = journal.read(&wrong).unwrap_err();
+        assert!(matches!(error, Error::Lost(_)), "{error:?}");
     }
     let want: Vec<_> = [500]
         .into_iter()

@@ -414,7 +414,12 @@ where
         let bytes = self
             .disk
             .read_at(&part_name(place.part), place.at as u64, place.length)
-            .map_err(Error::Unread)?;
+            .map_err(|error| match error.kind() {
+                ErrorKind::NotFound | ErrorKind::UnexpectedEof => {
+                    Error::Lost("принятой записи нет")
+                }
+                _ => Error::Unread(error),
+            })?;
         read::<Frame<D>>(&bytes)
             .ok()
             .filter(|frame| frame.hash == frame.expected_hash(&place.before))

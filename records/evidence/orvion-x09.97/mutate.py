@@ -2,7 +2,7 @@
 
 Запуск: python3 records/evidence/orvion-x09.97/mutate.py <пустая папка для копий>
 Код 0 — без ошибки тесты прошли, а с каждой ошибкой хотя бы один тест отказал.
-Тесты процессов соединяют узлы только через 127.0.0.1: records/reports/2027-01-02-orvion-x09.97.md#security.
+Не прерывать: тесты процессов кончаются сами. Они соединяют узлы только через 127.0.0.1: records/reports/2027-01-02-orvion-x09.97.md#security.
 Файлы crates/net не меняют.
 """
 import concurrent.futures, os, pathlib, queue, re, shutil, signal, subprocess, sys
@@ -113,6 +113,7 @@ BUGS = [
     # Чтение по высоте.
     store("место без смещения группы", "            at: start + layout.start,", "            at: layout.start,"),
     store("хеш по месту не сверяют", "            .filter(|frame| frame.hash == frame.expected_hash(&place.before))\n", ""),
+    ("утраченную запись считают непрочитанной", LOGIC, [("crates/store/src/lib.rs", "ErrorKind::NotFound | ErrorKind::UnexpectedEof => {", "ErrorKind::AddrInUse => {")]),
     store("место записи без части", "                let place = Place {\n                    part,", "                let place = Place {\n                    part: 1,"),
     chain("место нового блока не помнят", "        blocks.extend(journal.last());\n", ""),
     chain("высота на одну меньше", "height.checked_sub(self.before + 1)", "height.checked_sub(self.before)"),
@@ -121,11 +122,14 @@ BUGS = [
 
 
 def start(copy, target, tests):
-    """Своя группа процессов: по сроку останавливают и тесты, а не только Cargo."""
+    """Своя группа процессов: по сроку останавливают и тесты, а не только Cargo.
+
+    Тесты процессов не убивают: сроки у них свои, а убитый тест не удалил бы каталоги (условия 8 и 10).
+    """
     command = ["cargo", "test", "--locked", "--target-dir", str(target), *tests]
     process = subprocess.Popen(command, cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
     try:
-        return process.communicate(timeout=600)[0]
+        return process.communicate(timeout=None if tests == PROCESSES else 600)[0]
     except subprocess.TimeoutExpired:
         os.killpg(process.pid, signal.SIGKILL)
         process.communicate()

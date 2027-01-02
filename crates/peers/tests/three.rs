@@ -637,6 +637,18 @@ fn a_silent_peer_and_a_slow_block_hold_nobody() {
     assert!(process.longest() < 900, "{}", process.longest());
 }
 
+/// Ждать не дольше 15 с: у каждого ожидания теста есть срок.
+fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
+    let end = Instant::now() + Duration::from_secs(15);
+    loop {
+        if let Some(found) = found() {
+            return found;
+        }
+        assert!(Instant::now() < end, "{what}");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
 /// Пир не дал часть и бросил сеанс: её сразу просят у другого, а ему звонят ещё раз.
 #[test]
 fn a_lost_peer_is_called_again() {
@@ -656,21 +668,12 @@ fn a_lost_peer_is_called_again() {
     });
     let _process = sea.setup(NODES[0]).run(&[lost.address(), friend.address()]);
     // Без потери сеанса другого спросили бы через 30 с.
-    let until = |what: &str, is_it: &dyn Fn() -> bool| {
-        let end = Instant::now() + Duration::from_secs(15);
-        while !is_it() {
-            assert!(Instant::now() < end, "{what}");
-            thread::sleep(Duration::from_millis(5));
-        }
-    };
-    until("часть не просят", &|| lost.asked(1).is_some());
+    until("часть не просят", || lost.asked(1));
     assert!(friend.asked(1).is_none());
     lost.hangs_up.store(true, Ordering::Relaxed);
-    until("другого не спросили", &|| {
-        friend.asked(1).is_some()
-    });
-    until("не позвонили", &|| {
-        lost.opened.load(Ordering::Relaxed) == 2
+    until("другого не спросили", || friend.asked(1));
+    until("не позвонили", || {
+        (lost.opened.load(Ordering::Relaxed) == 2).then_some(())
     });
 }
 
@@ -763,9 +766,7 @@ fn a_lying_peer_is_closed() {
             process.wait("часть лжеца", |line| {
                 Told::read(line).filter(|told| told.registry.0 == 0)
             });
-            while liar.asked(1).is_none() {
-                thread::sleep(Duration::from_millis(5));
-            }
+            until("часть не просят", || liar.asked(1));
             thread::sleep(Duration::from_millis(300));
             liar.hangs_up.store(true, Ordering::Relaxed);
         }
@@ -802,7 +803,10 @@ fn a_conflict_stops_the_node_for_good() {
         // Третий начнёт рукопожатие, когда узел уже остановлен.
         let (late, port) = listen(0);
         let mut process = setup.run(&[both[0], both[1], (port, ACTORS[2])]);
-        let (socket, _) = late.accept().unwrap();
+        late.set_nonblocking(true).unwrap();
+        let (socket, _) = until("третьему не позвонили", || {
+            late.accept().ok()
+        });
         let told = process.wait_state(Phase::Stopped, 1, 3);
         let net = net::Node::new(
             genesis_id(&sea.genesis),
@@ -908,22 +912,75 @@ fn the_security_conditions_hold() {
             .all(|seed| seeds.insert(seed))
     );
     assert!(NODES.iter().chain(&ACTORS).all(|seed| nodes.contains(seed)));
-    for text in [
-        include_str!("../src/lib.rs"),
-        include_str!("../src/answers.rs"),
-        include_str!("../src/files.rs"),
-        include_str!("../src/machine.rs"),
-    ] {
-        for word in [
-            "from_seed",
-            "permit",
-            "0.0.0.0",
-            "[::]",
-            "127.",
-            "ToSocketAddrs",
-            "votes",
-        ] {
-            assert!(!text.contains(word), "{word}");
+    // Какие файлы есть в `src`: новый сверяют и вносят сюда.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let (mut found, mut folders) = (BTreeSet::new(), vec![root.join("src")]);
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                let name = path.strip_prefix(root).unwrap().to_str().unwrap();
+                found.insert(name.to_owned());
+            }
         }
+    }
+    let node = ["lib", "answers", "files", "machine"].map(|name| format!("src/{name}.rs"));
+    let tests = ["src/tests.rs", "src/machine/tests.rs"].map(str::to_owned);
+    assert_eq!(found, node.iter().chain(&tests).cloned().collect());
+
+    let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
+    let has_none = |name: &str, words: &[&str]| {
+        for word in words {
+            assert!(!read(name).contains(word), "{name}: {word}");
+        }
+    };
+    let count = |word: &str| -> usize {
+        let counts = node.iter().map(|name| read(name).matches(word).count());
+        counts.sum()
+    };
+    // Тестовых модулей три, в программу узла они не входят.
+    let world = "#[cfg(test)]\n#[path = \"../tests/world/mod.rs\"]\nmod world;";
+    assert!(read("src/lib.rs").contains(world));
+    for name in ["src/lib.rs", "src/machine.rs"] {
+        assert!(read(name).contains("#[cfg(test)]\nmod tests;"), "{name}");
+    }
+    assert_eq!((count("cfg(test)"), count("#[path")), (3, 1));
+    for name in &node {
+        has_none(
+            name,
+            &[
+                "from_seed",
+                "permit",
+                "0.0.0.0",
+                "[::]",
+                "127.",
+                "ToSocketAddrs",
+                "votes",
+                "include",
+            ],
+        );
+    }
+    for name in tests
+        .iter()
+        .map(String::as_str)
+        .chain(["tests/world/mod.rs"])
+    {
+        has_none(
+            name,
+            &[
+                "TcpStream",
+                "connect(",
+                ".turn(",
+                "Command",
+                "0.0.0.0",
+                "[::]",
+                "include",
+                "#[path",
+            ],
+        );
+        let is_here = name == "src/machine/tests.rs";
+        assert_eq!(read(name).matches("127.").count(), is_here.into(), "{name}");
     }
 }

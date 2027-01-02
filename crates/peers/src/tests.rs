@@ -182,12 +182,7 @@ impl Stand {
     }
 
     fn hear(&mut self, peer: u64, mark: Option<u64>, method: Method) {
-        let envelope = Envelope {
-            chain_id: label("TESTNET"),
-            number: n(1),
-            reply_to: mark.map(|_| n(1)),
-        };
-        let message = Message::new(Class::History, envelope, method).unwrap();
+        let message = message(mark, method);
         self.core.received(peer, &message, mark).unwrap();
         self.act();
     }
@@ -266,6 +261,15 @@ impl Stand {
         assert_eq!(pair.ours.header, ours.block.header);
         assert_eq!(pair.theirs.header, theirs.block.header);
     }
+}
+
+fn message(mark: Option<u64>, method: Method) -> Message {
+    let envelope = Envelope {
+        chain_id: label("TESTNET"),
+        number: n(1),
+        reply_to: mark.map(|_| n(1)),
+    };
+    Message::new(Class::History, envelope, method).unwrap()
 }
 
 fn free() -> Limit {
@@ -608,6 +612,7 @@ fn a_conflict_is_seen_in_any_part() {
 }
 
 /// Диск не дал прочитать свой блок: пиру «перегрузка», его голова и часть — не спор и не нарушение.
+/// Принятого блока на диске нет — журнал утрачен, и процесс завершают.
 #[test]
 fn an_unread_block_does_not_end_the_node() {
     let mut stand = Stand::new(1, 3);
@@ -617,9 +622,11 @@ fn an_unread_block_does_not_end_the_node() {
     );
     let next = stand.world.money.blocks[3].clone();
     let mark = stand.prove(&next);
-    let folder = stand._folder.0.join("node").join("chain-KA");
-    let hidden = folder.with_extension("hidden");
-    std::fs::rename(&folder, &hidden).unwrap();
+    let part = stand._folder.0.join("node/chain-KA/part-000000000001");
+    let hidden = stand._folder.0.join("hidden");
+    std::fs::rename(&part, &hidden).unwrap();
+    // Открыть можно, прочитать нельзя.
+    std::fs::create_dir(&part).unwrap();
     let committee = label(MONEY);
     let questions = [
         Method::AskHead(OfCommittee {
@@ -642,12 +649,22 @@ fn an_unread_block_does_not_end_the_node() {
     assert_eq!(stand.core.phase(), Phase::CatchingUp);
     assert!(stand.closed.is_empty());
     // Диск вернулся.
-    std::fs::rename(&hidden, &folder).unwrap();
+    std::fs::remove_dir(&part).unwrap();
+    std::fs::rename(&hidden, &part).unwrap();
     stand.hear(1, None, questions[0].clone());
     assert_eq!(stand.replies[2], Method::Head(found(&own)));
     let mark = stand.asked_block(2, 4).unwrap();
     stand.give(2, mark, &other);
     stand.is_stopped_by(&own, &other);
+    std::fs::remove_file(&part).unwrap();
+    let answer = stand
+        .core
+        .received(1, &message(None, questions[0].clone()), None);
+    let error = answer.unwrap_err();
+    assert!(
+        matches!(error, Error::Store(store::Error::Lost(_))),
+        "{error:?}"
+    );
 }
 
 #[test]
