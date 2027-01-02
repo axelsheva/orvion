@@ -1020,6 +1020,103 @@ fn a_full_block_stays_valid() {
     assert!(waited > 0);
 }
 
+/// Подделки и повторы пар «привязка, ABORT» отсеивают до разбора пар: работа растёт линейно, сертификат
+/// каждого набора байтов проверяют не чаще раза на подтверждение.
+#[test]
+fn forged_pairs_cost_one_pass() {
+    let mut story = Story::new(1);
+    let mut all = Vec::new();
+    for replay in 0..20 {
+        // Денег не хватает: за привязкой сразу идёт ABORT.
+        let (client, intent) = plain(&story, 5_000, 50, replay);
+        let request = story.request(client, Method::Submit, intent.source);
+        all.push(story.submit(client, &intent, &request));
+        story.sent.push((client, intent, request));
+    }
+    let built = build(&story.states["KA"], START + 1, &all).checked;
+    story.send("KA", &built);
+    let good = story.waiting.remove("KB").unwrap();
+    assert_eq!(good.len(), 40);
+    // Тот же блок с сертификатом другого раунда: этот сертификат вызывающий отвергнет.
+    let forged = good.iter().cloned().map(|mut one| {
+        let mut source = Source::clone(&one.source);
+        source.certificate.round = n(1);
+        one.source = Valid::new(source).unwrap();
+        one
+    });
+    let forged: Vec<_> = forged.collect();
+    let state = &story.states["KB"];
+    let run = |list: Vec<&Confirmation>| {
+        let (mut asked, certified) = (0, std::cell::Cell::new(0));
+        let mut caller = Caller {
+            certified: Some(&|source| {
+                certified.set(certified.get() + 1);
+                source.certificate.round == n(0)
+            }),
+            proceed: &mut || {
+                asked += 1;
+                Ok(())
+            },
+        };
+        let list = list.into_iter().cloned().map(Box::new);
+        let list: Vec<_> = list.map(Candidate::Confirm).collect();
+        let built = state.build(n(START + 2), &list, &mut caller).unwrap();
+        let sources = built.checked.block().body.sources.as_slice();
+        assert!(sources.iter().all(|s| s.certificate.round == n(0)));
+        let bytes = write(built.checked.block());
+        assert_eq!(valid(check(state, &bytes)).block(), built.checked.block());
+        (names(&built.checked), built.left, asked, certified.get())
+    };
+    let applied = [&["Height"][..], &["Apply"; 20]].concat();
+    // Сначала подделки: ни одна не годится, и заново не начинают.
+    let (found, left, asked, certified) = run(forged.iter().chain(&good).collect());
+    assert_eq!(found, applied);
+    assert!((0..40).all(|at| {
+        left[&at] == Some(Fault::Rule(2, "сертификат источника не проверен"))
+    }));
+    assert_eq!((left.len(), asked, certified), (40, 41 + 40 + 1, 41));
+    // Сертификат блока уже проверен: подделка рядом с ним лишь повторяет запись.
+    let (found, left, asked, certified) = run(good.iter().chain(&forged).chain(&good).collect());
+    assert_eq!(found, applied);
+    assert!((40..120).all(|at| left[&at] == Some(Fault::Rule(2, "подтверждение повторено"))));
+    assert_eq!((left.len(), asked, certified), (80, 1 + 40 + 1, 1));
+}
+
+/// Неверная по смыслу половина пары уходит, и другую исполняют без неё.
+#[test]
+fn a_lone_half_is_executed_alone() {
+    let mut story = Story::new(1);
+    let (client, intent) = plain(&story, 1, 9, 0);
+    let request = story.request(client, Method::Submit, intent.source);
+    let submit = story.submit(client, &intent, &request);
+    let bound = build(&story.states["KA"], START + 1, &[submit]).checked;
+    let bind = bound.block().body.records.as_slice()[1].content.clone();
+    let Content::Bind(one) = &bind else { panic!() };
+    // ABORT от комитета, который эту X не решает.
+    let abort = Content::Outcome(Box::new(Outcome {
+        op_id: one.binding.op_id.clone(),
+        basis: Basis::Expired,
+        height: n(1),
+    }));
+    let pair = [
+        brought(&story, "KA", 0, bind),
+        brought(&story, "KC", 0, abort),
+    ];
+    for order in [[0, 1], [1, 0]] {
+        let list = order.map(|at| Candidate::Confirm(Box::new(pair[at].clone())));
+        let built = build(&story.states["KB"], START + 2, &list);
+        assert_eq!(names(&built.checked), ["Height", "Prepare"]);
+        assert_eq!(built.left.len(), 1);
+        let bytes = write(built.checked.block());
+        valid(check(&story.states["KB"], &bytes));
+    }
+    let mut broken = pair[0].clone();
+    broken.path.before[0] ^= 1;
+    let list = [Candidate::Confirm(Box::new(broken))];
+    let left = build(&story.states["KB"], START + 2, &list).left;
+    assert_eq!(left[&0], Some(Fault::Rule(2, "путь до записи не сходится")));
+}
+
 /// Отказ одного подтверждения не заставляет собирать блок заново, если он ни на что не влиял.
 #[test]
 fn stale_confirmations_cost_one_pass() {

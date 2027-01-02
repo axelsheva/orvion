@@ -26,7 +26,7 @@ use format::proof::{self, Leaf};
 use format::record::{Hash, Number, Version};
 use format::registry::MapRows;
 use format::root::{BalanceKey, BalanceName, Key, KeyProof, Roots, Row, SpentKey, Value};
-use format::{List, Num, Refusal, Valid, write};
+use format::{List, Refusal, Valid, write};
 use ledger::intake::Settings;
 use ledger::state::{self, Ledger, Role, Stop};
 use run::{Aborted, Halt, Run};
@@ -529,10 +529,11 @@ impl State {
         if time <= self.time {
             return Err(Answer::Invalid(Fault::Rule(3, "время не больше прежнего")));
         }
-        let (mut left, mut proved) = (BTreeMap::new(), BTreeSet::new());
+        let mut left = BTreeMap::new();
+        let ready = self.ready(candidates, &mut left, caller).map_err(answer)?;
         loop {
             if let Some(checked) = self
-                .attempt(time, candidates, &mut left, &mut proved, caller)
+                .attempt(time, &ready, &mut left, caller)
                 .map_err(answer)?
             {
                 let checked = Box::new(checked);
@@ -541,111 +542,142 @@ impl State {
         }
     }
 
+    /// Проверить у подтверждений сертификат, путь и повтор. Это делают один раз и до разбора пар
+    /// «привязка, ABORT»: иначе подделка заставила бы начинать сборку заново.
+    fn ready(
+        &self,
+        candidates: &[Candidate],
+        left: &mut BTreeMap<usize, Option<Fault>>,
+        caller: &mut Caller<'_>,
+    ) -> Result<Ready, Halt> {
+        let (mut entries, mut sources) = (Vec::new(), Vec::<Valid<Source>>::new());
+        let (mut seen, mut used) = (BTreeSet::new(), 0);
+        for (place, candidate) in candidates.iter().enumerate() {
+            let confirmation = match candidate {
+                Candidate::Client(entry) => {
+                    entries.push((place, entry.clone(), None));
+                    continue;
+                }
+                Candidate::Confirm(confirmation) => confirmation,
+            };
+            let source = &confirmation.source;
+            let known = sources.iter().position(|k| k.header == source.header);
+            let at = known.unwrap_or(sources.len());
+            let confirm = Confirm {
+                source: run::count(at)?,
+                path: confirmation.path.clone(),
+            };
+            let entry = Entry::Confirm(Box::new(confirm.clone()));
+            let more = length(&entry, known.is_none().then_some(source));
+            if used + more > BLOCK_MAX {
+                // В этот блок оно уже не войдёт.
+                left.insert(place, None);
+                continue;
+            }
+            let done = if known.is_none() {
+                caller.certifies(source)
+            } else {
+                Ok(())
+            }
+            .and_then(|()| run::proven(self, source, &confirm))
+            .and_then(|()| run::once(seen.insert((at, confirm.path.place))));
+            match done {
+                Ok(()) if known.is_none() => sources.push(source.clone()),
+                Ok(()) => {}
+                Err(Halt::Lack(lack)) => return Err(lack.into()),
+                Err(Halt::Fault(fault)) => {
+                    left.insert(place, Some(fault));
+                    continue;
+                }
+            }
+            used += more;
+            entries.push((place, entry, Some(at)));
+        }
+        Ok(Ready { entries, sources })
+    }
+
     /// Один проход. `None` — отложенный вход успел повлиять на другие, начинают заново.
-    /// `proved` — места входов, чей сертификат и путь уже проверены.
     fn attempt(
         &self,
         time: Time,
-        candidates: &[Candidate],
+        ready: &Ready,
         left: &mut BTreeMap<usize, Option<Fault>>,
-        proved: &mut BTreeSet<usize>,
         caller: &mut Caller<'_>,
     ) -> Result<Option<Checked>, Halt> {
         // Длины тела без входов и записей, заголовка и записей, которые даст один вход.
         const AROUND: usize = 1_024;
         const YIELD: usize = 4_096;
         let mut entries: Vec<Entry> = Vec::new();
-        let mut sources: Vec<Valid<Source>> = Vec::new();
-        let chosen: Vec<_> = candidates
+        // Места взятых источников в `ready.sources`.
+        let mut taken: Vec<usize> = Vec::new();
+        let chosen: Vec<_> = ready
+            .entries
             .iter()
-            .enumerate()
-            .filter(|(place, _)| !left.contains_key(place))
-            .map(|(place, candidate)| (place, self.entry_of(candidate)))
+            .filter(|(place, ..)| !left.contains_key(place))
+            .map(|(place, entry, at)| (*place, entry, at.map(|at| (at, &ready.sources[at]))))
             .collect();
         let mut run = Run::start(self, convert::out(self.height() + 1))?;
         let aborted: Aborted = run.aborted(
             chosen
                 .iter()
-                .map(|(_, (entry, source))| (entry, source.as_deref())),
+                .map(|(_, entry, source)| (*entry, source.map(|(_, source)| &**source))),
         )?;
         let mut used = AROUND + run::size(&run.records);
         let mut chosen = chosen.into_iter();
-        while let Some((place, (entry, source))) = chosen.next() {
+        while let Some((place, entry, source)) = chosen.next() {
             caller.proceed()?;
-            let known = source
-                .as_ref()
-                .and_then(|s| sources.iter().position(|k| k.header == s.header));
-            let more = length(&entry, source.as_ref().filter(|_| known.is_none()));
+            let fresh = source.filter(|(at, _)| !taken.contains(at));
+            let more = length(entry, fresh.map(|(_, source)| source));
             if used + more + YIELD > BLOCK_MAX {
                 left.insert(place, None);
                 // Без парного входа привязка или ABORT значили бы другое. Ждут и все следующие подтверждения:
                 // по одному на проход работа росла бы как квадрат очереди.
                 if source.is_some() && !aborted.is_empty() {
-                    let rest = chosen.filter(|(_, (_, source))| source.is_some());
-                    left.extend(rest.map(|(place, _)| (place, None)));
+                    let rest = chosen.filter(|(_, _, source)| source.is_some());
+                    left.extend(rest.map(|(place, ..)| (place, None)));
                     return Ok(None);
                 }
                 continue;
             }
             let before = run.records.len();
-            let done = match (&entry, &source) {
-                (Entry::Confirm(_), Some(_)) if proved.contains(&place) => Ok(()),
-                (Entry::Confirm(confirm), Some(source)) => if known.is_none() {
-                    caller.certifies(source).map(|()| proved.insert(place))
-                } else {
-                    Ok(false)
-                }
-                .and_then(|_| run::proven(self, source, confirm)),
-                (Entry::Confirm(_), None) => Err(Fault::Rule(2, "вход 3 без источника").into()),
-                _ => Ok(()),
-            }
-            .and_then(|()| run.entry(&entry, source.as_deref(), &aborted, caller));
-            match done {
+            match run.entry(entry, source.map(|(_, source)| &**source), &aborted, caller) {
                 Ok(()) => {}
                 Err(Halt::Lack(lack)) => return Err(lack.into()),
                 Err(Halt::Fault(fault)) => {
                     left.insert(place, Some(fault));
-                    if run.records.len() > before || run::is_paired(&entry, &aborted) {
+                    if run.records.len() > before || run::is_paired(entry, &aborted) {
                         return Ok(None);
                     }
                     continue;
                 }
             }
             used += more + run::size(&run.records[before..]);
-            let entry = match (entry, source) {
-                (Entry::Confirm(confirm), Some(source)) => {
-                    let at = known.unwrap_or_else(|| {
-                        sources.push(source);
-                        sources.len() - 1
-                    });
-                    Entry::Confirm(Box::new(Confirm {
-                        source: run::count(at)?,
-                        path: confirm.path,
-                    }))
+            entries.push(match (entry, source) {
+                (Entry::Confirm(confirm), Some((at, _))) => {
+                    let known = taken.iter().position(|k| *k == at);
+                    let source = run::count(known.unwrap_or(taken.len()))?;
+                    if known.is_none() {
+                        taken.push(at);
+                    }
+                    let path = confirm.path.clone();
+                    Entry::Confirm(Box::new(Confirm { source, path }))
                 }
-                (entry, _) => entry,
-            };
-            entries.push(entry);
+                _ => entry.clone(),
+            });
         }
         let limit = |_| Halt::Fault(Fault::Rule(4, "блок больше предела"));
+        let sources = taken.iter().map(|at| ready.sources[*at].clone()).collect();
         let sources = List::new(sources).map_err(limit)?;
         let entries = List::new(entries).map_err(limit)?;
         self.close(run, time, sources, entries, caller).map(Some)
     }
+}
 
-    fn entry_of(&self, candidate: &Candidate) -> (Entry, Option<Valid<Source>>) {
-        match candidate {
-            Candidate::Client(entry) => (entry.clone(), None),
-            Candidate::Confirm(confirmation) => {
-                let confirm = Confirm {
-                    source: Num::new(0).expect("ноль в пределе"),
-                    path: confirmation.path.clone(),
-                };
-                let source = confirmation.source.clone();
-                (Entry::Confirm(Box::new(confirm)), Some(source))
-            }
-        }
-    }
+/// Входы, из которых собирают блок: место в списке вызывающего, вход, место источника.
+struct Ready {
+    entries: Vec<(usize, Entry, Option<usize>)>,
+    /// Каждый блок один раз, с проверенным сертификатом.
+    sources: Vec<Valid<Source>>,
 }
 
 /// Сколько байт добавят телу вход и его новый источник.

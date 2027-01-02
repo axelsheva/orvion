@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::json::Json;
+use format::Num;
 use format::registry::MapRow;
 use std::sync::LazyLock;
 

@@ -92,11 +92,13 @@ BUGS = [
     # Сборка.
     ("полный блок не останавливает сборку", [(LIB, "if used + more + YIELD > BLOCK_MAX {", "if false {")]),
     ("полный блок рвёт пару", [(LIB, "if source.is_some() && !aborted.is_empty() {", "if false {")]),
-    ("следующие подтверждения не ждут", [(LIB, "left.extend(rest.map(|(place, _)| (place, None)));", "let _ = rest;")]),
-    ("каждый отказ начинает сборку заново", [(LIB, "|| run::is_paired(&entry, &aborted) {", "|| source.is_some() {")]),
-    ("отказ пары не начинает сборку заново", [(LIB, " || run::is_paired(&entry, &aborted) {", " {")]),
-    ("сертификат проверяют в каждом проходе", [(LIB, "if proved.contains(&place) => Ok(()),", "if false => Ok(()),")]),
-    ("источник по всем байтам, а не по блоку", [(LIB, "sources.iter().position(|k| k.header == s.header)", "sources.iter().position(|k| k == s)")]),
+    ("следующие подтверждения не ждут", [(LIB, "left.extend(rest.map(|(place, ..)| (place, None)));", "let _ = rest;")]),
+    ("каждый отказ начинает сборку заново", [(LIB, "|| run::is_paired(entry, &aborted) {", "|| source.is_some() {")]),
+    ("отказ пары не начинает сборку заново", [(LIB, " || run::is_paired(entry, &aborted) {", " {")]),
+    ("сертификат при сборке не проверяют", [(LIB, "if known.is_none() {\n                caller.certifies(source)", "if false {\n                caller.certifies(source)")]),
+    ("путь при сборке не проверяют", [(LIB, "            .and_then(|()| run::proven(self, source, &confirm))\n", "")]),
+    ("повтор записи доходит до разбора пар", [(LIB, "run::once(seen.insert((at, confirm.path.place)))", "run::once(seen.insert((at, confirm.path.place)) || true)")]),
+    ("источник по всем байтам, а не по блоку", [(LIB, "sources.iter().position(|k| k.header == source.header)", "sources.iter().position(|k| k == source)")]),
     ("время сборки любое", [(LIB, "if time <= self.time {", "if false {")]),
     # Состояние и файл.
     ("право без денег в корне", [(LIB, "if !account.exists {", "if false {")]),

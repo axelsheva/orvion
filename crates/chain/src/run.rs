@@ -495,6 +495,11 @@ impl<'a> Run<'a> {
     }
 }
 
+/// Ту же запись второй раз не берут.
+pub(crate) fn once(is_first: bool) -> Result<(), Halt> {
+    need(is_first, "подтверждение повторено")
+}
+
 /// Меняет ли этот вход ответ [`Run::aborted`].
 pub(crate) fn is_paired(entry: &Entry, aborted: &Aborted) -> bool {
     let Entry::Confirm(confirm) = entry else {
