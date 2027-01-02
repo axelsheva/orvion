@@ -616,13 +616,13 @@ def make():
         add("запись LINK", "запись роли", rec("KA", 111, "LINK", запрос=key("R2", "подача"), op_id=x, намерение=i))
         late = {**i, "expiry": 41}
         add("запись DENY", "запись роли", rec("KA", 112, "DENY", запрос=key("R3", "подача"), op_id=make_op_id(genesis, late), намерение=late, height=42, fee=0, ответ="EXPIRED"))
-        add("запись READ", "запись роли", rec("KA", 110, "READ", запрос=S, op_id=x, expiry=50, position=108, height=42, ответ="COMMIT"))
+        add("запись READ", "запись роли", rec("KA", 110, "READ", запрос=S, op_id=x, expiry=50, position=109, height=42, ответ="COMMIT"))
         add("запись REFUSE", "запись роли", rec("KB", 25, "REFUSE", сторона="получатель", привязка=bound, причина="LIMIT",
             остатки=dict(free=MAX, reserved=0, order_reserved=0, pledged=0, accrued_fee=0, pending_credit=0)))
         for n, (o, s, p) in enumerate((("KA", "отправитель", ["возврат", {"amount": 25}]), ("KB", "получатель", ["отмена", {"amount": 25}]), ("KB", "получатель", ["нет", {}]))):
             add(f"запись APPLY, {p[0]}", "запись роли", rec(o, 200 + n, "APPLY", op_id=x, сторона=s, итог=own(150) if o == "KA" else ["чужая", {"комитет": "KA", "блок": ka41, "место": 2}], проводка=p))
         add("вход «статус» в теле", "тело блока", dict(версия=1, источники=[], входы=[["статус", dict(запрос=S, op_id=x, expiry=50, обращение=permit_of("обращение", request_bytes(genesis, S, x, 50)))]],
-            записи=[rec("KA", 109, "HEIGHT", прежняя=41, новая=42, epoch=2), rec("KA", 110, "READ", запрос=S, op_id=x, expiry=50, position=108, height=42, ответ="COMMIT")]))
+            записи=[rec("KA", 109, "HEIGHT", прежняя=41, новая=42, epoch=2), rec("KA", 110, "READ", запрос=S, op_id=x, expiry=50, position=109, height=42, ответ="COMMIT")]))
         for (c, h), k in blocks.items():
             add(f"заголовок {c} {h}", "заголовок блока", k["заголовок"])
             add(f"тело {c} {h}", "тело блока", k["тело"])
