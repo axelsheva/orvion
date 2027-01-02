@@ -1,0 +1,81 @@
+совпало: без ошибки, -p peers --lib -- --skip machine::tests: []
+совпало: без ошибки, -p peers --lib machine::tests: []
+совпало: без ошибки, -p peers --test three: []
+совпало: без ошибки, -p store --lib real_files: []
+совпало: без ошибки, -p chain --test story: []
+поймана: ID блока в подтверждении не сверяют: a_bad_proof_closes_the_session
+поймана: место в подтверждении не сверяют: a_bad_proof_closes_the_session
+поймана: подписи не проверяют: a_bad_proof_closes_the_session, a_certified_block_that_does_not_run_closes_the_session, a_part_that_follows_nothing_closes_the_session
+поймана: чужая эпоха — ошибка: a_check_that_cannot_finish_keeps_the_session, a_part_that_is_not_wrong_keeps_the_session, heads_that_prove_nothing_keep_the_session, silence_about_the_second_question_keeps_the_session
+поймана: комитет не сверяют: a_bad_proof_closes_the_session
+поймана: genesis не сверяют: a_bad_proof_closes_the_session
+поймана: сеть не сверяют: a_bad_proof_closes_the_session
+поймана: источник не проверяют: a_certified_block_that_does_not_run_closes_the_session
+поймана: чужая эпоха источника — ошибка: a_check_that_cannot_finish_keeps_the_session
+поймана: неверная голова сеанс не закрывает: a_bad_proof_closes_the_session
+поймана: голову другой эпохи считают пропуском: heads_that_prove_nothing_keep_the_session
+поймана: голову со своим блоком не сверяют: a_settled_dispute_does_not_stop_the_node, an_unread_block_does_not_end_the_node, another_certified_head_stops_the_node
+поймана: спор судят без основания: nobody_stops_a_node_without_a_basis
+поймана: нерешённый спор — нарушение: a_settled_dispute_does_not_stop_the_node, an_unread_block_does_not_end_the_node
+поймана: старое подтверждение — нарушение: a_settled_dispute_does_not_stop_the_node
+поймана: противоречие узел не останавливает: a_conflict_is_seen_in_any_part, a_longer_foreign_branch_stops_the_node, an_unread_block_does_not_end_the_node, another_certified_head_stops_the_node
+поймана: «перегрузку» о голове не замечают: an_overloaded_peer_does_not_hold_the_poll
+поймана: высоту части не сверяют: a_part_of_another_height_closes_the_session
+поймана: первый блок не от genesis ждут: a_first_block_not_from_genesis_closes_the_session
+поймана: второй вопрос о другой высоте: a_part_that_follows_nothing_closes_the_session
+поймана: второго вопроса нет: a_conflict_is_seen_in_any_part, a_first_block_not_from_genesis_closes_the_session, a_longer_foreign_branch_stops_the_node, a_part_that_follows_nothing_closes_the_session, a_settled_dispute_does_not_stop_the_node, silence_about_the_second_question_keeps_the_session
+поймана: опоздавшую часть проверяют: a_late_part_is_not_a_fault
+поймана: прежнюю проверку не отменяют: a_late_part_is_not_a_fault
+поймана: отмену не замечают: a_late_part_is_not_a_fault
+поймана: нарушение без паузы: a_bad_proof_closes_the_session, a_certified_block_that_does_not_run_closes_the_session, a_first_block_not_from_genesis_closes_the_session, a_part_of_another_height_closes_the_session, a_part_that_follows_nothing_closes_the_session
+поймана: о потере нарушителя узел не знает: a_bad_proof_closes_the_session, a_certified_block_that_does_not_run_closes_the_session, a_first_block_not_from_genesis_closes_the_session, a_part_of_another_height_closes_the_session, a_part_that_follows_nothing_closes_the_session
+поймана: нехватка — ошибка пира: a_check_that_cannot_finish_keeps_the_session, a_late_part_is_not_a_fault
+поймана: вход не из P1 — ошибка пира: a_check_that_cannot_finish_keeps_the_session
+поймана: основание не спрашивают: a_block_the_basis_does_not_admit_is_not_saved
+поймана: неизвестный блок пускают: a_block_the_basis_does_not_admit_is_not_saved
+поймана: неожиданную часть записывают: a_part_checked_too_late_is_not_saved
+поймана: часть не записывают: a_block_the_basis_does_not_admit_is_not_saved, a_conflict_is_seen_in_any_part, a_late_part_is_not_a_fault, a_part_is_checked_saved_and_followed_by_the_next
+поймана: «нет» на второй вопрос прощают: a_part_that_follows_nothing_closes_the_session
+поймана: высоту второго ответа не сверяют: a_part_that_follows_nothing_closes_the_session
+поймана: тот же блок прощают: a_part_that_follows_nothing_closes_the_session
+поймана: часть без основания — нарушение: nobody_stops_a_node_without_a_basis
+поймана: нерешённый спор части — нарушение: a_settled_dispute_does_not_stop_the_node, an_unread_block_does_not_end_the_node
+поймана: спора в части не ищут: an_unread_block_does_not_end_the_node, nobody_stops_a_node_without_a_basis
+поймана: спора в блоке своей высоты не ищут: a_settled_dispute_does_not_stop_the_node
+поймана: непрочитанный для пира блок завершает узел: an_unread_block_does_not_end_the_node
+поймана: непрочитанный свой блок завершает узел: an_unread_block_does_not_end_the_node
+поймана: непрочитанный свой блок — не спор: an_unread_block_does_not_end_the_node
+поймана: основание не стареет: nobody_stops_a_node_without_a_basis, questions_are_answered_in_every_state
+поймана: о нехватке говорят каждый раз: nobody_stops_a_node_without_a_basis
+поймана: начало основания не принимают: a_bad_proof_closes_the_session, a_block_the_basis_does_not_admit_is_not_saved, a_certified_block_that_does_not_run_closes_the_session, a_check_that_cannot_finish_keeps_the_session, a_conflict_is_seen_in_any_part, a_first_block_not_from_genesis_closes_the_session, a_late_part_is_not_a_fault, a_longer_foreign_branch_stops_the_node, a_new_network_is_ready_at_zero, a_part_checked_too_late_is_not_saved, a_part_is_checked_saved_and_followed_by_the_next, a_part_of_another_height_closes_the_session, a_part_that_follows_nothing_closes_the_session, a_part_that_is_not_wrong_keeps_the_session, a_settled_dispute_does_not_stop_the_node, an_overloaded_peer_does_not_hold_the_poll, an_unread_block_does_not_end_the_node, another_certified_head_stops_the_node, heads_that_prove_nothing_keep_the_session, nobody_stops_a_node_without_a_basis, silence_about_the_second_question_keeps_the_session
+поймана: своей головой называют 0: questions_are_answered_in_every_state
+поймана: не слежу — «начало»: questions_are_answered_in_every_state
+поймана: причину остановки после запуска забывают: a_conflict_stops_the_node_for_good
+поймана: остаток не удаляют: the_folder_appears_whole_or_is_refused
+поймана: нехватку журнала не называют: the_folder_appears_whole_or_is_refused
+поймана: недостающий журнал создают заново: the_folder_appears_whole_or_is_refused
+поймана: каталог создают сразу на месте: a_kill_during_the_first_start_leaves_no_trap
+поймана: проверка держит цикл: a_silent_peer_and_a_slow_block_hold_nobody
+поймана: нарушителя не запоминают: a_lying_peer_is_closed
+поймана: нарушителю звонят: a_lying_peer_is_closed
+поймана: потерянному адресу не звонят: a_lost_peer_is_called_again
+поймана: остановленный узел звонит: a_conflict_stops_the_node_for_good
+поймана: остановленный узел принимает: a_conflict_stops_the_node_for_good
+поймана: ненужный сеанс оставляют: a_conflict_stops_the_node_for_good
+поймана: закрытый сеанс узел не замечает: a_lost_peer_is_called_again
+поймана: «продолжить» соглашается: a_conflict_stops_the_node_for_good
+поймана: входящих без предела: guests_leave_room
+поймана: входящие занимают все открытия: guests_leave_room
+поймана: место ушедшего не освобождают: guests_leave_room
+поймана: другой сеанс нарушителя оставляют: a_lying_peer_is_closed
+поймана: ушедшего нарушителя не запоминают: a_lying_peer_is_closed
+поймана: нарушение при открытии прощают: a_violation_while_opening_bans_the_key
+поймана: место без смещения группы: real_files_match_the_model
+поймана: хеш по месту не сверяют: real_files_match_the_model
+поймана: утраченную запись считают непрочитанной: an_unread_block_does_not_end_the_node
+поймана: место записи без части: real_files_match_the_model
+поймана: место нового блока не помнят: a_block_is_accepted_whole_or_not_at_all
+поймана: высота на одну меньше: a_block_is_accepted_whole_or_not_at_all
+поймана: чужая эпоха — ошибка: every_broken_rule_is_named
+ошибок 74. ВСЁ СОВПАЛО
+код 0
