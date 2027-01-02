@@ -155,6 +155,7 @@ BUGS = [
     one("выигранный спор отменяет сверку", TRUST, "link.retain(|link| is_won || ", "link.retain(|link| "),
     one("выбор веток второй раз не берут", TRUST, "let Some(truth) = chosen.and_then(|pair| pair.truth) else {", "let Some(truth) = chosen.and_then(|pair| pair.truth.filter(|_| false)) else {"),
     one("выбор не исправляют", TRUST, "let Some(truth) = chosen.and_then(|pair| pair.truth) else {", "let Some(truth) = chosen.and_then(|pair| pair.truth.filter(|_| closed[at].truth.is_none())) else {"),
+    one("выбор в открытом споре сильнее реестра", TRUST, "closed.push(with_truth(&pair, None)?);", "closed.push(pair);"),
     one("выбор исправляет один спор места", TRUST, "closed.iter_mut().filter(|pair| pair.place == place)", "closed.iter_mut().skip(at).take(1)"),
     one("выбор исправляет споры других мест", TRUST, "closed.iter_mut().filter(|pair| pair.place == place)", "closed.iter_mut()"),
     one("выбор меняет известный верный блок", TRUST, "(self.own().number, self.own().height),", "(number, height),"),

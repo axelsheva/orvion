@@ -419,13 +419,16 @@ impl<S: Disk> Trust<S> {
     fn end(
         &self,
         state: &mut State,
-        mut ended: Vec<Valid<Pair>>,
+        ended: Vec<Valid<Pair>>,
         (number, height): (u64, u64),
         closing: Closing<'_>,
         point: Option<&Point>,
     ) -> Result<(), Error> {
         let mut closed = state.closed.as_slice().to_vec();
-        closed.append(&mut ended);
+        for pair in ended {
+            // Спор закрыл выбор, но своя точка бывает выше внешней и до этого места уже дошла.
+            closed.push(with_truth(&pair, None)?);
+        }
         // На одном месте бывает несколько споров. Верный блок у них один.
         for at in 0..closed.len() {
             let chosen = self.close(&closed[at], number, height, closing)?;

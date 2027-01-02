@@ -681,6 +681,22 @@ fn operators_correct_their_choice() {
         .accept(external(&line, 100), &saved, closing)
         .unwrap();
     assert_eq!(trust.admits(&ka, 480, &one.id()), Admission::Yes);
+    // То же, пока спор открыт: верный блок узнают от блока, который назвал реестр.
+    let folder = Folder::new();
+    let state = State {
+        point: Some(line.point(103).proof().clone()),
+        since: n(at(103)),
+        ..blank(
+            vec![pair(of_height("KA", 480), one.id(), two.id(), None)],
+            vec![],
+        )
+    };
+    let (trust, accepted) = written(&folder, state)
+        .accept(external(&line, 100), &saved, closing)
+        .unwrap();
+    assert_eq!(accepted, Accepted::Checked);
+    assert_eq!(trust.admits(&ka, 480, &one.id()), Admission::Unknown);
+    assert_eq!(trust.admits(&ka, 480, &two.id()), Admission::Unknown);
 }
 
 /// Непроверенную свою точку сменила внешняя: ряд сверяют с каждой прежней, а не только с самой старой.
