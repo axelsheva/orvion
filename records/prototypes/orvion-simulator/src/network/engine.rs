@@ -142,6 +142,7 @@ impl Experiment {
 
     pub(super) fn push_node(&mut self, machine: Machine) {
         self.nodes.push(Node {
+            outage_until: 0,
             access: super::Participation::new(self.nodes.len() as u32 + 1, self.time),
             id: self.nodes.len() as u32 + 1,
             machine,
@@ -163,6 +164,7 @@ impl Experiment {
     pub(super) fn push_job(&mut self, draft: Draft, terms: Option<Terms>) -> u32 {
         let id = self.orders.len() as u32 + 1;
         self.orders.push(Order {
+            render: None,
             rules: self.trust,
             id,
             state: Stage::Approval,
@@ -377,7 +379,8 @@ impl Experiment {
                 }
                 _ => true,
             };
-            let online = node.enabled && !node.interrupted && profile_up;
+            let online =
+                node.enabled && !node.interrupted && profile_up && node.outage_until <= self.time;
             if !online {
                 offline += 1;
             }

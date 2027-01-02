@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { frameCount } from '../scenario.js'
 import { useState } from 'react'
 import {
@@ -155,7 +156,7 @@ export function Wallet({ open }) {
                     <span>
                       <b>{n.name}</b>
                       <small>
-                        {jobId(payment.job)} · кадр {payment.frame}
+                        {jobId(payment.job)} · кадр {displayFrame(s.net, payment)}
                       </small>
                     </span>
                     <span>Попытка {payment.attempt}</span>

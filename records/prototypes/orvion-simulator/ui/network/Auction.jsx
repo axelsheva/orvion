@@ -1,3 +1,4 @@
+import { displayFrame, frameNumber } from './render/terms.js'
 import { useState } from 'react'
 import {
   ArrowRightIcon,
@@ -66,7 +67,7 @@ function Bids({ data: a, net, open, archived }) {
               size={27}
             />
             <div>
-              <strong>{selected ? nodeName(net, selected.node) : 'Кадр ' + a.frame}</strong>
+              <strong>{selected ? nodeName(net, selected.node) : 'Кадр ' + displayFrame(net, a)}</strong>
               <small>
                 {selected
                   ? 'Заявка №' +
@@ -266,6 +267,8 @@ function AuctionTable({ run, net, open, archived }) {
   const [chosen, choose] = useState(initial)
   const job = chosen || jobs[0]?.id
   const selected = jobs.find((o) => o.id === job)
+  const first = frameNumber(selected, 1)
+  const last = selected && frameNumber(selected, selected.count)
   const [frame, select] = useState(routeId(3, 1))
   const [attempt, change] = useState(routeId(4))
   const valid = selected && Number.isInteger(frame) && frame >= 1 && frame <= selected.count
@@ -329,14 +332,14 @@ function AuctionTable({ run, net, open, archived }) {
                 </select>
               </label>
               <label className="nl-field">
-                <span>Кадр{selected ? ' из ' + number(selected.count) : ''}</span>
+                <span>Кадр{selected ? first === 1 ? ' из ' + number(selected.count) : ' · ' + first + '–' + last : ''}</span>
                 <input
                   type="number"
-                  min="1"
-                  max={selected?.count}
+                  min={first}
+                  max={last}
                   step="1"
-                  value={frame}
-                  onChange={(e) => go(job, e.target.value === '' ? '' : +e.target.value, 0)}
+                  value={frame === '' ? '' : frameNumber(selected, frame)}
+                  onChange={(e) => go(job, e.target.value === '' ? '' : +e.target.value - first + 1, 0)}
                 />
               </label>
               <label className="nl-field">

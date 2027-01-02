@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { rules as admissionRules } from './admission/model.js'
 import { frameCount } from '../scenario.js'
 import { useEffect, useState } from 'react'
@@ -94,7 +95,7 @@ function JournalView({ report, refresh, open }) {
       if (group === 'payments' && !financial.includes(e.kind)) return false
       if (group === 'errors' && !trouble.includes(e.kind)) return false
       if (group === 'nodes' && !['offline', 'online', 'updated', 'added'].includes(e.kind)) return false
-      if (frameNumber !== null) return e.frame > 0 && e.frame === frameNumber
+      if (frameNumber !== null) return e.frame > 0 && displayFrame(net, e) === frameNumber
       return (
         !key ||
         eventNames[e.kind].toLowerCase().includes(key) ||
@@ -238,7 +239,7 @@ function JournalView({ report, refresh, open }) {
                     : []),
                   ...(choice.frame
                     ? [
-                        ['Кадр', number(choice.frame)],
+                        ['Кадр', number(displayFrame(net, choice))],
                         ['Попытка', choice.attempt],
                       ]
                     : []),
@@ -276,7 +277,7 @@ function JournalView({ report, refresh, open }) {
                   className="nl-jump"
                   onClick={() => {
                     select(choice.job)
-                    find(String(choice.frame))
+                    find(String(displayFrame(net, choice)))
                     filter('all')
                   }}
                 >

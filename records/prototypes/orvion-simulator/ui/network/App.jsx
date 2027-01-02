@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
+  PlugsConnectedIcon,
   ListNumbersIcon,
   GaugeIcon,
   TreeStructureIcon,
@@ -30,6 +31,8 @@ import {
   ReceiptIcon,
   PaperPlaneTiltIcon,
 } from '@phosphor-icons/react'
+import { DesktopPanel, WebAlert } from './render/DesktopPanel.jsx'
+import { usePanel } from './render/usePanel.js'
 import { useSim } from '../session.jsx'
 import { Workspace, usePage } from '../Workspace.jsx'
 import { clock } from './model.js'
@@ -96,6 +99,7 @@ const pagesByRole = {
   desktop: {
     wallet: ['Кошелёк', WalletIcon, Wallet],
     approvals: ['Запросы', PaperPlaneTiltIcon, Orders],
+    connection: ['Связь с Web', PlugsConnectedIcon, DesktopPanel],
     first: simulator.first,
     ...labPages,
     timeline: ['Операции', ReceiptIcon, Timeline],
@@ -151,6 +155,7 @@ function Clock() {
 
 export function NetworkApp() {
   const { role, state: s } = useSim()
+  const panel = usePanel(role === 'desktop' ? role : null)
   const pages = pagesByRole[role]
   const page = usePage(pages)
   const [route, navigate] = useState(location.hash)
@@ -178,7 +183,7 @@ export function NetworkApp() {
   const nav = Object.fromEntries(
     Object.entries(pages).map(([id, [label, icon]]) => [
       id,
-      [label, icon, id === 'approvals' ? pending : null],
+      [label, icon, id === 'approvals' ? pending : id === 'connection' && panel.state?.pending ? 1 : null],
     ]),
   )
   const open = (type, id, frame) => setModal({ type, id, frame })
@@ -197,7 +202,9 @@ export function NetworkApp() {
       page={page}
       toolbar={role === 'simulator' && (Screen !== AdmissionLab || labClock) ? <Clock /> : null}
     >
+      {role === 'desktop' && page !== 'connection' && <WebAlert panel={panel} />}
       <Screen
+        panel={panel}
         page={page}
         showClock={showClock}
         title={pages[page][0]}

@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { devices } from './admission/model.js'
 import { auctionLink, reviewOf, levelOf } from './trading.js'
 import { frameCount } from '../scenario.js'
@@ -370,7 +371,7 @@ export function NodeOverlay({ type, id, open, close }) {
                   'Задание',
                   a ? (
                     <button className="nl-jump" onClick={() => open('order', a.job, a.frame)}>
-                      {jobId(a.job)} · Кадр {a.frame}
+                      {jobId(a.job)} · Кадр {displayFrame(s.net, a)}
                       <ArrowRightIcon />
                     </button>
                   ) : (

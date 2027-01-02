@@ -240,6 +240,8 @@ pub struct Machine {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Node {
+    #[serde(skip)]
+    pub(super) outage_until: u32,
     pub id: u32,
     pub access: super::Participation,
     #[serde(flatten)]
@@ -307,6 +309,8 @@ pub enum Stage {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Order {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub render: Option<super::Render>,
     pub id: u32,
     #[serde(skip)]
     pub(super) rules: super::TrustRules,

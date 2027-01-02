@@ -1,0 +1,55 @@
+.wp-grid {
+  align-items: start;
+  overflow-wrap: anywhere;
+}
+.wp-grid .sr-actions {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+.wp-grid .sr-actions .btn {
+  height: auto;
+  min-height: 36px;
+  white-space: normal;
+  padding-block: 8px;
+  justify-content: center;
+}
+.wp-grid .sr-rows > div {
+  flex-wrap: wrap;
+}
+.wp-grid .sr-rows dd {
+  white-space: normal;
+}
+.wp-code,
+.wp-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.wp-code {
+  border-radius: 10px;
+  background: var(--blue-wash);
+  color: var(--blue-text);
+  padding: 16px;
+  justify-content: center;
+}
+.wp-code output {
+  font: 500 clamp(1.6rem, 4.5vw, 3rem)/1.3 var(--mono, monospace);
+  letter-spacing: 0.16em;
+  user-select: all;
+}
+.wp-check {
+  flex-wrap: nowrap;
+  cursor: pointer;
+}
+.wp-check input {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--primary);
+}
+@media (max-width: 600px) {
+  .wp-grid .sr-actions > * {
+    width: 100%;
+  }
+}
