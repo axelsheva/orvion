@@ -4,6 +4,16 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Cloud {
+        approval: Box<cloud::Approval>,
+        ticket: String,
+    },
+    CloudTime {
+        event: cloud::Pulse,
+    },
+    CloudManage {
+        command: cloud::Manage,
+    },
     Render {
         offer: Box<Offer>,
         ticket: String,
@@ -118,6 +128,12 @@ impl Experiment {
             _ => None,
         };
         match change {
+            Edit::Cloud { approval, ticket } => {
+                self.cloud
+                    .approve(&approval, &ticket, &mut self.customers[0].available)?
+            }
+            Edit::CloudTime { event } => self.cloud.pulse(event)?,
+            Edit::CloudManage { command } => self.cloud.manage(command)?,
             Edit::PrepareAdmission { spec } => return self.prepare_lab(spec),
             Edit::LabConnect | Edit::LabTest | Edit::LabBid { .. } | Edit::LabOrder { .. } => {
                 return Err("Сначала создайте запуск допуска.");
@@ -315,6 +331,8 @@ impl Experiment {
         let b = self.balance();
         let mut credited = vec![(0u32, 0u64); self.nodes.len()];
         let mut spent = vec![0; self.customers.len()];
+        self.cloud.audit()?;
+        spent[0] = self.cloud.funded - self.cloud.refunded;
         let mut paid = 0;
         for o in &self.orders {
             if o.frames.is_empty() {

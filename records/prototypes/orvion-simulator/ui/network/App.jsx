@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   PlugsConnectedIcon,
+  CloudIcon,
   ListNumbersIcon,
   GaugeIcon,
   TreeStructureIcon,
@@ -37,6 +38,7 @@ import { useSim } from '../session.jsx'
 import { Workspace, usePage } from '../Workspace.jsx'
 import { clock } from './model.js'
 import { Switch } from './parts.jsx'
+import { CloudNetwork } from './CloudNetwork.jsx'
 import { Network } from './Network.jsx'
 import { Nodes, NodeOverlay } from './Nodes.jsx'
 import { Orders, OrderOverlay } from './Orders.jsx'
@@ -71,6 +73,7 @@ const labPages = {
 const simulator = {
   network: ['Обзор сети', GlobeHemisphereWestIcon, Network],
   nodes: ['Ноды', GraphicsCardIcon, Nodes],
+  cloud: ['Cloud', CloudIcon, CloudNetwork],
   orders: ['Заказы', FilmStripIcon, Orders],
   economy: ['Экономика', ChartPieSliceIcon, Economy],
   scenarios: ['Сценарии', FlaskIcon, Scenarios],
@@ -106,6 +109,7 @@ const pagesByRole = {
   },
   operator: {
     nodes: simulator.nodes,
+    cloud: simulator.cloud,
     access: simulator.access,
     ...marketPages,
     orders: simulator.orders,
@@ -200,7 +204,11 @@ export function NetworkApp() {
     <Workspace
       pages={nav}
       page={page}
-      toolbar={role === 'simulator' && (Screen !== AdmissionLab || labClock) ? <Clock /> : null}
+      toolbar={
+        role === 'simulator' && Screen !== CloudNetwork && (Screen !== AdmissionLab || labClock) ? (
+          <Clock />
+        ) : null
+      }
     >
       {role === 'desktop' && page !== 'connection' && <WebAlert panel={panel} />}
       <Screen

@@ -78,7 +78,11 @@ impl Request {
         match &self.action {
             Action::Edit { edit } => match edit {
                 Edit::PrepareAdmission { .. } => false,
-                Edit::Render { .. } | Edit::Contest { .. } => self.role == Role::Desktop,
+                Edit::CloudTime { .. } => self.role == Role::Simulator,
+                Edit::CloudManage { .. } => self.role == Role::Web,
+                Edit::Cloud { .. } | Edit::Render { .. } | Edit::Contest { .. } => {
+                    self.role == Role::Desktop
+                }
                 Edit::LabBid { .. } => self.role == Role::Operator,
                 Edit::LabOrder { .. } => self.role == Role::Web,
                 Edit::LabConnect | Edit::LabTest | Edit::Connect { .. } => {
@@ -194,7 +198,7 @@ impl Lab {
         let saved = storage.as_ref().map(Storage::load).transpose()?.flatten();
         let fresh = saved.is_none();
         let journal: Journal = saved.unwrap_or_default();
-        if !matches!(journal.format, 2..=6)
+        if !matches!(journal.format, 2..=7)
             || journal.research.len() > 12
             || journal.results.len() > 12
             || ![1, 10, 100].contains(&journal.speed)
@@ -261,7 +265,9 @@ impl Lab {
     }
 
     fn save(&mut self) -> Checked<()> {
-        let format = if self.net.orders.iter().any(|order| order.render.is_some()) {
+        let format = if self.net.cloud.epoch > 0 {
+            7
+        } else if self.net.orders.iter().any(|order| order.render.is_some()) {
             6
         } else {
             5
@@ -596,7 +602,7 @@ impl Lab {
             "researchId":journal.research.front().map_or(0,|s|s.id),
             "studyId":journal.results.front().map_or(0,|s|s.id),
             "offerGaps":self.net.offer_gaps(),
-            "net":self.net,"recent":recent,"summary":self.summary(),
+            "net":self.net,"cloud":self.net.cloud.public(),"recent":recent,"summary":self.summary(),
             "history":journal.previous.iter().map(|past|&past.summary).collect::<Vec<_>>()})
     }
 }

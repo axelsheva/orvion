@@ -16,10 +16,11 @@ test('network routes in the guide match the server', () => {
   assert.deepEqual(matches(guide, /\x60((?:GET|POST) \/api\/network\/[^\x60]+)\x60/g), implemented)
 })
 
-test('all twenty-two sidebar pages and ten presets have a documented entry', () => {
+test('all twenty-three sidebar pages and ten presets have a documented entry', () => {
   const src = read('ui/network/App.jsx').split('const marketPages =')[1].split('const pagesByRole')[0]
   const pages = matches(src, /^  (\w+): \['/gm)
-  assert.equal(pages.length, 22)
+  assert.equal(pages.length, 23)
+  assert.ok(pages.includes('cloud'))
   assert.deepEqual(matches(guide, /^\| \[[^\]]+\]\(http:\/\/127\.0\.0\.1:5191\/#\/(\w+)\)/gm), pages)
   const catalog = read('ui/network/Laboratory.jsx').split('const presets =')[1].split('\n}')[0]
   const list = matches(catalog, /^  (\w+): \['/gm)

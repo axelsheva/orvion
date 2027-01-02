@@ -34,6 +34,20 @@ suite() (
     echo "$2"
   }
   case "$1" in
+    budget)
+      check_page cloud-budget CLOUD_BUDGET_UI_OK
+      if [ -n "${CLOUD_GALLERY:-}" ]; then
+        mkdir -p "$CLOUD_GALLERY"
+        cp ./*.png ./shop-window.json "$CLOUD_GALLERY/"
+      fi
+      ;;
+    cloud)
+      check_page cloud CLOUD_WORKSPACE_UI_OK
+      if [ -n "${CLOUD_GALLERY:-}" ]; then
+        mkdir -p "$CLOUD_GALLERY"
+        cp ./*.png ./shop-data-4200.json "$CLOUD_GALLERY/"
+      fi
+      ;;
     workspace)
       check_page workspace RENDER_WORKSPACE_UI_OK
       python3 "$ROOT/tests/workspace-exports.py" "$url"
@@ -64,6 +78,10 @@ suite() (
   esac
 )
 if [ "${1:-}" = workspace ]; then suite workspace; exit; fi
+if [ "${1:-}" = budget ]; then suite budget; exit; fi
+if [ "${1:-}" = cloud ]; then suite cloud; suite budget; exit; fi
+suite cloud
+suite budget
 suite workspace
 suite views
 suite admission

@@ -1,0 +1,4 @@
+{
+  "crc32": "d81b8d23",
+  "payload": "{\"app\":\"shop\",\"checkpoint\":2257800,\"generation\":1,\"hour\":627,\"mock\":true,\"revision\":1,\"rows\":[{\"id\":2257791,\"quantity\":2,\"sku\":\"ITEM-791\"},{\"id\":2257792,\"quantity\":3,\"sku\":\"ITEM-792\"},{\"id\":2257793,\"quantity\":4,\"sku\":\"ITEM-793\"},{\"id\":2257794,\"quantity\":5,\"sku\":\"ITEM-794\"},{\"id\":2257795,\"quantity\":1,\"sku\":\"ITEM-795\"},{\"id\":2257796,\"quantity\":2,\"sku\":\"ITEM-796\"},{\"id\":2257797,\"quantity\":3,\"sku\":\"ITEM-797\"},{\"id\":2257798,\"quantity\":4,\"sku\":\"ITEM-798\"},{\"id\":2257799,\"quantity\":5,\"sku\":\"ITEM-799\"},{\"id\":2257800,\"quantity\":1,\"sku\":\"ITEM-800\"}],\"volume\":\"data\"}"
+}

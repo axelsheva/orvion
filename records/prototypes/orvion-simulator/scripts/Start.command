@@ -8,14 +8,15 @@ online(){
 }
 show(){
   target="${url}#/admission"
-  if [ "${ORVION_OPEN_WEB:-0}" = 1 ]; then
+  if [ "${ORVION_OPEN_WEB:-0}" = 1 ] || [ "${ORVION_OPEN_WEB:-0}" = cloud ]; then
     if ! curl --noproxy '*' -fs --max-time 4 -H 'Content-Type: application/json' \
       -d '{"role":"web","client":"launcher","action":{"type":"status"}}' \
-      "${url}api/network/panel" >/dev/null; then
-      echo "Сервер на порту 5191 не отвечает Web 0.2. Проверьте версию Simulator."
+      "${url}api/network/panel" | grep -q '"cloudVersion":1'; then
+      echo "Сервер на порту 5191 не поддерживает Web 0.3. Проверьте версию Simulator."
       exit 1
     fi
     target="${url}web"
+    if [ "$ORVION_OPEN_WEB" = cloud ]; then target="${target}#/cloud"; fi
   fi
   if [ "${ORVION_NO_OPEN:-0}" != 1 ]; then open "$target"; fi
 }

@@ -169,7 +169,10 @@ async fn command(State(server): State<Shared>, Json(input): Json<network::Reques
     if matches!(
         input.action,
         network::Action::Edit {
-            edit: network::Edit::Render { .. } | network::Edit::Contest { .. }
+            edit: network::Edit::Cloud { .. }
+                | network::Edit::CloudManage { .. }
+                | network::Edit::Render { .. }
+                | network::Edit::Contest { .. }
         }
     ) {
         return conflict("Запросы кабинета подтверждаются в Desktop.");

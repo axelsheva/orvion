@@ -1,0 +1,56 @@
+version: 1
+name: shop
+budget:
+  max_orv: "120"
+  period_days: 30
+networks:
+  - private
+check:
+  service: api
+  path: /ready
+services:
+  api:
+    image: registry.example/nest-api@sha256:c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7
+    tier: standard
+    replicas: 3
+    cpu_millis: 500
+    memory_mib: 512
+    mode: public
+    networks:
+      - private
+    regions:
+      - north
+      - west
+      - east
+    endpoint:
+      name: shop.orvion
+      port: 3000
+      browser: true
+    start_extra: 0
+    health:
+      path: /health
+      interval_seconds: 10
+    secrets:
+      - db_url
+  db:
+    image: registry.example/postgres@sha256:b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5b5
+    tier: economy
+    replicas: 1
+    cpu_millis: 1000
+    memory_mib: 2048
+    mode: public
+    networks:
+      - private
+    regions:
+      - north
+      - west
+      - east
+    volume:
+      name: data
+      size_gib: 20
+      mount: /var/lib/postgresql/data
+    health:
+      path: /health
+      interval_seconds: 10
+    secrets:
+      - db_password

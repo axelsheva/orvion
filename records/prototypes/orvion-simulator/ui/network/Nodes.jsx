@@ -120,7 +120,7 @@ export function Nodes({ open }) {
           ['Истекло аренд', stats.expired, 'Поздние ответы · ' + stats.late, WarningCircleIcon, 'orange'],
           [
             'Начислено',
-            cash(s.summary.balance.paid, false),
+            cash(nodes.reduce((sum, n) => sum + n.earned, 0), false),
             'ORV · ' + frameCount(stats.paid),
             CoinsIcon,
             'purple',
