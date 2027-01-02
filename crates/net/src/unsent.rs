@@ -10,8 +10,9 @@ use std::os::fd::AsRawFd;
 )))]
 compile_error!("сокет описан только для 64-битных Linux и macOS");
 
-/// Пока неотправленного столько или больше, ядро не называет сокет готовым к записи. Одна запись TLS.
-const LIMIT: i32 = 16_384;
+/// Пока неотправленного столько или больше, ядро не называет сокет готовым к записи. Один байт: следующую
+/// запись TLS отдают, когда ядро отправило прежние.
+const LIMIT: i32 = 1;
 
 const TCP: i32 = 6; // IPPROTO_TCP
 // Номер — из netinet/tcp.h системы, тип — из poll.h.
@@ -36,6 +37,10 @@ struct Poll {
 unsafe extern "C" {
     fn setsockopt(socket: i32, level: i32, name: i32, value: *const i32, size: u32) -> i32;
     fn poll(sockets: *mut Poll, count: Count, milliseconds: i32) -> i32;
+    #[cfg(all(test, target_os = "linux"))]
+    fn ioctl(socket: i32, request: std::ffi::c_ulong, ...) -> i32;
+    #[cfg(all(test, target_os = "macos"))]
+    fn getsockopt(socket: i32, level: i32, name: i32, value: *mut i32, size: *mut u32) -> i32;
 }
 
 /// Остальное ждёт в очередях классов, где голос его обгонит.
@@ -47,6 +52,34 @@ pub fn limit(socket: &TcpStream) -> io::Result<()> {
     } else {
         Err(io::Error::last_os_error())
     }
+}
+
+/// Буфер отправки меньше куска: запись в сокет ждёт пира, хотя ядро назвало его готовым.
+#[cfg(test)]
+pub fn shrink(socket: &TcpStream) {
+    // SOL_SOCKET и SO_SNDBUF из sys/socket.h.
+    let (level, name) = if cfg!(target_os = "linux") {
+        (1, 7)
+    } else {
+        (0xffff, 0x1001)
+    };
+    // SAFETY: ядро читает одно число `i32` по указателю на константу.
+    let code = unsafe { setsockopt(socket.as_raw_fd(), level, name, &4_096, 4) };
+    assert_eq!(code, 0);
+}
+
+/// Сколько байт стоит в буфере отправки.
+#[cfg(test)]
+pub fn held(socket: &TcpStream) -> i32 {
+    let (socket, mut count) = (socket.as_raw_fd(), 0);
+    #[cfg(target_os = "linux")]
+    // SAFETY: TIOCOUTQ из asm-generic/ioctls.h кладёт одно число `i32` по указателю.
+    let code = unsafe { ioctl(socket, 0x5411, &mut count) };
+    #[cfg(target_os = "macos")]
+    // SAFETY: SO_NWRITE из sys/socket.h кладёт одно число `i32`, место под него названо.
+    let code = unsafe { getsockopt(socket, 0xffff, 0x1024, &mut count, &mut 4) };
+    assert_eq!(code, 0);
+    count
 }
 
 /// Ждать, пока неотправленного станет мало или соединение кончится. Сама запись в macOS предела не соблюдает.

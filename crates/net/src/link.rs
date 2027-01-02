@@ -21,7 +21,10 @@ pub fn closed(error: io::Error) -> Closed {
         | ErrorKind::ConnectionReset
         | ErrorKind::ConnectionAborted
         | ErrorKind::BrokenPipe
-        | ErrorKind::NotConnected => Closed::Cut,
+        | ErrorKind::NotConnected
+        | ErrorKind::HostUnreachable
+        | ErrorKind::NetworkUnreachable
+        | ErrorKind::NetworkDown => Closed::Cut,
         other => Closed::Io(other),
     }
 }

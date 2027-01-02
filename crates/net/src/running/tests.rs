@@ -3,7 +3,7 @@
 use super::*;
 use crate::exchange::tests::{any, bulk, n, sample, vote, with};
 use crate::hostile::Peer;
-use crate::tests::{FRIEND, OWN, against, greet, introduction, local, meet, node, shaken};
+use crate::tests::{FRIEND, OWN, against, greet, introduction, meet, node, shaken};
 use format::net::{Class, Envelope, Message, Method};
 use format::{Num, write as write_value};
 use std::sync::mpsc::channel;
@@ -53,6 +53,14 @@ fn bytes(message: &Message, number: u64) -> Vec<u8> {
 
 fn say(peer: &mut Session, message: &Message, number: u64) {
     peer.send(message.class(), &bytes(message, number)).unwrap();
+}
+
+/// Записи TLS с сообщением. В сокет их пишет тест.
+fn records(peer: &mut Session, class: Class, message: &[u8]) -> Vec<u8> {
+    for piece in format::net::pieces(class, message).unwrap() {
+        peer.link.tls.writer().write_all(&piece).unwrap();
+    }
+    pending(&mut peer.link.tls).unwrap()
 }
 
 fn put(running: &Running, message: &Message) -> bool {
@@ -110,8 +118,11 @@ fn messages_go_both_ways() {
 #[test]
 fn a_peer_that_does_not_read_stops_nothing() {
     within(2 * LONG, || {
-        for is_client in [true, false] {
+        for (is_client, is_small) in [(true, false), (false, false), (true, true)] {
             let (own, mut peer) = pair(is_client);
+            if is_small {
+                unsent::shrink(&own.shared.socket);
+            }
             stuff(&own);
             say(&mut peer, &vote("KA", 7), 1);
             assert_eq!(code(own.receive(LONG)), 11);
@@ -293,15 +304,16 @@ fn the_first_reason_stays() {
 fn whole_messages_survive_a_goodbye_only() {
     within(3 * LONG, || {
         let (own, mut peer) = pair(true);
-        for number in 1..=3 {
+        for number in 1..=2 {
             say(&mut peer, &any(K1), number);
         }
-        // Четвёртое начато и не кончено.
+        // Третье приходит в одном чтении с прощанием. Четвёртое начато и не кончено.
+        let mut last = records(&mut peer, K1, &bytes(&any(K1), 3));
         let long = bytes(&bulk(40_000), 4);
         let first = format::net::pieces(K5, &long).unwrap().next().unwrap();
         peer.link.tls.writer().write_all(&first).unwrap();
         peer.link.tls.send_close_notify();
-        let last = pending(&mut peer.link.tls).unwrap();
+        last.extend(pending(&mut peer.link.tls).unwrap());
         peer.link.socket.write_all(&last).unwrap();
         wait_closed(&own);
         for _ in 0..3 {
@@ -313,12 +325,7 @@ fn whole_messages_survive_a_goodbye_only() {
         for number in 1..=3 {
             say(&mut peer, &any(K1), number);
         }
-        let text = format::net::pieces(K1, &bytes(&any(K1), 4))
-            .unwrap()
-            .next()
-            .unwrap();
-        peer.link.tls.writer().write_all(&text).unwrap();
-        let mut record = pending(&mut peer.link.tls).unwrap();
+        let mut record = records(&mut peer, K1, &bytes(&any(K1), 4));
         *record.last_mut().unwrap() ^= 1;
         peer.link.socket.write_all(&record).unwrap();
         wait_closed(&own);
@@ -327,7 +334,7 @@ fn whole_messages_survive_a_goodbye_only() {
     });
 }
 
-/// Сообщение пришло в одном чтении с концом открытия. Новых байтов пир не шлёт.
+/// Сообщение и прощание пришли в одном чтении с концом открытия. Новых байтов пир не шлёт.
 #[test]
 fn a_message_next_to_the_opening_is_not_lost() {
     within(LONG, || {
@@ -338,12 +345,14 @@ fn a_message_next_to_the_opening_is_not_lost() {
                 let message = format::net::pieces(K1, &message).unwrap().flatten();
                 let all: Vec<u8> = introduction().into_iter().chain(message).collect();
                 link.tls.writer().write_all(&all).unwrap();
+                link.tls.send_close_notify();
                 let record = pending(&mut link.tls).unwrap();
                 link.socket.write_all(&record).unwrap();
                 link
             });
             let own = own.unwrap().start().unwrap();
             assert_eq!(code(own.receive(LONG)), 11, "{is_client}");
+            assert_eq!(own.receive(LONG), Err(Closed::Cut), "{is_client}");
             drop(peer);
         }
     });
@@ -375,43 +384,20 @@ fn small_messages_are_not_held_back() {
     });
 }
 
-/// Сколько байт возьмёт ядро у сокета без предела, пока пир не читает.
-fn kernel_takes() -> usize {
-    let (listener, address) = local();
-    let mut own = TcpStream::connect(address).unwrap();
-    let _peer = listener.accept().unwrap();
-    own.set_nonblocking(true).unwrap();
-    let (mut count, mut refused) = (0, 0);
-    // Ядро растит буферы не сразу.
-    while refused < 20 {
-        match own.write(&[7; 16_384]) {
-            Ok(more) => count += more,
-            Err(_) => {
-                refused += 1;
-                sleep(SHORT / 5);
-            }
-        }
-    }
-    count
-}
-
-/// Пир не читает, К5 стоит и в очереди, и у ядра. Ядро держит мало, остальное голос обгоняет.
+/// Пир не читает, К5 стоит и в очереди, и у ядра. Ядро держит не больше одной записи TLS, остальное голос
+/// обгоняет.
 #[test]
 fn a_vote_passes_what_the_kernel_did_not_take() {
     within(2 * LONG, || {
-        let unlimited = kernel_takes();
         for is_client in [true, false] {
             let (own, mut peer) = pair(is_client);
             stuff(&own);
+            let held = unsent::held(&own.shared.socket);
+            assert!((1..16_500).contains(&held), "{held}");
             assert!(put(&own, &any(K1)));
-            let mut before = 0;
-            loop {
-                match peer.receive().unwrap() {
-                    (K1, _) => break,
-                    (_, bytes) => before += bytes.len(),
-                }
-            }
-            assert!(before + 65_536 < unlimited, "{before}, {unlimited}");
+            while peer.receive().unwrap().0 != K1 {}
+            // Голос не был последним.
+            assert_eq!(peer.receive().unwrap().0, K5);
         }
     });
 }
@@ -437,4 +423,143 @@ fn a_certificate_goes_before_its_height_is_final() {
             final_height(&mut exchange);
         }
     }
+}
+
+/// Пир прислал двадцать голосов и конец и ушёл, пока узел шлёт. Ошибка записи не подменяет причину и не
+/// теряет голоса.
+#[test]
+fn what_came_before_the_break_is_read_while_the_node_sends() {
+    within(6 * LONG, || {
+        for round in 0..60 {
+            let is_violation = round % 2 == 0;
+            let (own, mut peer) = pair(true);
+            let mut all = Vec::new();
+            for number in 1..=20 {
+                all.extend(records(&mut peer, K1, &bytes(&any(K1), number)));
+            }
+            if is_violation {
+                all.extend(records(&mut peer, K3, &any(K3).write()));
+            } else {
+                peer.link.tls.send_close_notify();
+                all.extend(pending(&mut peer.link.tls).unwrap());
+            }
+            scope(|threads| {
+                let sending = threads.spawn(|| {
+                    while own.shared.lock().closed.is_none() {
+                        put(&own, &any(K1));
+                    }
+                });
+                sleep(SHORT / 10);
+                peer.link.socket.write_all(&all).unwrap();
+                drop(peer);
+                sending.join().unwrap();
+            });
+            if is_violation {
+                assert_eq!(own.receive(LONG), Err(Closed::OtherNetwork), "{round}");
+            } else {
+                for _ in 0..20 {
+                    assert_eq!(code(own.receive(LONG)), 11, "{round}");
+                }
+                assert_eq!(own.receive(LONG), Err(Closed::Cut), "{round}");
+            }
+        }
+    });
+}
+
+/// Ждут двое: два сообщения из одного чтения будят обоих, закрытие тоже.
+#[test]
+fn everyone_who_waits_wakes() {
+    within(LONG / 2, || {
+        let (own, mut peer) = pair(true);
+        for is_closing in [false, true] {
+            scope(|threads| {
+                let waiting = [(); 2].map(|()| threads.spawn(|| own.receive(LONG)));
+                sleep(SHORT);
+                if is_closing {
+                    own.close();
+                } else {
+                    let mut both = records(&mut peer, K1, &bytes(&any(K1), 1));
+                    both.extend(records(&mut peer, K1, &bytes(&any(K1), 2)));
+                    peer.link.socket.write_all(&both).unwrap();
+                }
+                for one in waiting {
+                    let got = one.join().unwrap();
+                    if is_closing {
+                        assert_eq!(got, Err(Closed::Here));
+                    } else {
+                        assert_eq!(code(got), 11);
+                    }
+                }
+            });
+        }
+    });
+}
+
+/// Сокет закрывают после причины: иначе поток назвал бы обрыв. Конец значения ждёт оба потока.
+#[test]
+fn closing_goes_in_order() {
+    within(LONG, || {
+        let (own, peer) = pair(true);
+        let shared = own.shared.clone();
+        let mut socket = peer.link.socket.try_clone().unwrap();
+        socket.set_read_timeout(Some(SHORT)).unwrap();
+        scope(|threads| {
+            let held = shared.lock();
+            threads.spawn(|| own.close());
+            let seen = socket.read(&mut [0]);
+            assert!(seen.is_err(), "{seen:?}");
+            drop(held);
+        });
+        assert_eq!(own.receive(LONG), Err(Closed::Here));
+        drop(own);
+        assert_eq!(Arc::strong_count(&shared), 1);
+    });
+}
+
+/// Поток упал под блокировкой: закрыть сеанс всё равно можно, и пир видит обрыв.
+#[test]
+fn a_fallen_thread_does_not_keep_the_socket() {
+    within(LONG, || {
+        let (own, mut peer) = pair(true);
+        let shared = own.shared.clone();
+        let fallen = spawn(move || {
+            let _held = shared.lock();
+            panic!("намеренно");
+        });
+        assert!(fallen.join().is_err());
+        own.close();
+        assert_eq!(peer.receive(), Err(Closed::Cut));
+    });
+}
+
+/// Срок, который не помещается в часы, — ожидание без конца.
+#[test]
+fn a_wait_can_have_no_end() {
+    within(LONG, || {
+        let (own, mut peer) = pair(true);
+        say(&mut peer, &any(K1), 1);
+        assert_eq!(code(own.receive(Duration::MAX)), 11);
+    });
+}
+
+/// Порченая запись при открытии: пир узнаёт из предупреждения TLS, почему ему отказали.
+#[test]
+fn a_refused_opening_tells_the_peer() {
+    within(LONG, || {
+        let (own, peer) = meet(&node(OWN), true, &mut None, |socket| {
+            let mut link = shaken(socket, true);
+            link.tls.writer().write_all(&introduction()).unwrap();
+            let mut record = pending(&mut link.tls).unwrap();
+            *record.last_mut().unwrap() ^= 1;
+            link.socket.write_all(&record).unwrap();
+            loop {
+                if let Err(why) = link.fill(None) {
+                    break why;
+                }
+            }
+        });
+        assert!(matches!(own, Err(Closed::Tls(_))));
+        let alert = rustls::Error::AlertReceived(rustls::AlertDescription::BadRecordMac);
+        assert_eq!(peer, Closed::Tls(alert));
+    });
 }

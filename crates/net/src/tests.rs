@@ -38,7 +38,7 @@ fn soon() -> Instant {
     Instant::now() + OPENING
 }
 
-pub(crate) fn local() -> (TcpListener, SocketAddr) {
+fn local() -> (TcpListener, SocketAddr) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = listener.local_addr().unwrap();
     (listener, address)
@@ -195,7 +195,9 @@ fn a_revoked_key_is_refused_in_the_handshake() {
 /// Одна ошибка системы значит разное: при соединении, настройке сокета и обмене.
 #[test]
 fn socket_errors_keep_their_meaning() {
-    use ErrorKind::{ConnectionReset, InvalidInput, TimedOut};
+    use ErrorKind::{
+        ConnectionReset, HostUnreachable, InvalidInput, NetworkDown, NetworkUnreachable, TimedOut,
+    };
     use link::{closed, unconnected, unset};
     let cases = [
         (
@@ -208,6 +210,9 @@ fn socket_errors_keep_their_meaning() {
         ),
         (TimedOut, [Closed::Late, Closed::Cut, Closed::Cut]),
         (ConnectionReset, [Closed::Cut, Closed::Cut, Closed::Cut]),
+        (HostUnreachable, [Closed::Cut, Closed::Cut, Closed::Cut]),
+        (NetworkUnreachable, [Closed::Cut, Closed::Cut, Closed::Cut]),
+        (NetworkDown, [Closed::Cut, Closed::Cut, Closed::Cut]),
     ];
     for (kind, want) in cases {
         let found = [unconnected, unset, closed].map(|name| name(kind.into()));

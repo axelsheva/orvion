@@ -18,6 +18,9 @@ use types::Label;
 #[cfg(test)]
 mod tests;
 
+/// Сколько читающий поток разбирает то, что пришло до обрыва.
+const REST: Duration = Duration::from_secs(1);
+
 struct State {
     tls: Connection,
     exchange: Exchange,
@@ -118,7 +121,8 @@ impl Running {
     /// После обрыва и прощания пира сначала отдают всё, что стоит в очереди. После любой другой причины
     /// закрытия очередь пропадает.
     pub fn receive(&self, wait: Duration) -> Result<Option<Received>, Closed> {
-        let end = Instant::now() + wait;
+        // Без конца ждут, когда срок не помещается в часы.
+        let end = Instant::now().checked_add(wait);
         let mut state = self.shared.lock();
         loop {
             if let Some(why) = &state.closed
@@ -132,7 +136,7 @@ impl Running {
             if let Some(why) = &state.closed {
                 return Err(why.clone());
             }
-            let left = end.saturating_duration_since(Instant::now());
+            let left = end.map_or(wait, |end| end.saturating_duration_since(Instant::now()));
             if left.is_zero() {
                 return Ok(None);
             }
@@ -190,17 +194,17 @@ fn read(
         if state.closed.is_some() {
             return Ok(());
         }
-        let State { tls, exchange, .. } = &mut *state;
-        is_ended |= absorb(tls, &bytes[..count], &mut plain)?;
         // Первый раз здесь разбирают то, что пришло вместе с концом открытия.
-        let mut stream = &plain[..];
-        while let Some((class, message)) = joiner.next(&mut stream).map_err(Closed::Form)? {
-            exchange.accept(&joiner, class, &message)?;
+        match take(&mut state, &bytes[..count], &mut plain, &mut joiner) {
+            Ok(is_goodbye) => is_ended |= is_goodbye,
+            Err(why) => {
+                // Под той же блокировкой: иначе пишущий поток назвал бы своей причиной следствие этой.
+                state.closed = Some(why.clone());
+                return Err(why);
+            }
         }
-        let used = plain.len() - stream.len();
-        plain.drain(..used);
         drop(state);
-        // TLS мог приготовить ответ, очередь — «перегрузку». Пишет в сокет другой поток.
+        // Очередь могла приготовить «перегрузку». Пишет в сокет другой поток.
         shared.to_send.notify_one();
         shared.to_take.notify_all();
         if is_ended {
@@ -215,7 +219,38 @@ fn read(
     }
 }
 
+/// Отдать TLS байты пира, целые сообщения поставить в очередь приёма. `true` — пир попрощался.
+fn take(
+    state: &mut State,
+    bytes: &[u8],
+    plain: &mut Vec<u8>,
+    joiner: &mut Joiner,
+) -> Result<bool, Closed> {
+    let is_goodbye = absorb(&mut state.tls, bytes, plain)?;
+    let mut stream = &plain[..];
+    while let Some((class, message)) = joiner.next(&mut stream).map_err(Closed::Form)? {
+        state.exchange.accept(joiner, class, &message)?;
+    }
+    let used = plain.len() - stream.len();
+    plain.drain(..used);
+    Ok(is_goodbye)
+}
+
+/// Обрыв пишущий поток видит раньше, чем читающий разобрал уже пришедшее: там бывают целые сообщения и
+/// нарушение. Причину называет читающий, а если он не успел — обрыв.
 fn write(shared: &Shared) -> Result<(), Closed> {
+    let result = write_all(shared);
+    if result == Err(Closed::Cut) {
+        let state = shared.lock();
+        let waited = shared
+            .to_send
+            .wait_timeout_while(state, REST, |state| state.closed.is_none());
+        drop(waited.expect("поток сеанса упал"));
+    }
+    result
+}
+
+fn write_all(shared: &Shared) -> Result<(), Closed> {
     loop {
         // Класс выбирают, когда ядру есть куда писать: что уже у ядра, голос не обгонит.
         while again(unsent::wait(&shared.socket))?.is_none() {}
