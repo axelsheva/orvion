@@ -32,7 +32,7 @@ use ledger::state::{self, Ledger, Role, Stop};
 use run::{Aborted, Halt, Run};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use store::{Disk, Journal};
+use store::{Disk, Journal, Place as Stored};
 use types::Label;
 
 /// Служебные пары и отдельно пары прав.
@@ -53,6 +53,8 @@ pub enum Fault {
     Form(Refusal),
     /// Номер условия docs/d3/a08-consensus.md#block и что именно не так.
     Rule(u8, &'static str),
+    /// P1 такого ещё не исполняет, хотя блок может быть верен.
+    Later(&'static str),
 }
 
 /// Ответ проверки: docs/d3/a08-consensus.md#block.
@@ -442,11 +444,6 @@ impl State {
             (place.chain_id == self.settings.chain_id, 1, "другая сеть"),
             (place.committee == *self.committee(), 1, "другой комитет"),
             (
-                place.epoch.get() == self.settings.epoch.get(),
-                1,
-                "другая эпоха",
-            ),
-            (
                 place.height.get() == self.height() + 1,
                 1,
                 "высота не следующая",
@@ -461,6 +458,10 @@ impl State {
             if !holds {
                 return Err(Fault::Rule(rule, why));
             }
+        }
+        // Переходов эпох ещё нет: какой эпохи ждать, состояние не знает.
+        if place.epoch.get() != self.settings.epoch.get() {
+            return Err(Fault::Later("другая эпоха"));
         }
         Ok(())
     }
@@ -694,25 +695,54 @@ fn names_other_rules(bytes: &[u8]) -> bool {
 pub struct Node<S> {
     journal: Journal<NodeData, S>,
     state: State,
+    /// Высота перед первым блоком журнала и места блоков подряд.
+    // shortcut: 56 байт памяти на блок. Индекс на диске нужен, когда высот станет больше десятков миллионов.
+    before: u64,
+    blocks: Vec<Stored>,
 }
 
 impl<S: Disk> Node<S> {
     /// Новый журнал. `number` — 32 случайных байта, `state` — начальное состояние.
     pub fn create(disk: S, number: Hash, state: State) -> Result<Self, store::Error> {
         let journal = Journal::create(disk, number)?;
-        Ok(Self { journal, state })
+        Ok(Self {
+            journal,
+            before: state.height(),
+            state,
+            blocks: Vec::new(),
+        })
     }
 
     /// Состояние строят заново из начального и принятых блоков.
     pub fn open(disk: S, number: Option<Hash>, state: State) -> Result<Self, store::Error> {
+        let before = state.height();
         let mut state = Ok(state);
-        let journal = Journal::open(disk, number, |_, data| {
+        let mut blocks = Vec::new();
+        let journal = Journal::open(disk, number, |place, data| {
             if let Ok(before) = &state {
                 state = before.replay(data);
+                blocks.push(place);
             }
         })?;
         let state = state?;
-        Ok(Self { journal, state })
+        Ok(Self {
+            journal,
+            state,
+            before,
+            blocks,
+        })
+    }
+
+    /// Принятый блок этой высоты с сертификатом, с диска. `None` — в журнале его нет.
+    pub fn block(&self, height: u64) -> Result<Option<Valid<Decided>>, store::Error> {
+        let at = height.checked_sub(self.before + 1);
+        let Some(place) = at.and_then(|at| self.blocks.get(at as usize)) else {
+            return Ok(None);
+        };
+        match self.journal.read(place)? {
+            NodeData::Block(decided) => Ok(Some(*decided)),
+            _ => Err(store::Error::Lost("снимков chain не пишет")),
+        }
     }
 
     pub fn state(&self) -> &State {
@@ -732,9 +762,13 @@ impl<S: Disk> Node<S> {
         let decided = Valid::new(Decided { block, certificate })?;
         let group = vec![NodeData::Block(Box::new(decided))];
         let journal = self.journal.commit(group, Vec::new)?;
+        let mut blocks = self.blocks;
+        blocks.extend(journal.last());
         Ok(Self {
             journal,
             state: next,
+            before: self.before,
+            blocks,
         })
     }
 }

@@ -16,7 +16,7 @@ use format::record::{
     OpId, Outcome, Position, Posting, Prepare, Priority, Reason, Record, Refuse, RequestId,
     RequestKey, Side, Version,
 };
-use format::registry::{MapRow, genesis_id};
+use format::registry::{MapRow, ReadyEntry, ReadyRecord, genesis_id};
 use format::root::{BalanceKey, BalanceName, Key, SpentKey};
 use format::{List, Num, Valid, write};
 use std::collections::BTreeMap;
@@ -638,6 +638,26 @@ fn rule(answer: Answer) -> (u8, &'static str) {
     }
 }
 
+/// Вход «готовность»: P1 его не исполняет.
+fn ready() -> Entry {
+    let signed = Signed {
+        index: n(0),
+        signature: Box::new([0; 3_309]),
+    };
+    Entry::Ready(Box::new(ReadyEntry {
+        ready: ReadyRecord {
+            committee: label("KA"),
+            epoch: n(1),
+            number: n(1),
+            height: n(1),
+            block: [0; 32],
+            snapshot: [0; 32],
+        },
+        algorithm: Algorithm,
+        signatures: Valid::new(List::new(vec![signed]).unwrap()).unwrap(),
+    }))
+}
+
 /// Поменять список на месте.
 fn edit<T: Clone, const L: u32, const H: u32>(
     list: &mut List<T, L, H>,
@@ -653,7 +673,7 @@ fn edit<T: Clone, const L: u32, const H: u32>(
 fn every_broken_rule_is_named() {
     type Spoil = fn(&mut Block);
     let [(ka, one), (kb, two)] = two_blocks();
-    let header: [(&str, u8, Spoil); 10] = [
+    let header: [(&str, u8, Spoil); 9] = [
         ("другой genesis", 1, |b| {
             b.header.place.genesis_id[0] ^= 1
         }),
@@ -662,9 +682,6 @@ fn every_broken_rule_is_named() {
         }),
         ("другой комитет", 1, |b| {
             b.header.place.committee = label("KC")
-        }),
-        ("другая эпоха", 1, |b| {
-            b.header.place.epoch = n(1)
         }),
         ("высота не следующая", 1, |b| {
             b.header.place.height = n(2)
@@ -778,6 +795,20 @@ fn every_broken_rule_is_named() {
         }
         for (why, spoil) in body {
             assert_eq!(rule(check(state, &spoiled(block, spoil))), (2, why));
+        }
+        // Эпоху и вход, которых P1 не исполняет, неверными не называют.
+        let later: [(&str, Spoil); 2] = [
+            ("другая эпоха", |b| b.header.place.epoch = n(1)),
+            (
+                "вход, которого P1 не исполняет",
+                |b| edit(&mut b.body.entries, |all| all.push(ready())),
+            ),
+        ];
+        for (why, spoil) in later {
+            match check(state, &spoiled(block, spoil)) {
+                Answer::Invalid(Fault::Later(found)) => assert_eq!(found, why),
+                other => panic!("{other:?}"),
+            }
         }
         let mut other = block.clone();
         other.header.body[0] ^= 1;
@@ -1741,10 +1772,23 @@ fn a_block_is_accepted_whole_or_not_at_all() {
                     all.calls >= all.fails.take().unwrap()
                 };
                 let is_accepted = done.is_ok();
+                if let (false, Ok(node)) = (was_called, &done) {
+                    let found = node.block(2).unwrap().unwrap();
+                    assert_eq!(&found.block, second.block());
+                }
                 drop(done);
                 let node = Node::open(disk, Some(JOURNAL), state.clone()).unwrap();
                 let height = node.state().height() as usize;
                 let expected = &states[height - 1];
+                // Блоки читают с диска по высоте, и после записи, и после запуска.
+                for (h, one) in (1..).zip([&first, &second]) {
+                    let found = node.block(h).unwrap().map(|found| found.block.clone());
+                    assert_eq!(
+                        found.as_ref(),
+                        (h as usize <= height).then_some(one.block())
+                    );
+                }
+                assert!(node.block(0).unwrap().is_none());
                 assert_eq!(node.state().root(), expected.root());
                 assert_eq!(node.state().parent(), expected.parent());
                 assert_eq!(node.state().journal(), expected.journal());
