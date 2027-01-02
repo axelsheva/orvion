@@ -391,5 +391,32 @@ export function Auction({ open }) {
   const archived = run !== s.run
   const [data, , message] = useResource(archived ? 'report/' + run : null)
   if (archived && !data) return message || <Empty>Открываем запуск…</Empty>
-  return <AuctionTable run={run} open={open} net={archived ? data.net : s.net} archived={archived} />
+  const net = archived ? data.net : s.net
+  if (net.admission) {
+    const job = net.orders[0]
+    return (
+      <>
+        <Header title="Аукционы" subtitle={'Запуск №' + run + ' · Admission Lab'} />
+        <Card title="Выдача по правилу допуска">
+          <p className="mx-note">
+            Заказ B201 использует очередь допуска.{' '}
+            {archived
+              ? 'Сравните сохранённые запуски в разделе «Результаты».'
+              : 'В очереди можно выбрать раунд, посмотреть заявки и разобрать повторную выдачу кадра.'}
+          </p>
+          <div className="sr-actions">
+            <a className="btn primary" href={archived ? '#/results' : '#/admission'}>
+              {archived ? 'К результатам' : 'К очереди допуска'}
+            </a>
+            {job && !archived && (
+              <button className="btn" onClick={() => open('order', 1, Math.min(100, routeId(3, 1)))}>
+                Открыть B201
+              </button>
+            )}
+          </div>
+        </Card>
+      </>
+    )
+  }
+  return <AuctionTable run={run} open={open} net={net} archived={archived} />
 }

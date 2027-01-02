@@ -1,9 +1,9 @@
 [package]
 name = "orvion-simulator"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2024"
 publish = false
-description = "Local Fair Access & Trust simulator and shared Orvion prototypes"
+description = "Local Admission Lab simulator and shared Orvion prototypes"
 
 [workspace]
 

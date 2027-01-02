@@ -1,3 +1,4 @@
+import { devices } from './admission/model.js'
 import { auctionLink, reviewOf, levelOf } from './trading.js'
 import { frameCount } from '../scenario.js'
 import { useState } from 'react'
@@ -19,6 +20,10 @@ import { Rows } from '../Details.jsx'
 import { Field, Find, Glyph, Jump, KPI, Listing, Switch, roleColors, roleIcons } from './parts.jsx'
 import { cash, clock, jobId, number, profiles, types, unit } from './model.js'
 
+function profileLabel(s, n) {
+  const lab = s.net.admission
+  return n.id === lab?.gpu ? devices[lab.spec.device] : profiles[n.profile]
+}
 function status(n) {
   if (n.history.restricted) return 'Ограничена'
   if (!n.online) return 'Нет связи'
@@ -78,14 +83,22 @@ export function Nodes({ open }) {
         title={role === 'operator' ? 'Мои ноды' : 'Ноды'}
         subtitle="Четыре роли · Задания Blender получают вычислительные ноды"
       >
-        <button className="btn" onClick={() => open('generate')}>
-          <StackPlusIcon size={18} />
-          Сгенерировать
-        </button>
-        <button className="btn primary" onClick={() => open('newNode')}>
-          <PlusIcon size={17} />
-          Добавить ноду
-        </button>
+        {s.net.admission ? (
+          <a className="btn primary" href="#/admission">
+            К условиям допуска
+          </a>
+        ) : (
+          <>
+            <button className="btn" onClick={() => open('generate')}>
+              <StackPlusIcon size={18} />
+              Сгенерировать
+            </button>
+            <button className="btn primary" onClick={() => open('newNode')}>
+              <PlusIcon size={17} />
+              Добавить ноду
+            </button>
+          </>
+        )}
       </Header>
       <KPI
         items={[
@@ -157,7 +170,7 @@ export function Nodes({ open }) {
                   <Name n={n} />
                   <span>
                     {info(n)}
-                    <small>{profiles[n.profile]}</small>
+                    <small>{profileLabel(s, n)}</small>
                   </span>
                   <Status n={n} />
                   <span>{n.active ? jobId(n.active.job) + ' / ' + n.active.frame : '—'}</span>
@@ -313,7 +326,7 @@ export function NodeOverlay({ type, id, open, close }) {
   const n = s.net.nodes[id - 1]
   if (type !== 'node') return <NodeForm node={n} generate={type === 'generate'} close={close} />
   const a = n.active
-  const canManage = role === 'operator' || role === 'simulator'
+  const canManage = !s.net.admission && (role === 'operator' || role === 'simulator')
   const profileDown = n.enabled && !n.online && !n.interrupted
   const change = () => send({ type: 'edit', edit: { type: 'toggle', node: n.id, enabled: !n.online } })
   return (
@@ -346,7 +359,7 @@ export function NodeOverlay({ type, id, open, close }) {
       </div>
       <Rows
         items={[
-          ['Профиль', profiles[n.profile]],
+          ['Профиль', profileLabel(s, n)],
           ['Оборудование', info(n)],
           ['CPU и память', n.cores + ' CPU · ' + n.ram + ' ГБ'],
           ['Диск и сеть', number(n.disk) + ' ГБ · ' + number(n.mbps) + ' Мбит/с'],
@@ -402,10 +415,16 @@ export function NodeOverlay({ type, id, open, close }) {
           <a className="nl-jump" onClick={close} href={'#/reputation/' + n.id}>
             Репутация ноды <ArrowRightIcon />
           </a>
-          {a && (
-            <a className="nl-jump" onClick={close} href={auctionLink(a.job, a.frame, a.attempt)}>
-              Аукцион кадра <ArrowRightIcon />
+          {s.net.admission ? (
+            <a className="nl-jump" onClick={close} href="#/admission">
+              Разбор выдачи <ArrowRightIcon />
             </a>
+          ) : (
+            a && (
+              <a className="nl-jump" onClick={close} href={auctionLink(a.job, a.frame, a.attempt)}>
+                Аукцион кадра <ArrowRightIcon />
+              </a>
+            )
           )}
         </div>
       )}

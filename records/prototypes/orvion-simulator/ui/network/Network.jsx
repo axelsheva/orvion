@@ -223,8 +223,8 @@ export function Network({ open }) {
         title="Обзор сети"
         subtitle={
           <>
-            {nameOf(plan.scenario)} <span className="nl-sep">·</span> Seed {plan.seed}{' '}
-            <span className="nl-sep">·</span>{' '}
+            {s.net.admission ? 'Admission Lab' : nameOf(plan.scenario)} <span className="nl-sep">·</span> Seed{' '}
+            {plan.seed} <span className="nl-sep">·</span>{' '}
             {s.playing
               ? 'Идёт расчёт'
               : !orders.length
@@ -235,10 +235,16 @@ export function Network({ open }) {
           </>
         }
       >
-        <button className="btn" onClick={() => open('createOrder')}>
-          <PlusIcon size={16} />
-          Создать заказ
-        </button>
+        {s.net.admission ? (
+          <a className="btn" href="#/admission">
+            К очереди допуска
+          </a>
+        ) : (
+          <button className="btn" onClick={() => open('createOrder')}>
+            <PlusIcon size={16} />
+            Создать заказ
+          </button>
+        )}
         <a className="btn primary" href="#/scenarios">
           <FlaskIcon size={18} />
           Новый запуск

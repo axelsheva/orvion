@@ -249,7 +249,8 @@ export function Workspace({ pages, page, children, toolbar }) {
     const current = nav?.querySelector('a[aria-current="page"]')
     if (current && nav.clientHeight) {
       const offset = current.getBoundingClientRect().top - nav.getBoundingClientRect().top
-      if (offset < 0 || offset + current.offsetHeight > nav.clientHeight)
+      const brandHeight = nav.querySelector('.sr-brand')?.offsetHeight || 0
+      if (offset < brandHeight || offset + current.offsetHeight > nav.clientHeight)
         nav.scrollTop += offset - nav.clientHeight / 2
     }
     document.title = title + ' · Orvion ' + apps[role]
@@ -266,6 +267,7 @@ export function Workspace({ pages, page, children, toolbar }) {
         {Object.entries(pages).map(([key, [name, Icon, count]]) => (
           <Fragment key={key}>
             {key === 'market' && role === 'simulator' && <h2 className="mx-nav-head">Рынок и экономика</h2>}
+            {key === 'admission' && <h2 className="mx-nav-head">Допуск к заказам</h2>}
             {key === 'first' && role === 'simulator' && <h2 className="mx-nav-head">Доступ и доверие</h2>}
             <a
               href={'#/' + key}
@@ -287,7 +289,7 @@ export function Workspace({ pages, page, children, toolbar }) {
             .map((a) => {
               const Icon = icons[a]
               return (
-                <a key={a} href={address(a)}>
+                <a key={a} href={address(a, !legacy && s.net?.admission ? 'admission' : '')}>
                   <Icon size={20} />
                   Orvion {apps[a]}
                   <CaretRightIcon className="sr-end" size={13} />
@@ -334,7 +336,7 @@ export function Workspace({ pages, page, children, toolbar }) {
             </b>
             <div>
               Запуск №{s.run}
-              <small>Simulator 0.4 · Мок-данные</small>
+              <small>Simulator 0.5 · Мок-данные</small>
             </div>
           </div>
         ) : (
@@ -392,7 +394,7 @@ export function Workspace({ pages, page, children, toolbar }) {
           {!legacy ? (
             <>
               <p>
-                Simulator 0.4 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
+                Simulator 0.5 связывает три приложения на этом устройстве. Во всех окнах открыт запуск №
                 {s.run}.
               </p>
               <ol className="sr-how">
@@ -406,6 +408,8 @@ export function Workspace({ pages, page, children, toolbar }) {
                 <li>
                   В разделе «Доверие» настройте параметры и сравните пять правил. Сохраните JSON или CSV.
                 </li>
+                <li>В «Очереди допуска» откройте пример или пройдите все шаги в четырёх окнах.</li>
+                <li>В «Сериях опытов» сравните семь правил. Серия не меняет ваш заказ.</li>
               </ol>
               <p>
                 {s.persistent

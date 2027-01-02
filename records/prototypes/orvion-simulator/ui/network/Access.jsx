@@ -643,6 +643,34 @@ export function FirstJob({ open }) {
   const job = branchable.find((o) => o.id === Number(selected)) || branchable.at(-1)
   const parent = s.history.find((h) => h.id === s.summary.parent)
   const arm = role === 'simulator'
+  if (s.net.admission)
+    return (
+      <>
+        <Header title="Первая работа" subtitle={'Запуск №' + s.run + ' · Admission Lab'}>
+          {arm && (
+            <button className="btn" onClick={() => show('start')}>
+              <PlusIcon />
+              Новый опыт
+            </button>
+          )}
+        </Header>
+        <Card title="Первая выплата новичкам">
+          <p className="mx-note">
+            В очереди допуска выберите ноду. Посмотрите, когда она получила первый кадр или почему осталась
+            без выплаты.
+          </p>
+          <div className="sr-actions">
+            <a className="btn primary" href="#/admission">
+              К очереди допуска
+            </a>
+            <a className="btn" href="#/readiness">
+              Готовность GPU
+            </a>
+          </div>
+        </Card>
+        {dialog === 'start' && <Setup close={() => show('')} />}
+      </>
+    )
   return (
     <>
       <Header

@@ -96,14 +96,31 @@ impl Storage {
         })
     }
 
-    pub fn load(&self) -> io::Result<Option<Journal>> {
+    // The series file has its own lock. Commands replace it atomically, while
+    // the sole worker appends complete ordinal batches between commands.
+    pub fn reader(&self) -> io::Result<Option<io::BufReader<File>>> {
         match File::open(&self.path) {
-            Ok(f) => serde_json::from_reader(f)
-                .map(Some)
-                .map_err(io::Error::other),
+            Ok(f) => Ok(Some(io::BufReader::new(f))),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(e),
         }
+    }
+    pub fn append_batch(&self, batch: &impl Serialize) -> io::Result<()> {
+        if !fs::symlink_metadata(&self.path)?.is_file() {
+            return Err(io::Error::other("Ожидался файл серии."));
+        }
+        let mut file = File::options().append(true).open(&self.path)?;
+        let mut line = vec![b'\n'];
+        serde_json::to_writer(&mut line, batch)?;
+        line.push(b'\n');
+        file.write_all(&line)?;
+        file.sync_all()
+    }
+    pub fn load(&self) -> io::Result<Option<Journal>> {
+        self.reader()?
+            .map(serde_json::from_reader)
+            .transpose()
+            .map_err(io::Error::other)
     }
 
     /// A hard link preserves the pre-upgrade bytes even if the next atomic
@@ -127,7 +144,7 @@ impl Storage {
         }
     }
 
-    pub fn save(&self, journal: &Journal) -> io::Result<()> {
+    pub fn save(&self, journal: &impl Serialize) -> io::Result<()> {
         let mut name = self.path.as_os_str().to_owned();
         name.push(format!(".{}.tmp", std::process::id()));
         let file = File::options().create_new(true).write(true).open(&name)?;
