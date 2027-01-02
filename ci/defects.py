@@ -35,7 +35,7 @@ DEFECTS = {
         (Outcome::Commit, Some(Phase::Applied(Outcome::Commit)))
             if operation
                 .and_then(|o| o.binding.as_ref())
-                .is_some_and(|b| b.intent.fields().recipient == *me) =>
+                .is_some_and(|b| b.members.as_slice().get(1) == Some(me)) =>
         {
             let binding = operation.and_then(|o| o.binding.as_ref());
             Posting::Credit(binding.ok_or(Stop::Contradiction)?.intent.fields().amount)

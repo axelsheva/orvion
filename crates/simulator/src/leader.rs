@@ -193,6 +193,7 @@ fn settings() -> Result<Settings, FormError> {
         map: Number::new(5)?,
         rules_v: Version::new(1)?,
         epoch: Number::new(2)?,
+        homes: (),
     })
 }
 
@@ -1080,14 +1081,18 @@ impl Leader {
     fn participant(&self, role: Role) -> &Participant {
         match self.memory(role).ledger.role() {
             state::Role::Participant(participant) => participant,
-            state::Role::Decider(_) => unreachable!("A и B — участники"),
+            state::Role::Decider(_) | state::Role::Committee(..) => {
+                unreachable!("A и B — участники")
+            }
         }
     }
 
     fn decider(&self) -> &Decider {
         match self.d.ledger.role() {
             state::Role::Decider(decider) => decider,
-            state::Role::Participant(_) => unreachable!("D ведёт журнал решений"),
+            state::Role::Participant(_) | state::Role::Committee(..) => {
+                unreachable!("D ведёт журнал решений")
+            }
         }
     }
 

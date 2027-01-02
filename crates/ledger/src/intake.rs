@@ -5,7 +5,7 @@
 pub(crate) mod tests;
 
 use types::{
-    Action, Amount, Answer, FormError, Intent, Label, List, Number, OpId, Request, Version,
+    Action, Amount, Answer, FormError, Ids, Intent, Label, List, Marks, Number, Request, Version,
 };
 
 use crate::message::{FromDecider, Step, ToParticipant};
@@ -14,7 +14,7 @@ use crate::state::{Decider, Ledger, Reply, Role, Stop};
 
 /// Настройка D. За один переход не меняется.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Settings {
+pub struct Settings<I: Ids = Marks> {
     pub chain_id: Label,
     pub intent_v: Version,
     pub protection_v: Version,
@@ -22,17 +22,19 @@ pub struct Settings {
     pub map: Number,
     pub rules_v: Version,
     pub epoch: Number,
+    /// Карта «право → комитет». У P0 она пустая: `()`.
+    pub homes: I::Homes,
 }
 
 /// Ответ на запрос: первая сработавшая строка таблицы приёма, без строки 7 (окна в P0 нет).
 /// `fee` и `fee_base` — комиссия на этот момент, статусу они не нужны.
-pub fn receive(
-    ledger: &Ledger,
-    settings: &Settings,
-    request: &Request,
+pub fn receive<I: Ids>(
+    ledger: &Ledger<I>,
+    settings: &Settings<I>,
+    request: &Request<I>,
     fee: Amount,
     fee_base: Amount,
-) -> Result<Step<FromDecider>, Stop> {
+) -> Result<Step<FromDecider<I>, I>, Stop> {
     let decider = decider(ledger)?;
     let key = request.key();
     // Строка 1.
@@ -126,16 +128,21 @@ pub fn receive(
 }
 
 /// Привязка X, которую записывает D с этой настройкой.
-pub fn binding(
-    settings: &Settings,
+pub fn binding<I: Ids>(
+    settings: &Settings<I>,
     decider: Label,
-    op_id: OpId,
-    intent: Intent,
+    op_id: I::Op,
+    intent: Intent<I>,
     fee: Amount,
     fee_base: Amount,
-) -> Result<Binding, FormError> {
+) -> Result<Binding<I>, FormError> {
     let fields = intent.fields();
-    let members = List::new(vec![fields.source.clone(), fields.recipient.clone()])?;
+    // shortcut: оба права у одного комитета дают `FormError::List`, приём останавливается.
+    // Такой перевод исполняет orvion-x09.28.
+    let members = List::new(vec![
+        I::home(&settings.homes, &fields.source),
+        I::home(&settings.homes, &fields.recipient),
+    ])?;
     Ok(Binding {
         op_id,
         intent,
@@ -150,16 +157,16 @@ pub fn binding(
 }
 
 /// Состояние D из его журнала.
-pub(crate) fn decider(ledger: &Ledger) -> Result<&Decider, Stop> {
+pub(crate) fn decider<I: Ids>(ledger: &Ledger<I>) -> Result<&Decider<I>, Stop> {
     match ledger.role() {
-        Role::Decider(decider) => Ok(decider),
+        Role::Decider(decider) | Role::Committee(_, decider) => Ok(decider),
         Role::Participant(_) => Err(Stop::Role),
     }
 }
 
 /// Строка 1: сеть, а у подачи ещё версии, разные права и сумма.
 /// Права обращения в модели нет: у запроса есть только разрешение на X.
-fn well_formed(settings: &Settings, request: &Request, fee: Amount) -> bool {
+fn well_formed<I: Ids>(settings: &Settings<I>, request: &Request<I>, fee: Amount) -> bool {
     let chain = request.key().chain_id == settings.chain_id;
     let Action::Submit(intent) = request.action() else {
         return chain;
@@ -174,19 +181,19 @@ fn well_formed(settings: &Settings, request: &Request, fee: Amount) -> bool {
         && fields.amount.checked_add(fields.fee_limit).is_ok()
 }
 
-fn silent(message: FromDecider) -> Step<FromDecider> {
+fn silent<I: Ids>(message: FromDecider<I>) -> Step<FromDecider<I>, I> {
     Step {
         record: None,
         send: vec![message],
     }
 }
 
-fn answer(answer: Answer) -> Step<FromDecider> {
+fn answer<I: Ids>(answer: Answer) -> Step<FromDecider<I>, I> {
     silent(FromDecider::Reply(Reply { answer, read: None }))
 }
 
 /// Ответ клиенту на записанное даёт `Ledger::accept`.
-pub(crate) fn write(content: Content) -> Step<FromDecider> {
+pub(crate) fn write<I: Ids>(content: Content<I>) -> Step<FromDecider<I>, I> {
     Step {
         record: Some(content),
         send: Vec::new(),

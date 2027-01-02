@@ -150,7 +150,7 @@ fn after(ledger: Ledger, events: impl IntoIterator<Item = Event>) -> Ledger {
 fn state(ledger: &Ledger) -> &Participant {
     match ledger.role() {
         Role::Participant(p) => p,
-        Role::Decider(_) => panic!("ожидался участник"),
+        Role::Decider(_) | Role::Committee(..) => panic!("ожидался участник"),
     }
 }
 
@@ -230,7 +230,10 @@ fn ac1_refusal_records_the_unchanged_balances() {
             balances: balances(24, 0, 0, 0, 0),
         })
     );
-    assert_eq!(state(&ledger).balances, balances(24, 0, 0, 0, 0));
+    assert_eq!(
+        state(&ledger).balances(ledger.owner()),
+        balances(24, 0, 0, 0, 0)
+    );
 }
 
 #[test]
@@ -240,7 +243,7 @@ fn ac2_expected_credits_count_towards_the_limit() {
     let second = binding("X2", "A", "B", "K2", half, 0, 0);
     let (ledger, done) = run(account("B", m1(0)), prepare(first));
     assert_eq!(done.send, [prepared("X1", "B")]);
-    assert_eq!(state(&ledger).balances.free, m1(0));
+    assert_eq!(state(&ledger).balances(ledger.owner()).free, m1(0));
     assert_eq!(answer_to(ledger, second), Some(Reason::Limit));
 }
 
@@ -508,17 +511,17 @@ fn ac4_postings_move_money_once() {
     ];
     for (start, outcome, want) in table {
         let once = after(start, [prepare(x()), decision("X", outcome)]);
-        assert_eq!(state(&once).balances, want, "{outcome:?}");
+        assert_eq!(state(&once).balances(once.owner()), want, "{outcome:?}");
         let (twice, again) = run(once.clone(), decision("X", outcome));
         assert_eq!(again.record, None);
         assert_eq!(twice, once);
     }
     // ABORT без подготовки: записывают, но не проводят.
     for start in [a, b] {
-        let before = state(&start).balances;
+        let before = state(&start).balances(start.owner());
         let once = after(start, [abort("X")]);
         let twice = after(once.clone(), [abort("X")]);
-        assert_eq!(state(&once).balances, before);
+        assert_eq!(state(&once).balances(once.owner()), before);
         assert_eq!(twice, once);
     }
 }
@@ -539,7 +542,7 @@ fn ac5_replay_key_is_free_after_abort_and_spent_after_commit() {
 fn ac6_commit_burns_half_of_the_base_rounded_down() {
     let paid = binding("X", "A", "B", "K1", m3(1000), 14, 11);
     let ready = after(account("A", m3(5000)), [prepare(paid)]);
-    assert_eq!(state(&ready).balances.reserved, m3(1014));
+    assert_eq!(state(&ready).balances(ready.owner()).reserved, m3(1014));
     let (ledger, done) = run(ready, commit("X"));
     assert_eq!(
         done.record,
@@ -552,7 +555,7 @@ fn ac6_commit_burns_half_of_the_base_rounded_down() {
             },
         })
     );
-    let balances = state(&ledger).balances;
+    let balances = state(&ledger).balances(ledger.owner());
     assert_eq!(balances.free, m3(3986));
     assert_eq!(balances.reserved, m3(0));
     assert_eq!(balances.accrued_fee, m3(9));

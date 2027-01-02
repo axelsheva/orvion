@@ -228,14 +228,16 @@ impl Turn {
             let records = journal.accepted().unwrap().iter().cloned();
             match start.recover(records).unwrap().role() {
                 State::Participant(side) => side.clone(),
-                State::Decider(_) => unreachable!("журнал участника"),
+                State::Decider(_) | State::Committee(..) => unreachable!("журнал участника"),
             }
         })
     }
 
     /// Свободное и связанное у A, свободное у B.
     fn money(&self, input: &Input) -> [u64; 3] {
-        let [a, b] = self.sides(input).map(|side| side.balances);
+        let [a, b] = self.sides(input);
+        let [a, b] =
+            [(a, "A"), (b, "B")].map(|(side, right)| side.balances(&Label::new(right).unwrap()));
         [a.free, a.reserved, b.free].map(|amount| amount.units())
     }
 
