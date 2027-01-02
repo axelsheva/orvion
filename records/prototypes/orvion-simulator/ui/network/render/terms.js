@@ -11,6 +11,9 @@ export const outcomes = {
   expired: 'Срок возражения истёк',
 }
 export const frameNumber = (order, number) => (order?.render?.offer.brief.first ?? 1) + number - 1
+// Commands and the replay journal refer to positions in the job, starting at 1.
+// Customer-facing labels refer to the original frame in the scene.
+export const displayFrame = (net, point) => frameNumber(net.orders[point.job - 1], point.frame)
 export const publicInfo =
   'Участники видят номер заказа, параметры GPU, число кадров, ставки, сроки, попытки, проверки, споры и суммы операций.'
 export const accessInfo =

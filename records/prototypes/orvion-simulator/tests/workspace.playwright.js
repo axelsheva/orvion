@@ -60,6 +60,7 @@ async (page) => {
   }
   const read = async () => page.evaluate(async () => (await (await fetch('/api/network/state')).json()).net)
   const save = async (name, path) => {
+    await button(main, name).waitFor()
     const dl = page.waitForEvent('download')
     await click(main, name)
     const f = await dl
@@ -90,6 +91,35 @@ async (page) => {
   const used = await code()
   await enter(used)
   await link(page, 'Новый заказ').waitFor()
+  // Revoke the old link and pair again from a second pair of tabs.
+  // An open confirmation must never transfer to the new grant.
+  await click(page, 'Связь с Desktop')
+  await click(dialog(page), 'Отключить Desktop')
+  await click(desktop, 'Отозвать доступ')
+  await button(desktop, 'Отозвать').waitFor()
+  const otherWallet = await page.context().newPage()
+  observe(otherWallet)
+  await otherWallet.goto(base + '/desktop#/connection')
+  await click(otherWallet, 'Отозвать доступ')
+  await click(otherWallet, 'Отозвать')
+  await click(otherWallet, 'Получить код')
+  const renewed = await otherWallet.getByLabel('Код связи').innerText()
+  const web2 = await page.context().newPage()
+  observe(web2)
+  await web2.goto(base + '/web')
+  await click(web2, 'Подключить Desktop')
+  await dialog(web2).getByLabel('Одноразовый код').fill(renewed)
+  await click(dialog(web2), 'Подключить')
+  await link(web2, 'Новый заказ').waitFor()
+  await web2.close()
+  await otherWallet.close()
+  await desktop.bringToFront()
+  await button(desktop, 'Отозвать').waitFor({ state: 'hidden' })
+  await button(desktop, 'Отозвать доступ').waitFor()
+  await page.bringToFront()
+  await page.locator('.link-state:not(.disconnected)').waitFor()
+  await button(dialog(page), 'Отозвать доступ').waitFor({ state: 'hidden' })
+  if (await dialog(page).isVisible()) await page.keyboard.press('Escape')
   await gallery(page, 'overview')
   await visit(page, 'Все заказы')
   const search = main.getByRole('searchbox').or(main.getByPlaceholder('Название или номер'))
@@ -111,6 +141,12 @@ async (page) => {
   await capture(page, 'mismatch')
   await click(main, 'Повторить пробы')
   await see(main, 'Пробы совпали')
+  const drawing = (src) =>
+    decodeURIComponent(src)
+      .split('<g fill="#fff" font-family=')[0]
+      .replace(/<title>.*?<\/title>/, '')
+  const trialImage = drawing(await main.getByAltText('Проба 1').getAttribute('src'))
+  check(trialImage.includes('<svg'), 'trial uses the cover instead of the rendered frame')
   await click(main, 'Рассчитать')
   const tiers = main.locator('.rw-tier')
   await tiers.last().waitFor()
@@ -131,12 +167,12 @@ async (page) => {
   await gallery(page, 'studio')
   await tiers.first().click()
   await tiers.nth(1).click()
-  const submit = async () => {
+  const submit = async (waitForWeb = true) => {
     await click(main, 'К условиям')
     check(await button(main, 'Отправить в Desktop').isDisabled(), 'public consent missing')
     await main.getByRole('checkbox').check()
     await click(main, 'Отправить в Desktop')
-    await see(main, 'Заказ ждёт подтверждения')
+    if (waitForWeb) await see(main, 'Заказ ждёт подтверждения')
     await button(desktop, 'Подтвердить резерв').waitFor()
     check(await button(desktop, 'Подтвердить резерв').isDisabled(), 'wallet consent missing')
   }
@@ -155,9 +191,27 @@ async (page) => {
   await see(main, 'Desktop отклонил запрос')
   check((await read()).customers[0].available === start, 'decline caused debit')
   await click(main, 'Вернуться к расчёту')
-  await submit()
-  await page.reload()
-  await see(main, 'Заказ ждёт подтверждения')
+  // Desktop can decide before Web sees either the propose response or a pending status.
+  let finish
+  const delayed = new Promise((resolve) => {
+    finish = resolve
+  })
+  const missProposal = async (route) => {
+    if (route.request().postDataJSON().action.type !== 'propose') return route.continue()
+    await route.fetch()
+    await delayed
+    await route.abort()
+  }
+  await page.route('**/api/network/panel', missProposal)
+  await submit(false)
+  const resumeUrl = page.url()
+  const second = await page.context().newPage()
+  observe(second)
+  await second.goto(base + '/web#/workspace/new')
+  await see(second, 'Заказ ждёт подтверждения')
+  await second.reload()
+  await see(second, 'Заказ ждёт подтверждения')
+  await second.close()
   for (const term of [
     'Работа GPU',
     'Споры',
@@ -183,6 +237,10 @@ async (page) => {
   await desktop.route('**/api/network/panel', lose)
   await confirm('Подтвердить резерв')
   await click(desktop, 'Проверить исход')
+  finish()
+  await click(page, 'Проверить исход')
+  await page.unroute('**/api/network/panel', missProposal)
+  check(!(await button(main, 'Отправить в Desktop').isVisible()), 'accepted order can be sent again')
   await desktop.unroute('**/api/network/panel', lose)
   await see(desktop, 'Desktop подтвердил запрос')
   await desktop.reload()
@@ -226,6 +284,8 @@ async (page) => {
   await click(main, 'Карта')
   await visit(main, 'Проверить кадр')
   await button(dialog(page), 'Возразить').waitFor()
+  const sample = drawing(await dialog(page).getByAltText('Образец кадра 1').getAttribute('src'))
+  check(sample === trialImage, 'first frame does not match trial')
   await capture(page, 'frame')
   await click(dialog(page), 'Возразить')
   await click(dialog(page), 'Отправить возражение в Desktop')
@@ -233,9 +293,18 @@ async (page) => {
   await button(desktop, 'Подтвердить возражение').waitFor()
   check((await read()).orders.at(-1).costs.panels === 0, 'premature charge')
   await confirm('Подтвердить возражение')
+  // The latest receipt now refers to the dispute. The original order still owns its ticket.
+  const resumed = await page.context().newPage()
+  observe(resumed)
+  await resumed.goto(resumeUrl)
+  await button(resumed, 'К повтору кадра 37').waitFor()
+  check(resumed.url().includes('/workspace/job/' + o.id), 'restored a different order')
+  await resumed.close()
   await visit(main, 'К спору')
   await see(main, 'Идёт спор')
   await see(main, job + ' · Кадр 1')
+  check(page.url().includes('dispute='), 'dispute number lost')
+  await link(main, 'Все споры').waitFor()
   await capture(page, 'objection')
   await visit(main, 'К рендеру')
   await click(main, 'К повтору кадра 37')
@@ -307,10 +376,18 @@ async (page) => {
   await page.reload()
   await button(main, 'Докачать 1 кадр').waitFor()
   check(/Получено\s+99\b/.test(await main.innerText()), 'verified receipts lost')
+  await page.locator('aside').getByRole('link', { name: 'Обзор', exact: true }).click()
+  const missing = main.locator('.rw-ready').filter({ hasText: 'Получено 99 из 100' })
+  await missing.click()
+  await main.locator('.rw-viewer img[alt="Кадр 37"]').waitFor()
+  check((await button(main, 'Не получены').getAttribute('aria-pressed')) === 'true', 'wrong file filter')
   await click(main, 'Докачать 1 кадр')
   await see(main, 'Все файлы получены')
+  await click(main, 'К галерее')
   check(/Получено\s+100\b/.test(await main.innerText()), 'missing receipt')
   await save('Скачать ZIP', 'render.zip')
+  await main.getByLabel('Кадр для просмотра').fill('1')
+  await click(main, 'Показать')
   await save('Скачать кадр 1', 'frame.svg')
   check(
     JSON.stringify((await read()).orders.at(-1)) === JSON.stringify(done),

@@ -124,9 +124,16 @@ function Projects({ orders, tab }) {
   )
 }
 function Disputes({ o }) {
-  const { s } = useSession()
+  const { s, r } = useSession()
   const [page, go] = useState(1)
-  const cases = s.data.disputes.filter((c) => !o || c.job === o.id)
+  const cases = s.data.disputes.filter((c) => (!o || c.job === o.id) && (!r.dispute || c.id === r.dispute))
+  const all = <Btn href={route('billing', o?.id, { tab: 'disputes' })}>Все споры</Btn>
+  if (r.dispute && !cases.length)
+    return (
+      <Block>
+        <Empty title="В этом заказе нет такого спора" action={all} />
+      </Block>
+    )
   if (!cases.length)
     return (
       <Block>
@@ -147,6 +154,7 @@ function Disputes({ o }) {
   const at = Math.min(page, Math.max(1, Math.ceil(cases.length / 5)))
   return (
     <div className="rw-stack">
+      {!!r.dispute && <div className="button-row">{all}</div>}
       {cases.slice((at - 1) * 5, at * 5).map((c) => {
         const order = s.data.orders.find((j) => j.id === c.job)
         const pending = c.resolved == null
@@ -171,7 +179,7 @@ function Disputes({ o }) {
                   items={[
                     ['Исполнитель', nodeName(s.data, c.node)],
                     ['Проверяющий', '№' + c.reviewer],
-                    ['Сравнение', c.mismatch ? 'Расхождение' : 'Образцы совпали'],
+                    ['Кадр и образец проверяющего', c.mismatch ? 'Есть расхождение' : 'Совпали'],
                     ['Группа решения', c.panel.join(', ')],
                   ]}
                 />

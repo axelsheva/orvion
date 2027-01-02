@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, readFile, copyFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, copyFile, link, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -127,7 +127,24 @@ try {
   await copyFile(backup, copy)
   assert.deepEqual(await boot(older, copy), old)
   assert.deepEqual(await get('report/' + old.run), original)
-  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length)
+  await stop()
+  // Recreate the state after keep_legacy and before the atomic rename.
+  // The old file and its hard link must also allow a direct upgrade to format 6.
+  const resume = join(temp, 'interrupted.json')
+  const retained = resume + '.v' + format + '.bak'
+  await copyFile(backup, resume)
+  await link(resume, retained)
+  const outstanding = await boot(current, resume)
+  assert.deepEqual(outstanding.summary, old.summary)
+  const accepted = await confirmRender()
+  await stop()
+  assert.deepEqual(await readFile(retained), before)
+  assert.equal(JSON.parse(await readFile(resume)).format, 6)
+  const restored = await boot(current, resume)
+  assert.equal(restored.net.orders.length, old.net.orders.length + 1)
+  assert.equal(restored.net.orders.at(-1).render.ticket, accepted)
+  assert.deepEqual((await get('report/' + old.run)).events.slice(0, original.events.length), original.events)
+  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6')
 } finally {
   await stop()
   await rm(temp, { recursive: true, force: true })

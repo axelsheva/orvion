@@ -48,6 +48,46 @@ fn order(lab: &mut Lab, brief: Brief) -> u32 {
 }
 
 #[test]
+fn branching_a_market_order_never_reuses_the_wallet_consent_after_a_render() {
+    let mut lab = Lab::open(None).unwrap();
+    let render = order(&mut lab, project());
+    let render_balance = lab.net.balance();
+    let offer = lab.net.estimate(project()).unwrap()[1].clone();
+    let edit = Edit::Buy {
+        draft: offer.draft,
+        terms: offer.terms,
+    };
+    lab.submit(lab.command(Role::Web, Action::Edit { edit }, "manual"))
+        .unwrap();
+    let manual = render + 1;
+    enter(&mut lab, Edit::Approve { job: manual }, "confirm").unwrap();
+    let original = lab.run();
+    let both = lab.net.balance();
+    let branch = |job| Action::Reoffer {
+        job,
+        strategy: Strategy::Entry,
+    };
+    let invalid = lab.command(Role::Simulator, branch(render), "bad-branch");
+    assert!(
+        lab.submit(invalid).is_err(),
+        "a confirmed render cannot be repriced"
+    );
+    assert_eq!((lab.run(), lab.net.balance()), (original, both));
+    lab.submit(lab.command(Role::Simulator, branch(manual), "branch"))
+        .unwrap();
+    let last = lab.net.orders.last().unwrap();
+    assert_eq!((last.id, last.state), (manual, Stage::Approval));
+    assert_eq!(last.terms.unwrap().strategy, Strategy::Entry);
+    assert_eq!(last.reserved, 0);
+    assert_eq!(lab.net.balance(), render_balance);
+    assert!(lab.net.orders[render as usize - 1].render.is_some());
+    assert_eq!(
+        lab.record(original).unwrap().restore().unwrap().balance(),
+        both
+    );
+}
+
+#[test]
 fn forecast_tracks_live_prices_and_bounds_inputs_without_reserving() {
     let mut net = Experiment::new(Plan::preset(Scenario::Normal)).unwrap();
     let mut spec = project();

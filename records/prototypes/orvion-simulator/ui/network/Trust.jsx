@@ -1,3 +1,4 @@
+import { displayFrame, frameNumber } from './render/terms.js'
 import { useEffect, useState } from 'react'
 import {
   ArrowRightIcon,
@@ -360,7 +361,7 @@ function CaseCard({ item: c, open, pin }) {
           <b>{c.mismatch ? 'Есть расхождение' : 'Данные совпали'}</b>
           <small>Схема сравнения · мок</small>
           <button className="nl-jump" onClick={() => open('order', c.job, c.frame)}>
-            {jobId(c.job)} · Кадр {c.frame}
+            {jobId(c.job)} · Кадр {displayFrame(s.net, c)}
             <ArrowRightIcon />
           </button>
         </div>
@@ -460,7 +461,7 @@ function CaseCard({ item: c, open, pin }) {
           action={{ type: 'edit', edit }}
         >
           <p>
-            {jobId(c.job)} · Кадр {c.frame} · {nodeName(s.net, c.node)}
+            {jobId(c.job)} · Кадр {displayFrame(s.net, c)} · {nodeName(s.net, c.node)}
           </p>
           <p>{note[decision]}</p>
         </Confirm>
@@ -509,7 +510,7 @@ export function Checks({ open }) {
     kind === 'node'
       ? nodeName(s.net, id)
       : kind === 'job'
-        ? jobId(id) + (frame ? ' · ' + frame : '')
+        ? jobId(id) + (frame ? ' · ' + frameNumber(s.net.orders[id - 1], frame) : '')
         : 'Проверка №' + id
   return (
     <>
@@ -597,7 +598,7 @@ export function Checks({ open }) {
                       />
                       <span>
                         <b>
-                          {jobId(c.job)} · {c.frame}
+                          {jobId(c.job)} · {displayFrame(s.net, c)}
                         </b>
                         <small>Попытка {c.attempt}</small>
                       </span>

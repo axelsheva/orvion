@@ -42,6 +42,8 @@ async function tested(call, scene = brief) {
   const a = await call({ type: 'trial', brief: scene, altered: false })
   const b = await call({ type: 'trial', brief: scene, altered: false })
   assert.equal(a.trial, b.trial)
+  assert.ok(a.preview.includes('ПРОБА'))
+  assert.equal(a.preview, b.preview)
   return call({ type: 'estimate', brief: scene })
 }
 
@@ -51,10 +53,11 @@ test('each link needs both current trial results even when a browser submits the
   const { offers, trial } = await call({ type: 'estimate', brief })
   const submit = { type: 'propose', offer: offers[1], trial: [trial, trial] }
   await call(submit, web, 409)
-  await call({ type: 'trial', brief, altered: false })
+  const first = await call({ type: 'trial', brief, altered: false })
   await call(submit, web, 409)
   const other = await call({ type: 'trial', brief, altered: true })
   assert.notEqual(other.trial, trial)
+  assert.notEqual(first.preview, other.preview)
   await call(submit, web, 409)
   await tested(call, { ...brief, scene: 'dunes' })
   await call(submit, web, 409)
@@ -106,7 +109,11 @@ test('confirmed order, disputed frame, restart and ZIP source use one journal', 
   const path = join(api.dir, 'runs.json')
   const old = await readFile(path)
   const { offers, trial } = await tested(call)
+  const { nextTicket } = await view()
   const d = await call({ type: 'propose', offer: offers[1], trial: [trial, trial] })
+  assert.ok(nextTicket)
+  assert.equal(d.pending.ticket, nextTicket)
+  assert.equal(d.nextTicket, undefined)
   const approve = { type: 'decide', ticket: d.pending.ticket, accept: true }
   await call(approve, desktop)
   await call(approve, desktop, 409, d)
@@ -115,6 +122,8 @@ test('confirmed order, disputed frame, restart and ZIP source use one journal', 
   const scope = { job, frame: 37 }
   const o = result.data.orders.find((o) => o.id === job)
   assert.equal(o.reserved, offers[1].draft.budget)
+  assert.equal(o.render.ticket, nextTicket)
+  assert.notEqual(result.nextTicket, nextTicket)
   assert.deepEqual(await readFile(path + '.v5.bak'), old)
   await call({ type: 'advance', job, stop: 'review' })
   const review = (await view(scope)).data.detail.review

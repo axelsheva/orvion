@@ -40,6 +40,7 @@ export function readRoute(hash) {
     job: id(n, 1e6),
     frame: id(params.get('frame'), 10000),
     tab: params.get('tab') || '',
+    dispute: id(params.get('dispute'), 0xffffffff),
     ticket: params.get('ticket') || '',
     connect: name === 'connect',
   }

@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { endpoint } from '../session.jsx'
 import { saveFile } from '../Details.jsx'
 
@@ -114,7 +115,7 @@ export function eventInfo(net, e) {
   return (
     [
       e.job ? jobId(e.job) : null,
-      e.frame ? 'Кадр ' + e.frame : null,
+      e.frame ? 'Кадр ' + displayFrame(net, e) : null,
       e.node ? nodeName(net, e.node) : null,
       cause,
     ]

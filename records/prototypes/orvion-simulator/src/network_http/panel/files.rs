@@ -18,12 +18,29 @@ pub(super) fn image(o: &Order, f: &Frame) -> String {
     let first = o.render.as_ref().map_or(1, |r| r.offer.brief.first);
     let n = f.number + first - 1;
     let x = 200 + (f.number - 1) * 1500 / o.draft.count.saturating_sub(1).max(1);
+    artwork(scene, n, x, o.draft.resolution, Some((o, f)))
+}
+
+/// The first frame uses the same artwork before and after reservation.
+/// Only the credit line changes once there is an actual lease.
+pub(super) fn trial(brief: &Brief, altered: bool) -> String {
+    let svg = artwork(brief.scene, brief.first, 200, brief.resolution, None);
+    if altered {
+        svg.replace(
+            "</svg>",
+            r##"<rect width="100%" height="100%" fill="#ff4270" opacity=".36"/></svg>"##,
+        )
+    } else {
+        svg
+    }
+}
+
+fn artwork(scene: Scene, n: u32, x: u32, height: u32, origin: Option<(&Order, &Frame)>) -> String {
     let y = 130 + x.abs_diff(960).pow(2) / 4500;
-    let job = 200 + o.id;
-    let node = f.node;
-    let attempt = f.attempt;
-    let width = o.draft.resolution * 16 / 9;
-    let height = o.draft.resolution;
+    let label = origin.map_or_else(|| "ПРОБА".to_owned(), |(o, _)| format!("B{}", 200 + o.id));
+    let node = origin.map_or(0, |(_, f)| f.node);
+    let attempt = origin.map_or(0, |(_, f)| f.attempt);
+    let width = height * 16 / 9;
     let source = match scene {
         Scene::Bridge => {
             let reflection = 1390 - y;
@@ -36,7 +53,7 @@ pub(super) fn image(o: &Order, f: &Frame) -> String {
                 y = y,
                 reflection = reflection
             )
-            .replace("B101", &format!("B{job}"))
+            .replace("B101", &label)
         }
         Scene::Dunes | Scene::Orbit => {
             let scenery = if scene == Scene::Dunes {
@@ -60,9 +77,14 @@ pub(super) fn image(o: &Order, f: &Frame) -> String {
                 )
             };
             format!(
-                r#"<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">{scenery}<text x="50" y="1030" font-family="monospace" font-size="26" fill="white">ORVION / MOCK · B{job} / {n:04} · {node} GPU / {attempt}</text></svg>"#
+                r#"<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">{scenery}<text x="50" y="1030" font-family="monospace" font-size="26" fill="white">ORVION / MOCK · {label} / {n:04} · {node} GPU / {attempt}</text></svg>"#
             )
         }
+    };
+    let source = if origin.is_none() {
+        source.replace("0 GPU / 0", "Blender")
+    } else {
+        source
     };
     source.replacen(
         "width=\"1920\" height=\"1080\"",

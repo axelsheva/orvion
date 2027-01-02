@@ -193,7 +193,7 @@ function Code({ panel, s }) {
 
 export function DesktopPanel({ panel }) {
   const { state: s, uncertain, busy, send, error, offline } = panel
-  const [revoke, show] = useState(false)
+  const [revoke, show] = useState(null)
   const receipt = s?.receipt
   return (
     <>
@@ -240,7 +240,7 @@ export function DesktopPanel({ panel }) {
                       {receipt?.status === 'accepted'
                         ? receipt.frame
                           ? 'Спор передан на рассмотрение.'
-                          : 'Заказ ' + jobId(receipt.job) + ' принят. Резерв открыт.'
+                          : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
                         : 'Новый запрос появится здесь. Средства останутся в кошельке до подтверждения.'}
                     </p>
                   </div>
@@ -277,7 +277,7 @@ export function DesktopPanel({ panel }) {
                     Перезапуск сервера удаляет связь. Все операции учебные.
                   </p>
                   {s.linked && (
-                    <button className="btn" disabled={busy} onClick={() => show(true)}>
+                    <button className="btn" disabled={busy} onClick={() => show(panel.stamp)}>
                       Отозвать доступ
                     </button>
                   )}
@@ -285,20 +285,20 @@ export function DesktopPanel({ panel }) {
               </Card>
             </div>
           </div>
-          {s.linked && revoke && (
+          {s.linked && revoke === panel.stamp && (
             <Dialog
               title="Отозвать доступ Web?"
-              close={() => show(false)}
+              close={() => show(null)}
               footer={
                 <>
-                  <button className="btn" onClick={() => show(false)}>
+                  <button className="btn" onClick={() => show(null)}>
                     Назад
                   </button>
                   <button
                     className="btn primary"
                     disabled={busy}
                     onClick={() => {
-                      show(false)
+                      show(null)
                       send({ type: 'revoke' })
                     }}
                   >

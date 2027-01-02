@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { displayFrame, frameNumber } from '../../orvion-simulator/ui/network/render/terms.js'
 import assert from 'node:assert/strict'
 import {
   readRoute,
@@ -15,11 +16,20 @@ import {
 } from '../src/render/domain.js'
 import { checked, crc32, zip } from '../src/render/archive.js'
 
+test('scene numbers preserve positions for other jobs and use the range for Web renders', () => {
+  const net = { orders: [{}, { render: { offer: { brief: { first: 30 } } } }] }
+  assert.equal(displayFrame(net, { job: 1, frame: 8 }), 8)
+  assert.equal(displayFrame(net, { job: 2, frame: 8 }), 37)
+  assert.equal(frameNumber(net.orders[1], 21), 50)
+})
+
 test('Web routes preserve a specific job, tab and frame', () => {
   const r = readRoute(route('job', 52, { frame: 37, tab: 'checks' }))
   assert.deepEqual([r.page, r.job, r.frame, r.tab], ['job', 52, 37, 'checks'])
   assert.equal(readRoute('#/workspace/job/-1?frame=NaN').job, 0)
   assert.equal(readRoute('#/workspace/job/1?frame=1000000').frame, 0)
+  assert.equal(readRoute(route('billing', 5, { tab: 'disputes', dispute: 27 })).dispute, 27)
+  assert.equal(readRoute('#/workspace/billing/5?dispute=-1').dispute, 0)
   assert.equal(readRoute('').page, 'overview')
 })
 

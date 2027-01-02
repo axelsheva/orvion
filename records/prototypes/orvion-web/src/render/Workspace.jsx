@@ -217,7 +217,8 @@ function Topbar() {
 function Connection() {
   const { s, panel, close } = useSession()
   const [code, enter] = useState('')
-  const [revoke, ask] = useState(false)
+  const [confirmFor, ask] = useState(null)
+  const revoke = confirmFor === panel.stamp
   const submit = async (e) => {
     e.preventDefault()
     if (!/^\d{6}$/.test(code)) return
@@ -254,7 +255,7 @@ function Connection() {
                 kind={revoke ? 'danger' : ''}
                 disabled={panel.busy}
                 onClick={async () => {
-                  if (!revoke) return ask(true)
+                  if (!revoke) return ask(panel.stamp)
                   if (await panel.send({ type: 'revoke' })) {
                     close()
                     location.hash = route()
@@ -376,6 +377,9 @@ function Signals() {
                 className="rw-link"
                 href={route(receipt.frame ? 'billing' : 'job', receipt.job, {
                   tab: receipt.frame ? 'disputes' : '',
+                  dispute:
+                    receipt.frame &&
+                    s.data.disputes.find((c) => c.job === receipt.job && c.frame === receipt.frame)?.id,
                 })}
               >
                 {receipt.status === 'accepted' && receipt.frame
@@ -437,7 +441,8 @@ export function RenderWorkspace() {
     main.current?.focus({ preventScroll: true })
   }, [r.page, r.job, s?.linked])
   useEffect(() => {
-    if (s?.linked && dialog === 'pair' && r.connect) close()
+    // A different tab can complete the connection while a protected route is opening.
+    if (s?.linked && dialog === 'pair') close()
   }, [s?.linked])
   const o = s?.data?.orders.find((o) => o.id === (r.job || s.data.detail?.job))
   const absent = r.job > 0 && s?.linked && !o

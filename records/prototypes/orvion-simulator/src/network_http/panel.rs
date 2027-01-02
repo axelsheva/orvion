@@ -289,7 +289,9 @@ impl Panel {
                         }
                         self.trials.rotate_left(1);
                         self.trials[1] = sample;
-                        return Ok(json!({"trial":self.trials[1]}));
+                        return Ok(
+                            json!({"trial":self.trials[1], "preview":files::trial(&brief,altered)}),
+                        );
                     }
                     Call::Estimate { brief, .. } if !desktop => {
                         let trial = brief.trial();
@@ -395,6 +397,11 @@ impl Panel {
                 out["site"] = json!(self.site);
             }
             out["until"] = json!(self.link.as_ref().unwrap().1);
+            if !desktop && self.pending.is_none() {
+                // Bind the Web request to its result before the first network round trip.
+                // A stale stamp cannot claim a later ticket.
+                out["nextTicket"] = json!(self.next_ticket());
+            }
             out["pending"] = json!(self.pending);
             out["receipt"] = json!(self.receipt);
             let (job, frame, period) = focus.unwrap_or_default();
@@ -458,6 +465,25 @@ mod tests {
             now,
         )
     }
+    #[test]
+    fn public_price_uses_both_middle_rates_or_no_price() {
+        let mut net = Lab::open(None).unwrap().net;
+        for n in &mut net.nodes {
+            n.online = false;
+        }
+        assert!(view::public(&net)["median"].is_null());
+        for (node, rate) in net
+            .nodes
+            .iter_mut()
+            .filter(|n| n.machine.kind == network::Kind::Compute)
+            .zip([100_000, 200_000])
+        {
+            node.online = true;
+            node.machine.rate = rate;
+        }
+        assert_eq!(view::public(&net)["median"], 150_000);
+    }
+
     #[test]
     fn exact_deadlines_hide_data_and_consume_codes() {
         let mut lab = Lab::open(None).unwrap();

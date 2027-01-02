@@ -37,6 +37,7 @@ suite() (
     workspace)
       check_page workspace RENDER_WORKSPACE_UI_OK
       python3 "$ROOT/tests/workspace-exports.py" "$url"
+      check_page workspace-range RENDER_RANGE_UI_OK
       if [ -n "${WORKSPACE_GALLERY:-}" ]; then
         mkdir -p "$WORKSPACE_GALLERY"
         cp ./*.png "$WORKSPACE_GALLERY/"

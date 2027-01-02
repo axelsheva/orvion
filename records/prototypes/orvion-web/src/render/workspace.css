@@ -421,10 +421,9 @@
   gap: 16px;
 }
 .rw-order-row.detailed {
-  grid-template-columns: minmax(210px, 1.4fr) minmax(110px, 0.9fr) minmax(145px, 1fr) minmax(
-      105px,
-      0.8fr
-    ) 16px;
+  grid-template-columns:
+    minmax(210px, 1.4fr) minmax(110px, 0.9fr) minmax(145px, 1fr) minmax(105px, 0.8fr)
+    16px;
 }
 .rw-order-main,
 .rw-monitor {
@@ -548,6 +547,12 @@
 }
 .rw-tabs a:hover {
   background: var(--hover);
+}
+.rw-shell :is(.rw-input, select, input:not([type='checkbox'], [type='range'])) {
+  --control: #818da1;
+}
+:root[data-theme='dark'] .rw-shell :is(.rw-input, select, input:not([type='checkbox'], [type='range'])) {
+  --control: #79869e;
 }
 .rw-shell .rw-input {
   width: 100%;
@@ -706,9 +711,6 @@
   overflow-wrap: anywhere;
   color: var(--soft);
 }
-.rw-mismatch {
-  filter: hue-rotate(60deg);
-}
 .rw-quotes {
   gap: 11px;
 }
@@ -802,7 +804,7 @@
 .rw-cell > svg {
   position: absolute;
   top: 2px;
-  right: 3px;
+  left: 2px;
 }
 .rw-map .rw-cell:hover,
 .rw-map .rw-cell:focus-visible {

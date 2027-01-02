@@ -9,6 +9,8 @@ pub(super) fn public(net: &Experiment) -> Value {
         .collect();
     let mut rates: Vec<_> = computes.iter().map(|n| n.machine.rate).collect();
     rates.sort_unstable();
+    let n = rates.len();
+    let median = (n > 0).then(|| (rates[n / 2] + rates[(n - 1) / 2]) / 2);
     let orders: Vec<_> = net
         .orders
         .iter()
@@ -22,7 +24,7 @@ pub(super) fn public(net: &Experiment) -> Value {
             })
         })
         .collect();
-    json!({"online":computes.len(),"median":rates.get(rates.len()/2),
+    json!({"online":computes.len(),"median":median,
         "paid":net.stats.paid,"active":net.orders.iter().filter(|o|o.state==Stage::Active).count(),
         "admission":net.admission.is_some(),"orders":orders})
 }

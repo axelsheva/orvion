@@ -20,10 +20,12 @@ import {
   publicInfo,
   tiers,
 } from '../../../orvion-simulator/ui/network/render/terms.js'
-import { cleanBrief, demo, route, scenes } from './domain.js'
-import { Approval, AppLink, Block, Head, Pending } from './parts.jsx'
+import { cleanBrief, demo, readRoute, route, scenes } from './domain.js'
+import { Approval, AppLink, Block, Head, Pending, imageSrc } from './parts.jsx'
 
 const steps = ['Сцена', 'Параметры', 'Две пробы', 'Расчёт', 'Подтверждение']
+const sameTrial = (pair) =>
+  pair.length === 2 && pair[0].trial === pair[1].trial && pair[0].preview === pair[1].preview
 const detail = { price: 'Низкие ставки', value: 'Цена и срок', adaptive: 'Больше исполнителей' }
 const when = (a) =>
   a.seconds > a.brief.deadline
@@ -199,9 +201,9 @@ function Trial({ form, trial, setTrial }) {
       const samples = []
       for (const n of [1, 2]) {
         setStage(n)
-        const { trial } = await panel.read({ type: 'trial', brief, altered: n === 2 && fail })
+        const sample = await panel.read({ type: 'trial', brief, altered: n === 2 && fail })
         if (id !== seq.current) return
-        samples.push(trial)
+        samples.push(sample)
       }
       setTrial(samples)
       toggle(false)
@@ -211,7 +213,7 @@ function Trial({ form, trial, setTrial }) {
       setStage(0)
     }
   }
-  const ok = trial.length === 2 && trial[0] === trial[1]
+  const ok = sameTrial(trial)
   return (
     <>
       <p>Simulator дважды проверит первый кадр с одинаковыми параметрами. Обе пробы бесплатны.</p>
@@ -219,11 +221,7 @@ function Trial({ form, trial, setTrial }) {
         {[0, 1].map((i) => (
           <div className="rw-trial" key={i}>
             {trial[i] ? (
-              <img
-                className={!ok && i === 1 ? 'rw-mismatch' : ''}
-                src={picture(form.scene)}
-                alt={'Проба ' + (i + 1)}
-              />
+              <img src={imageSrc(trial[i].preview)} alt={'Проба ' + (i + 1)} />
             ) : (
               <div>
                 <PlayIcon size={26} />
@@ -233,14 +231,14 @@ function Trial({ form, trial, setTrial }) {
               <strong>Проба {i + 1}</strong>
               <span>Кадр {form.first}</span>
             </div>
-            {trial[i] && <code>{trial[i]}</code>}
+            {trial[i] && <code>{trial[i].trial}</code>}
           </div>
         ))}
       </div>
       {trial.length > 0 && (
         <Notice tone={ok ? 'green' : 'red'} title={ok ? 'Пробы совпали' : 'Пробы различаются'}>
           {ok
-            ? 'Оба тестовых образца совпадают. Можно рассчитать резерв.'
+            ? 'Изображения первой и второй проб совпадают. Можно рассчитать резерв.'
             : 'Во второй пробе отличаются цвета. Повторите проверку. Резерв недоступен.'}
         </Notice>
       )}
@@ -361,7 +359,7 @@ function Consent({ a, ok, set }) {
 }
 
 export function Studio() {
-  const { s, panel, r } = useSession()
+  const { s, panel } = useSession()
   const [form, set] = useState(demo)
   const [step, setStep] = useState(0)
   const [trial, setTrial] = useState([])
@@ -370,11 +368,16 @@ export function Studio() {
   const [quotes, save] = useState(null)
   const [consent, agree] = useState(false)
   const [version, updateVersion] = useState(0)
-  const [ticket, remember] = useState(r.ticket)
+  const [ticket, remember] = useState(() => readRoute(location.hash).ticket)
   const active = ticket || s.pending?.ticket
-  const receipt = active && s.receipt?.ticket === active ? s.receipt : null
+  const recorded = active && s.data.orders.find((o) => o.render?.ticket === active)
+  const receipt = recorded
+    ? { ticket: active, job: recorded.id, status: 'accepted' }
+    : active && s.receipt?.ticket === active
+      ? s.receipt
+      : null
   const offer = quotes?.offers.find((a) => a.terms.strategy === strategy)
-  const match = trial.length === 2 && trial[0] === trial[1]
+  const match = sameTrial(trial)
   const go = (k) => {
     setStep(k)
     report('')
@@ -398,7 +401,7 @@ export function Studio() {
     const id = setTimeout(async () => {
       try {
         const q = await panel.read({ type: 'estimate', brief: cleanBrief(form) })
-        if (q.trial !== trial[0] || !match) throw Error('Повторите две пробы для текущих параметров.')
+        if (q.trial !== trial[0]?.trial || !match) throw Error('Повторите две пробы для текущих параметров.')
         if (valid) {
           save(q)
           report('')
@@ -431,14 +434,11 @@ export function Studio() {
     }
   }
   const send = async () => {
-    if (!consent || !offer || !match || s.pending) return
-    const result = await panel.send({ type: 'propose', offer, trial })
-    if (result?.pending) {
-      const t = result.pending.ticket
-      remember(t)
-      if (location.hash.startsWith(route('new')))
-        history.replaceState(null, '', route('new', 0, { ticket: t }))
-    }
+    if (!consent || !offer || !match || s.pending || panel.busy || !s.nextTicket) return
+    // Desktop can decide before Web receives even the first response.
+    history.replaceState(null, '', route('new', 0, { ticket: s.nextTicket }))
+    remember(s.nextTicket)
+    await panel.send({ type: 'propose', offer, trial: trial.map((sample) => sample.trial) })
   }
   if (s.pending || receipt || ticket)
     return (
@@ -450,6 +450,10 @@ export function Studio() {
         <div className="rw-stack">
           {s.pending ? (
             <Pending />
+          ) : !receipt && panel.busy ? (
+            <p role="status">
+              {panel.uncertain ? 'Дождитесь сверки запроса.' : 'Отправляем запрос в Desktop…'}
+            </p>
           ) : (
             <Notice
               tone={receipt?.status === 'accepted' ? 'green' : 'orange'}
@@ -477,7 +481,7 @@ export function Studio() {
               </Block>
             </div>
           )}
-          {!s.pending && (
+          {!s.pending && !panel.busy && (
             <div className="button-row">
               <Btn href={route('orders')}>Заказы</Btn>
               <Btn

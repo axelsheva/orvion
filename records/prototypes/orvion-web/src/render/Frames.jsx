@@ -143,7 +143,8 @@ export function FrameMap({ o, frames, tab }) {
               onClick={() => open(f.number)}
             >
               <span>{frameNumber(o, f.number)}</span>
-              {f.attempt > 1 ? <RepeatIcon size={13} weight="bold" /> : <small>{symbols[f.state]}</small>}
+              <small>{symbols[f.state]}</small>
+              {f.attempt > 1 && <RepeatIcon size={11} weight="bold" />}
             </button>
           ))}
         </div>
@@ -184,7 +185,7 @@ function Objection({ c, close }) {
     return (
       <Notice
         title={ruling[c.ruling] || 'Идёт спор'}
-        action={<Btn href={route('billing', o.id, { tab: 'disputes' })}>К спору</Btn>}
+        action={<Btn href={route('billing', o.id, { tab: 'disputes', dispute: c.id })}>К спору</Btn>}
       >
         {reasons[c.reason] || 'Расхождение при проверке'}
       </Notice>
@@ -280,7 +281,9 @@ export function FrameDialog({ o, detail, tab, seen }) {
           )}
           {detail.events.some((e) => e.kind === 'late') && (
             <Notice tone="orange" title="Поздний результат отклонён">
-              После истечения аренды кадр получил другой исполнитель. Первая попытка не оплачена.
+              {f.attempt > 1
+                ? 'Simulator назначил повторную попытку. Поздний ответ не оплачен.'
+                : 'Срок аренды истёк. Поздний ответ не оплачен.'}
             </Notice>
           )}
           {c && <Objection c={c} close={close} key={c.id} />}

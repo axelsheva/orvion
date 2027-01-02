@@ -256,7 +256,9 @@ export function Monitor() {
           <Notice
             tone="orange"
             title={'Открыт спор · Кадр ' + frameNumber(o, dispute.frame)}
-            action={<Btn href={route('billing', o.id, { tab: 'disputes' })}>К спору</Btn>}
+            action={
+              <Btn href={route('billing', o.id, { tab: 'disputes', dispute: dispute.id })}>К спору</Btn>
+            }
           >
             Решение до {clock(dispute.due)}. Оплата ждёт решения.
           </Notice>
@@ -279,7 +281,11 @@ export function Monitor() {
             action={<Btn href={frameLink(o, special.number, tab)}>Показать попытки</Btn>}
           >
             Попыток {special.attempt} ·{' '}
-            {special.state === 'paid' ? 'Оплата прошла один раз.' : 'Ожидаем результат нового исполнителя.'}
+            {special.state === 'paid'
+              ? 'Оплата прошла один раз.'
+              : special.state === 'refunded'
+                ? 'Кадр не оплачен. Остаток резерва возвращён.'
+                : 'Повторная попытка ещё не завершена.'}
           </Notice>
         )}
         {detail.frames.length ? (

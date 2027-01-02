@@ -270,7 +270,9 @@ impl Record {
         let mut number = self.plan.orders;
         for (i, input) in copy.edits.iter_mut().enumerate() {
             match &mut input.edit {
-                Edit::Create { .. } => number += 1,
+                // A render has an order number, but its approval is atomic.
+                // Only a separate Buy can be replayed up to a new consent.
+                Edit::Create { .. } | Edit::Render { .. } => number += 1,
                 Edit::Buy { terms, .. } => {
                     number += 1;
                     if number != job {

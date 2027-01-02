@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { useId, useState } from 'react'
 import {
   ArrowsOutSimpleIcon,
@@ -43,7 +44,8 @@ function layout(nodes) {
     return group
   })
 }
-function MapView({ nodes, select, large }) {
+function MapView({ net, select, large }) {
+  const { nodes } = net
   const uid = useId().replaceAll(':', '')
   const [hover, setHover] = useState(null)
   const groups = layout(nodes)
@@ -136,7 +138,7 @@ function MapView({ nodes, select, large }) {
         >
           {focus.node.name} ·{' '}
           {focus.node.active
-            ? jobId(focus.node.active.job) + ' / ' + focus.node.active.frame
+            ? jobId(focus.node.active.job) + ' / ' + displayFrame(net, focus.node.active)
             : types[focus.node.kind]}
         </span>
       )}
@@ -300,7 +302,7 @@ export function Network({ open }) {
             </button>
           }
         >
-          <MapView nodes={nodes} select={select} />
+          <MapView net={s.net} select={select} />
           {legend}
         </Card>
         <Card title="События" extra={<More to="timeline">Все</More>} cls="nl-feed">
@@ -337,7 +339,7 @@ export function Network({ open }) {
       </div>
       {expand && (
         <Dialog cls="nl-large" title="Карта сети" close={() => setExpand(false)}>
-          <MapView large nodes={nodes} select={select} />
+          <MapView large net={s.net} select={select} />
           {legend}
         </Dialog>
       )}

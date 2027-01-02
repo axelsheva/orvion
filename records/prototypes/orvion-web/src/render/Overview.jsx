@@ -216,8 +216,9 @@ function Row({ o, detail = false }) {
 function Ready({ o }) {
   const { s } = useSession()
   const { seen } = useReceipts(mark(s, o))
+  const partial = seen?.size > 0 && seen.size < o.paid
   return (
-    <a className="rw-ready" href={route('results', o.id)}>
+    <a className="rw-ready" href={route('results', o.id, { tab: partial ? 'missing' : '' })}>
       <span className="rw-cube">
         <DownloadSimpleIcon size={20} />
       </span>
@@ -330,7 +331,7 @@ function Personal() {
                 href={route(
                   issue ? 'billing' : 'job',
                   selected.id,
-                  issue ? { tab: 'disputes' } : { frame: target.frame },
+                  issue ? { tab: 'disputes', dispute: issue.id } : { frame: target.frame },
                 )}
               >
                 {issue ? 'Проверить спор' : 'К попыткам'}

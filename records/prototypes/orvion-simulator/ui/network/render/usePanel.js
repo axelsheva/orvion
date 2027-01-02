@@ -133,6 +133,7 @@ export function usePanel(role, { job, frame, period } = {}) {
   }
   return {
     state,
+    stamp: scope(state),
     error,
     offline,
     uncertain,

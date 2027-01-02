@@ -52,7 +52,7 @@ function usePreview(o, numbers) {
 const perPage = 8
 export function Gallery({ o, frames, seen, saveOne, busy }) {
   const { r } = useSession()
-  const [filter, pick] = useState('all')
+  const [filter, pick] = useState(r.tab === 'missing' ? 'missing' : 'all')
   const items = sequence(frames, seen, filter === 'missing')
   const [number, select] = useState(r.frame || items[0]?.number)
   const [mode, view] = useState('one')
@@ -86,12 +86,10 @@ export function Gallery({ o, frames, seen, saveOne, busy }) {
     if (failed || items.length < 2) play(false)
   }, [failed, items.length])
   useEffect(() => {
-    if (r.frame) {
-      select(r.frame)
-      pick('all')
-      play(false)
-    }
-  }, [r.frame])
+    if (r.frame) select(r.frame)
+    pick(!r.frame && r.tab === 'missing' ? 'missing' : 'all')
+    play(false)
+  }, [r.frame, r.tab])
   const seek = (target) => {
     const i = Number(query) - frameNumber(o, 1) + 1
     if (!items.some((f) => f.number === i)) return message('В выборке нет этого кадра.')
