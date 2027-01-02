@@ -1162,18 +1162,25 @@ fn a_lone_half_is_executed_alone() {
 #[test]
 fn stale_confirmations_cost_one_pass() {
     let mut story = Story::new(1);
-    let mut all = Vec::new();
-    for replay in 0..40 {
-        let (client, intent) = plain(&story, 1, 50, replay);
-        let request = story.request(client, Method::Submit, intent.source);
-        all.push(story.submit(client, &intent, &request));
-        story.sent.push((client, intent, request));
+    let mut blocks = Vec::new();
+    for block in 0..2 {
+        let mut all = Vec::new();
+        for replay in 0..40 {
+            let (client, intent) = plain(&story, 1, 50, 40 * block + replay);
+            let request = story.request(client, Method::Submit, intent.source);
+            all.push(story.submit(client, &intent, &request));
+            story.sent.push((client, intent, request));
+        }
+        let built = build(&story.states["KA"], START + 1 + block, &all).checked;
+        story.send("KA", &built);
+        story.states.insert("KA", built.state().clone());
+        let confirms = story.waiting.remove("KB").unwrap().into_iter();
+        let confirms = confirms.map(Box::new).map(Candidate::Confirm);
+        blocks.push(confirms.collect::<Vec<_>>());
     }
-    let built = build(&story.states["KA"], START + 1, &all).checked;
-    story.send("KA", &built);
-    let confirms = story.waiting.remove("KB").unwrap().into_iter();
-    let confirms: Vec<_> = confirms.map(Box::new).map(Candidate::Confirm).collect();
-    let taken = build(&story.states["KB"], START + 2, &confirms).checked;
+    let taken = build(&story.states["KB"], START + 2, &blocks[0]).checked;
+    // Честные стоят первыми: каждое новое начало исполняло бы их опять.
+    blocks.reverse();
     let mut asked = 0;
     let mut caller = Caller {
         certified: Some(&|_| true),
@@ -1182,9 +1189,12 @@ fn stale_confirmations_cost_one_pass() {
             Ok(())
         },
     };
-    let built = taken.state().build(n(START + 3), &confirms, &mut caller);
-    assert_eq!(built.unwrap().left.len(), 40);
-    assert!(asked <= 2 * 40 + 1, "{asked}");
+    let built = taken.state();
+    let built = built.build(n(START + 3), &blocks.concat(), &mut caller);
+    let left = built.unwrap().left;
+    assert!(left.keys().copied().eq(40..80));
+    // Два сертификата, 80 входов и корень.
+    assert_eq!(asked, 2 + 80 + 1);
 }
 
 /// Права с одним ожидаемым зачислением в корне ещё нет.
