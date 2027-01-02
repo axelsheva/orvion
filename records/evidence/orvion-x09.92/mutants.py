@@ -29,7 +29,15 @@ MUTANTS = {
     "отмена зачисления создаёт право": [
         (STATE, "account.exists |= matches!(posting, Posting::Credit(_));", "account.exists = true;"),
     ],
-    "резерв и ожидание берут по всем правам": [
+    "резерв берут по всем правам": [
+        (PARTICIPANT, "        let balances = state.balances(&intent.source);\n",
+         "        let mut balances = state.balances(&intent.source);\n"
+         "        for (right, other) in &state.accounts {\n"
+         "            if *right != intent.source {\n"
+         "                balances.reserved = balances.reserved.checked_add(other.balances.reserved)?;\n"
+         "            }\n        }\n"),
+    ],
+    "ожидание берут по всем правам": [
         (PARTICIPANT, "        let balances = state.balances(&intent.recipient);\n",
          "        let mut balances = state.balances(&intent.recipient);\n"
          "        for other in state.accounts.values() {\n"
