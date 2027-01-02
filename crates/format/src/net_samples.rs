@@ -271,6 +271,105 @@ fn classes_do_not_mix() {
     assert_eq!(flow(&stream, 100), Ok(expected));
 }
 
+/// Порядок дают начала. К1 начато первым и длиннее всех, К5 начато последним и кончается первым.
+#[test]
+fn a_message_keeps_the_order_of_its_first_piece() {
+    let parts: Vec<_> = (1..=5)
+        .map(|class| cut(CLASSES[class], &vec![7; (6 - class) * PIECE]))
+        .collect();
+    let mut joiner = Joiner::default();
+    let mut ends = Vec::new();
+    for at in 0..5 {
+        for part in parts.iter().filter_map(|part| part.get(at)) {
+            if let Some((class, _)) = joiner.next(&mut &part[..]).unwrap() {
+                let unfinished: Vec<u64> = joiner.unfinished().collect();
+                ends.push((class as u64, joiner.order(), unfinished));
+            }
+        }
+    }
+    let expected = [5, 4, 3, 2, 1].map(|class| (class, class, (1..class).collect()));
+    assert_eq!(ends, expected);
+    let next = &cut(Class::Client, b"next")[0];
+    joiner.next(&mut &next[..]).unwrap().unwrap();
+    assert_eq!((joiner.order(), joiner.unfinished().count()), (6, 0));
+}
+
+/// Ответы из таблицы docs/d2/format-net.md#replies: вопрос, как он там назван, и коды.
+fn replies() -> Vec<(String, Vec<u8>)> {
+    let text = include_str!("../../../docs/d2/format-net.md");
+    let (_, table) = text
+        .split_once("| Вопрос | Подходят |\n|---|---|\n")
+        .unwrap();
+    let code = |cell: &str| {
+        cell.trim()
+            .split_once(' ')
+            .unwrap()
+            .0
+            .parse::<u8>()
+            .unwrap()
+    };
+    let mut rows = Vec::new();
+    for row in table.lines().take_while(|row| row.starts_with('|')) {
+        let (left, right) = row.trim_matches('|').split_once('|').unwrap();
+        let mut answers: Vec<u8> = right.split(',').map(code).collect();
+        answers.sort_unstable();
+        // «15 запрос недостающего, «тело»» — один вопрос, «50 подача, 51 статус» — два.
+        for question in left.replace(", «", " «").split(',') {
+            rows.push((question.trim().to_string(), answers.clone()));
+        }
+    }
+    rows
+}
+
+/// Код и таблица говорят одно. Ответ стоит в классе вопроса и называет номер, а каждый ответ образцов кому-то
+/// подходит.
+#[test]
+fn every_answer_fits_its_question() {
+    let mut messages = Vec::new();
+    for (file, bytes) in [
+        (net_samples(), bytes_of as fn(&str) -> Vec<u8>),
+        (move_samples(), crate::move_samples::bytes_of),
+    ] {
+        for (name, _) in file.at("образцы").map() {
+            if let Some(rest) = name.strip_prefix('К') {
+                let class = CLASSES[usize::from(rest.as_bytes()[0] - b'0')];
+                messages.push(Message::read(class, &bytes(name)).unwrap());
+            }
+        }
+    }
+    let rows = replies();
+    assert_eq!(rows.len(), 18);
+    let mut answers = vec![1];
+    for question in &messages {
+        let method = question.method();
+        let start = match method {
+            Method::Request(Request { what, .. }) => match what {
+                Wanted::Body(_) => "15 запрос недостающего «тело»".into(),
+                Wanted::Prevotes(_) => "15 запрос недостающего «предголоса»".into(),
+            },
+            _ => format!("{} ", method.code()),
+        };
+        let row = rows.iter().find(|row| row.0.starts_with(&start));
+        let expected = row.map_or(&[][..], |row| &row.1);
+        assert_eq!(method.answers(), expected, "{start}");
+        for code in expected {
+            let reply = messages
+                .iter()
+                .find(|reply| (reply.class(), reply.method().code()) == (question.class(), *code))
+                .unwrap_or_else(|| panic!("нет образца ответа {code} на {start}"));
+            let method = reply.method().clone();
+            assert!(Message::new(question.class(), envelope(true), method).is_ok());
+        }
+        answers.extend(expected);
+    }
+    for reply in messages
+        .iter()
+        .filter(|reply| reply.envelope().reply_to.is_some())
+    {
+        assert!(answers.contains(&reply.method().code()));
+    }
+}
+
 fn envelope(reply_to: bool) -> Envelope {
     Envelope {
         chain_id: label("T"),

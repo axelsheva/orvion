@@ -558,6 +558,67 @@ methods! {
     112 RelayAnswer(RelayAnswer) "ответ о пересылке", K6, Must;
 }
 
+impl Method {
+    /// Коды ответов на этот метод: docs/d2/format-net.md#replies. «Перегрузки» здесь нет: она подходит любому
+    /// вопросу, у которого есть ответ.
+    pub fn answers(&self) -> &'static [u8] {
+        match self {
+            Self::Request(Request {
+                what: Wanted::Body(_),
+                ..
+            }) => &[16],
+            Self::Request(Request {
+                what: Wanted::Prevotes(_),
+                ..
+            }) => &[12],
+            Self::Prepare(_) => &[31, 34, 36],
+            Self::Testify(_) => &[33, 36],
+            Self::AskOutcome(_) => &[33, 35, 36],
+            Self::Outcome(_) => &[34, 36],
+            Self::Applied(_) => &[36],
+            Self::Submit(_) | Self::Status(_) => &[35, 36, 53, 55],
+            Self::ReadSlice(_) => &[35, 36, 54, 55],
+            Self::AskHistory(_) => &[71],
+            Self::AskHead(_) => &[73],
+            Self::AskSource(_) => &[75],
+            Self::AskCheckpoint(_) => &[77],
+            Self::AskKey(_) => &[79],
+            Self::AskSnapshot(_) => &[91],
+            Self::AskPart(_) => &[93],
+            Self::AskRelay(_) => &[112],
+            Self::Overload(_)
+            | Self::Proposal(_)
+            | Self::Vote(_)
+            | Self::Prevotes(_)
+            | Self::RoundCertificate(_)
+            | Self::Decision(_)
+            | Self::Block(_)
+            | Self::Ready(_)
+            | Self::Offence(_)
+            | Self::Checked(_)
+            | Self::Moving(_)
+            | Self::Copy(_)
+            | Self::Pending(_)
+            | Self::StaleMap(_)
+            | Self::Answer(_)
+            | Self::Slice(_)
+            | Self::Reject(_)
+            | Self::History(_)
+            | Self::Head(_)
+            | Self::SourceAnswer(_)
+            | Self::Checkpoint(_)
+            | Self::Key(_)
+            | Self::Move(_)
+            | Self::Load(_)
+            | Self::Snapshot(_)
+            | Self::Part(_)
+            | Self::Relayed(_)
+            | Self::Address(_)
+            | Self::RelayAnswer(_) => &[],
+        }
+    }
+}
+
 /// Поля конверта. Код метода стоит между меткой сети и номером, поэтому это не [`Wire`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Envelope {
@@ -586,6 +647,12 @@ impl Message {
         };
         class.holds(message.write().len())?;
         Ok(message)
+    }
+
+    /// То же сообщение с другим номером. Длина прежняя: номер всегда занимает восемь байт.
+    pub fn numbered(mut self, number: Positive) -> Self {
+        self.envelope.number = number;
+        self
     }
 
     /// Метод стоит в своём классе, а `ответ на` есть там, где он нужен.
@@ -679,13 +746,20 @@ pub fn pieces(class: Class, message: &[u8]) -> Result<impl Iterator<Item = Vec<u
 }
 
 struct Unfinished {
+    order: u64,
     total: usize,
     data: Vec<u8>,
 }
 
 /// Сборщик кусков одного направления сеанса.
 #[derive(Default)]
-pub struct Joiner([Option<Unfinished>; 7]);
+pub struct Joiner {
+    open: [Option<Unfinished>; 7],
+    /// Сколько сообщений начато.
+    begun: u64,
+    /// Каким по счёту начали сообщение, которое готово последним.
+    order: u64,
+}
 
 impl Joiner {
     /// Взять из начала `stream` целые куски, пока сообщение не готово. `None` — нужно ещё байтов.
@@ -704,9 +778,19 @@ impl Joiner {
         }
     }
 
+    /// Каким по счёту в потоке начали сообщение, которое [`Joiner::next`] отдал последним. Первое — 1.
+    pub fn order(&self) -> u64 {
+        self.order
+    }
+
+    /// То же у незаконченных сообщений.
+    pub fn unfinished(&self) -> impl Iterator<Item = u64> {
+        self.open.iter().flatten().map(|message| message.order)
+    }
+
     /// Поток закончился. `rest` — то, что осталось после [`Joiner::next`].
     pub fn finish(&self, rest: &[u8]) -> Result<(), Refusal> {
-        if rest.is_empty() && self.0.iter().all(Option::is_none) {
+        if rest.is_empty() && self.open.iter().all(Option::is_none) {
             Ok(())
         } else {
             Err(Refusal::Cut)
@@ -715,21 +799,21 @@ impl Joiner {
 
     /// Незаконченных сообщений других классов нет.
     pub fn is_only(&self, class: Class) -> bool {
-        let mut others = self.0.iter().enumerate();
+        let mut others = self.open.iter().enumerate();
         others.all(|(at, message)| message.is_none() || at == class as usize)
     }
 
     /// Сколько байт занято под незаконченные сообщения.
     #[cfg(test)]
     pub fn memory(&self) -> usize {
-        self.0.iter().flatten().map(|m| m.data.capacity()).sum()
+        self.open.iter().flatten().map(|m| m.data.capacity()).sum()
     }
 
     /// Состояние меняет только целый кусок, поэтому обрыв можно прочитать ещё раз.
     fn piece(&mut self, input: &mut Input<'_>) -> Result<Option<(Class, Vec<u8>)>, Refusal> {
         let class = Class::get(input)?;
         let spot = Spot::get(input)?;
-        let open = &mut self.0[class as usize];
+        let open = &mut self.open[class as usize];
         order((spot == Spot::Start) == open.is_none())?;
         let (total, had) = match open {
             Some(message) => (message.total, message.data.len()),
@@ -743,13 +827,20 @@ impl Joiner {
         let length = length.get() as usize;
         link(length == PIECE.min(total - had))?;
         let data = input.take(length)?;
-        let message = open.get_or_insert_with(|| Unfinished {
-            total,
-            data: Vec::new(),
+        let message = open.get_or_insert_with(|| {
+            self.begun += 1;
+            Unfinished {
+                order: self.begun,
+                total,
+                data: Vec::new(),
+            }
         });
         message.data.extend_from_slice(data);
         Ok(if message.data.len() == total {
-            open.take().map(|message| (class, message.data))
+            open.take().map(|message| {
+                self.order = message.order;
+                (class, message.data)
+            })
         } else {
             None
         })

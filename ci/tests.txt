@@ -9,7 +9,7 @@ ledger src/lib.rs 80
 ledger doc 0
 simulator src/lib.rs 225
 simulator doc 0
-format src/lib.rs 52
+format src/lib.rs 54
 format doc 0
 types src/lib.rs 24
 types doc 1
@@ -22,7 +22,7 @@ time doc 0
 economy src/lib.rs 44
 economy doc 0
 t07 src/bin/t07.rs 1
-net src/lib.rs 26
+net src/lib.rs 47
 net doc 0
 processes tests/processes.rs 2
 epoch src/lib.rs 26
