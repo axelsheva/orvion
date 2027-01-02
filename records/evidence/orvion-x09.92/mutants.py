@@ -48,6 +48,10 @@ MUTANTS = {
         (PARTICIPANT, "let own = state.own(me, intent).ok_or(Stop::Contradiction)?;",
          "let own = if binding.members.as_slice().first() == Some(me) { &intent.source } else { &intent.recipient };"),
     ],
+    "свёртка подготовки не сверяет карту": [
+        (STATE, "                if I::home(&self.homes, &right) != *me {\n"
+         "                    return Err(Stop::Contradiction);\n                }\n", ""),
+    ],
     "replay_key чужого права": [
         (PARTICIPANT, "if state.keys.contains_key(&key) {",
          "if state.keys.keys().any(|(_, used)| *used == intent.replay_key) {"),

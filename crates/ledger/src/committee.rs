@@ -12,7 +12,7 @@ use crate::decision;
 use crate::intake::{self, Settings};
 use crate::message::{FromDecider, Step, ToDecider, ToParticipant};
 use crate::participant;
-use crate::record::{Balances, Basis, Record, Verdict};
+use crate::record::{Balances, Basis, Content, Hold, Record, Verdict};
 use crate::state::{Key, Ledger, Participant, Role, Stop};
 
 /// Права сценария: имя, комитет в P1, свободный остаток, принимает ли зачисления.
@@ -144,7 +144,7 @@ enum Input {
     Status(&'static str, &'static str),
     Height(u64),
     /// Итоги не проверяют: X остаются открытыми.
-    Hold,
+    Pause,
     Flow,
     /// Получатель X не получает запрос подготовки.
     Lose(&'static str),
@@ -154,7 +154,7 @@ enum Input {
     Restart(&'static str),
 }
 
-use Input::{Flow, Height as At, Hold, Lose, Restart, Status, Submit, Timeout};
+use Input::{Flow, Height as At, Lose, Pause, Restart, Status, Submit, Timeout};
 
 const SCRIPT: &[Input] = &[
     Submit("R1", "X1", "A1", "B1", 2500, "K1", 50),
@@ -178,7 +178,7 @@ const SCRIPT: &[Input] = &[
     Submit("R9", "X9", "A1", "C", 1, "K9", 50),
     Submit("R10", "X10", "A1", "B3", 11, "K10", 50),
     // Несколько открытых X сразу: ожидания одного получателя и резервы одного отправителя.
-    Hold,
+    Pause,
     Submit("R17", "X17", "A2", "B1", 1500, "K17", 50),
     // Ожидание у B1 не занимает предел B3: первая проходит, вторая уже нет.
     Submit("R15", "X15", "A1", "B3", 6, "K15", 50),
@@ -265,7 +265,7 @@ fn side(members: &[Label], member: &Label) -> &'static str {
 }
 
 impl<I: Names> Net<I> {
-    fn accept(&mut self, owner: &Label, content: crate::record::Content<I>) {
+    fn accept(&mut self, owner: &Label, content: Content<I>) {
         let ledger = self.journals.remove(owner).unwrap();
         let record = ledger.propose(content).unwrap();
         self.records
@@ -385,8 +385,8 @@ impl<I: Names> Net<I> {
                     intake::receive(ledger, &settings, &request, amount(14), amount(11))
                 }
                 At(new) => decision::step(ledger, &settings, decision::Event::Height(height(new))),
-                Hold | Flow => {
-                    self.held = matches!(input, Hold);
+                Pause | Flow => {
+                    self.held = matches!(input, Pause);
                     self.check();
                     continue;
                 }
@@ -663,16 +663,27 @@ fn a_committee_does_not_take_a_foreign_right() {
     );
     assert_eq!(start, Err(Stop::Contradiction));
 
-    let intent = intent::<Bytes>("A1", "B1", 1, "K1", 50);
+    let transfer = intent::<Bytes>("A1", "B1", 1, "K1", 50);
     let mut binding = intake::binding(
         &settings(),
         label("KA"),
         Bytes::op("X1"),
-        intent,
+        transfer,
         amount(14),
         amount(11),
     )
     .unwrap();
+    // Свёртка тоже не примет подготовку чужого права: ни списания, ни ожидания.
+    let ka = committee("KA");
+    for hold in [Hold::Reserve(amount(15)), Hold::Credit(amount(1))] {
+        let mut binding = binding.clone();
+        if matches!(hold, Hold::Reserve(_)) {
+            binding.intent = intent::<Bytes>("B1", "A1", 1, "K1", 50);
+        }
+        let record = ka.propose(Content::Prepare { binding, hold }).unwrap();
+        assert_eq!(ka.clone().accept(record), Err(Stop::Contradiction));
+    }
+
     binding.members = types::List::new(vec![label("KA"), label("KC")]).unwrap();
     let kc = Ledger::<Bytes>::committee(label("KC"), number(0), height(40), Profile::M3, homes, [])
         .unwrap();

@@ -376,6 +376,9 @@ impl<I: Ids> Participant<I> {
                     Hold::Credit(_) => &intent.recipient,
                 }
                 .clone();
+                if I::home(&self.homes, &right) != *me {
+                    return Err(Stop::Contradiction);
+                }
                 let mut balances = self.balances(&right);
                 match hold {
                     Hold::Reserve(amount) => {
