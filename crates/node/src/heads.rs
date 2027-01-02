@@ -275,7 +275,6 @@ impl Head {
             self.own = height;
             self.grown = now;
             self.tried.clear();
-            self.again = None;
         }
     }
 
@@ -450,7 +449,6 @@ impl Node {
                 self.heads.remove(&committee);
                 for poll in &mut self.polls {
                     poll.committees.remove(&committee);
-                    poll.proofs.remove(&committee);
                 }
                 for pairs in self.peers.values_mut() {
                     if let Some(Pair {
@@ -665,15 +663,16 @@ impl Node {
                 *best = proof.max(*best);
             }
         }
-        // Основания ещё нет: вопрос закрыт, но голову не учитывают.
-        if !self.is_working() {
-            return Ok(());
-        }
+        let is_working = self.is_working();
         let (HeadReply::Proven(height), Some(head)) = (reply, self.heads.get_mut(&committee))
         else {
             return Ok(());
         };
         head.started = true;
+        // Основания ещё нет: голову не учитывают.
+        if !is_working {
+            return Ok(());
+        }
         if head.best.is_none_or(|best| height > best) {
             head.best = Some(height);
             head.giver = Some(peer);

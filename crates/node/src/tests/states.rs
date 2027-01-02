@@ -1379,14 +1379,19 @@ fn a_confirmed_committee_has_no_start() {
     });
     assert_eq!(life.head(1, &other("M"), HeadReply::Start), [SEEK]);
     assert!(!life.node.may_work(&other("M")));
-    // Подтверждение показал пир, который потом ушёл.
-    let mut life = Life::catching_up(1, 0);
-    life.head(1, &Registry, HeadReply::Proven(9_000));
-    life.send(Event::Gone { peer: 1 });
-    life.send(Event::Session { peer: 2 });
-    life.send(Event::Enough { height: 0 });
-    assert_eq!(life.head(2, &Registry, HeadReply::Start), [SEEK]);
-    assert_eq!(life.state(), State::CatchingUp);
+    // Подтверждение показал пир, который потом ушёл. Показать его он мог и до принятия точки.
+    for is_checking in [false, true] {
+        let mut life = Life::catching_up(1, 0);
+        if is_checking {
+            life.send(Event::Stale);
+        }
+        life.head(1, &Registry, HeadReply::Proven(9_000));
+        life.send(Event::Gone { peer: 1 });
+        life.send(Event::Session { peer: 2 });
+        life.send(Event::Enough { height: 0 });
+        assert_eq!(life.head(2, &Registry, HeadReply::Start), [SEEK]);
+        assert_eq!(life.state(), State::CatchingUp);
+    }
 }
 
 #[test]
@@ -1412,6 +1417,18 @@ fn a_new_round_waits_for_its_own_pause() {
     assert_eq!(life.asked(&Registry), None);
     life.pass(PAUSE[0]);
     assert_eq!(life.asked(&Registry), Some((1, 501)));
+    // Рост своей головы паузу к началу не возвращает: дальше 4 с.
+    life.send(Event::Grown {
+        committee: Registry,
+        height: 510,
+    });
+    for _ in 0..3 {
+        life.part(&Registry, PartReply::Missing);
+    }
+    life.pass(PAUSE[0] * 3);
+    assert_eq!(life.asked(&Registry), None);
+    life.pass(PAUSE[0]);
+    assert_eq!(life.asked(&Registry), Some((1, 511)));
 }
 
 #[test]
