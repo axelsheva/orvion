@@ -369,7 +369,10 @@ export function Studio() {
   const [quotes, save] = useState(null)
   const [consent, agree] = useState(false)
   const [version, updateVersion] = useState(0)
-  const ticket = r.ticket
+  // Sidebar links can clear the hash query without unmounting this draft.
+  // A saved address takes precedence over the current submission.
+  const [submitted, remember] = useState('')
+  const ticket = r.ticket || submitted
   const pending = (!ticket && step === 0) || ticket === s.pending?.ticket ? s.pending : null
   const active = ticket || pending?.ticket
   const recorded = active && s.data.orders.find((o) => o.render?.ticket === active)
@@ -390,10 +393,10 @@ export function Studio() {
     document.querySelector('main')?.focus({ preventScroll: true })
   }
   useEffect(() => {
-    if (pending && !ticket) replaceRoute(route('new', 0, { ticket: pending.ticket }))
+    if (!r.ticket && active) replaceRoute(route('new', 0, { ticket: active }))
     if (receipt?.status === 'accepted' && receipt.job)
       location.replace(route('job', receipt.job, { frame: receipt.frame }))
-  }, [ticket, pending?.ticket, receipt?.ticket])
+  }, [r.ticket, active, receipt?.ticket])
   useEffect(() => {
     if (step !== 3 || s.pending) return
     let valid = true
@@ -437,7 +440,10 @@ export function Studio() {
     // Two tabs can submit different scenes against the same snapshot. Persist
     // the full ticket before Desktop can decide, even if the reply never arrives.
     const intent = crypto.randomUUID()
-    replaceRoute(route('new', 0, { ticket: s.ticketPrefix + '-' + intent }))
+    const id = s.ticketPrefix + '-' + intent
+    remember(id)
+    agree(false)
+    replaceRoute(route('new', 0, { ticket: id }))
     await panel.send({ type: 'propose', intent, offer, trial: trial.map((sample) => sample.trial) })
   }
   if (s.pending && !pending && !ticket)
@@ -498,6 +504,7 @@ export function Studio() {
               <Btn
                 kind="primary"
                 onClick={() => {
+                  remember('')
                   replaceRoute(route('new'))
                   go(match ? 3 : 0)
                 }}

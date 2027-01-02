@@ -181,6 +181,8 @@ async (page) => {
     await click(desktop, name)
   }
   await submit()
+  await page.locator('aside').getByRole('link', { name: 'Студия заказа', exact: true }).click()
+  await see(main, 'Заказ ждёт подтверждения')
   await desktop.getByText('Источник · ' + base, { exact: true }).waitFor()
   const draft = await read()
   check(
@@ -205,6 +207,7 @@ async (page) => {
   await page.route('**/api/network/panel', missProposal)
   await submit(false)
   const resumeUrl = page.url()
+  await page.locator('aside').getByRole('link', { name: 'Студия заказа', exact: true }).click()
   const second = await page.context().newPage()
   observe(second)
   await second.goto(base + '/web#/workspace/new')
