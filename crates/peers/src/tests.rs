@@ -7,8 +7,8 @@ use crate::{Error, answers::Done};
 use chain::{Caller, Lack, State};
 use format::block::{Block, Entry, Signed};
 use format::net::{
-    Class, Envelope, Head, HeadSource, History, LastHeight, Message, Method, NamedCheckpoint,
-    SignedAnswer, SourceAnswer, SourceKind, SourceMessage, SourceQuestion,
+    Class, Envelope, Head, HeadSource, History, HistoryRequest, LastHeight, Message, Method,
+    NamedCheckpoint, SignedAnswer, SourceAnswer, SourceKind, SourceMessage, SourceQuestion,
 };
 use format::node::Decided;
 use format::proof::{self, Purpose, permit};
@@ -569,6 +569,82 @@ fn another_certified_head_stops_the_node() {
     }
 }
 
+/// Противоречие доказывает и ответ, которого узел уже не ждал или ждал о другой высоте.
+#[test]
+fn a_conflict_is_seen_in_any_part() {
+    for case in 0..3 {
+        let mut stand = Stand::new(1, [1, 3, 3][case]);
+        let (money, fork) = (
+            stand.world.money.blocks.clone(),
+            stand.world.fork.blocks.clone(),
+        );
+        let height = match case {
+            0 => {
+                // Пир промолчал срок, ту же часть дал другой.
+                let late = stand.prove(&money[3]);
+                stand.pass(30_000);
+                let mark = stand.asked_block(2, 2).unwrap();
+                stand.give(2, mark, &money[1]);
+                stand.run(free());
+                assert_eq!(stand.height(), 2);
+                stand.give(1, late, &fork[1]);
+                2
+            }
+            1 => {
+                let mark = stand.prove(&money[3]);
+                stand.give(1, mark, &fork[2]);
+                3
+            }
+            _ => {
+                let mark = stand.prove(&fork[3]);
+                stand.give(1, mark, &fork[3]);
+                let second = stand.asked_block(1, 3).unwrap();
+                stand.give(1, second, &fork[1]);
+                2
+            }
+        };
+        stand.is_stopped_by(&money[height - 1], &fork[height - 1]);
+    }
+}
+
+/// Диск не дал прочитать свой блок: пиру «перегрузка», его голова не доказана, узел работает.
+#[test]
+fn an_unread_block_does_not_end_the_node() {
+    let mut stand = Stand::new(1, 3);
+    let (own, other) = (
+        stand.world.money.blocks[2].clone(),
+        stand.world.fork.blocks[2].clone(),
+    );
+    let folder = stand._folder.0.join("node").join("chain-KA");
+    let hidden = folder.with_extension("hidden");
+    std::fs::rename(&folder, &hidden).unwrap();
+    let committee = label(MONEY);
+    let questions = [
+        Method::AskHead(OfCommittee {
+            committee: committee.clone(),
+        }),
+        Method::AskHistory(HistoryRequest {
+            committee,
+            height: n(1),
+        }),
+    ];
+    for question in &questions {
+        stand.hear(1, None, question.clone());
+    }
+    assert_eq!(stand.replies, [overload(), overload()]);
+    assert!(stand.told.contains("блок для пира не прочитан"));
+    stand.answer_head(1, MONEY, found(&other));
+    assert!(stand.told.contains("свой блок не прочитан"));
+    assert_eq!(stand.core.phase(), Phase::CatchingUp);
+    assert!(stand.closed.is_empty());
+    // Диск вернулся.
+    std::fs::rename(&hidden, &folder).unwrap();
+    stand.hear(1, None, questions[0].clone());
+    assert_eq!(stand.replies[2], Method::Head(found(&own)));
+    stand.answer_head(2, MONEY, found(&other));
+    assert_eq!(stand.core.phase(), Phase::Stopped);
+}
+
 #[test]
 fn nobody_stops_a_node_without_a_basis() {
     let mut stand = Stand::new(1, 3);
@@ -588,6 +664,18 @@ fn nobody_stops_a_node_without_a_basis() {
     // В журнале основания остановки тоже нет.
     let basis = stand.core.trust().basis(None);
     assert!(!matches!(basis, Basis::Stopped(_)), "{basis:?}");
+
+    // Часть с другим блоком своей высоты без основания — «нет», хотя спрашивали о другой.
+    let mut stand = Stand::new(1, 3);
+    let (next, other) = (
+        stand.world.money.blocks[3].clone(),
+        stand.world.fork.blocks[1].clone(),
+    );
+    let mark = stand.prove(&next);
+    stand.pass(9 * HOUR + 1_000);
+    stand.give(1, mark, &other);
+    assert!(stand.told.contains("часть не взята, основания нет"));
+    assert!(stand.closed.is_empty(), "{:?}", stand.closed);
 }
 
 /// «Перегрузка» — ответ: опрос не ждёт срока.

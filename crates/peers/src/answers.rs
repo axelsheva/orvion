@@ -76,6 +76,15 @@ enum Proof {
     Bad,
 }
 
+/// Свой блок и чужое подтверждение той же высоты.
+enum Compared {
+    /// Своего блока на этой высоте нет.
+    Nothing,
+    /// Блоки разные, но без основания спор не судят.
+    NoBasis,
+    Found(Conflict),
+}
+
 type Composition = Arc<BTreeMap<Label, Members>>;
 
 pub(crate) struct Core {
@@ -116,7 +125,17 @@ pub(crate) struct Done {
     answer: Answer,
 }
 
+impl Done {
+    pub fn peer(&self) -> u64 {
+        self.part.peer
+    }
+}
+
 impl Job {
+    pub fn peer(&self) -> u64 {
+        self.part.peer
+    }
+
     pub fn run(self, limit: &Limit) -> Done {
         let is_later = Cell::new(false);
         let certified = |source: &Source| {
@@ -367,12 +386,12 @@ impl Core {
         let number = message.envelope().number;
         match message.method() {
             Method::AskHistory(asked) => {
-                let answer = self.history(asked)?;
-                self.reply(peer, number, Method::History(answer));
+                let answer = self.history(asked).map(Method::History);
+                self.reply(peer, number, answer)?;
             }
             Method::AskHead(asked) => {
-                let answer = self.head(&asked.committee)?;
-                self.reply(peer, number, Method::Head(answer));
+                let answer = self.head(&asked.committee).map(Method::Head);
+                self.reply(peer, number, answer)?;
             }
             answer => {
                 let asked = mark.and_then(|mark| {
@@ -387,13 +406,27 @@ impl Core {
         Ok(())
     }
 
-    fn reply(&mut self, peer: u64, question: Positive, method: Method) {
+    fn reply(
+        &mut self,
+        peer: u64,
+        question: Positive,
+        answer: Result<Method, Error>,
+    ) -> Result<(), Error> {
+        let method = match answer {
+            // Принятое цело. Вопрос пира не повод завершать процесс.
+            Err(Error::Store(store::Error::Unread(why))) => {
+                self.told.push(format!("блок для пира не прочитан: {why}"));
+                Method::Overload(Nothing {})
+            }
+            answer => answer?,
+        };
         self.out.push(Out::Send {
             peer,
             method,
             reply_to: Some(question),
             mark: 0,
         });
+        Ok(())
     }
 
     fn history(&self, asked: &HistoryRequest) -> Result<History, Error> {
@@ -529,13 +562,13 @@ impl Core {
         }
         let height = found.header.place.height.get();
         match self.compare(committee, found)? {
-            None | Some(Conflict::Same) => {
+            Compared::Nothing | Compared::NoBasis | Compared::Found(Conflict::Same) => {
                 self.head_event(peer, question, HeadReply::Proven(height))
             }
-            Some(Conflict::Stopped) => self.conflict(),
-            Some(Conflict::Old) => self.old(peer),
-            Some(Conflict::Bad) => self.violated(peer, "неверное подтверждение головы"),
-            Some(why @ (Conflict::Headers | Conflict::OwnHistory)) => {
+            Compared::Found(Conflict::Stopped) => self.conflict(),
+            Compared::Found(Conflict::Old) => self.old(peer),
+            Compared::Found(Conflict::Bad) => self.violated(peer, "неверное подтверждение головы"),
+            Compared::Found(why @ (Conflict::Headers | Conflict::OwnHistory)) => {
                 self.told
                     .push(format!("пир {peer}: спор не решён, {why:?}"));
                 self.head_event(peer, question, HeadReply::Unproven)
@@ -543,26 +576,28 @@ impl Core {
         }
     }
 
-    /// Сверить верное подтверждение со своим блоком той же высоты. `None` — сверять не с чем или не время.
-    fn compare(
-        &mut self,
-        committee: &Label,
-        theirs: &Valid<Source>,
-    ) -> Result<Option<Conflict>, Error> {
+    /// Сверить верное подтверждение со своим блоком той же высоты.
+    fn compare(&mut self, committee: &Label, theirs: &Valid<Source>) -> Result<Compared, Error> {
         let (Some(chain), Some(members)) =
             (self.chains.get(committee), self.members.get(committee))
         else {
-            return Ok(None);
+            return Ok(Compared::Nothing);
         };
-        let Some(ours) = chain.block(theirs.header.place.height.get())? else {
-            return Ok(None);
+        let ours = match chain.block(theirs.header.place.height.get()) {
+            Ok(Some(ours)) => ours,
+            Ok(None) => return Ok(Compared::Nothing),
+            Err(store::Error::Unread(why)) => {
+                self.told.push(format!("свой блок не прочитан: {why}"));
+                return Ok(Compared::Found(Conflict::OwnHistory));
+            }
+            Err(error) => return Err(error.into()),
         };
         if block_id(&ours.block.header) == block_id(&theirs.header) {
-            return Ok(Some(Conflict::Same));
+            return Ok(Compared::Found(Conflict::Same));
         }
         // Основания нет — нет и права остановиться. Голову спросят ещё раз.
         let (true, Some(now)) = (self.is_working(), self.clock.time(self.now)) else {
-            return Ok(None);
+            return Ok(Compared::NoBasis);
         };
         // Ошибка чтения своего блока — тоже ошибка журнала. Её замечают после вызова.
         let broken = Cell::new(None);
@@ -583,7 +618,7 @@ impl Core {
             return Err(error.into());
         }
         self.trust = Some(trust);
-        Ok(Some(conflict))
+        Ok(Compared::Found(conflict))
     }
 
     fn conflict(&mut self) -> Result<(), Error> {
@@ -604,10 +639,14 @@ impl Core {
         match self.proof(&part.committee, header, &decided.certificate) {
             Proof::Bad => return self.violated(part.peer, "неверное подтверждение части"),
             Proof::Later => return self.missing(&part, "эпоха другая"),
-            Proof::Good if header.place.height.get() != from => {
-                return self.violated(part.peer, "часть другой высоты");
-            }
             Proof::Good => {}
+        }
+        // Раньше высоты и срока: опоздавшее противоречие — тоже противоречие.
+        if self.is_disputed(&part, &source(decided)?)? {
+            return Ok(());
+        }
+        if header.place.height.get() != from {
+            return self.violated(part.peer, "часть другой высоты");
         }
         let Some(state) = self.chain(&part.committee) else {
             return Ok(());
@@ -659,20 +698,31 @@ impl Core {
         match self.proof(&part.committee, header, &decided.certificate) {
             Proof::Bad => return self.violated(part.peer, "неверное подтверждение"),
             Proof::Later => return self.missing(&part, "эпоха другая"),
-            Proof::Good if header.place.height.get() != height => {
-                return self.violated(part.peer, "блок другой высоты");
-            }
             Proof::Good => {}
         }
-        match self.compare(&part.committee, &source(decided)?)? {
-            Some(Conflict::Same | Conflict::Bad) => {
-                self.violated(part.peer, "часть не продолжает его же блок")
-            }
-            Some(Conflict::Stopped) => self.conflict(),
-            Some(Conflict::Old) => self.old(part.peer),
-            Some(Conflict::Headers | Conflict::OwnHistory) => self.missing(&part, "спор не решён"),
-            None => self.missing(&part, "основания нет"),
+        if self.is_disputed(&part, &source(decided)?)? {
+            return Ok(());
         }
+        if header.place.height.get() != height {
+            return self.violated(part.peer, "блок другой высоты");
+        }
+        self.violated(part.peer, "часть не продолжает его же блок")
+    }
+
+    /// Спор о блоке от пира: события по таблице спора. `false` — спора нет.
+    fn is_disputed(&mut self, part: &Part, source: &Valid<Source>) -> Result<bool, Error> {
+        match self.compare(&part.committee, source)? {
+            Compared::Nothing | Compared::Found(Conflict::Same | Conflict::Bad) => {
+                return Ok(false);
+            }
+            Compared::NoBasis => self.missing(part, "основания нет")?,
+            Compared::Found(Conflict::Stopped) => self.conflict()?,
+            Compared::Found(Conflict::Old) => self.old(part.peer)?,
+            Compared::Found(Conflict::Headers | Conflict::OwnHistory) => {
+                self.missing(part, "спор не решён")?;
+            }
+        }
+        Ok(true)
     }
 
     /// Ответ проверки блока.

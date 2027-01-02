@@ -32,6 +32,6 @@ chain doc 0
 node src/lib.rs 115
 node doc 0
 story tests/story.rs 31
-peers src/lib.rs 21
+peers src/lib.rs 24
 peers doc 0
-three tests/three.rs 9
+three tests/three.rs 10

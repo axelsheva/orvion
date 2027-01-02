@@ -10,7 +10,7 @@ use format::registry::Genesis;
 use format::trust::Cause;
 use net::{Closed, Outgoing, Pause, Received, Running};
 use node::{Basis, Clock, Network, State as Phase};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::Path;
@@ -20,6 +20,9 @@ use std::thread::Builder;
 use std::time::{Duration, Instant};
 use types::Label;
 
+#[cfg(test)]
+mod tests;
+
 /// Как часто узел узнаёт о времени. Обязан не реже раза в секунду.
 const TICK: Duration = Duration::from_millis(100);
 /// Сколько ждать, когда делать нечего.
@@ -27,6 +30,13 @@ const TICK: Duration = Duration::from_millis(100);
 const IDLE: Duration = Duration::from_millis(10);
 /// Пауза после нарушения: docs/d3/a07-network.md#n1.
 const PENALTY: Duration = Duration::from_secs(600);
+
+/// Пределы N1. Незавершённых открытий `net` даёт 16: половину оставляют своим звонкам, иначе молчащие гости
+/// отрезали бы узел от сети.
+// shortcut: пределов на префикс, на ключ и места комитета нет, они в orvion-x09.24.
+const OUTGOING: usize = 8;
+const INCOMING: usize = 24;
+const INCOMING_OPENINGS: usize = 8;
 
 /// Что даёт оператор.
 pub struct Config {
@@ -68,7 +78,8 @@ struct Link {
 
 enum Input {
     Opened(u64, Result<Link, Closed>),
-    Done(Box<Done>),
+    /// Итог проверки и ключ пира, который дал блок.
+    Done(Box<Done>, Option<PublicKey>),
 }
 
 /// Узел в работе. Конец значения закрывает все сеансы.
@@ -78,6 +89,8 @@ pub struct Machine {
     listener: TcpListener,
     addresses: Vec<Address>,
     links: BTreeMap<u64, Link>,
+    /// Номера входящих сеансов, открытых и тех, которые открывают.
+    incoming: BTreeSet<u64>,
     /// До какого времени не иметь дела с ключом нарушителя.
     banned: BTreeMap<PublicKey, Instant>,
     /// Номер последнего сеанса.
@@ -144,6 +157,7 @@ impl Machine {
             listener,
             addresses: peers.into_iter().map(address).collect(),
             links: BTreeMap::new(),
+            incoming: BTreeSet::new(),
             banned: BTreeMap::new(),
             number: 0,
             sender,
@@ -196,7 +210,13 @@ impl Machine {
             let Some(link) = self.links.get(&peer) else {
                 continue;
             };
-            match link.running.receive(Duration::ZERO) {
+            // Запрет касается ключа, а сеансов у него бывает несколько.
+            let received = if self.banned.contains_key(&link.key) {
+                Err(Closed::Here)
+            } else {
+                link.running.receive(Duration::ZERO)
+            };
+            match received {
                 Ok(None) => continue,
                 Ok(Some(Received { message, mark })) => self.core.received(peer, &message, mark)?,
                 Err(why) => {
@@ -212,7 +232,15 @@ impl Machine {
         if let Ok(input) = self.inputs.recv_timeout(wait) {
             match input {
                 Input::Opened(peer, opened) => self.opened(peer, opened)?,
-                Input::Done(done) => self.core.checked(*done)?,
+                Input::Done(done, key) => {
+                    let peer = done.peer();
+                    self.core.checked(*done)?;
+                    // Пир мог уйти раньше, чем проверка доказала нарушение.
+                    let is_it = |out: &Out| matches!(out, Out::Close { peer: own, is_violation: true } if *own == peer);
+                    if let (true, Some(key)) = (self.core.out.iter().any(is_it), key) {
+                        self.banned.insert(key, Instant::now() + PENALTY);
+                    }
+                }
             }
             self.act();
         }
@@ -251,12 +279,20 @@ impl Machine {
                     return Ok(());
                 }
             };
-            // Остановленному узлу сеансы не нужны.
-            if self.phase() == Phase::Stopped {
+            let is_opening = |peer: &&u64| !self.links.contains_key(peer);
+            let openings = self.incoming.iter().filter(is_opening).count();
+            // Остановленному узлу сеансы не нужны. Лишнему отказывают до рукопожатия.
+            if self.phase() == Phase::Stopped
+                || self.incoming.len() >= INCOMING
+                || openings >= INCOMING_OPENINGS
+            {
                 continue;
             }
             self.number += 1;
-            self.start(self.number, move |net| net.accept(socket));
+            self.incoming.insert(self.number);
+            if !self.start(self.number, move |net| net.accept(socket)) {
+                self.release(self.number);
+            }
         }
     }
 
@@ -266,6 +302,10 @@ impl Machine {
         }
         self.banned.retain(|_, until| *until > now);
         for at in 0..self.addresses.len() {
+            let is_busy = |address: &&Address| matches!(address.dial, Dial::Busy(_));
+            if self.addresses.iter().filter(is_busy).count() >= OUTGOING {
+                return;
+            }
             let Address {
                 at: to, key, dial, ..
             } = &self.addresses[at];
@@ -283,8 +323,9 @@ impl Machine {
         }
     }
 
-    /// Сеанса с этим номером больше нет: адресу позвонят после паузы.
+    /// Сеанса с этим номером больше нет: место свободно, а адресу позвонят после паузы.
     fn release(&mut self, peer: u64) {
+        self.incoming.remove(&peer);
         let is_it = |address: &&mut Address| matches!(address.dial, Dial::Busy(own) if own == peer);
         if let Some(address) = self.addresses.iter_mut().find(is_it) {
             let [chance, ..] = (self.random)();
@@ -304,6 +345,15 @@ impl Machine {
                     Closed::OtherNetwork => self.core.refused(peer, true)?,
                     Closed::NoVersion => self.core.refused(peer, false)?,
                     _ => {}
+                }
+                // Ключ входящего пира здесь уже неизвестен, а свой звонок ждал именно этот ключ.
+                if is_violation(&why) {
+                    let is_it =
+                        |address: &&Address| matches!(address.dial, Dial::Busy(own) if own == peer);
+                    if let Some(address) = self.addresses.iter().find(is_it) {
+                        self.banned
+                            .insert(address.key.clone(), Instant::now() + PENALTY);
+                    }
                 }
                 // Исключить адрес надо раньше, чем назначить ему новый звонок.
                 self.act();
@@ -361,8 +411,9 @@ impl Machine {
                 }
                 Out::Check(job) => {
                     let (limit, sender) = (self.limit.clone(), self.sender.clone());
+                    let key = self.links.get(&job.peer()).map(|link| link.key.clone());
                     let run = move || {
-                        let _ = sender.send(Input::Done(Box::new(job.run(&limit))));
+                        let _ = sender.send(Input::Done(Box::new(job.run(&limit)), key));
                     };
                     // Поток не начался — узел спросит часть снова после срока ответа.
                     if let Err(error) = Builder::new().name("peers-check".into()).spawn(run) {

@@ -16,7 +16,7 @@ use node::State as Phase;
 use peers::{Config, Machine};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -674,18 +674,57 @@ fn a_lost_peer_is_called_again() {
     });
 }
 
+/// Гости молчат до рукопожатия или держат много сеансов: свои звонки узла проходят, лишних он не берёт.
+#[test]
+fn guests_leave_room() {
+    let sea = Sea::new();
+    let honest = sea.book(0, 0);
+    let friend = Actor::new(&sea.genesis, ACTORS[0], move |asked| honest.answer(asked));
+    let mut process = sea.setup(NODES[0]).start();
+    let to = home(process.setup.port);
+    // Узел ещё не принимает, поэтому все они придут раньше его звонка.
+    let silent = [(); 24].map(|()| TcpStream::connect(to).unwrap());
+    process.call(&[friend.address()]);
+    let called = Instant::now();
+    process.wait_state(Phase::Ready, 0, 0);
+    // Срок открытия 10 с: раньше места сами не освободились бы.
+    assert!(called.elapsed() < Duration::from_secs(8));
+    drop(silent);
+    drop(process);
+
+    let process = sea.setup(NODES[1]).run(&[]);
+    let net = net::Node::new(
+        genesis_id(&sea.genesis),
+        label("TESTNET"),
+        &private(ACTORS[1]),
+    );
+    let net = net.unwrap();
+    let key = expected(&sea.genesis, process.setup.seed);
+    let call = || net.connect(home(process.setup.port), &mut Some(key.clone()));
+    let mut guests: Vec<_> = (0..24).map(|_| call().unwrap()).collect();
+    assert!(call().is_err(), "лишний сеанс открыт");
+    // Место ушедшего свободно.
+    drop(guests.pop());
+    let end = Instant::now() + Duration::from_secs(5);
+    while call().is_err() {
+        assert!(Instant::now() < end, "место не освободилось");
+    }
+}
+
 /// Неверная часть и неверное подтверждение: пир закрыт, часть дал другой. Закрытому не звонят.
+/// Второй держит два сеанса одним ключом, третий уходит раньше, чем его часть проверили.
 #[test]
 fn a_lying_peer_is_closed() {
     let sea = Sea::new();
     let book = sea.book(1, 3);
-    for (case, seed) in [(0, NODES[0]), (1, NODES[1])] {
+    for (case, seed) in NODES.into_iter().enumerate() {
         let mut long = book.clone();
         long.money = book.money.extended(&sea.genesis, 1);
         let liar = Actor::new(&sea.genesis, ACTORS[0], move |asked| match asked {
             Method::AskHistory(of) if of.committee == label(MONEY) => {
+                thread::sleep(Duration::from_millis(100));
                 let mut decided = (*long.money.blocks[of.height.get() as usize - 1]).clone();
-                if case == 0 {
+                if case != 1 {
                     // Подтверждение верно, а блок не исполняется.
                     let mut block = (*decided.block).clone();
                     block.header.root = [7; 32];
@@ -702,18 +741,36 @@ fn a_lying_peer_is_closed() {
         });
         let honest = book.clone();
         let friend = Actor::new(&sea.genesis, ACTORS[1], move |asked| {
-            thread::sleep(Duration::from_millis(100));
+            let is_part = matches!(asked, Method::AskHistory(_));
+            // Часть от него не отменит проверку части лжеца.
+            let wait = if case == 2 && is_part { 1_500 } else { 100 };
+            thread::sleep(Duration::from_millis(wait));
             honest.answer(asked)
         });
         let mut setup = sea.setup(seed);
-        setup.folder = sea.folder.0.join(format!("lied-{case}"));
-        let mut process = setup.run(&[liar.address(), friend.address()]);
+        setup.slow = if case == 2 { 500 } else { 0 };
+        let mut peers = vec![liar.address(), friend.address()];
+        if case == 1 {
+            peers.insert(0, liar.address());
+        }
+        let mut process = setup.run(&peers);
+        if case == 2 {
+            process.wait("часть лжеца", |line| {
+                Told::read(line).filter(|told| told.registry.0 == 0)
+            });
+            while liar.asked(1).is_none() {
+                thread::sleep(Duration::from_millis(5));
+            }
+            thread::sleep(Duration::from_millis(300));
+            liar.hangs_up.store(true, Ordering::Relaxed);
+        }
         process.wait_state(Phase::Ready, 1, 3).is_at(&book);
         assert!(liar.asked(1).is_some(), "лжеца не спросили");
         // Пауза повтора — 1 с, пауза после нарушения — 10 мин.
         thread::sleep(Duration::from_secs(3));
         let count = |count: &AtomicU64| count.load(Ordering::Relaxed);
-        assert_eq!((count(&liar.opened), count(&liar.gone)), (1, 1));
+        let (opened, gone) = [(1, 1), (2, 2), (1, 0)][case];
+        assert_eq!((count(&liar.opened), count(&liar.gone)), (opened, gone));
         assert_eq!((count(&friend.opened), count(&friend.gone)), (1, 0));
     }
 }
