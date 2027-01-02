@@ -13,6 +13,7 @@ use format::record::{
 };
 use format::{Num, write};
 use ledger::intake::{self, Settings};
+use ledger::local::Side;
 use ledger::message::{FromDecider, ToDecider, ToParticipant};
 use ledger::record::{self as rules, Binding, Verdict};
 use ledger::state::{Ledger, Role, Stop};
@@ -142,8 +143,22 @@ impl<'a> Run<'a> {
         ground: Option<&Ground>,
         members: &[Label],
     ) -> Result<Ground, Stop> {
+        self.write_side(content, ground, members, None)
+    }
+
+    fn write_side(
+        &mut self,
+        content: rules::Content<Bytes>,
+        ground: Option<&Ground>,
+        members: &[Label],
+        side: Option<Side>,
+    ) -> Result<Ground, Stop> {
         let ledger = self.ledger.take().ok_or(Stop::Contradiction)?;
-        let around = Around { ground, members };
+        let around = Around {
+            ground,
+            members,
+            side,
+        };
         let bytes = content_out(ledger.owner(), &content, &around).ok_or(Stop::Contradiction)?;
         let record = ledger.propose(content)?;
         let seq = out(record.seq.number().get());
@@ -347,7 +362,21 @@ impl<'a> Run<'a> {
             _ => Vec::new(),
         };
         let ground = self.write(content, None, &members)?;
+        self.local()?;
         Ok(self.deliver(step.send, &ground, &members)?)
+    }
+
+    /// Остальная цепочка местной X: docs/d3/a08-consensus.md#local. У остальных входов она пуста.
+    fn local(&mut self) -> Result<(), Stop> {
+        let mut outcome = None;
+        while let Some((side, content)) = self.ledger()?.due().cloned() {
+            let is_outcome = matches!(content, rules::Content::Result { .. });
+            let own = self.write_side(content, outcome.as_ref(), &[], Some(side))?;
+            if is_outcome {
+                outcome = Some(own);
+            }
+        }
+        Ok(())
     }
 
     /// `true` — вход верен и без записи.

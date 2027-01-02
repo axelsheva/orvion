@@ -1,17 +1,19 @@
 //! Состояние роли из принятого префикса её журнала: docs/d2/a11-data.md#a11-2.
 //! Свёртка не выбирает переход и не проверяет правила A10. Она останавливает роль на записи,
 //! которая не продолжает префикс или противоречит состоянию.
+//! Исключение — местная X: её записи после привязки сверяют с цепочкой из [`crate::local`].
 
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 use types::{
     Action, Amount, AmountError, Answer, FormError, Height, Ids, IntentFields, Label, Marks,
     Number, Outcome, Profile, Reason, RequestKey, Seq,
 };
 
+use crate::local::{self, Due, Side, is_local};
 use crate::record::{
     Balances, Basis, Binding, Content, Denial, Hold, Posting, Record, Status, Verdict,
 };
@@ -143,6 +145,8 @@ pub struct Ledger<I: Ids = Marks> {
     owner: Label,
     position: Number,
     role: Role<I>,
+    /// Какие записи местной X обязаны идти следующими. Вне её цепочки пусто.
+    due: VecDeque<Due<I>>,
 }
 
 impl Ledger {
@@ -155,6 +159,7 @@ impl Ledger {
             owner,
             position,
             role: Role::Participant(participant),
+            due: VecDeque::new(),
         })
     }
 
@@ -165,6 +170,7 @@ impl Ledger {
             owner,
             position,
             role: Role::Decider(Decider::start(height)),
+            due: VecDeque::new(),
         })
     }
 }
@@ -274,6 +280,7 @@ impl<I: Ids> Ledger<I> {
             owner,
             position,
             role: Role::Committee(participant, Decider::start(height)),
+            due: VecDeque::new(),
         })
     }
 
@@ -288,6 +295,11 @@ impl<I: Ids> Ledger<I> {
 
     pub fn role(&self) -> &Role<I> {
         &self.role
+    }
+
+    /// Следующая запись цепочки местной X и её сторона. Другую [`Self::accept`] не примет.
+    pub fn due(&self) -> Option<&Due<I>> {
+        self.due.front()
     }
 
     /// Права участника, если этот журнал их ведёт.
@@ -330,6 +342,12 @@ impl<I: Ids> Ledger<I> {
         if record.prev != self.position {
             return Err(Stop::Prev);
         }
+        let due = self.due.pop_front();
+        if let Some((_, expected)) = &due
+            && *expected != record.content
+        {
+            return Err(Stop::Contradiction);
+        }
         let reply = match &mut self.role {
             Role::Participant(participant) => participant.apply(&self.owner, record.content)?,
             Role::Decider(decider) => decider.apply(record.content)?,
@@ -337,7 +355,22 @@ impl<I: Ids> Ledger<I> {
             Role::Committee(participant, decider) => match record.content {
                 content @ (Content::Prepare { .. }
                 | Content::Refuse { .. }
-                | Content::Apply { .. }) => participant.apply(&self.owner, content)?,
+                | Content::Apply { .. }) => match (due, &content) {
+                    (Some((Side::Recipient, _)), _) => participant.receive(content)?,
+                    // Без своей привязки местной X нет.
+                    (None, Content::Prepare { binding, .. } | Content::Refuse { binding, .. })
+                        if is_local(binding) =>
+                    {
+                        return Err(Stop::Contradiction);
+                    }
+                    _ => participant.apply(&self.owner, content)?,
+                },
+                Content::Bind { key, binding } => {
+                    if is_local(&binding) {
+                        self.due = local::chain(&self.owner, participant, decider, &binding)?;
+                    }
+                    decider.apply(Content::Bind { key, binding })?
+                }
                 content => decider.apply(content)?,
             },
         };
@@ -419,6 +452,41 @@ impl<I: Ids> Participant<I> {
             | Content::Height { .. }
             | Content::Result { .. } => Err(Stop::Role),
         }
+    }
+
+    /// Запись получателя местной X. Её уже сверили с цепочкой, а `operations` ведёт отправитель:
+    /// итог у сторон один.
+    fn receive(&mut self, content: Content<I>) -> Result<Option<Reply>, Stop> {
+        let (right, sum, is_final) = match content {
+            Content::Prepare {
+                binding,
+                hold: Hold::Credit(sum),
+            } => (binding.intent.fields().recipient.clone(), sum, false),
+            Content::Refuse { reason, .. } => return Ok(Some(answer(Answer::Refused(reason)))),
+            Content::Apply {
+                op_id,
+                posting: Posting::Credit(sum),
+            } => {
+                let operation = self.operations.get(&op_id);
+                let binding = operation.and_then(|operation| operation.binding.as_ref());
+                let intent = binding.ok_or(Stop::Contradiction)?.intent.fields();
+                (intent.recipient.clone(), sum, true)
+            }
+            Content::Apply { posting, .. } => {
+                return Ok(Some(answer(Answer::Applied(posting.outcome()))));
+            }
+            _ => return Err(Stop::Contradiction),
+        };
+        let account = self.account(&right);
+        let balances = &mut account.balances;
+        if !is_final {
+            balances.pending_credit = balances.pending_credit.checked_add(sum)?;
+            return Ok(Some(answer(Answer::Prepared)));
+        }
+        balances.pending_credit = balances.pending_credit.checked_sub(sum)?;
+        balances.free = balances.free.checked_add(sum)?;
+        account.exists = true;
+        Ok(Some(answer(Answer::Applied(Outcome::Commit))))
     }
 
     /// Первая запись участника по X: подготовка или отказ.
@@ -559,6 +627,10 @@ impl<I: Ids> Decider<I> {
                 verdict,
                 height,
             } => {
+                // У местной X учётом служит сама подготовка или отказ.
+                if self.bindings.get(&op_id).is_some_and(is_local) {
+                    return Err(Stop::Contradiction);
+                }
                 once(&mut self.evidence, (op_id, participant), (verdict, height))?;
                 Ok(None)
             }
