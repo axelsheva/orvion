@@ -1,0 +1,18 @@
+Машина 5, macOS 27.3.1, Darwin arm64, 31 декабря 2026 года. Пакеты — ci/crates этой ветки, без сети.
+Cargo.lock стенда: SHA-256 e301e11433a2e70c1b6782b4d341fbfedeed75cede5817845f1977a8e196a8e1
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cc: Apple clang version 21.0.0 (clang-2100.3.34.2)
+go version go1.27.5 darwin/arm64
+OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+acvp/ML-KEM-encapDecap-FIPS203.json: OK
+acvp/ML-KEM-keyGen-FIPS203.json: OK
+wycheproof/mlkem_768_test.json: OK
+wycheproof/mlkem_768_encaps_test.json: OK
+wycheproof/x25519_test.json: OK
+wycheproof/aes_gcm_test.json: OK
+стенд: код 0
+вывод стенда равен
+образцы: код 0
+вывод образцов равен
+SHA-256 вывода стенда: ef7e6f69165c32057c4b4a92c06ff83d4663ce6ddcb6f02874a7e94b57772cef, строк «совпало» 172
+SHA-256 вывода образцов: 00ae3f2ee36875a28309f9401df79bceb5ddeb14f410a81cf69a7ecb8fc9f7f8, строк «совпало» 33
