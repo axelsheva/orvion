@@ -14,6 +14,7 @@ import {
 import { Header, Card, Badge, Dialog } from '../Workspace.jsx'
 import { Rows } from '../Details.jsx'
 import { useSim, endpoint } from '../session.jsx'
+import { tiers } from './render/terms.js'
 import { CostFields } from './MarketInputs.jsx'
 import { rules as admissionRules, bounded } from './admission/model.js'
 import { overhead, strategies, rules, auctionLink, charges, hasFrameHistory } from './trading.js'
@@ -560,6 +561,8 @@ export function OrderOverlay({ type, id, open, close, frame }) {
         items={[
           ['Сцена', frameCount(o.count) + ' · ' + sizes[o.resolution]],
           ['Рендер', 'Cycles · GPU от ' + o.vram + ' ГБ · Public'],
+          ...(o.render?[['Источник','Web 0.2 · Blender '+o.render.offer.brief.blender],
+            ['Диапазон',o.render.offer.brief.first+'–'+(o.render.offer.brief.first+o.count-1)]]:[]),
           ['Лимит за кадр', cash(o.limit)],
           ...(s.net.admission ? [['Ставка Aurora 01', cash(s.net.admission.spec.bid)]] : []),
           [o.terms ? 'Минимум проверок' : 'Проверка', o.reviewPct + '% · аренда ' + o.lease + ' с'],
@@ -568,7 +571,7 @@ export function OrderOverlay({ type, id, open, close, frame }) {
             s.net.admission
               ? admissionRules[s.net.admission.spec.rule]
               : o.terms
-                ? strategies[o.terms.strategy]
+                ? (o.render ? tiers[o.terms.strategy] : strategies[o.terms.strategy])
                 : 'Очередь 0.2',
           ],
           ['Срок', pending ? o.deadline + ' с после резерва' : o.expires ? clock(o.expires) : '—'],

@@ -34,6 +34,14 @@ suite() (
     echo "$2"
   }
   case "$1" in
+    workspace)
+      check_page workspace RENDER_WORKSPACE_UI_OK
+      python3 "$ROOT/tests/workspace-exports.py" "$url"
+      if [ -n "${WORKSPACE_GALLERY:-}" ]; then
+        mkdir -p "$WORKSPACE_GALLERY"
+        cp ./*.png "$WORKSPACE_GALLERY/"
+      fi
+      ;;
     views) check_page market_views MARKET_VIEWS_UI_OK ;;
     admission)
       check_page admission ADMISSION_UI_OK
@@ -54,6 +62,8 @@ suite() (
       ;;
   esac
 )
+if [ "${1:-}" = workspace ]; then suite workspace; exit; fi
+suite workspace
 suite views
 suite admission
 suite access

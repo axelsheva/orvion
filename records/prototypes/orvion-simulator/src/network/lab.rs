@@ -12,6 +12,10 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
+    InspectRender {
+        job: u32,
+        stop: Milestone,
+    },
     Admission {
         spec: admission::Spec,
         example: bool,
@@ -74,6 +78,7 @@ impl Request {
         match &self.action {
             Action::Edit { edit } => match edit {
                 Edit::PrepareAdmission { .. } => false,
+                Edit::Render { .. } | Edit::Contest { .. } => self.role == Role::Desktop,
                 Edit::LabBid { .. } => self.role == Role::Operator,
                 Edit::LabOrder { .. } => self.role == Role::Web,
                 Edit::LabConnect | Edit::LabTest | Edit::Connect { .. } => {
@@ -189,7 +194,7 @@ impl Lab {
         let saved = storage.as_ref().map(Storage::load).transpose()?.flatten();
         let fresh = saved.is_none();
         let journal: Journal = saved.unwrap_or_default();
-        if !matches!(journal.format, 2..=5)
+        if !matches!(journal.format, 2..=6)
             || journal.research.len() > 12
             || journal.results.len() > 12
             || ![1, 10, 100].contains(&journal.speed)
@@ -222,6 +227,12 @@ impl Lab {
     pub fn speed(&self) -> u32 {
         self.journal.speed
     }
+    pub fn persistent(&self) -> bool {
+        self.storage.is_some()
+    }
+    pub fn has_error(&self) -> bool {
+        self.error.is_some()
+    }
     pub fn revision(&self) -> u64 {
         self.journal.revision
     }
@@ -250,13 +261,18 @@ impl Lab {
     }
 
     fn save(&mut self) -> Checked<()> {
-        if self.journal.format < 5 {
+        let format = if self.net.orders.iter().any(|order| order.render.is_some()) {
+            6
+        } else {
+            5
+        };
+        if self.journal.format < format {
             if let Some(storage) = &self.storage {
                 storage.keep_legacy(self.journal.format).map_err(
                     |_| "Нужны обычные файлы журнала и резервной копии и поддержка жёстких ссылок.",
                 )?;
             }
-            self.journal.format = 5;
+            self.journal.format = format;
         }
         self.journal.revision += 1;
         if let Some(storage) = &self.storage {
@@ -416,6 +432,14 @@ impl Lab {
                     self.playing = false;
                 }
             }
+            Action::InspectRender { job, stop } => {
+                if self.playing {
+                    return Err("Сначала остановите часы симулятора.");
+                }
+                self.net.milestone(*job, *stop)?;
+                self.net.audit()?;
+                self.journal.record.time = self.net.time;
+            }
             Action::Play => {
                 if !self.active() {
                     return Err("Сначала подтвердите заказ в Desktop или создайте эксперимент.");
@@ -485,7 +509,10 @@ impl Lab {
         if let Err(err) = self.apply(&request.action, prepared) {
             if matches!(
                 request.action,
-                Action::Step | Action::NextLease | Action::Edit { .. }
+                Action::Step
+                    | Action::NextLease
+                    | Action::Edit { .. }
+                    | Action::InspectRender { .. }
             ) && (self.net.time != old.record.time || self.net.events.len() != old_events)
             {
                 self.restore_after_error(old, err);
@@ -565,7 +592,7 @@ impl Lab {
         let journal = &self.journal;
         let recent = &self.net.events[self.net.events.len().saturating_sub(60)..];
         json!({"workspace":journal.workspace,"run":self.run(),"version":journal.version,"revision":journal.revision,
-            "playing":self.playing,"speed":self.speed(),"persistent":self.storage.is_some(),"error":self.error,
+            "playing":self.playing,"speed":self.speed(),"persistent":self.persistent(),"error":self.error,
             "researchId":journal.research.front().map_or(0,|s|s.id),
             "studyId":journal.results.front().map_or(0,|s|s.id),
             "offerGaps":self.net.offer_gaps(),

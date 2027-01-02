@@ -4,6 +4,11 @@
 2. Передайте агенту AGENTS.md вместе с ТЗ.
 3. Начните с ORV-01, когда владелец разрешит код: [решение D5](docs/d5/decision.md). Первая проверка — T02 из раздела 12.
 
+## Orvion Web 0.2 · Render Workspace
+
+[Кабинет заказчика](records/prototypes/orvion-web/render-workspace.md) использует общий запуск Simulator 0.5.
+Подключите Desktop по коду. Оформите заказ Blender на 100 кадров. Сверьте попытки, оплату и тестовые файлы.
+
 ## Orvion Simulator 0.5 · Admission Lab
 
 [Симулятор](records/prototypes/orvion-simulator/README.md) связывает Web, Desktop и Operator через локальный сервер на Rust.

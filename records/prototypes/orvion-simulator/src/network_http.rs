@@ -4,9 +4,11 @@ use network::admission::{self, Rule, Runner, Spec};
 use orvion_simulator::network::{self, Lab, Record};
 use serde::Serialize;
 use serde_json::json;
+mod panel;
 
 pub(crate) struct Network {
     lab: Mutex<Lab>,
+    panel: Mutex<panel::Panel>,
     series: Arc<Mutex<Runner>>,
     batches: Arc<tokio::sync::Semaphore>,
     lookups: Arc<tokio::sync::Semaphore>,
@@ -24,6 +26,7 @@ impl Network {
         let series = Runner::open(series_path, lab.workspace().to_owned())?;
         let (feed, _) = watch::channel(lab.snapshot().to_string());
         Ok(Self {
+            panel: Mutex::new(panel::Panel::new()),
             lab: Mutex::new(lab),
             series: Arc::new(Mutex::new(series)),
             batches: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -48,6 +51,7 @@ pub(crate) fn routes(app: Router<Shared>) -> Router<Shared> {
             get(async || Json(network::catalog())),
         )
         .route("/api/network/commands", post(command))
+        .route("/api/network/panel", post(panel::handle))
         .route("/api/network/market", get(market))
         .route("/api/network/access", get(access))
         .route("/api/network/trust", post(trust))
@@ -162,6 +166,14 @@ fn conflict(message: &str) -> Response {
 
 async fn command(State(server): State<Shared>, Json(input): Json<network::Request>) -> Response {
     let net = &server.network;
+    if matches!(
+        input.action,
+        network::Action::Edit {
+            edit: network::Edit::Render { .. } | network::Edit::Contest { .. }
+        }
+    ) {
+        return conflict("Запросы кабинета подтверждаются в Desktop.");
+    }
     let prepared = if matches!(
         input.action,
         network::Action::Compare { .. } | network::Action::Research { .. }

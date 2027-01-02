@@ -47,6 +47,48 @@ async function act(s, action, requestId = randomUUID()) {
   assert.equal(r.status, 200)
   return r.json()
 }
+async function confirmRender() {
+  const send = async (role, action) => {
+    const reply = await fetch(url + 'panel', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ role, client: 'upgrade-test', action }),
+    })
+    assert.equal(reply.status, 200)
+    return reply.json()
+  }
+  const { code } = await send('desktop', { type: 'issue' })
+  const { workspace, run, serial } = await send('web', { type: 'pair', code })
+  const web = (action) => send('web', { ...action, workspace, run, serial })
+  const brief = {
+    title: 'Мост',
+    scene: 'bridge',
+    blender: '4.3',
+    first: 1,
+    count: 100,
+    resolution: 1080,
+    vram: 8,
+    deadline: 3600,
+    budget: 25000000,
+    risk: 20000,
+    outage: true,
+  }
+  const trial = []
+  for (let n = 0; n < 2; n++) trial.push((await web({ type: 'trial', brief })).trial)
+  const { offers } = await web({ type: 'estimate', brief })
+  const intent = await web({ type: 'propose', offer: offers[1], trial })
+  const result = await send('desktop', {
+    type: 'decide',
+    ticket: intent.pending.ticket,
+    accept: true,
+    workspace,
+    run,
+    serial: intent.serial,
+  })
+  assert.equal(result.receipt.status, 'accepted')
+  return result.receipt.ticket
+}
+
 try {
   const old = await act(await boot(older, path), { type: 'step' })
   const original = await get('report/' + old.run)
@@ -60,15 +102,26 @@ try {
   const first = await boot(current, path)
   const request = { type: 'compare', spec: (await get('market')).presets[0] }
   const id = randomUUID()
-  await act(first, request, id)
+  const ticket = format === '5' ? await confirmRender() : null
+  if (!ticket) await act(first, request, id)
   await stop()
   const backup = path + '.v' + format + '.bak'
   assert.deepEqual(await readFile(backup), before)
-  assert.equal(JSON.parse(await readFile(path)).format, 5)
-  await boot(current, path)
-  await act(first, request, id)
-  assert.equal((await get('studies')).length, 1)
-  assert.deepEqual((await get('report/' + old.run)).events, original.events)
+  assert.equal(JSON.parse(await readFile(path)).format, ticket ? 6 : 5)
+  const reopened = await boot(current, path)
+  if (ticket) {
+    const job = reopened.net.orders.at(-1)
+    assert.equal(job.render.ticket, ticket)
+    assert.equal(job.reserved, job.budget)
+    assert.deepEqual(
+      (await get('report/' + old.run)).events.slice(0, original.events.length),
+      original.events,
+    )
+  } else {
+    await act(first, request, id)
+    assert.equal((await get('studies')).length, 1)
+    assert.deepEqual((await get('report/' + old.run)).events, original.events)
+  }
   await stop()
   const copy = join(temp, 'restore.json')
   await copyFile(backup, copy)
