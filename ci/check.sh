@@ -9,6 +9,8 @@ case $mode in sb1 | macos) export PATH="$HOME/.cargo/bin:$PATH" ;; sandbox) ;; *
 work=$(realpath "$(mktemp -d)")
 filter=()  # только для намеренной ошибки filter
 trap 'rm -rf "$work"' EXIT
+# В песочнице $work на диске, а /tmp в памяти. Тесты журналов ждут диск на каждой записи и не укладывались в срок сервера.
+[ "$mode" != sandbox ] || export TMPDIR=/tmp
 # На Mac разработчика свои настройки: RUSTFLAGS или RUSTC_WRAPPER скрыли бы предупреждение или сменили цель.
 [ "$mode" != macos ] || unset $(compgen -e | grep -E '^(RUST|CARGO)' | grep -vxE 'RUSTUP_HOME|CARGO_BUILD_JOBS')
 
