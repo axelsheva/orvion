@@ -122,6 +122,41 @@ fn every_sample_has_its_length_fields_and_bytes() {
     }
 }
 
+/// READ называет позицию журнала перед собой: docs/adr/0009-ledger-identity.md#committee.
+#[test]
+fn every_read_names_the_position_before_it() {
+    fn walk(json: &Json, found: &mut Vec<(usize, usize)>) {
+        match json {
+            Json::Map(fields) => {
+                let content = fields.iter().find(|(name, _)| name == "содержание");
+                if let Some((_, Json::List(content))) = content
+                    && matches!(&content[0], Json::Text(kind) if kind == "READ")
+                {
+                    found.push((json.at("seq").number(), content[1].at("position").number()));
+                }
+                fields.iter().for_each(|(_, field)| walk(field, found));
+            }
+            Json::List(items) => items.iter().for_each(|item| walk(item, found)),
+            _ => {}
+        }
+    }
+    let mut found = Vec::new();
+    for file in [samples(), net_samples(), move_samples()] {
+        walk(&file, &mut found);
+    }
+    assert_eq!(
+        found,
+        [
+            (110, 109),
+            (110, 109),
+            (75, 74),
+            (19, 18),
+            (19, 18),
+            (19, 18)
+        ]
+    );
+}
+
 /// Правки к образцам: вид отказа или «принято» с теми же байтами при записи.
 fn compare_edits(samples: &Json, file: &Json, expected_count: usize) {
     assert_eq!(file.at("редакция"), &Json::Number(1));

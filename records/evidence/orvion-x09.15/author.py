@@ -633,7 +633,7 @@ def scenario(d):
                   proof_x(x2, "отправитель", own(8), 2), proof_x(x2, "получатель", own(9), 2), ["RESULT", dict(op_id=x2, основание="набор полон", height=2)],
                   ["APPLY", dict(op_id=x2, сторона="отправитель", итог=own(12), проводка=paid(10))], ["APPLY", dict(op_id=x2, сторона="получатель", итог=own(12), проводка=["зачисление", {"amount": 10}])])
     k3 = ka.block(120, ["LINK", dict(запрос=asked("R4"), op_id=x1, намерение=i1)], ["DENY", dict(запрос=asked("R3"), op_id=x_of(late), намерение=late, height=3, fee=0, ответ="EXPIRED")],
-                  ["READ", dict(запрос=asked("S1", "статус"), op_id=x1, expiry=50, position=15, height=3, ответ="PENDING")])
+                  ["READ", dict(запрос=asked("S1", "статус"), op_id=x1, expiry=50, position=18, height=3, ответ="PENDING")])
     k4 = ka.block(180, )
     win = lambda k: ["WINDOW", dict(комитет=k["заголовок"]["комитет"], h=k["h"], итоги=k["тело"]["записи"][1]["содержание"][1]["итоги"], источник=w.far(k, "WINDOW_END"))]
     for sec, k in ((61, k2), (121, k3), (181, k4)):
