@@ -271,21 +271,23 @@ export function CloudWorkspace() {
       (s.receipt?.ticket === submitted.ticket && s.receipt.status === 'accepted'))
   useEffect(() => {
     if (!accepted) return
-    setDraft((now) => {
-      if (!now || now === submitted.draft) return null
-      // The accepted transfer belongs to the submitted revision only.
-      return { ...now, reserve: '0' }
-    })
+    setDraft((now) => (now === submitted.draft ? null : now))
     sent(null)
     if (r.page === 'plan') replaceRoute(route('services'))
   }, [accepted])
   const doc = pending?.edit.approval.change.spec || c?.spec || example
   const serialized = JSON.stringify(doc)
   const text = useMemo(() => manifest(JSON.parse(serialized)), [serialized])
-  // The first accepted price applies to the run, including drafts from other tabs.
+  // Terms come from the accepted revision even when another tab submitted
+  // the request or a lost reply kept this tab from seeing its ticket.
+  const revision = c?.revision || 0
   const current = draft
-    ? { ...draft, rate: c?.spec.apiRate ?? draft.rate }
-    : { text, rate: doc.apiRate, reserve: c ? '0' : '120', revision: c?.revision || 0 }
+    ? {
+        ...draft,
+        rate: c?.spec.apiRate ?? draft.rate,
+        reserve: draft.revision === revision ? draft.reserve : '0',
+      }
+    : { text, rate: doc.apiRate, reserve: c ? '0' : '120', revision }
   const prepare = (spec, page = 'deploy', note = '') => {
     setDraft({
       text: manifest(spec),

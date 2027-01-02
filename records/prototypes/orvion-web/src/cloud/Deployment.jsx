@@ -553,6 +553,7 @@ export function Plan({ draft, c, edit, propose }) {
                     {c ? 'Добавить к резерву, ORV' : 'Зарезервировать, ORV'}
                     <input
                       inputMode="decimal"
+                      disabled={old}
                       value={draft.reserve}
                       onChange={(e) => edit({ ...draft, reserve: e.target.value })}
                     />

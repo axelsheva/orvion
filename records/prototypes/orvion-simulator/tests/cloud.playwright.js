@@ -107,12 +107,15 @@ async (page) => {
   await connect.focus()
   await page.keyboard.press('Enter')
   const desk = await popup('Открыть Desktop', dialog())
-  await click('Получить код', desk)
-  const code = await desk.getByLabel('Код связи').innerText()
-  await page.bringToFront()
-  await dialog().getByLabel('Одноразовый код').fill(code)
-  await click('Подключить', dialog())
-  await see('Приложений ещё нет')
+  const pair = async () => {
+    await click('Получить код', desk)
+    const code = await desk.getByLabel('Код связи').innerText()
+    await page.bringToFront()
+    await dialog().getByLabel('Одноразовый код').fill(code)
+    await click('Подключить', dialog())
+    await see('Приложений ещё нет')
+  }
+  await pair()
   const decide = async (accept = true, shot = '') => {
     await desk.bringToFront()
     await see('Подтвердить в Cloud', desk)
@@ -425,6 +428,55 @@ async (page) => {
   check(
     !fresh.cloud && fresh.run !== start.run && fresh.history.some((h) => h.id === start.run),
     'new run + archive',
+  )
+  // The wallet can accept while the response to Web is still in flight.
+  // Web learns about the new revision without ever seeing a pending ticket.
+  await page.goto(base + '/web#/cloud')
+  await see('Магазин на Orvion')
+  await connect.click()
+  await desk.goto(base + '/desktop#/connection')
+  await pair()
+  await link('Развернуть из YAML')
+  const edited = (await field.inputValue()).replace('port: 3000', 'port: 8080')
+  await field.fill(edited)
+  await link('Рассчитать план')
+  await see('115,488 ORV')
+  let release
+  const decision = new Promise((finish) => {
+    release = finish
+  })
+  let proposals = 0
+  const miss = async (route) => {
+    if (route.request().postDataJSON().action?.type !== 'cloudPropose') return route.continue()
+    proposals++
+    const reply = await route.fetch()
+    check(reply.ok(), 'proposal must reach the wallet')
+    await decision
+    await route.abort()
+  }
+  await page.route(endpoint, miss)
+  await click('Передать в Desktop')
+  try {
+    await decide()
+  } finally {
+    release()
+  }
+  await see('Ответ потерян')
+  await click('Проверить исход')
+  await page.unroute(endpoint, miss)
+  await see('Изменений нет')
+  await link('Развёртывание')
+  check((await field.inputValue()).includes('port: 8080'), 'lost the accepted change')
+  await field.fill(edited.replace('size_gib: 20', 'size_gib: 25'))
+  await link('Рассчитать план')
+  await see('120,96 ORV')
+  check((await extra.inputValue()) === '0', 'the missed ticket prefilled a second 120 ORV deposit')
+  const once = await read()
+  check(
+    proposals === 1 &&
+      once.cloud.revision === 1 &&
+      once.net.customers[0].available === fresh.net.customers[0].available - 120000000,
+    'duplicate charge after a missed ticket',
   )
   check(errors.length === 0, errors.join(' | '))
   return 'CLOUD_WORKSPACE_UI_OK'

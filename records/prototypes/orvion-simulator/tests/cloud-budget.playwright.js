@@ -61,6 +61,7 @@ async (page) => {
   await page.getByText('Ставка одной реплики API на этот запуск — 0,04 ORV / ч.').waitFor()
   await snapshot('fixed-rate')
   await link('Рассчитать план')
+  check(await page.getByLabel('Добавить к резерву, ORV').isDisabled(), 'stale plan accepts a transfer')
   await click('Обновить план')
   check((await page.getByLabel('Добавить к резерву, ORV').inputValue()) === '0', 'repeated the deposit')
   await page
