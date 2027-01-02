@@ -34,7 +34,7 @@ pub fn move_refusals() -> Json {
     Json::read(include_str!("../../../docs/d2/format-move-refusals.json"))
 }
 
-fn bytes_of(name: &str) -> Vec<u8> {
+pub fn bytes_of(name: &str) -> Vec<u8> {
     move_samples().at("образцы").at(name).at("hex").hex()
 }
 

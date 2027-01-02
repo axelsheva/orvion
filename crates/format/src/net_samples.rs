@@ -271,6 +271,79 @@ fn classes_do_not_mix() {
     assert_eq!(flow(&stream, 100), Ok(expected));
 }
 
+/// Порядок дают начала. К1 начато первым и длиннее всех, К5 начато последним и кончается первым.
+#[test]
+fn a_message_keeps_the_order_of_its_first_piece() {
+    let parts: Vec<_> = (1..=5)
+        .map(|class| cut(CLASSES[class], &vec![7; (6 - class) * PIECE]))
+        .collect();
+    let mut joiner = Joiner::default();
+    let mut ends = Vec::new();
+    for at in 0..5 {
+        for part in parts.iter().filter_map(|part| part.get(at)) {
+            if let Some((class, _)) = joiner.next(&mut &part[..]).unwrap() {
+                let unfinished: Vec<u64> = joiner.unfinished().collect();
+                ends.push((class as u64, joiner.order(), unfinished));
+            }
+        }
+    }
+    let expected = [5, 4, 3, 2, 1].map(|class| (class, class, (1..class).collect()));
+    assert_eq!(ends, expected);
+    let next = &cut(Class::Client, b"next")[0];
+    joiner.next(&mut &next[..]).unwrap().unwrap();
+    assert_eq!((joiner.order(), joiner.unfinished().count()), (6, 0));
+}
+
+/// Таблица docs/d2/format-net.md#replies: ответ стоит в классе вопроса и называет номер,
+/// а каждый ответ образцов кому-то подходит.
+#[test]
+fn every_answer_fits_its_question() {
+    let mut messages = Vec::new();
+    for (file, bytes) in [
+        (net_samples(), bytes_of as fn(&str) -> Vec<u8>),
+        (move_samples(), crate::move_samples::bytes_of),
+    ] {
+        for (name, _) in file.at("образцы").map() {
+            if let Some(rest) = name.strip_prefix('К') {
+                let class = CLASSES[usize::from(rest.as_bytes()[0] - b'0')];
+                messages.push(Message::read(class, &bytes(name)).unwrap());
+            }
+        }
+    }
+    let fits = |question: &Message, reply: &Message| {
+        question.class() == reply.class()
+            && question.method().answers().contains(&reply.method().code())
+    };
+    let (mut pairs, mut questions) = (Vec::new(), Vec::new());
+    for question in &messages {
+        let code = question.method().code();
+        let mut answers: Vec<u8> = question.method().answers().into();
+        if !answers.is_empty() {
+            questions.push(code);
+        }
+        for reply in messages.iter().filter(|reply| fits(question, reply)) {
+            let method = reply.method().clone();
+            assert!(Message::new(question.class(), envelope(true), method).is_ok());
+            answers.retain(|code| *code != reply.method().code());
+            pairs.push((code, reply.method().code()));
+        }
+        assert_eq!(answers, [], "нет образца ответа на {code}");
+    }
+    for reply in &messages {
+        let code = reply.method().code();
+        let is_found = code == 1 || pairs.iter().any(|pair| pair.1 == code);
+        assert!(reply.envelope().reply_to.is_none() || is_found, "{code}");
+    }
+    questions.sort_unstable();
+    questions.dedup();
+    assert_eq!(
+        questions,
+        [
+            15, 30, 31, 32, 33, 34, 50, 51, 52, 70, 72, 74, 76, 78, 90, 92, 111
+        ]
+    );
+}
+
 fn envelope(reply_to: bool) -> Envelope {
     Envelope {
         chain_id: label("T"),

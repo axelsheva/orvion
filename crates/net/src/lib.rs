@@ -3,6 +3,7 @@
 //! [`Node::connect`] и [`Node::accept`] проводят всё открытие: TLS, приветствие и подтверждение пары.
 //! До его конца ключ и сообщения пира наружу не выходят.
 
+mod exchange;
 mod greeting;
 mod link;
 mod tls;
@@ -10,9 +11,16 @@ mod tls;
 #[cfg(test)]
 mod hostile;
 #[cfg(test)]
+#[allow(dead_code)]
+#[path = "../../format/src/json.rs"]
+mod json;
+#[cfg(test)]
 mod tests;
 
+pub use exchange::{Exchange, Outgoing, Pause, Received, Verdict};
 use format::Refusal;
+#[cfg(test)]
+use format::hash;
 use format::net::{Class, Hello, Joiner, Pair};
 use format::record::{Hash, PublicKey};
 use greeting::{Greeting, Step};
@@ -44,6 +52,8 @@ pub enum Closed {
     /// Сообщение раньше подтверждения пары.
     Early,
     Form(Refusal),
+    /// Подтверждения или права в сообщениях неверны.
+    Wrong,
     Tls(rustls::Error),
     /// Пир закрыл соединение.
     Cut,
@@ -81,6 +91,7 @@ impl fmt::Display for Closed {
             Self::Mismatch => f.write_str("расхождение версий"),
             Self::Early => f.write_str("сообщение до подтверждения пары"),
             Self::Form(why) => write!(f, "неверная форма: {why:?}"),
+            Self::Wrong => f.write_str("неверные подтверждения"),
             Self::Tls(why) => write!(f, "TLS: {why}"),
             Self::Cut => f.write_str("обрыв"),
             Self::Io(kind) => write!(f, "сокет: {kind}"),
