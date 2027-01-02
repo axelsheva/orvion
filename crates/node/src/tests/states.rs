@@ -1396,7 +1396,7 @@ fn stall_is_counted_from_the_accepted_point() {
     life.pass(STALL * 3);
     life.send(Event::Session { peer: 1 });
     life.send(Event::Enough { height: 0 });
-    life.head(1, &Registry, HeadReply::Proven(500));
+    assert_eq!(life.head(1, &Registry, HeadReply::Proven(500)), []);
     assert_eq!(life.pass(SECOND), []);
 }
 
