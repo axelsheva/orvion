@@ -1,0 +1,79 @@
+совпало: без ошибки
+поймана: не сверяют genesis: every_broken_rule_is_named
+поймана: не сверяют сеть: every_broken_rule_is_named
+поймана: не сверяют комитет: every_broken_rule_is_named
+поймана: не сверяют эпоху: every_broken_rule_is_named
+поймана: не сверяют высоту: every_broken_rule_is_named
+поймана: не сверяют ссылку: every_broken_rule_is_named
+поймана: время может стоять: every_broken_rule_is_named
+поймана: не сверяют записи: every_broken_rule_is_named
+поймана: не сверяют число записей: every_broken_rule_is_named
+поймана: не сверяют корень: every_broken_rule_is_named
+поймана: не сверяют хеш журнала: every_broken_rule_is_named
+поймана: не сверяют хеш тела: every_broken_rule_is_named
+поймана: нет предела размера: every_broken_rule_is_named
+поймана: чужие правила — «форма»: every_broken_rule_is_named
+поймана: чужая версия — «правила»: every_broken_rule_is_named
+поймана: лишний источник пропускают: a_foreign_record_needs_its_certificate
+поймана: порядок источников любой: a_foreign_record_needs_its_certificate
+поймана: источник повторяют: a_foreign_record_needs_its_certificate
+поймана: сертификат не проверяют: a_foreign_record_needs_its_certificate
+поймана: без функции проверки верят: a_foreign_record_needs_its_certificate
+поймана: путь не проверяют: a_foreign_record_needs_its_certificate, a_lone_half_is_executed_alone
+поймана: подпись клиента не проверяют: every_broken_rule_is_named
+поймана: разрешил кто угодно: every_broken_rule_is_named
+поймана: обратился кто угодно: every_broken_rule_is_named
+поймана: обращение не проверяют: a_lack_is_not_a_fault, every_broken_rule_is_named
+поймана: вход без записи верен: a_binding_beside_its_abort_is_silent, a_foreign_record_must_fit, a_foreign_record_needs_its_certificate, every_broken_rule_is_named, stale_confirmations_cost_one_pass
+поймана: корень до исполнения: the_samples_execute
+поймана: итоги по сроку после входов: deadlines_come_before_entries
+поймана: срок наступает на высоту позже: a_full_block_stays_valid, deadlines_come_before_entries
+поймана: итог не применяют у своего комитета: a_binding_beside_its_abort_is_silent, a_binding_beside_its_commit_speaks, a_right_appears_with_its_money, deadlines_come_before_entries, every_broken_rule_is_named, forged_pairs_cost_one_pass, the_samples_execute
+поймана: своё свидетельство не учитывают: a_binding_beside_its_abort_is_silent, a_binding_beside_its_commit_speaks, a_right_appears_with_its_money, deadlines_come_before_entries, forged_pairs_cost_one_pass, the_samples_execute
+поймана: привязка рядом с ABORT даёт запись: a_binding_beside_its_abort_is_silent, forged_pairs_cost_one_pass
+поймана: привязка рядом с COMMIT молчит: a_binding_beside_its_commit_speaks
+поймана: ABORT раньше привязки не находит её: a_binding_beside_its_abort_is_silent, a_full_block_stays_valid, forged_pairs_cost_one_pass, stale_confirmations_take_no_room
+поймана: нет предела итогов по сроку: deadlines_come_before_entries
+поймана: принимают до границы журнала: a_block_is_accepted_whole_or_not_at_all, only_the_next_block_is_accepted, two_processes_agree
+поймана: чужой сертификат принимают: only_the_next_block_is_accepted
+поймана: блок не к месту принимают: only_the_next_block_is_accepted
+поймана: после запуска состояние начальное: a_block_is_accepted_whole_or_not_at_all, two_processes_agree
+поймана: нехватка как «неверен»: a_lack_is_not_a_fault
+поймана: нехватка при сборке как «неверен»: a_lack_is_not_a_fault
+поймана: пометку TEST не требуют: a_wrong_file_is_refused
+поймана: метод подачи любой: every_broken_rule_is_named
+поймана: метод статуса любой: a_wrong_status_is_named
+поймана: позиция подачи любая: every_broken_rule_is_named
+поймана: позиция статуса любая: a_wrong_status_is_named
+поймана: право другого комитета берут: a_wrong_status_is_named, every_broken_rule_is_named
+поймана: подал не отправитель: every_broken_rule_is_named
+поймана: своя запись как подтверждение: a_foreign_record_must_fit
+поймана: итог не от D: a_foreign_record_must_fit, a_lone_half_is_executed_alone
+поймана: X не от намерения: a_foreign_record_must_fit
+поймана: привязал не комитет отправителя: a_foreign_record_must_fit
+поймана: намерение другой сети: a_foreign_record_must_fit
+поймана: привязка не по карте: a_foreign_record_must_fit
+поймана: комитет не участник: a_foreign_record_must_fit
+поймана: свидетельство о другой X: a_foreign_record_must_fit
+поймана: свидетель не участник: a_foreign_record_must_fit
+поймана: сторона не та: a_foreign_record_must_fit
+поймана: эпоху привязки берут свою: a_foreign_record_must_fit
+поймана: привязка рядом с ABORT молчит дважды: a_binding_beside_its_abort_is_silent
+поймана: полный блок не останавливает сборку: a_full_block_stays_valid, deadlines_come_before_entries
+поймана: полный блок рвёт пару: a_full_block_stays_valid
+поймана: следующие подтверждения не ждут: a_full_block_stays_valid
+поймана: каждый отказ начинает сборку заново: stale_confirmations_cost_one_pass
+поймана: отказ пары не начинает сборку заново: a_lone_half_is_executed_alone
+поймана: сертификат при сборке не проверяют: forged_pairs_cost_one_pass, stale_confirmations_cost_one_pass
+поймана: путь при сборке не проверяют: a_lone_half_is_executed_alone
+поймана: повтор записи доходит до разбора пар: forged_pairs_cost_one_pass
+поймана: источник по всем байтам, а не по блоку: forged_pairs_cost_one_pass
+поймана: отвергнутый вход отнимает место: stale_confirmations_take_no_room
+поймана: время сборки любое: only_the_next_block_is_accepted
+поймана: право без денег в корне: a_right_appears_with_its_money
+поймана: израсходованный ключ не в корне: the_samples_execute
+поймана: место сертификата не сверяют: only_the_next_block_is_accepted
+поймана: отказ повтора при запуске не замечают: only_the_next_block_is_accepted
+поймана: второй раздел genesis берут: a_wrong_file_is_refused
+поймана: лишние нули берут: a_wrong_file_is_refused
+ошибок 77. ВСЁ СОВПАЛО
