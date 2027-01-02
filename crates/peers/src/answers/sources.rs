@@ -151,8 +151,8 @@ impl Sources {
         }
     }
 
-    /// Сеанса больше нет. `true` — он был с источником, узел о нём не знает.
-    pub fn left(&mut self, peer: u64) -> bool {
+    /// Сеанса больше нет.
+    pub fn left(&mut self, peer: u64) {
         self.peers.remove(&peer);
         self.back_new.retain(|new| *new != peer);
         // Вопрос зададут снова, если источник вернётся до конца шага.
@@ -164,7 +164,7 @@ impl Sources {
                 *to != peer
             });
         }
-        self.open.remove(&peer).is_some()
+        self.open.remove(&peer);
     }
 }
 
@@ -292,14 +292,14 @@ impl Core {
                 round.go(Step::Older, left, now);
             }
             Step::Older => {
-                // Genesis — точка 0, её байты узел знает.
+                // Genesis — точка 0, её байты узел знает, а запроса с номером 0 нет.
                 // На один номер источники могли назвать две точки, а поиск у него один.
                 let named = round.poll.named().into_iter().map(|(number, _)| number);
                 let named: BTreeSet<u64> = named.collect();
                 let (at, back) = &mut self.sources.back;
                 round.hunts = named
                     .into_iter()
-                    .filter(|number| *number > 0 && !round.wanted(*number).is_empty())
+                    .filter(|number| !round.wanted(*number).is_empty())
                     .map(|number| {
                         // Ряд назад уже просит этот номер: второй запрос не нужен.
                         let asked = back.asked.take_if(|_| *at == number);

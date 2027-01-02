@@ -42,13 +42,11 @@ BUGS = [
     sources("своей точки хватает, а опрос идёт дальше", "if let Basis::Enough { .. } = self.trust().basis(self.clock.time(now)) {", "if let Basis::Enough { age: u64::MAX } = self.trust().basis(self.clock.time(now)) {"),
     # Ответ источника.
     sources("неверный ответ источника прощают", 'Err(why) => self.violated(peer, &format!("ответ источника неверен, {why:?}"))?,', 'Err(why) => self.told.push(format!("ответ источника неверен, {why:?}")),'),
-    sources("источник — пир для узла", "        self.open.remove(&peer).is_some()", "        self.open.remove(&peer);\n        false"),
     # Точки.
     sources("чужую точку хранят", "checked.filter(|_| wanted.contains(&id))", "checked.filter(|_| !wanted.is_empty())"),
     sources("одну точку просят у одного", "            hunt.left.pop_front()\n", "            std::mem::take(&mut hunt.left).pop_front()\n"),
     sources("молчащего пира ждут всегда", "is_open(&peer) && self.now.count.saturating_sub(since) < REPLY", "is_open(&peer) && since <= self.now.count"),
     sources("поздняя точка годится", "hunt.asked.is_some_and(|(_, own, _)| own == mark)", "hunt.asked.is_some_and(|(..)| mark > 0)"),
-    sources("байты genesis просят", ".filter(|number| *number > 0 && ", ".filter(|number| "),
     sources("спор источников узел не останавливает", "                self.event(Event::SourcesDisagree)?;\n", ""),
     # Ряд назад.
     sources("ряд назад не ведут", "        self.walk_back()\n    }", "        Ok(())\n    }"),

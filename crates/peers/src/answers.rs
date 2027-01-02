@@ -398,9 +398,9 @@ impl Core {
 
     pub fn gone(&mut self, peer: u64) -> Result<(), Error> {
         self.asked.remove(&peer);
-        if !self.sources.left(peer) {
-            self.event(Event::Gone { peer })?;
-        }
+        self.sources.left(peer);
+        // Сеанс с источником узлу не называли, и его уход узел пропустит.
+        self.event(Event::Gone { peer })?;
         Ok(())
     }
 

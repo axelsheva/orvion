@@ -416,9 +416,10 @@ fn time_is_checked_again_after_an_hour() {
     assert!(asked.iter().all(|(.., asked)| is_time(&asked.question)));
     // Никто не ответил: прежнее время живёт, вопрос повторят после паузы.
     poor.stand.pass(WAIT);
+    poor.stand.pass(800);
     assert!(poor.questions().is_empty());
     poor.is(Phase::CatchingUp, "время не подтверждено");
-    poor.stand.pass(1_200);
+    poor.stand.pass(400);
     assert_eq!(poor.questions().len(), 2);
 }
 
