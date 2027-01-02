@@ -22,6 +22,9 @@ impl Vault {
                     "funded":order.funded, "held":order.held(), "returned":order.returned,
                     "earnings":order.earnings(), "inspection":order.checks.last(),
                     "attempt":order.attempts.last(),
+                    "lastPayment":order.checks.iter().rev().find_map(|c| {
+                        c.paid.map(|paid| json!({"interval": c.interval, "paid": paid}))
+                    }),
                 });
                 if let Some(desktop) = customer {
                     out["file"] = json!(order.file);

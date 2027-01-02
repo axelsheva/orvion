@@ -271,15 +271,14 @@ export function StorageWorkspace() {
   const { s, panel, r, replaceRoute } = useSession()
   const vault = s.data?.storage
   const o = orderById(vault?.orders || [], r.file)
-  const pending = s.pending?.edit.quote
+  // A shared Desktop request can belong to another tab. Redirect only
+  // the tab that created this intent, even if its response was lost.
   const proposed = useRef(null)
-  const placement = pending?.terms.kind === 'place' ? s.pending.ticket : null
   useEffect(() => {
-    if (placement) proposed.current = placement
     if (r.page !== 'storageNew' || !proposed.current || !vault || panel.uncertain) return
     const receipt = vault.receipts.find((rec) => rec.ticket === proposed.current)
     if (receipt) replaceRoute(route('replicas', receipt.order))
-  }, [placement, vault, r.page, panel.uncertain])
+  }, [vault, r.page, panel.uncertain])
   const disabled = !!s.pending || panel.busy
   function propose(terms, epoch = vault.epoch) {
     if (disabled || !s.ticketPrefix) return
@@ -315,7 +314,10 @@ export function StorageWorkspace() {
       ) : !o && r.page !== 'storageNew' ? (
         <Intro />
       ) : (
-        <Page {...{ vault, o, propose, advance, disabled }} />
+        <Page
+          {...{ vault, o, propose, advance, disabled }}
+          ownRequest={s.pending?.ticket === proposed.current}
+        />
       )}
     </div>
   )

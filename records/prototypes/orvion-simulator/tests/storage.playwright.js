@@ -60,7 +60,7 @@ async (page) => {
     check(!issues.length, name + ' ' + width + ' clipped ' + JSON.stringify(issues))
     await p.screenshot({
       path: name + '-' + width + '.png',
-      fullPage: [390, 1440].includes(width),
+      fullPage: [390, 1440].includes(width) && !(await p.getByRole('dialog').count()),
       animations: 'disabled',
     })
   }
@@ -79,7 +79,12 @@ async (page) => {
   const connect = by(main, 'button', 'Подключить Desktop')
   await connect.focus()
   await page.keyboard.press('Enter')
+  await dialog.getByText(/распределяют резерв и могут закрыть выдачу/).waitFor()
+  await capture(page, 'storage-web-permissions', 390)
+  await resize(page, 1440)
   const desk = await popup('Открыть Desktop', dialog)
+  await desk.getByText(/распределяют резерв и могут закрыть выдачу/).waitFor()
+  await capture(desk, 'storage-desktop-permissions')
   await click('Получить код', desk)
   const code = await desk.getByLabel('Код связи').innerText()
   await page.bringToFront()
@@ -132,6 +137,14 @@ async (page) => {
   await cell.focus()
   await page.keyboard.press('ArrowDown')
   check((await page.locator(':focus').getAttribute('aria-label')).startsWith('Часть 17 ·'), 'part keyboard')
+  const parts = main.getByRole('combobox', { name: 'Номер части' })
+  await resize(page, 320)
+  await parts.selectOption('256')
+  check(
+    (await main.locator('.sw-grid [aria-pressed=true]').getAttribute('aria-label')).startsWith('Часть 256 ·'),
+    'part 256 not selected',
+  )
+  await parts.selectOption('17')
   await gallery('replicas')
   await click('Принять интервал 1')
   await see('Интервал 2 из 4', main)
@@ -206,6 +219,7 @@ async (page) => {
     closed.returned === 720000 && closed.earnings.join() === '120000,120000' && !closed.held,
     'wrong verdict or refund',
   )
+  await see('В Desktop осталась копия из попытки 1.')
   await capture(page, 'storage-closed')
   const wallet = await popup('Журнал в Desktop')
   await see('Журнал хранения', wallet)

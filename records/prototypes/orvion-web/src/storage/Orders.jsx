@@ -22,10 +22,10 @@ import {
 } from '../../../orvion-simulator/ui/network/storage.js'
 import { CopyDiagram, FileHead, FileIcon, StageBar, To } from './parts.jsx'
 
-export function NewOrder({ vault, propose, disabled }) {
+export function NewOrder({ vault, propose, disabled, ownRequest }) {
   const { s, panel } = useSession()
-  const requested = s.pending?.edit.quote?.terms
-  const [value, set] = useState(requested?.intervals || 4)
+  const requested = ownRequest ? s.pending?.edit.quote?.terms : null
+  const [value, set] = useState(4)
   const intervals = requested?.intervals || value
   const [quote, show] = useState(null)
   const [error, report] = useState('')
@@ -36,7 +36,7 @@ export function NewOrder({ vault, propose, disabled }) {
   const current = quote?.epoch === epoch && quote?.terms.intervals === intervals
   const stale = !current && !!quote && quote.epoch !== epoch
   useEffect(() => {
-    if (s.pending || (stale && !refresh)) return
+    if (s.pending || stale) return
     let live = true
     report('')
     panel
@@ -59,6 +59,7 @@ export function NewOrder({ vault, propose, disabled }) {
     bump((n) => n + 1)
   }
   function change(next) {
+    if (next === value) return
     show(null)
     set(next)
     lock(false)
@@ -100,14 +101,14 @@ export function NewOrder({ vault, propose, disabled }) {
                       key={n}
                       type="button"
                       aria-pressed={intervals === n}
-                      disabled={pending}
+                      disabled={!!s.pending}
                       onClick={() => change(n)}
                     >
                       {n} · {['Расчёт', 'Сбой', 'Серия'][i]}
                     </button>
                   ))}
                 </div>
-                {pending ? (
+                {s.pending ? (
                   <strong>{intervals}</strong>
                 ) : (
                   <Stepper
@@ -173,7 +174,13 @@ export function NewOrder({ vault, propose, disabled }) {
                   Отправить в Desktop
                 </Btn>
               )}
-              {!pending && <small>При отказе резерв не создаётся.</small>}
+              {!pending && (
+                <small>
+                  {s.pending
+                    ? 'Другой запрос ждёт решения. Этот черновик останется в текущей вкладке.'
+                    : 'При отказе резерв не создаётся.'}
+                </small>
+              )}
             </div>
           </Block>
           <Block title="Условия отмены">
@@ -197,49 +204,75 @@ function Statement({ o, vault }) {
       cls="rw-flush"
       extra={<span className="rw-muted">{cash(vault.rate)} за реплику</span>}
     >
-      <div className="sw-statement">
-        <div className="sw-line sw-keys">
-          <span>Интервал</span>
+      <div className="sw-statement" role="table" aria-label="Выплаты по интервалам">
+        <div className="sw-line sw-keys" role="row">
+          <span role="columnheader">Интервал</span>
           {o.replicas.map((r) => (
-            <span key={r.operator}>{r.operator}</span>
+            <span key={r.operator} role="columnheader">
+              {r.operator}
+            </span>
           ))}
-          <span>Всего</span>
+          <span role="columnheader">Всего</span>
         </div>
         {!o.checks.length && (
-          <p className="rw-pad rw-muted">После первого осмотра здесь появятся суммы по каждому хранителю.</p>
+          <div role="row">
+            <div role="cell" aria-colspan="4" className="rw-pad rw-muted">
+              После первого осмотра здесь появятся суммы по каждому хранителю.
+            </div>
+          </div>
         )}
         {o.checks
           .slice()
           .reverse()
           .slice((page - 1) * 6, page * 6)
           .map((c) => (
-            <div key={c.interval} className="sw-line">
-              <strong>
+            <div key={c.interval} className="sw-line" role="row">
+              <strong role="rowheader">
                 {c.interval}
                 <small>
                   {c.paid ? (c.disputed ? 'После спора' : 'Принят') : c.disputed ? 'Спор' : 'Ждёт приёмки'}
                 </small>
               </strong>
-              {o.replicas.map((r, i) => (
-                <span key={r.operator} data-key={r.operator}>
-                  {c.paid ? cash(c.paid[i]) : '—'}
-                  <small>
-                    {c.correct[i] !== vault.sample
-                      ? 'Осмотр не прошёл'
-                      : c.full[i] === false
-                        ? 'Ошибка сверки'
-                        : 'Осмотр пройден'}
-                  </small>
-                </span>
-              ))}
-              <span data-key="Всего">{c.paid ? cash(c.paid[0] + c.paid[1]) : '—'}</span>
+              {o.replicas.map((r, i) => {
+                const amount = c.paid ? cash(c.paid[i]) : '—'
+                const detail =
+                  c.correct[i] !== vault.sample
+                    ? 'Осмотр не прошёл'
+                    : c.full[i] === false
+                      ? 'Ошибка сверки'
+                      : 'Осмотр пройден'
+                return (
+                  <span
+                    key={r.operator}
+                    data-key={r.operator}
+                    role="cell"
+                    aria-label={['Интервал ' + c.interval, r.operator, amount, detail].join(' · ')}
+                  >
+                    {amount}
+                    <small>{detail}</small>
+                  </span>
+                )
+              })}
+              <span role="cell" data-key="Всего">
+                {c.paid ? cash(c.paid[0] + c.paid[1]) : '—'}
+              </span>
             </div>
           ))}
-        <div className="sw-line sw-total">
-          <strong>Итого</strong>
-          <span data-key={o.replicas[0].operator}>{cash(o.earnings[0])}</span>
-          <span data-key={o.replicas[1].operator}>{cash(o.earnings[1])}</span>
-          <span data-key="Всего">{cash(earned(o))}</span>
+        <div className="sw-line sw-total" role="row">
+          <strong role="rowheader">Итого</strong>
+          {o.replicas.map((r, i) => (
+            <span
+              role="cell"
+              key={r.operator}
+              data-key={r.operator}
+              aria-label={['Итого', r.operator, cash(o.earnings[i])].join(' · ')}
+            >
+              {cash(o.earnings[i])}
+            </span>
+          ))}
+          <span role="cell" data-key="Всего">
+            {cash(earned(o))}
+          </span>
         </div>
       </div>
       {o.checks.length > 6 && <Paginator page={page} limit={6} total={o.checks.length} setPage={turn} />}
@@ -312,7 +345,9 @@ export function Billing({ o, vault, propose, advance, disabled }) {
               <strong>{deadline(o)}</strong>
               <p className="rw-muted">
                 {closed
-                  ? 'Льготного срока нет. Копия, которую вы уже получили, остаётся в Desktop.'
+                  ? o.localCopy
+                    ? 'В Desktop осталась копия из попытки ' + o.localCopy + '.'
+                    : 'Выдача закрыта. Desktop не получил копию.'
                   : dispute
                     ? 'Пока хранители отвечают, вы можете получить файл. После сбора ответов кошелёк вернёт остаток.'
                     : 'Примите текущий интервал. Если откроете спор, выдача закончится при сборе ответов.'}

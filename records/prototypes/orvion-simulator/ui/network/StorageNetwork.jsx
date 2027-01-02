@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { useSim } from '../session.jsx'
-import { Header, Card, Badge, LinkTo } from '../Workspace.jsx'
+import { Header, Card, Badge, LinkTo, Dialog } from '../Workspace.jsx'
 import { Rows } from '../Details.jsx'
 import { CoinsIcon, HardDrivesIcon, LockKeyIcon, TimerIcon } from '@phosphor-icons/react'
 import { KPI } from './parts.jsx'
@@ -23,6 +24,7 @@ import './storage-network.css'
 
 function Controls({ o }) {
   const { send, ready } = useSim()
+  const [closing, confirmEnd] = useState(false)
   const fire = (kind, fields = {}) =>
     send({ type: 'edit', edit: { type: 'storageTime', order: o.id, event: { kind, ...fields } } })
   const first = o.replicas[0]
@@ -54,7 +56,11 @@ function Controls({ o }) {
             </button>
           )}
           {checked && (
-            <button className="btn primary" disabled={blocked} onClick={() => fire('accept')}>
+            <button
+              className="btn primary"
+              disabled={blocked}
+              onClick={() => (finalInterval(o) ? confirmEnd(true) : fire('accept'))}
+            >
               Принять интервал {o.interval}
             </button>
           )}
@@ -64,7 +70,7 @@ function Controls({ o }) {
             </button>
           )}
           {o.phase === 'disputed' && (
-            <button className="btn primary" disabled={blocked} onClick={() => fire('collect')}>
+            <button className="btn primary" disabled={blocked} onClick={() => confirmEnd(true)}>
               Собрать ответы
             </button>
           )}
@@ -72,6 +78,38 @@ function Controls({ o }) {
             Восстановление в Web
           </LinkTo>
         </div>
+        {closing && (
+          <Dialog
+            title="Завершить выдачу?"
+            close={() => confirmEnd(false)}
+            footer={
+              <>
+                <button className="btn" onClick={() => confirmEnd(false)}>
+                  Назад
+                </button>
+                <button
+                  className="btn primary"
+                  disabled={blocked}
+                  onClick={() => {
+                    confirmEnd(false)
+                    fire(checked ? 'accept' : 'collect')
+                  }}
+                >
+                  Завершить выдачу
+                </button>
+              </>
+            }
+          >
+            <p>
+              {storageId(o.id)} · {checked ? 'Последняя приёмка' : 'Сбор ответов'} завершит расчёт. После
+              этого получить файл из сети нельзя.
+            </p>
+            <p>Если в Desktop ещё нет копии, сначала запросите файл в Web.</p>
+            <LinkTo primary={false} app="web" page={'storage/recovery/' + o.id}>
+              Восстановление в Web
+            </LinkTo>
+          </Dialog>
+        )}
         <div className="sn-faults">
           <div>
             <strong>Потеря и порча файла</strong>
@@ -173,7 +211,7 @@ export function StorageNetwork() {
               ['Хранителям', cash(earned(o), false), 'Доход · ORV', CoinsIcon, 'green'],
             ]}
           />
-          {simulate && <Controls o={o} />}
+          {simulate && <Controls key={[s.run, o.id, v.epoch].join('-')} o={o} />}
           <div className="nl-columns">
             {o.replicas.map((r, i) => (
               <Card
@@ -189,7 +227,12 @@ export function StorageNetwork() {
                       ['Осмотр', evidence(o, i)],
                       ['Полная сверка', fullLabel(r)],
                       ['За интервал', cash(v.rate)],
-                      ['Последний расчёт', check?.paid ? cash(check.paid[i]) : 'Ещё нет'],
+                      [
+                        'Последний расчёт',
+                        o.lastPayment
+                          ? cash(o.lastPayment.paid[i]) + ' · интервал ' + o.lastPayment.interval
+                          : 'Ещё нет',
+                      ],
                       ['Доход по заказу', cash(o.earnings[i])],
                     ]}
                   />

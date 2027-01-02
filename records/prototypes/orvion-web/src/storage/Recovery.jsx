@@ -87,8 +87,15 @@ function PartMap({ o, vault }) {
               )
             })}
           </div>
-          <div className="sw-cell" aria-live="polite">
-            Часть {focus} · {cell(focus)[1]}
+          <div className="sw-cell">
+            <Select label="Номер части" value={focus} onChange={(e) => select(Number(e.target.value))}>
+              {Array.from({ length: vault.parts }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  Часть {i + 1}
+                </option>
+              ))}
+            </Select>
+            <span aria-live="polite">{cell(focus)[1]}</span>
           </div>
         </div>
         <div className="rw-stack">

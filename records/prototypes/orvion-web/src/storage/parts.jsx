@@ -1,4 +1,5 @@
-import { useSession, Badge, Btn, Select } from '../ui.jsx'
+import { useState } from 'react'
+import { useSession, Badge, Btn, Select, Modal } from '../ui.jsx'
 import { route, storagePages } from '../render/domain.js'
 import { AppLink, Block, Head } from '../render/parts.jsx'
 import {
@@ -155,9 +156,13 @@ export function CopyDiagram({ o }) {
 }
 
 export function StageBar({ o, advance, disabled }) {
+  const { s } = useSession()
+  const [confirmation, confirm] = useState(null)
   const current = o.phase === 'active'
   const final = finalInterval(o)
   const action = current ? 'inspect' : o.phase === 'disputed' ? 'collect' : 'accept'
+  const needsCopy = final && !current && !ended(o) && !o.localCopy
+  const epoch = s.data.storage.epoch
   const caption = current
     ? 'Осмотреть 30 частей'
     : o.phase === 'disputed'
@@ -183,7 +188,7 @@ export function StageBar({ o, advance, disabled }) {
             <Btn
               icon={current ? MagnifyingGlassIcon : CheckIcon}
               disabled={disabled || reading(o)}
-              onClick={() => advance(action)}
+              onClick={() => (needsCopy ? confirm(epoch) : advance(action))}
             >
               {caption}
             </Btn>
@@ -198,6 +203,37 @@ export function StageBar({ o, advance, disabled }) {
           Simulator
         </AppLink>
       </div>
+      {needsCopy && confirmation === epoch && (
+        <Modal
+          eyebrow={storageId(o.id) + ' · ' + fileLabel(o.file)}
+          title="Закрыть выдачу без копии?"
+          close={() => confirm(null)}
+          footer={
+            <>
+              <Btn onClick={() => confirm(null)}>Назад</Btn>
+              <Btn
+                disabled={disabled || reading(o)}
+                onClick={() => {
+                  confirm(null)
+                  advance(action)
+                }}
+              >
+                Закрыть без копии
+              </Btn>
+            </>
+          }
+        >
+          <div className="rw-stack">
+            <p>
+              В Desktop нет принятой копии. {action === 'collect' ? 'Сбор ответов' : 'Приёмка интервала'}{' '}
+              завершит расчёт. После этого получить файл из сети нельзя.
+            </p>
+            <Btn kind="primary" href={route('recovery', o.id)}>
+              Сначала получить файл
+            </Btn>
+          </div>
+        </Modal>
+      )}
     </section>
   )
 }

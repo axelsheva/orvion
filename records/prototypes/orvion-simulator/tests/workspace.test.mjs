@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import { randomUUID } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { readFile, writeFile, copyFile } from 'node:fs/promises'
+import { readFile, writeFile, copyFile, link } from 'node:fs/promises'
 import { join } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { fixture, exe } from './network-fixture.mjs'
@@ -455,6 +455,43 @@ test('an unaffordable file has a free quote, no pending approval and no journal 
   assert.equal(after.pending, null)
   assert.deepEqual(after.data, before.data)
   assert.deepEqual(await readFile(path), journal)
+})
+
+test('a direct 6 to 8 retry preserves the Render journal after interruption at backup creation', async (t) => {
+  const api = await fixture(t, process.env.WEB02_BINARY)
+  const old = await pair(api)
+  const { offers, trial } = await tested(old.call)
+  const render = await old.call({
+    type: 'propose',
+    trial: [trial, trial],
+    offer: offers[1],
+    intent: randomUUID(),
+  })
+  await old.call(decision(render.pending), old.desktop)
+  const before = (await old.view()).data
+  const file = join(api.dir, 'runs.json')
+  const backup = file + '.v6.bak'
+  await api.stop()
+  const bytes = await readFile(file)
+  assert.equal(JSON.parse(bytes).format, 6)
+  // Layout after keep_legacy() succeeds but before the new file replaces the old one.
+  await link(file, backup)
+  await api.boot()
+  const current = await pair(api)
+  assert.deepEqual((await current.view()).data.orders, before.orders)
+  const { pending } = await current.call(proposeStorage())
+  await current.call({ ...decision(pending), file: 'atlas' }, current.desktop)
+  assert.equal(JSON.parse(await readFile(file)).format, 8)
+  assert.deepEqual(await readFile(backup), bytes)
+  await api.stop()
+  await api.boot()
+  const next = await pair(api)
+  const { data } = await next.view()
+  assert.deepEqual(data.orders, before.orders)
+  assert.equal(data.account.available, before.account.available - 960000)
+  assert.equal(data.storage.receipts.length, 1)
+  assert.equal(data.storage.receipts[0].ticket, pending.ticket)
+  assert.deepEqual(await readFile(backup), bytes)
 })
 
 test('format 7 retains real Render and Cloud holds, restores a partial transfer and rolls back a failed upgrade', async (t) => {

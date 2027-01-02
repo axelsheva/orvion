@@ -175,7 +175,17 @@ fn two_intervals_credit_three_units_and_return_one_despite_repeat_delivery() {
     assert_eq!(lab.net.storage.totals().held, 2 * RATE);
     advance(&mut lab, Remove).unwrap();
     advance(&mut lab, Inspect).unwrap();
+    // An unpaid inspection must not hide the latest settlement.
+    let state = lab.net.storage.public();
+    let order = &state["orders"][0];
+    assert_eq!(order["inspection"]["interval"], 2);
+    assert!(order["inspection"]["paid"].is_null());
+    assert_eq!(order["lastPayment"]["interval"], 1);
+    assert_eq!(order["lastPayment"]["paid"][0], RATE);
     advance(&mut lab, Accept).unwrap();
+    let settled = lab.net.storage.public();
+    assert_eq!(settled["orders"][0]["lastPayment"]["interval"], 2);
+    assert_eq!(settled["orders"][0]["lastPayment"]["paid"][0], 0);
     let after = lab.net.balance();
     let o = &lab.net.storage.orders[0];
     assert_eq!(o.phase, Phase::Closed);

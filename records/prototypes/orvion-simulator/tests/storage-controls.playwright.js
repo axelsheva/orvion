@@ -32,7 +32,11 @@ async (page) => {
       await document.fonts.ready
       window.scrollTo(0, 0)
     })
-    await p.screenshot({ path: 'storage-control-' + name + '.png', animations: 'disabled', fullPage: true })
+    await p.screenshot({
+      path: 'storage-control-' + name + '.png',
+      animations: 'disabled',
+      fullPage: !(await p.getByRole('dialog').count()),
+    })
   }
   const requests = []
   desk.on('request', (req) => {
@@ -47,6 +51,15 @@ async (page) => {
   await page.getByLabel('Одноразовый код').fill(code)
   await click(page, 'Подключить')
   await see(page, '0,96 ORV')
+  // Selecting the same preset twice must keep a usable quote.
+  await click(page, '4 · Сбой')
+  check((await page.locator('.sw-amount b').innerText()) === '0,96 ORV', 'repeat cleared quote')
+  check(await by(page, 'Отправить в Desktop').isEnabled(), 'repeat blocked submission')
+  const other = watch(await page.context().newPage())
+  await other.goto(base + '/web#/storage/new')
+  await click(other, '30 · Серия')
+  await see(other, '7,20 ORV')
+  await page.bringToFront()
   const before = (await read()).net.customers[0].available
   await click(page, '2 · Расчёт')
   await see(page, '0,48 ORV')
@@ -82,7 +95,18 @@ async (page) => {
     await page.bringToFront()
     await page.getByRole('heading', { name: 'Реплики и проверки', level: 1 }).waitFor()
   }
+  await other.bringToFront()
+  await see(other, 'Хранение ждёт подтверждения')
+  await see(other, '7,20 ORV')
+  check(await by(other, 'Отправить в Desktop').isDisabled(), 'competing request enabled')
   await approve()
+  await other.bringToFront()
+  await click(other, 'Пересчитать')
+  await see(other, '7,20 ORV')
+  check(other.url().endsWith('/storage/new'), 'foreign receipt replaced the draft')
+  check((await by(other, '30 · Серия').getAttribute('aria-pressed')) === 'true', 'lost term')
+  await other.close()
+  await page.bringToFront()
   check(!requests.some((r) => /encrypted|public|folder|mode|\.rgba/.test(r)), 'Desktop local data on wire')
   check((await status()).totals.held === 480000 && (await status()).orders.length === 1, 'duplicate hold')
   await click(page, 'Осмотреть 30 частей')
@@ -93,7 +117,29 @@ async (page) => {
   await page.bringToFront()
   await see(page, 'Удалена')
   await click(page, 'Осмотреть 30 частей')
+  await see(page, 'Принять интервал 2')
+  await operator.goto(base + '/operator#/storage/1')
+  for (const p of [operator, service]) {
+    await p.bringToFront()
+    await text(p, '30 из 30 · интервал 2')
+    await row(p, 'Последний расчёт', '0,12 ORV · интервал 1')
+  }
+  await click(service, 'Принять интервал 2')
+  await service.getByRole('dialog').getByText('Завершить выдачу?').waitFor()
+  await service.keyboard.press('Escape')
+  check((await status()).orders[0].phase === 'checked', 'simulator closed on cancel')
+  await page.bringToFront()
   await click(page, 'Принять интервал 2')
+  const confirm = page.getByRole('dialog', { name: 'Закрыть выдачу без копии?' })
+  await confirm.getByRole('link', { name: 'Сначала получить файл' }).waitFor()
+  await shot(page, 'deadline')
+  await page.setViewportSize({ width: 320, height: 844 })
+  await shot(page, 'deadline-320')
+  await page.keyboard.press('Escape')
+  await page.setViewportSize({ width: 1440, height: 960 })
+  check((await status()).orders[0].phase === 'checked', 'dismissal closed retrieval')
+  await click(page, 'Принять интервал 2')
+  await click(confirm, 'Закрыть без копии')
   await see(page, 'Выдача закончилась')
   const done = (await status()).orders[0]
   check(
@@ -103,6 +149,10 @@ async (page) => {
   check((await read()).net.customers[0].available === before - 360000, 'wallet did not reconcile')
   await page.goto(base + '/web#/storage/billing/1')
   await see(page, 'Итог заказа')
+  await see(page, 'Выдача закрыта. Desktop не получил копию.')
+  const table = page.getByRole('table', { name: 'Выплаты по интервалам' })
+  await table.getByRole('columnheader', { name: 'Vega 12' }).waitFor()
+  await table.getByRole('cell', { name: /Интервал 2.*Vega 12.*0,12 ORV/ }).waitFor()
   const sums = (await page.locator('.sw-total').innerText()).replace(/\s+/g, ' ')
   check(sums.includes('0,12 ORV 0,24 ORV 0,36 ORV'), 'Web sums ' + sums)
   await row(page, 'Вернулось', '0,12 ORV')
@@ -171,6 +221,28 @@ async (page) => {
   await page.unroute(endpoint, offline)
   await click(page, 'Повторить')
   await text(page, 'Halo.rgba')
+  // A disputed cancellation has the same last chance to obtain a copy.
+  await page.goto(base + '/web#/storage/billing/2')
+  await click(page, 'Запросить отмену')
+  await desk.bringToFront()
+  await by(desk, 'Подтвердить отмену').waitFor()
+  await desk.getByRole('checkbox').first().check()
+  await click(desk, 'Подтвердить отмену')
+  await page.bringToFront()
+  await click(page, 'Открыть спор')
+  await click(page, 'Собрать ответы')
+  await confirm.getByRole('link', { name: 'Сначала получить файл' }).click()
+  await see(page, 'Источник файла')
+  check((await status()).orders[1].phase === 'disputed', 'recovery link closed the dispute')
+  await page.goto(base + '/web#/storage/billing/2')
+  await click(page, 'Собрать ответы')
+  await click(confirm, 'Закрыть без копии')
+  await see(page, 'Выдача закрыта. Desktop не получил копию.')
+  const disputed = (await status()).orders[1]
+  check(
+    disputed.held === 0 && disputed.returned === 840000 && disputed.earnings.join() === '120000,0',
+    'wrong dispute payout',
+  )
   check(!errors.length, errors.join(' · '))
   return 'STORAGE_CONTROLS_OK'
 }
