@@ -620,6 +620,38 @@ fn a_won_dispute_forgets_nothing() {
     assert_eq!(trust.admits(&reg, 1_001, &line.id(100)), Admission::Yes);
 }
 
+/// Ряд нашёл расхождение, верна принятая ветка: верный блок, взятый от прежней своей ветки, забыт.
+#[test]
+fn a_found_split_forgets_the_truths_of_both_lines() {
+    let line = Line::new(106, 999, 0);
+    let other = Line::new(106, 99, 1);
+    let reg = label("REG");
+    let folder = Folder::new();
+    let trust = with_own(&folder, &line, 99)
+        .stop_sources(&line.point(99), &other.point(99))
+        .unwrap();
+    let (trust, _) = entered(trust.resume().unwrap(), &line, 99);
+    assert_eq!(trust.admits(&reg, 991, &line.id(99)), Admission::Yes);
+    let (mut trust, accepted) = entered(trust.advance(line.point(100)).unwrap(), &other, 105);
+    assert_eq!(accepted, Accepted::Unchecked);
+    let mut last = Linked::More;
+    while last == Linked::More {
+        let number = trust.wanted().unwrap();
+        (trust, last) = trust.link(&other.bytes(number, &[])).unwrap();
+    }
+    assert_eq!(last, Linked::Stopped);
+    // Решили в пользу своей новой точки: верную точку 99 узнают заново от неё.
+    let (trust, accepted) = entered(folder.restart(trust).resume().unwrap(), &other, 105);
+    assert_eq!(accepted, Accepted::Checked);
+    assert_eq!(trust.admits(&reg, 991, &line.id(99)), Admission::Unknown);
+    let mut trust = folder.restart(trust);
+    while let Some(number) = trust.wanted() {
+        trust = trust.link(&other.bytes(number, &[])).unwrap().0;
+    }
+    assert_eq!(trust.admits(&reg, 991, &other.id(99)), Admission::Yes);
+    assert_eq!(trust.admits(&reg, 991, &line.id(99)), Admission::No);
+}
+
 /// Спор ниже своей точки выигран: ряд ведут от своей точки до спорного номера, где бы он ни стоял раньше.
 #[test]
 fn a_won_dispute_starts_the_links_again() {

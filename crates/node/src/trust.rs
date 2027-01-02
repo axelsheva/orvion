@@ -171,6 +171,14 @@ fn learn(state: &mut State, registry: &Label, point: &Point) -> Result<bool, Err
     Ok(is_new)
 }
 
+/// Забыть верные блоки прежних споров: их узнают заново.
+fn forget(state: &mut State) -> Result<(), Error> {
+    let pairs = state.closed.as_slice().iter();
+    let pairs = pairs.map(|pair| with_truth(pair, None));
+    state.closed = List::new(pairs.collect::<Result<_, _>>()?)?;
+    Ok(())
+}
+
 /// Дошёл ли ряд до прежней своей точки. `last` — последняя пройденная: она называет блок следующей.
 fn arrive(state: &mut State, last: &Point) -> Result<Linked, Error> {
     let Some(target) = &state.link else {
@@ -187,6 +195,8 @@ fn arrive(state: &mut State, last: &Point) -> Result<Linked, Error> {
     let proofs = vec![last.proof().clone()];
     state.halt = Some(points(number, target.block, id, proofs)?);
     state.link = None;
+    // Чья ветка верна, ещё не решили, а верные блоки прежних споров взяты с обеих.
+    forget(state)?;
     Ok(Linked::Stopped)
 }
 
@@ -354,10 +364,8 @@ impl<S: Disk> Trust<S> {
             link = None;
         }
         if had_own && own.is_none() {
-            // Верные блоки прежних споров узнали от проигравшей точки. Их узнают заново.
-            let forgotten = state.closed.as_slice().iter();
-            let forgotten = forgotten.map(|pair| with_truth(pair, None));
-            state.closed = List::new(forgotten.collect::<Result<_, _>>()?)?;
+            // Верные блоки прежних споров узнали от проигравшей точки.
+            forget(&mut state)?;
         }
         state.link = match (link, own) {
             (None, Some(own)) => Some(Target {
