@@ -215,8 +215,9 @@ impl Sea {
     }
 
     fn setup(&self, seed: u8) -> Setup {
+        let number = NODES.iter().position(|own| *own == seed).unwrap();
         Setup {
-            folder: self.folder.0.join(format!("node-{seed}")),
+            folder: self.folder.0.join(format!("node-{number}")),
             role: "узел",
             seed,
             port: 0,

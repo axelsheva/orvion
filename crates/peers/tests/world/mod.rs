@@ -63,14 +63,16 @@ pub fn private(seed: u8) -> Vec<u8> {
 }
 
 /// Файл опыта: два комитета по четыре валидатора с весом 1, вся карта у комитета денег.
+/// Его читает процесс узла, поэтому номеров затравок в нём нет: операторов называют буквами.
 pub fn experiment(launch: u64) -> String {
     let mut out = format!("[genesis]\nсеть TESTNET\nвремя {launch}\nреестр {REGISTRY}\n");
-    let mut node = NODES + 4;
+    let (mut node, mut names) = (NODES + 4, 'A'..='H');
     for (committee, first) in VOTES {
         writeln!(out, "комитет {committee}").unwrap();
         for seed in first..first + 4 {
             let (vote, own) = (hex(&public(seed)[..]), hex(&public(node)[..]));
-            writeln!(out, "валидатор TEST 1 OP{seed} {vote} {own}").unwrap();
+            let name = names.next().unwrap();
+            writeln!(out, "валидатор TEST 1 OP{name} {vote} {own}").unwrap();
             node += 1;
         }
         node = NODES;
