@@ -2,6 +2,7 @@
 
 pub mod decision;
 pub mod intake;
+pub mod local;
 pub mod message;
 pub mod participant;
 pub mod record;

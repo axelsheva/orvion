@@ -4,6 +4,7 @@ use format::Num;
 use format::record as bytes;
 use format::registry::MapRow;
 use format::{List, Valid};
+use ledger::local::Side;
 use ledger::record as rules;
 use ledger::state::Stop;
 use std::sync::Arc;
@@ -186,7 +187,7 @@ fn binding_out(binding: &rules::Binding<Bytes>) -> bytes::Binding {
         rules_v: bytes::Version,
         epoch: out(binding.epoch.get()),
         bound_map: out(binding.bound_map.get()),
-        members: members.expect("участников двое и они разные"),
+        members: members.expect("участников один или двое, и они разные"),
         decider: binding.decider.clone(),
         fee: out(binding.fee.units()),
         fee_base: out(binding.fee_base.units()),
@@ -285,6 +286,8 @@ fn posting_out(posting: rules::Posting) -> bytes::Posting {
 pub(crate) struct Around<'a> {
     pub ground: Option<&'a bytes::Ground>,
     pub members: &'a [Label],
+    /// Есть только у местной X: её участник один, и место в `members` стороны не даёт.
+    pub side: Option<Side>,
 }
 
 /// Запись роли. `None` — не хватило ссылки: вызывающий ошибся.
@@ -294,6 +297,11 @@ pub(crate) fn content_out(
     around: &Around<'_>,
 ) -> Option<bytes::Content> {
     let ground = || around.ground.cloned();
+    let side = |members: &[Label], member: &Label| match around.side {
+        Some(Side::Sender) => bytes::Side::Sender,
+        Some(Side::Recipient) => bytes::Side::Recipient,
+        None => side(members, member),
+    };
     Some(match content {
         rules::Content::Bind { key, binding } => bytes::Content::Bind(Box::new(bytes::Bind {
             request: key_out(key),

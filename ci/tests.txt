@@ -5,7 +5,7 @@ integration_tests doc 0
 p0 src/bin/p0.rs 0
 p0 tests/p0.rs 19
 t02 tests/t02.rs 16
-ledger src/lib.rs 80
+ledger src/lib.rs 87
 ledger doc 0
 simulator src/lib.rs 225
 simulator doc 0
@@ -29,4 +29,4 @@ epoch src/lib.rs 26
 epoch doc 0
 chain src/lib.rs 1
 chain doc 0
-story tests/story.rs 23
+story tests/story.rs 31

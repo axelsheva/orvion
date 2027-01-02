@@ -28,7 +28,7 @@ const RIGHTS: [(&str, &str, Option<u64>, bool); 6] = [
 const ABSENT: (&str, &str) = ("Z", "KB");
 
 /// Имена сценария в типах набора.
-trait Names: Ids {
+pub(crate) trait Names: Ids {
     fn right(name: &str) -> Self::Right;
     fn op(name: &str) -> Self::Op;
     fn replay(name: &str) -> Self::ReplayKey;
@@ -54,7 +54,7 @@ impl Names for Marks {
 
 /// Байты P1 без `format`: массивы 32 и 65 байт.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-struct Bytes;
+pub(crate) struct Bytes;
 
 impl Ids for Bytes {
     type Right = [u8; 32];
@@ -69,7 +69,7 @@ impl Ids for Bytes {
 }
 
 /// Порядок байтов обратен порядку имён: ответы от порядка не зависят.
-fn bytes<const N: usize>(name: &str) -> [u8; N] {
+pub(crate) fn bytes<const N: usize>(name: &str) -> [u8; N] {
     let mut bytes = [0xff; N];
     for (byte, letter) in bytes.iter_mut().zip(name.bytes()) {
         *byte = !letter;
@@ -100,23 +100,23 @@ impl Names for Bytes {
     }
 }
 
-fn label(name: &str) -> Label {
+pub(crate) fn label(name: &str) -> Label {
     Label::new(name).unwrap()
 }
 
-fn number(value: u64) -> Number {
+pub(crate) fn number(value: u64) -> Number {
     Number::new(value).unwrap()
 }
 
-fn height(value: u64) -> Height {
+pub(crate) fn height(value: u64) -> Height {
     Height(number(value))
 }
 
-fn amount(units: u64) -> types::Amount {
+pub(crate) fn amount(units: u64) -> types::Amount {
     types::Amount::new(Profile::M3, units).unwrap()
 }
 
-fn settings<I: Names>() -> Settings<I> {
+pub(crate) fn settings<I: Names>() -> Settings<I> {
     Settings {
         chain_id: label("N"),
         intent_v: Version::new(1).unwrap(),
@@ -481,7 +481,13 @@ impl<I: Names> Net<I> {
     }
 }
 
-fn intent<I: Names>(from: &str, to: &str, units: u64, key: &str, expiry: u64) -> Intent<I> {
+pub(crate) fn intent<I: Names>(
+    from: &str,
+    to: &str,
+    units: u64,
+    key: &str,
+    expiry: u64,
+) -> Intent<I> {
     Intent::new(IntentFields::<I> {
         chain_id: label("N"),
         intent_v: Version::new(1).unwrap(),
@@ -499,7 +505,7 @@ fn intent<I: Names>(from: &str, to: &str, units: u64, key: &str, expiry: u64) ->
     .unwrap()
 }
 
-fn rights<I: Ids>(ledger: &Ledger<I>) -> &Participant<I> {
+pub(crate) fn rights<I: Ids>(ledger: &Ledger<I>) -> &Participant<I> {
     match ledger.role() {
         Role::Participant(state) | Role::Committee(state, _) => state,
         Role::Decider(_) => panic!("журнал без прав"),
@@ -531,7 +537,7 @@ fn roles() -> Net<Marks> {
 }
 
 /// P1: два комитета, KA ведёт и D.
-fn committee(name: &str) -> Ledger<Bytes> {
+pub(crate) fn committee(name: &str) -> Ledger<Bytes> {
     let rights = RIGHTS
         .iter()
         .filter(|(_, home, ..)| *home == name)
