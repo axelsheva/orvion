@@ -5,7 +5,7 @@
 Не прерывать: тесты процессов кончаются сами. Они соединяют узлы только через 127.0.0.1: records/reports/2027-01-02-orvion-x09.97.md#security.
 Файлы crates/net не меняют.
 """
-import concurrent.futures, os, pathlib, queue, re, shutil, signal, subprocess, sys
+import concurrent.futures, os, pathlib, queue, re, shutil, signal, subprocess, sys, threading
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 WORK = pathlib.Path(sys.argv[1]).resolve()
@@ -121,13 +121,13 @@ BUGS = [
 ]
 
 
-def start(copy, target, tests):
+def start(copy, target, temporary, tests):
     """Своя группа процессов: по сроку останавливают и тесты, а не только Cargo.
 
     Тесты процессов не убивают: сроки у них свои, а убитый тест не удалил бы каталоги (условия 8 и 10).
     """
     command = ["cargo", "test", "--locked", "--target-dir", str(target), *tests]
-    process = subprocess.Popen(command, cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    process = subprocess.Popen(command, cwd=copy, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True, env=os.environ | {"TMPDIR": str(temporary)})
     try:
         return process.communicate(timeout=None if tests == PROCESSES else 600)[0]
     except subprocess.TimeoutExpired:
@@ -140,6 +140,10 @@ def check(folder, name, tests, edits):
     copy = folder / "copy"
     shutil.rmtree(copy, ignore_errors=True)
     copy.mkdir(parents=True)
+    # Каталоги убитого по сроку теста удаляет следующий случай или конец прогона.
+    temporary = folder / "tmp"
+    shutil.rmtree(temporary, ignore_errors=True)
+    temporary.mkdir()
     for item in ("Cargo.toml", "Cargo.lock", "rust-toolchain.toml"):
         shutil.copy(ROOT / item, copy)
     for item in ("crates", "docs", "records/evidence"):
@@ -151,7 +155,7 @@ def check(folder, name, tests, edits):
         text = path.read_text(encoding="utf-8")
         assert text.count(old) == 1, f"{name}: правка нашла {text.count(old)} мест: {old}"
         path.write_text(text.replace(old, new), encoding="utf-8")
-    text = start(copy, folder / "target", tests)
+    text = start(copy, folder / "target", temporary, tests)
     if text is None:
         return None
     # Тест процессов печатает и вывод своих процессов, поэтому таких строк бывает больше одной.
@@ -167,10 +171,17 @@ for number in range(4):
     folders.put(WORK / str(number))
 
 
+# Ключи узлов во всех копиях одни, поэтому тесты процессов идут по одному (условие 8).
+one = threading.Lock()
+
+
 def run(case):
     folder = folders.get()
     try:
-        return check(folder, *case)
+        if case[1] != PROCESSES:
+            return check(folder, *case)
+        with one:
+            return check(folder, *case)
     finally:
         folders.put(folder)
 
@@ -189,5 +200,7 @@ with concurrent.futures.ThreadPoolExecutor(4) as pool:
         wrong |= not failed
         verdict = "ЗАВИСЛА" if failed is None else "поймана" if failed else "НЕ ПОЙМАНА"
         print(f"{verdict}: {name}: {', '.join(failed or [])}", flush=True)
+for number in range(4):
+    shutil.rmtree(WORK / str(number) / "tmp", ignore_errors=True)
 print(f"ошибок {len(BUGS)}. " + ("ЕСТЬ РАСХОЖДЕНИЯ" if wrong else "ВСЁ СОВПАЛО"))
 sys.exit(wrong)

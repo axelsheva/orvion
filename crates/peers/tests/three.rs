@@ -14,6 +14,7 @@ use format::trust::Cause;
 use net::{Outgoing, Running};
 use node::State as Phase;
 use peers::{Config, Machine};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream};
@@ -21,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use world::*;
@@ -32,6 +33,17 @@ const LAUNCH: u64 = 1_800_000_000_000;
 const HOUR: u64 = 3_600_000;
 /// Общий срок теста и процесса.
 const TERM: Duration = Duration::from_secs(240);
+/// Ключей узлов восемь, поэтому опыты идут по одному: два процесса с одним ключом сразу не работают.
+static ONE: Mutex<()> = Mutex::new(());
+thread_local! {
+    /// Когда кончается срок опыта в этом потоке. Его ставит [`Sea::new`].
+    static END: Cell<Option<Instant>> = const { Cell::new(None) };
+}
+
+/// Конец ожидания: свой срок, но не позже общего.
+fn deadline(own: Duration) -> Instant {
+    END.get().unwrap().min(Instant::now() + own)
+}
 const ROLE: &str = "ORVION_PEERS_TEST_ROLE";
 const FOLDER: &str = "ORVION_PEERS_TEST_FOLDER";
 const SEED: &str = "ORVION_PEERS_TEST_SEED";
@@ -179,15 +191,19 @@ fn status(machine: &Machine) -> String {
 struct Sea {
     folder: Folder,
     genesis: Valid<Genesis>,
+    _one: MutexGuard<'static, ()>,
 }
 
 impl Sea {
     fn new() -> Self {
+        let one = ONE.lock().unwrap_or_else(PoisonError::into_inner);
+        END.set(Some(Instant::now() + TERM));
         let folder = Folder::new();
         std::fs::write(folder.0.join("experiment.txt"), experiment(LAUNCH)).unwrap();
         Self {
             folder,
             genesis: genesis(LAUNCH),
+            _one: one,
         }
     }
 
@@ -287,7 +303,7 @@ impl Process {
 
     /// Первая строка, которая подошла.
     fn wait<T>(&mut self, what: &str, mut fits: impl FnMut(&str) -> Option<T>) -> T {
-        let end = Instant::now() + TERM / 4;
+        let end = deadline(TERM / 4);
         loop {
             let left = end.saturating_duration_since(Instant::now());
             match self.lines.recv_timeout(left) {
@@ -639,7 +655,7 @@ fn a_silent_peer_and_a_slow_block_hold_nobody() {
 
 /// Ждать не дольше 15 с: у каждого ожидания теста есть срок.
 fn until<T>(what: &str, mut found: impl FnMut() -> Option<T>) -> T {
-    let end = Instant::now() + Duration::from_secs(15);
+    let end = deadline(Duration::from_secs(15));
     loop {
         if let Some(found) = found() {
             return found;
@@ -708,10 +724,7 @@ fn guests_leave_room() {
     assert!(call().is_err(), "лишний сеанс открыт");
     // Место ушедшего свободно.
     drop(guests.pop());
-    let end = Instant::now() + Duration::from_secs(5);
-    while call().is_err() {
-        assert!(Instant::now() < end, "место не освободилось");
-    }
+    until("место не освободилось", || call().ok());
 }
 
 /// Неверная часть и неверное подтверждение: пир закрыт, часть дал другой. Закрытому не звонят.
@@ -723,6 +736,21 @@ fn a_lying_peer_is_closed() {
     for (case, seed) in NODES.into_iter().enumerate() {
         let mut long = book.clone();
         long.money = book.money.extended(&sea.genesis, 1);
+        // Неверные блоки готовы заранее.
+        let bad = long.money.blocks.iter().map(|decided| {
+            let mut decided = (**decided).clone();
+            if case != 1 {
+                // Подтверждение верно, а блок не исполняется.
+                let mut block = (*decided.block).clone();
+                block.header.root = [7; 32];
+                return decide(&Valid::new(block).unwrap());
+            }
+            let signed = decided.certificate.signatures.as_slice()[0].clone();
+            let signatures = format::List::new(vec![signed]).unwrap();
+            decided.certificate.signatures = Valid::new(signatures).unwrap();
+            Valid::new(decided).unwrap()
+        });
+        let bad: Vec<_> = bad.collect();
         let lies = AtomicU64::new(0);
         let liar = Actor::new(&sea.genesis, ACTORS[0], move |asked| match asked {
             Method::AskHistory(of) if of.committee == label(MONEY) => {
@@ -731,18 +759,7 @@ fn a_lying_peer_is_closed() {
                     return None;
                 }
                 thread::sleep(Duration::from_millis(100));
-                let mut decided = (*long.money.blocks[of.height.get() as usize - 1]).clone();
-                if case != 1 {
-                    // Подтверждение верно, а блок не исполняется.
-                    let mut block = (*decided.block).clone();
-                    block.header.root = [7; 32];
-                    decided = (*decide(&Valid::new(block).unwrap())).clone();
-                } else {
-                    let signed = decided.certificate.signatures.as_slice()[0].clone();
-                    let signatures = format::List::new(vec![signed]).unwrap();
-                    decided.certificate.signatures = Valid::new(signatures).unwrap();
-                }
-                let decided = Box::new(Valid::new(decided).unwrap());
+                let decided = Box::new(bad[of.height.get() as usize - 1].clone());
                 Some(Method::History(History::Block(decided)))
             }
             _ => long.answer(asked),
@@ -804,9 +821,10 @@ fn a_conflict_stops_the_node_for_good() {
         let (late, port) = listen(0);
         let mut process = setup.run(&[both[0], both[1], (port, ACTORS[2])]);
         late.set_nonblocking(true).unwrap();
-        let (socket, _) = until("третьему не позвонили", || {
+        let (socket, from) = until("третьему не позвонили", || {
             late.accept().ok()
         });
+        assert_eq!(from.ip(), HOME);
         let told = process.wait_state(Phase::Stopped, 1, 3);
         let net = net::Node::new(
             genesis_id(&sea.genesis),
@@ -815,7 +833,7 @@ fn a_conflict_stops_the_node_for_good() {
         );
         // Открыть сеанс узел успел, но не оставил.
         let session = net.unwrap().accept(socket).unwrap().start().unwrap();
-        let end = Instant::now() + Duration::from_secs(5);
+        let end = deadline(Duration::from_secs(5));
         while let Ok(None) = session.receive(Duration::from_millis(50)) {
             assert!(Instant::now() < end, "остановленный узел держит сеанс");
         }
@@ -881,7 +899,7 @@ fn a_kill_during_the_first_start_leaves_no_trap() {
         setup.folder = sea.folder.0.join(format!("born-{attempt}"));
         let rest = sea.folder.0.join(format!("born-{attempt}.new"));
         let process = setup.run(&[actor.address()]);
-        let end = Instant::now() + TERM / 4;
+        let end = deadline(TERM / 4);
         while !rest.join("trust").exists() && !setup.folder.exists() {
             assert!(Instant::now() < end, "каталог не появился");
         }
@@ -959,6 +977,11 @@ fn the_security_conditions_hold() {
                 "ToSocketAddrs",
                 "votes",
                 "include",
+                "cfg_attr",
+                "UdpSocket",
+                "UNSPECIFIED",
+                "Ipv4Addr",
+                "localhost",
             ],
         );
     }
@@ -972,7 +995,19 @@ fn the_security_conditions_hold() {
             &[
                 "TcpStream",
                 "connect(",
-                ".turn(",
+                "turn(",
+                "dial(",
+                "greet(",
+                "start(",
+                "::turn",
+                "::dial",
+                "::greet",
+                "::start",
+                "UdpSocket",
+                "UNSPECIFIED",
+                "Ipv4Addr",
+                "localhost",
+                "cfg_attr",
                 "Command",
                 "0.0.0.0",
                 "[::]",
