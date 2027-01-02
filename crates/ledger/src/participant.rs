@@ -5,27 +5,25 @@
 #[cfg(test)]
 mod tests;
 
-use types::{Amount, AmountError, Label, OpId, Outcome, Reason};
+use types::{Amount, AmountError, Ids, Label, Marks, Outcome, Reason};
 
 use crate::message::{Step, ToDecider, ToParticipant};
 use crate::record::{Binding, Content, Hold, Posting, Verdict};
-use crate::state::{Ledger, Operation, Participant, Phase, Role, Stop};
+use crate::state::{Ledger, Operation, Participant, Phase, Stop, refusing};
 
 /// Одно событие участника.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Event {
-    Message(ToParticipant),
+pub enum Event<I: Ids = Marks> {
+    Message(ToParticipant<I>),
     /// Истекло местное время повтора по X.
-    Timeout(OpId),
+    Timeout(I::Op),
     /// Строка «Перезапуск» для X. Порядок X задаёт ведущий по журналу: в состоянии его нет.
-    Restart(OpId),
+    Restart(I::Op),
 }
 
 /// Переход по одному событию. `Err` — остановка из таблицы, `Stop::Role` — это не участник.
-pub fn step(ledger: &Ledger, event: Event) -> Result<Step<ToDecider>, Stop> {
-    let Role::Participant(state) = ledger.role() else {
-        return Err(Stop::Role);
-    };
+pub fn step<I: Ids>(ledger: &Ledger<I>, event: Event<I>) -> Result<Step<ToDecider<I>, I>, Stop> {
+    let state = ledger.rights()?;
     let me = ledger.owner();
     match event {
         Event::Message(ToParticipant::Prepare(binding)) => prepare(me, state, *binding),
@@ -39,7 +37,7 @@ pub fn step(ledger: &Ledger, event: Event) -> Result<Step<ToDecider>, Stop> {
 }
 
 /// Шаг без записи.
-fn send(messages: impl IntoIterator<Item = ToDecider>) -> Step<ToDecider> {
+fn send<I: Ids>(messages: impl IntoIterator<Item = ToDecider<I>>) -> Step<ToDecider<I>, I> {
     Step {
         record: None,
         send: messages.into_iter().collect(),
@@ -47,7 +45,7 @@ fn send(messages: impl IntoIterator<Item = ToDecider>) -> Step<ToDecider> {
 }
 
 /// Ответ из принятой записи X.
-fn answer(me: &Label, op_id: &OpId, phase: &Phase) -> ToDecider {
+fn answer<I: Ids>(me: &Label, op_id: &I::Op, phase: &Phase) -> ToDecider<I> {
     let (op_id, participant) = (op_id.clone(), me.clone());
     let verdict = match phase {
         Phase::Prepared(_) => Verdict::Prepared,
@@ -68,7 +66,12 @@ fn answer(me: &Label, op_id: &OpId, phase: &Phase) -> ToDecider {
 }
 
 /// Строки «Истекло местное время» и «Перезапуск»: применённую X повторяют только после перезапуска.
-fn repeat(me: &Label, state: &Participant, op_id: &OpId, restart: bool) -> Option<ToDecider> {
+fn repeat<I: Ids>(
+    me: &Label,
+    state: &Participant<I>,
+    op_id: &I::Op,
+    restart: bool,
+) -> Option<ToDecider<I>> {
     let phase = &state.operations.get(op_id)?.phase;
     match phase {
         Phase::Prepared(_) => Some(ToDecider::AskOutcome {
@@ -80,7 +83,11 @@ fn repeat(me: &Label, state: &Participant, op_id: &OpId, restart: bool) -> Optio
     }
 }
 
-fn prepare(me: &Label, state: &Participant, binding: Binding) -> Result<Step<ToDecider>, Stop> {
+fn prepare<I: Ids>(
+    me: &Label,
+    state: &Participant<I>,
+    binding: Binding<I>,
+) -> Result<Step<ToDecider<I>, I>, Stop> {
     let op_id = binding.op_id.clone();
     if let Some(Operation {
         binding: saved,
@@ -96,7 +103,7 @@ fn prepare(me: &Label, state: &Participant, binding: Binding) -> Result<Step<ToD
     let (content, phase) = match check(me, state, &binding)? {
         Ok(hold) => (Content::Prepare { binding, hold }, Phase::Prepared(hold)),
         Err(reason) => {
-            let balances = state.balances;
+            let balances = state.balances(refusing(binding.intent.fields(), reason));
             let content = Content::Refuse {
                 binding,
                 reason,
@@ -112,10 +119,16 @@ fn prepare(me: &Label, state: &Participant, binding: Binding) -> Result<Step<ToD
 }
 
 /// Проверки до подготовки сверху вниз: docs/d3/a10-ledger.md#limits. X здесь ещё без записей.
-fn check(me: &Label, state: &Participant, binding: &Binding) -> Result<Result<Hold, Reason>, Stop> {
+fn check<I: Ids>(
+    me: &Label,
+    state: &Participant<I>,
+    binding: &Binding<I>,
+) -> Result<Result<Hold, Reason>, Stop> {
     let intent = binding.intent.fields();
-    let balances = state.balances;
-    if *me == intent.source {
+    // Сторона — место своего комитета в `members`: сначала отправитель, затем получатель.
+    let members = binding.members.as_slice();
+    if members.first() == Some(me) {
+        let balances = state.balances(&intent.source);
         let due = intent.amount.checked_add(binding.fee)?;
         let key = (intent.source.clone(), intent.replay_key.clone());
         Ok(if state.keys.contains_key(&key) {
@@ -131,8 +144,9 @@ fn check(me: &Label, state: &Participant, binding: &Binding) -> Result<Result<Ho
         } else {
             Err(Reason::Insufficient)
         })
-    } else if *me == intent.recipient {
-        if !state.accepts_credit {
+    } else if members.get(1) == Some(me) {
+        let balances = state.balances(&intent.recipient);
+        if !state.accepts_credit(&intent.recipient) {
             return Ok(Err(Reason::Recipient));
         }
         let total = [
@@ -154,12 +168,12 @@ fn check(me: &Label, state: &Participant, binding: &Binding) -> Result<Result<Ho
 }
 
 /// Строки COMMIT и ABORT таблицы участников и проводки под ней.
-fn decide(
+fn decide<I: Ids>(
     me: &Label,
-    state: &Participant,
-    op_id: OpId,
+    state: &Participant<I>,
+    op_id: I::Op,
     outcome: Outcome,
-) -> Result<Step<ToDecider>, Stop> {
+) -> Result<Step<ToDecider<I>, I>, Stop> {
     let operation = state.operations.get(&op_id);
     let posting = match (outcome, operation.map(|o| &o.phase)) {
         (_, Some(phase @ Phase::Applied(done))) if *done == outcome => {

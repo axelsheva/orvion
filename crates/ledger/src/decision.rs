@@ -7,7 +7,7 @@ mod tests;
 
 use std::collections::BTreeSet;
 
-use types::{Height, Label, OpId, Outcome};
+use types::{Height, Ids, Label, Marks, Outcome};
 
 use crate::intake::{Settings, decider, write};
 use crate::message::{FromDecider, Step, ToDecider, ToParticipant};
@@ -16,25 +16,29 @@ use crate::state::{Decider, Ledger, Stop};
 
 /// Событие D, кроме запроса клиента: его принимает [`crate::intake::receive`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Event {
+pub enum Event<I: Ids = Marks> {
     /// Свидетельство, ответ о применении или вопрос об итоге.
-    Message(ToDecider),
+    Message(ToDecider<I>),
     /// Подтверждена новая высота.
     Height(Height),
     /// Проверка итога X.
-    Check(OpId),
+    Check(I::Op),
     /// Истекло местное время по X. `applied` — кто уже ответил о применении:
     /// этот набор ведущий хранит в памяти.
     Timeout {
-        op_id: OpId,
+        op_id: I::Op,
         applied: BTreeSet<Label>,
     },
     /// Перезапуск: по вызову на каждую X. Порядок X ведущий берёт из журнала.
-    Restart(OpId),
+    Restart(I::Op),
 }
 
 /// Один переход D: не больше одной записи.
-pub fn step(ledger: &Ledger, settings: &Settings, event: Event) -> Result<Step<FromDecider>, Stop> {
+pub fn step<I: Ids>(
+    ledger: &Ledger<I>,
+    settings: &Settings<I>,
+    event: Event<I>,
+) -> Result<Step<FromDecider<I>, I>, Stop> {
     match event {
         Event::Message(message) => on_message(ledger, &message),
         Event::Height(new) => on_height(ledger, settings, new),
@@ -46,7 +50,10 @@ pub fn step(ledger: &Ledger, settings: &Settings, event: Event) -> Result<Step<F
 }
 
 /// Сообщение участника: свидетельство, ответ о применении или вопрос об итоге.
-fn on_message(ledger: &Ledger, message: &ToDecider) -> Result<Step<FromDecider>, Stop> {
+fn on_message<I: Ids>(
+    ledger: &Ledger<I>,
+    message: &ToDecider<I>,
+) -> Result<Step<FromDecider<I>, I>, Stop> {
     let decider = decider(ledger)?;
     let (ToDecider::Evidence {
         op_id, participant, ..
@@ -100,7 +107,11 @@ fn on_message(ledger: &Ledger, message: &ToDecider) -> Result<Step<FromDecider>,
 }
 
 /// Подтверждена высота. Не больше записанной — записи нет.
-fn on_height(ledger: &Ledger, settings: &Settings, new: Height) -> Result<Step<FromDecider>, Stop> {
+fn on_height<I: Ids>(
+    ledger: &Ledger<I>,
+    settings: &Settings<I>,
+    new: Height,
+) -> Result<Step<FromDecider<I>, I>, Stop> {
     let previous = decider(ledger)?.height;
     if new <= previous {
         return Ok(send(Vec::new()));
@@ -114,7 +125,10 @@ fn on_height(ledger: &Ledger, settings: &Settings, new: Height) -> Result<Step<F
 }
 
 /// Проверка итога: единственный путь к записи итога. Записанный итог не меняется.
-fn check_result(ledger: &Ledger, op_id: &OpId) -> Result<Step<FromDecider>, Stop> {
+fn check_result<I: Ids>(
+    ledger: &Ledger<I>,
+    op_id: &I::Op,
+) -> Result<Step<FromDecider<I>, I>, Stop> {
     let decider = decider(ledger)?;
     let binding = binding(decider, op_id)?;
     if decider.results.contains_key(op_id) {
@@ -153,11 +167,11 @@ fn check_result(ledger: &Ledger, op_id: &OpId) -> Result<Step<FromDecider>, Stop
 }
 
 /// Повтор по X: запрос подготовки без свидетельства или итог без ответа о применении.
-fn repeat(
-    ledger: &Ledger,
-    op_id: &OpId,
+fn repeat<I: Ids>(
+    ledger: &Ledger<I>,
+    op_id: &I::Op,
     applied: &BTreeSet<Label>,
-) -> Result<Step<FromDecider>, Stop> {
+) -> Result<Step<FromDecider<I>, I>, Stop> {
     let decider = decider(ledger)?;
     let binding = binding(decider, op_id)?;
     let members = binding.members.as_slice().iter();
@@ -178,26 +192,26 @@ fn repeat(
 }
 
 /// Всё, что D получает по X, требует её привязки.
-fn binding<'a>(decider: &'a Decider, op_id: &OpId) -> Result<&'a Binding, Stop> {
+fn binding<'a, I: Ids>(decider: &'a Decider<I>, op_id: &I::Op) -> Result<&'a Binding<I>, Stop> {
     decider.bindings.get(op_id).ok_or(Stop::Contradiction)
 }
 
 /// Последняя высота D, на которой принимают свидетельства по X.
-fn deadline(binding: &Binding) -> Height {
+fn deadline<I: Ids>(binding: &Binding<I>) -> Height {
     binding.intent.fields().expiry.height()
 }
 
-fn to(participant: &Label, message: ToParticipant) -> FromDecider {
+fn to<I: Ids>(participant: &Label, message: ToParticipant<I>) -> FromDecider<I> {
     let to = participant.clone();
     FromDecider::Participant { to, message }
 }
 
-fn decision(participant: &Label, op_id: &OpId, outcome: Outcome) -> FromDecider {
+fn decision<I: Ids>(participant: &Label, op_id: &I::Op, outcome: Outcome) -> FromDecider<I> {
     let op_id = op_id.clone();
     to(participant, ToParticipant::Decision { op_id, outcome })
 }
 
 /// Шаг без записи, пустой список — ожидание.
-fn send(send: Vec<FromDecider>) -> Step<FromDecider> {
+fn send<I: Ids>(send: Vec<FromDecider<I>>) -> Step<FromDecider<I>, I> {
     Step { record: None, send }
 }

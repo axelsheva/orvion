@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use ledger::record::{Basis, Posting, Record};
+use ledger::record::{Balances, Basis, Posting, Record};
 use types::Outcome;
 
 use super::*;
@@ -131,8 +131,14 @@ fn positions(leader: &Leader) -> [usize; 3] {
     [journals.a, journals.b, journals.d].map(|j| journal(j).len())
 }
 
+/// Остатки стороны P0: её право равно метке роли.
+fn balances(leader: &Leader, role: Role) -> Balances {
+    let right = Label::new(role.code()).unwrap();
+    leader.participant(role).balances(&right)
+}
+
 fn free(leader: &Leader) -> [u64; 2] {
-    [Role::A, Role::B].map(|role| leader.participant(role).balances.free.units())
+    [Role::A, Role::B].map(|role| balances(leader, role).free.units())
 }
 
 /// Такт и вид каждой записи.
@@ -591,7 +597,7 @@ fn a_request_row_binds_its_own_fee_base() {
         "request tick=0 method=REQUEST key=Q1 X=X1 m=25 map=5 auth=1 fee=14 fee_base=4\n",
     ]);
     case.head = "profile=M3 queue=Y1 seed=-";
-    let balances = case.run().0.participant(Role::A).balances;
+    let balances = balances(&case.run().0, Role::A);
     assert_eq!(
         [balances.accrued_fee, balances.burned].map(Amount::units),
         [12, 2]
@@ -722,7 +728,7 @@ fn a_request_row_brings_its_own_fee_and_does_not_open_k() {
     let first = at(&steps, Party::K, "TIMER");
     assert_eq!(tick(first), 9 + RETRY);
     // Списано m + 14, начислено 9, сожжено 5.
-    let balances = leader.participant(Role::A).balances;
+    let balances = balances(&leader, Role::A);
     let rest = [balances.free, balances.accrued_fee, balances.burned];
     assert_eq!(rest.map(|amount| amount.units()), [61, 9, 5]);
 }
@@ -1371,7 +1377,7 @@ fn closed_once(leader: &Leader, input: &Input, seed: u64) -> Vec<Outcome> {
         assert_eq!(applied.into_iter().collect::<BTreeMap<_, _>>(), decided);
     }
     let money: u64 = [Role::A, Role::B]
-        .map(|role| leader.participant(role).balances)
+        .map(|role| balances(leader, role))
         .iter()
         .flat_map(|b| [b.free, b.reserved, b.accrued_fee, b.burned].map(Amount::units))
         .sum();

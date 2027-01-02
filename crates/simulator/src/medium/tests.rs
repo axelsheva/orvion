@@ -165,7 +165,7 @@ fn run(journal: &mut Journal, start: Ledger, contents: Vec<C>) -> Ledger {
 fn participant(ledger: &Ledger) -> &Participant {
     match ledger.role() {
         Role::Participant(participant) => participant,
-        Role::Decider(_) => panic!("ожидался участник"),
+        Role::Decider(_) | Role::Committee(..) => panic!("ожидался участник"),
     }
 }
 
@@ -176,7 +176,7 @@ fn money(ledger: &Ledger) -> (u64, u64, u64) {
         reserved,
         pending_credit,
         ..
-    } = participant(ledger).balances;
+    } = participant(ledger).balances(ledger.owner());
     (free.units(), reserved.units(), pending_credit.units())
 }
 
@@ -265,7 +265,7 @@ fn ac1_boundary_moves_over_refuse() {
     let refuse = C::Refuse {
         binding: binding(),
         reason: Reason::Recipient,
-        balances: participant(&b()).balances,
+        balances: participant(&b()).balances(b().owner()),
     };
     boundary_moves(b(), vec![], refuse, RecordKind::Refuse);
 }

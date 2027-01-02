@@ -46,6 +46,7 @@ pub(crate) fn settings() -> Settings {
         map: number(5),
         rules_v: Version::new(1).unwrap(),
         epoch: number(2),
+        homes: (),
     }
 }
 
@@ -57,7 +58,7 @@ pub(crate) fn d(h: u64) -> Ledger {
 pub(crate) fn decider(ledger: &Ledger) -> &Decider {
     match ledger.role() {
         Role::Decider(d) => d,
-        Role::Participant(_) => panic!("ожидался D"),
+        Role::Participant(_) | Role::Committee(..) => panic!("ожидался D"),
     }
 }
 

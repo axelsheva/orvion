@@ -8,6 +8,8 @@ pub mod record;
 pub mod state;
 
 #[cfg(test)]
+mod committee;
+#[cfg(test)]
 mod tests {
     #[test]
     fn empty() {}
