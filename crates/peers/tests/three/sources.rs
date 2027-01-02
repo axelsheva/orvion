@@ -186,6 +186,7 @@ impl Process {
         });
     }
 
+    /// Точку процесс печатает раньше состояния.
     fn wait_point(&mut self, row: &Row, number: u64) {
         let point = format!("точка {number} {}", hex(&row.ids[number as usize]));
         self.wait(&point, |line| (line == point).then_some(()));
@@ -211,8 +212,8 @@ fn two_source_processes_let_a_new_node_in() {
 
     let two = sources(&sea, &[("А", "200 199 200 -"), ("Б", "200 199 200 -")]);
     let mut process = sea.setup(NODES[1]).run_with(&peers, &ports(&two));
-    process.wait_state(Phase::CatchingUp, 0, 0);
     process.wait_point(&own, 199);
+    process.wait_state(Phase::CatchingUp, 0, 0);
     drop((process, two));
 
     let words = ["200 199 200 -", "200 199 200 -", "200 199 199 -"];
@@ -402,8 +403,8 @@ fn a_hostile_source_and_a_hostile_peer_change_nothing() {
         let peers = [hostile.address(), friend.address()];
         let mut process = sea.setup(seed).run_with(&peers, &all);
         process.wait_told("ответ источника неверен");
-        process.wait_state(Phase::CatchingUp, 0, 0);
         process.wait_point(&own, 199);
+        process.wait_state(Phase::CatchingUp, 0, 0);
         // Пауза повтора — 1 с, пауза после нарушения — 10 мин.
         thread::sleep(Duration::from_secs(3));
         let count = |count: &AtomicU64| count.load(Ordering::Relaxed);
@@ -432,7 +433,9 @@ fn the_way_back_goes_on_after_a_kill() {
     setup.port = 0;
     drop((start, both));
 
-    let both = sources(&sea, &[("А", "101.5 101 200 -"), ("Б", "101.5 101 200 -")]);
+    // Своя точка 97 вышла из окна доверия, точка 101 — ещё нет.
+    let words = "107.5 101 200 -";
+    let both = sources(&sea, &[("А", words), ("Б", words)]);
     let liar = giver(&sea, ACTORS[0], points(&other, [100]));
     let friend = giver(&sea, ACTORS[1], points(&own, [101, 100, 99]));
     let peers = [liar.address(), friend.address()];
