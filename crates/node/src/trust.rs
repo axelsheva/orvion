@@ -92,7 +92,7 @@ pub enum Linked {
     Bad,
     /// Нужно следующее.
     More,
-    /// Пометку снять.
+    /// Пометку снять. Нужен ли ряд дальше, говорит [`Trust::wanted`].
     Checked,
     Stopped,
 }
@@ -145,6 +145,30 @@ fn points(
         proofs: List::new(proofs)?,
     };
     Ok(Cause::Points(Box::new(Valid::new(points)?)))
+}
+
+/// Назвать верным блоком спора то, что доказывает точка своей ветки: её саму и прежнюю перед ней.
+/// Принятая точка сильнее всего, что знали раньше. `true` — что-то изменилось.
+fn learn(state: &mut State, registry: &Label, point: &Point) -> Result<bool, Error> {
+    let (known, before) = (point.known(), next(point));
+    let mut pairs = state.closed.as_slice().to_vec();
+    let mut is_new = false;
+    for pair in &mut pairs {
+        let truth = match &pair.place {
+            PairPlace::Point(at) if at.number.get() == known.number => known.id,
+            PairPlace::Point(at) if at.number.get() == before.0 => before.1,
+            PairPlace::Height(at)
+                if at.committee == *registry && at.height.get() == known.height =>
+            {
+                known.id
+            }
+            _ => continue,
+        };
+        is_new |= pair.truth != Some(truth);
+        *pair = with_truth(pair, Some(truth))?;
+    }
+    state.closed = List::new(pairs)?;
+    Ok(is_new)
 }
 
 /// Дошёл ли ряд до прежней своей точки. `last` — последняя пройденная: она называет блок следующей.
@@ -267,10 +291,11 @@ impl<S: Disk> Trust<S> {
         };
         let registry = &self.network.trusted().committee;
         let mut own = Some(self.own()).filter(|own| own.number > 0);
-        let mut closed = state.closed.as_slice().to_vec();
+        let had_own = own.is_some();
+        let mut ended = Vec::new();
         let mut link = state.link.take();
         for pair in state.open.as_slice() {
-            let Some(pair) = self.close(pair, (number, height, id), closing)? else {
+            let Some(pair) = self.close(pair, number, height, closing)? else {
                 return Ok((self, Accepted::Not(NotAccepted::Open)));
             };
             // Верна внешняя точка. Своё не ниже спора уходит в архив, с тем, что ниже, её сверяют.
@@ -280,11 +305,8 @@ impl<S: Disk> Trust<S> {
             };
             own = own.filter(|own| !is_lost(own.number, own.height));
             link = link.filter(|link| !is_lost(link.number.get(), link.height.get()));
-            closed.push(pair);
+            ended.push(pair);
         }
-        closed.drain(..closed.len().saturating_sub(PAIRS));
-        state.closed = List::new(closed)?;
-        state.open = List::new(Vec::new())?;
         let last = own.map(|own| (own.number, own.id));
         let last = last.or(link.as_ref().map(|link| (link.number.get(), link.block)));
         if let Some((last, last_id)) = last
@@ -311,10 +333,17 @@ impl<S: Disk> Trust<S> {
                 };
                 state.link = link;
                 state.since = Time::new(since.max(state.since.get()))?;
+                add(&mut state, ended)?;
                 return Ok((self.commit(state)?, accepted));
             }
             // Своей точки уже нет, а прежняя с внешней сошлась.
             link = None;
+        }
+        if had_own && own.is_none() {
+            // Верные блоки прежних споров узнали от проигравшей точки. Их узнают заново.
+            let forgotten = state.closed.as_slice().iter();
+            let forgotten = forgotten.map(|pair| with_truth(pair, None));
+            state.closed = List::new(forgotten.collect::<Result<_, _>>()?)?;
         }
         state.link = match (link, own) {
             (None, Some(own)) => Some(Target {
@@ -334,31 +363,35 @@ impl<S: Disk> Trust<S> {
             },
             None => Accepted::Checked,
         };
+        // Точка, которая сама оказалась спорной, прежних споров не закрывает.
+        if accepted != Accepted::Stopped {
+            add(&mut state, ended)?;
+            if let Some(point) = &point {
+                learn(&mut state, registry, point)?;
+            }
+        }
         let mut trust = self.commit(state)?;
         trust.next = point.as_deref().map(next);
         trust.own = point.map(|point| *point);
         Ok((trust, accepted))
     }
 
-    /// Закрыт ли спор, и чем он кончился. `found` — номер, высота и ID внешней точки.
+    /// Закрывает ли спор внешняя точка с этим номером и высотой. Верный блок здесь даёт только выбор.
     fn close(
         &self,
         pair: &Valid<Pair>,
-        found: (u64, u64, Hash),
+        number: u64,
+        height: u64,
         closing: Closing<'_>,
     ) -> Result<Option<Valid<Pair>>, Error> {
-        let (number, height, id) = found;
         let registry = &self.network.trusted().committee;
-        // Сколько достигнуто, сколько нужно и стоит ли сама точка на спорном месте, если это одно число.
-        let (reached, wanted, is_here) = match &pair.place {
-            PairPlace::Point(at) => (Some(number), at.number.get(), true),
-            PairPlace::Height(at) if at.committee == *registry => {
-                (Some(height), at.height.get(), true)
-            }
-            PairPlace::Height(at) => ((closing.recorded)(&at.committee), at.height.get(), false),
+        let (reached, wanted) = match &pair.place {
+            PairPlace::Point(at) => (Some(number), at.number.get()),
+            PairPlace::Height(at) if at.committee == *registry => (Some(height), at.height.get()),
+            PairPlace::Height(at) => ((closing.recorded)(&at.committee), at.height.get()),
         };
         let truth = if reached.is_some_and(|reached| reached >= wanted) {
-            (is_here && reached == Some(wanted)).then_some(id)
+            None
         } else {
             let sides = [pair.first, pair.second];
             let choices = closing.choices.iter();
@@ -373,22 +406,25 @@ impl<S: Disk> Trust<S> {
             }
             Some(*branch)
         };
-        Ok(Some(Valid::new(Pair {
-            truth,
-            ..Pair::clone(pair)
-        })?))
+        Ok(Some(with_truth(pair, truth)?))
     }
 
-    /// Номер точки, которую просят для сверки.
+    /// Номер точки, которую просят для ряда назад. Ряд ведут до прежней своей точки и до каждого
+    /// разобранного номера, верная точка которого ещё не известна.
     pub fn wanted(&self) -> Option<u64> {
-        self.state.link.as_ref()?;
-        self.next.map(|(number, _)| number)
+        let (number, _) = self.next?;
+        let is_unknown = |pair: &Valid<Pair>| {
+            matches!(&pair.place, PairPlace::Point(at) if at.number.get() <= number)
+                && pair.truth.is_none()
+        };
+        let closed = self.state.closed.as_slice();
+        (self.state.link.is_some() || closed.iter().any(is_unknown)).then_some(number)
     }
 
     /// Звено сверки. Его доказывает ID из следующей точки, поэтому подписи не читают.
     pub fn link(mut self, bytes: &[u8]) -> Result<(Self, Linked), Error> {
         self.running()?;
-        let (Some(_), Some((number, id))) = (&self.state.link, self.next) else {
+        let (Some(_), Some((number, id))) = (self.wanted(), self.next) else {
             return Err(Error::Refused("сверка не начата"));
         };
         let Ok(PointBytes::Known(proof)) = read_point(bytes) else {
@@ -402,10 +438,11 @@ impl<S: Disk> Trust<S> {
         }
         let point = Point::new(*proof);
         let mut state = self.state.clone();
+        let is_new = learn(&mut state, &self.network.trusted().committee, &point)?;
         let linked = arrive(&mut state, &point)?;
         self.next = Some(next(&point));
         // Пройденные звенья не хранят: после перезапуска ряд ведут заново.
-        if linked != Linked::More {
+        if linked != Linked::More || is_new {
             self = self.commit(state)?;
         }
         Ok((self, linked))
@@ -423,6 +460,7 @@ impl<S: Disk> Trust<S> {
         // Отсчёт стоявшей сети наследуют, пока время высоты его не обгонит.
         state.since = Time::new(known.time.max(state.since.get()))?;
         state.point = Some(point.proof().clone());
+        learn(&mut state, &self.network.trusted().committee, &point)?;
         let mut trust = self.commit(state)?;
         // Начатый ряд назад идёт дальше с того же места.
         trust.next = trust.next.or(Some(next(&point)));
@@ -663,7 +701,8 @@ impl<S: Disk> Trust<S> {
 
     /// Найти верный блок разобранной высоты по ссылкам назад. `anchor` — блок, которому узел верит:
     /// в реестре это своя точка, в другом комитете — блок, который назвал реестр. `headers` идут от него вниз
-    /// до спорной высоты. `false` — ряд не сошёлся, спросить другого.
+    /// до спорной высоты. `false` — ряд не сошёлся, спросить другого. Ряд от принятого блока сильнее прежнего
+    /// выбора. Верную точку спора точек даёт не он, а [`Trust::link`].
     pub fn settle(
         self,
         committee: &Label,
@@ -695,20 +734,32 @@ impl<S: Disk> Trust<S> {
         let mut state = self.state.clone();
         let mut pairs = state.closed.as_slice().to_vec();
         for pair in &mut pairs {
-            let is_it = match &pair.place {
-                PairPlace::Height(at) => at.committee == *committee && at.height == height,
-                PairPlace::Point(_) => is_of(pair, &found),
-            };
-            if is_it && pair.truth.is_none() {
-                *pair = Valid::new(Pair {
-                    truth: Some(found),
-                    ..Pair::clone(pair)
-                })?;
+            let is_it = matches!(&pair.place, PairPlace::Height(at)
+                if at.committee == *committee && at.height == height);
+            if is_it {
+                *pair = with_truth(pair, Some(found))?;
             }
         }
         state.closed = List::new(pairs)?;
         Ok((self.commit(state)?, true))
     }
+}
+
+/// Положить закрытые споры в разобранные. Лишние самые старые забывают.
+fn add(state: &mut State, mut ended: Vec<Valid<Pair>>) -> Result<(), Refusal> {
+    let mut closed = state.closed.as_slice().to_vec();
+    closed.append(&mut ended);
+    closed.drain(..closed.len().saturating_sub(PAIRS));
+    state.closed = List::new(closed)?;
+    state.open = List::new(Vec::new())?;
+    Ok(())
+}
+
+fn with_truth(pair: &Pair, truth: Option<Hash>) -> Result<Valid<Pair>, Refusal> {
+    Valid::new(Pair {
+        truth,
+        ..pair.clone()
+    })
 }
 
 /// Один ли это из двух блоков спора.

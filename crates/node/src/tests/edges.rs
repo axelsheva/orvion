@@ -333,7 +333,7 @@ fn a_found_block_settles_only_its_own_height() {
         trust.admits(&label("KB"), 480, &[1; 32]),
         Admission::Unknown
     );
-    // Верный блок, который выбрали операторы, ряд не меняет.
+    // Ряд от принятого блока сильнее прежнего выбора операторов.
     let of_kc = Draft {
         committee: "KC",
         ..of_ka(480, [3; 32], 7)
@@ -342,8 +342,8 @@ fn a_found_block_settles_only_its_own_height() {
         .settle(&label("KC"), n(480), Some(of_kc.id()), &[of_kc.header().0])
         .unwrap();
     assert!(is_found);
-    assert_eq!(trust.admits(&label("KC"), 480, &[1; 32]), Admission::Yes);
-    assert_eq!(trust.admits(&label("KC"), 480, &of_kc.id()), Admission::No);
+    assert_eq!(trust.admits(&label("KC"), 480, &[1; 32]), Admission::No);
+    assert_eq!(trust.admits(&label("KC"), 480, &of_kc.id()), Admission::Yes);
 }
 
 /// Две разобранные высоты: ветку проверяют до нижней.
@@ -414,45 +414,165 @@ fn a_settled_point_is_rejected_also_as_a_block() {
     }
 }
 
-/// Верная точка ещё не известна: её блок не берут, пока его не назовёт ряд от своей точки.
+/// Верная точка ещё не известна: спорных не берут, пока ряд от своей точки не дойдёт до их номера.
 #[test]
 fn an_unknown_point_waits_for_the_links() {
     let line = Line::new(105, 999, 0);
-    let low = super::story::block(1_040, at(104), [3; 32], 1);
-    let good = Draft {
-        parent: low.id(),
-        ..line.drafts[&104].clone()
-    };
-    let mut own = line.drafts[&105].clone();
-    own.parent = good.id();
-    own.height = good.height + 1;
-    let bytes = write(&own.confirm(0, 1, &QUORUM));
-    let Answer::Valid(point) = check(&bytes, &network(), None, None) else {
-        panic!("точка неверна")
-    };
-    let bad = [7; 32];
-    let folder = Folder::new();
-    let closed = vec![pair(of_point(104), bad, good.id(), None)];
-    let state = State {
-        point: Some(point.proof().clone()),
-        since: n(at(105)),
-        ..blank(vec![], closed)
-    };
-    let trust = written(&folder, state);
+    let (bad, third) = ([7; 32], [6; 32]);
+    let good = line.id(102);
     let reg = label("REG");
-    for id in [bad, good.id()] {
-        assert_eq!(trust.admits(&reg, good.height, &id), Admission::Unknown);
+    // Верной может быть и третья точка.
+    for pairs in [[bad, good], [bad, third]] {
+        let closed = vec![
+            pair(of_point(102), pairs[0], pairs[1], None),
+            pair(of_point(200), bad, third, None),
+        ];
+        let folder = Folder::new();
+        let state = State {
+            point: Some(line.point(105).proof().clone()),
+            since: n(at(105)),
+            ..blank(vec![], closed)
+        };
+        let trust = written(&folder, state);
+        for id in pairs {
+            assert_eq!(trust.admits(&reg, 1_021, &id), Admission::Unknown);
+        }
+        let ours = super::story::block(2_000, at(105), [8; 32], 1);
+        let theirs = super::story::block(2_000, at(105), bad, 2);
+        let (trust, conflict) = meet(trust, &ours, &theirs, &[], &nothing, at(106));
+        assert_eq!(conflict, Conflict::OwnHistory);
+        assert_eq!(trust.wanted(), Some(104));
+        let (trust, _) = trust.link(&line.bytes(104, &[])).unwrap();
+        assert_eq!(trust.wanted(), Some(103));
+        // Точка 103 называет верную 102, дальше идти незачем: номер 200 выше своей точки.
+        let (trust, linked) = trust.link(&line.bytes(103, &[])).unwrap();
+        assert_eq!((linked, trust.wanted()), (Linked::Checked, None));
+        assert_eq!(
+            refused(trust.link(&line.bytes(102, &[]))),
+            "сверка не начата"
+        );
+        let trust = folder.open();
+        assert_eq!(trust.wanted(), None);
+        assert_eq!(trust.admits(&reg, 1_021, &pairs[0]), Admission::No);
+        let second = [Admission::No, Admission::Yes][usize::from(pairs[1] == good)];
+        assert_eq!(trust.admits(&reg, 1_021, &pairs[1]), second);
     }
-    let ours = super::story::block(2_000, at(105), [8; 32], 1);
-    let theirs = super::story::block(2_000, at(105), bad, 2);
-    let (trust, conflict) = meet(trust, &ours, &theirs, &[], &nothing, at(106));
-    assert_eq!(conflict, Conflict::OwnHistory);
-    let headers = [own.header().0, good.header().0];
-    let (trust, is_found) = trust.settle(&reg, n(good.height), None, &headers).unwrap();
-    assert!(is_found);
+}
+
+/// Своя история дошла до номера спора: верной стала своя точка и прежняя перед ней.
+#[test]
+fn an_own_new_point_is_the_true_one() {
+    let line = Line::new(97, 999, 0);
+    let closed = |number| {
+        vec![
+            pair(of_point(number), [7; 32], [6; 32], None),
+            pair(of_height("REG", 961), [7; 32], [6; 32], None),
+            pair(of_height("KA", 961), [7; 32], [6; 32], None),
+        ]
+    };
+    for number in [95, 96] {
+        let folder = Folder::new();
+        let state = State {
+            point: Some(line.point(95).proof().clone()),
+            since: n(at(95)),
+            ..blank(vec![], closed(number))
+        };
+        let trust = written(&folder, state);
+        drop(trust.advance(line.point(96)).unwrap());
+        let trust = folder.open();
+        let admits = |committee, height| trust.admits(&label(committee), height, &[7; 32]);
+        assert_eq!(admits("REG", 900), Admission::No);
+        assert_eq!(admits("REG", 961), Admission::No);
+        assert_eq!(admits("KA", 961), Admission::Unknown);
+        assert_eq!(
+            trust.admits(&label("REG"), 961, &line.id(96)),
+            Admission::Yes
+        );
+    }
+}
+
+/// Оператор исправил прежнее решение: верной стала первая точка, и новый спор над ней заметен.
+#[test]
+fn the_last_decision_of_the_operator_wins() {
+    let line = Line::new(105, 999, 0);
+    let other = Line::new(105, 101, 1);
+    let folder = Folder::new();
+    let mut trust = with_own(&folder, &line, 103);
+    for external_line in [&other, &line] {
+        for wanted in [Accepted::Stopped, Accepted::Checked] {
+            let accepted;
+            (trust, accepted) = entered(trust, external_line, 103);
+            assert_eq!(accepted, wanted);
+            if wanted == Accepted::Stopped {
+                trust = trust.resume().unwrap();
+            }
+        }
+        trust = folder.restart(trust);
+        assert_eq!(trust.own().id, external_line.id(103));
+    }
+    let reg = label("REG");
+    let (good, bad) = (line.id(103), other.id(103));
+    assert_eq!(trust.admits(&reg, 1_031, &good), Admission::Yes);
+    assert_eq!(trust.admits(&reg, 1_031, &bad), Admission::No);
+    let [ours, theirs] = [1, 2].map(|salt| super::story::block(1_032, at(103), good, salt));
+    let (_, conflict) = meet(trust, &ours, &theirs, &[], &nothing, at(104));
+    assert_eq!(conflict, Conflict::Stopped);
+}
+
+/// Закрывшая точка сама оказалась спорной: прежний спор остаётся открытым, и верный блок даёт следующая.
+#[test]
+fn a_disputed_point_closes_nothing() {
+    let line = Line::new(103, 999, 0);
+    let other = Line::new(103, 100, 1);
+    let folder = Folder::new();
+    let trust = with_own(&folder, &line, 100);
+    let (real, mut rival) = (&line.drafts[&101], line.drafts[&101].clone());
+    rival.salt = 7;
+    let (trust, conflict) = meet(trust, real, &rival, &[], &nothing, at(102));
+    assert_eq!(conflict, Conflict::Stopped);
+    let (trust, accepted) = entered(trust.resume().unwrap(), &other, 101);
+    assert_eq!(accepted, Accepted::Stopped);
+    drop(trust.resume().unwrap());
+    let reg = label("REG");
+    let trust = folder.open();
+    assert_eq!(trust.basis(Some(at(102))), Basis::Lack(Lack::Dispute));
+    assert_eq!(trust.admits(&reg, 1_011, &real.id()), Admission::Unknown);
+    let (trust, accepted) = entered(trust, &line, 101);
+    assert_eq!(accepted, Accepted::Checked);
+    drop(trust);
+    let trust = folder.open();
+    assert_eq!(trust.admits(&reg, 1_011, &real.id()), Admission::Yes);
+    assert_eq!(trust.admits(&reg, 1_011, &rival.id()), Admission::No);
+}
+
+/// Расхождение нашёл ряд, когда спор уже закрыт: верный блок от проигравшей точки забыт.
+#[test]
+fn the_truth_of_a_lost_point_is_forgotten() {
+    let line = Line::new(103, 999, 0);
+    let other = Line::new(103, 100, 1);
+    let folder = Folder::new();
+    let trust = with_own(&folder, &line, 100);
+    let (real, mut rival) = (&line.drafts[&103], line.drafts[&103].clone());
+    rival.salt = 7;
+    let (trust, _) = meet(trust, real, &rival, &[], &nothing, at(104));
+    let (trust, accepted) = entered(trust.resume().unwrap(), &other, 103);
+    assert_eq!(accepted, Accepted::Unchecked);
+    let reg = label("REG");
+    assert_eq!(trust.admits(&reg, 1_031, &real.id()), Admission::No);
+    let (trust, linked) = trust.link(&other.bytes(102, &[])).unwrap();
+    assert_eq!(linked, Linked::More);
+    let (trust, linked) = trust.link(&other.bytes(101, &[])).unwrap();
+    assert_eq!(linked, Linked::Stopped);
+    // Следующая точка ниже спорной высоты: её верный блок снова не известен.
+    let (trust, accepted) = entered(trust.resume().unwrap(), &line, 102);
+    assert_eq!(accepted, Accepted::Checked);
     let trust = folder.restart(trust);
-    assert_eq!(trust.admits(&reg, good.height, &bad), Admission::No);
-    assert_eq!(trust.admits(&reg, good.height, &good.id()), Admission::Yes);
+    assert_eq!(trust.admits(&reg, 1_031, &real.id()), Admission::Unknown);
+    assert_eq!(
+        trust.admits(&reg, 1_001, &other.id(100)),
+        Admission::Unknown
+    );
+    assert_eq!(trust.wanted(), Some(101));
 }
 
 /// Блоки ниже отвергнутого, но выше общего, знает только архив вызывающего.
