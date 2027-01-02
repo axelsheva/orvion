@@ -17,6 +17,7 @@ ALLOWED = {
     "net": {"types", "format", "rustls", "aws-lc-rs"},
     "epoch": {"format"},
     "chain": {"types", "ledger", "format", "store"},
+    "node": {"types", "format", "store", "time"},
 }
 # Новую цель добавляют сюда тем же коммитом.
 TARGETS = {name: ["lib"] for name in ALLOWED} | {"integration-tests": ["bin", "lib", "test", "test"], "economy": ["bin", "lib"], "net": ["lib", "test"], "chain": ["lib", "test"]}

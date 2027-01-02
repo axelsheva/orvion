@@ -22,25 +22,58 @@ pub enum Refusal {
 }
 
 /// Непрочитанный остаток входа. Взять можно только то, что есть, поэтому длина из данных память не займёт.
-pub struct Input<'a>(&'a [u8]);
+pub struct Input<'a> {
+    bytes: &'a [u8],
+    /// Сколько байт оставалось после каждой чужой версии или алгоритма. `None` — чужое отвергают.
+    foreign: Option<Vec<usize>>,
+}
 
 impl<'a> Input<'a> {
     pub(crate) fn new(bytes: &'a [u8]) -> Self {
-        Self(bytes)
+        Self {
+            bytes,
+            foreign: None,
+        }
     }
 
     pub(crate) fn rest(&self) -> &'a [u8] {
-        self.0
+        self.bytes
+    }
+
+    /// Чужую версию не отвергать, а записать. Ноль — не версия.
+    fn notes_foreign(&mut self, field: &[u8]) -> bool {
+        match &mut self.foreign {
+            Some(places) if field.iter().any(|byte| *byte != 0) => {
+                places.push(self.bytes.len());
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Поле, у которого сейчас одно верное значение.
+    pub(crate) fn only(
+        &mut self,
+        known: &[u8],
+        versioned: bool,
+        refusal: Refusal,
+    ) -> Result<(), Refusal> {
+        let field = self.take(known.len())?;
+        if field == known || versioned && self.notes_foreign(field) {
+            Ok(())
+        } else {
+            Err(refusal)
+        }
     }
 
     /// Следующий байт. Он остаётся во входе.
     pub(crate) fn first(&self) -> Option<u8> {
-        self.0.first().copied()
+        self.bytes.first().copied()
     }
 
     pub(crate) fn take(&mut self, count: usize) -> Result<&'a [u8], Refusal> {
-        let (taken, rest) = self.0.split_at_checked(count).ok_or(Refusal::Cut)?;
-        self.0 = rest;
+        let (taken, rest) = self.bytes.split_at_checked(count).ok_or(Refusal::Cut)?;
+        self.bytes = rest;
         Ok(taken)
     }
 
@@ -67,10 +100,24 @@ pub trait Coded: Wire {
 
 /// Прочитать `bytes` до конца.
 pub fn read<T: Wire>(bytes: &[u8]) -> Result<T, Refusal> {
-    let mut input = Input(bytes);
+    finish(Input::new(bytes)).map(|(value, _)| value)
+}
+
+/// То же, но чужие версии и алгоритмы подписи не отвергают. Второе — места, где они кончились.
+/// Записать такое значение теми же байтами нельзя: вместо чужого встанет 1.
+pub(crate) fn read_foreign<T: Wire>(bytes: &[u8]) -> Result<(T, Vec<usize>), Refusal> {
+    let (value, rest) = finish(Input {
+        bytes,
+        foreign: Some(Vec::new()),
+    })?;
+    let places = rest.foreign.unwrap_or_default().into_iter();
+    Ok((value, places.map(|left| bytes.len() - left).collect()))
+}
+
+fn finish<T: Wire>(mut input: Input<'_>) -> Result<(T, Input<'_>), Refusal> {
     let value = T::get(&mut input)?;
-    if input.0.is_empty() {
-        Ok(value)
+    if input.bytes.is_empty() {
+        Ok((value, input))
     } else {
         Err(Refusal::Extra)
     }
@@ -391,20 +438,17 @@ macro_rules! variant {
     )*};
 }
 
-/// Поле, у которого сейчас одно верное значение.
+/// Поле, у которого сейчас одно верное значение. Последнее — может ли оно расти в новой версии.
 macro_rules! only {
-    ($($(#[$meta:meta])* $name:ident = $bytes:literal, $refusal:ident;)*) => {$(
+    ($($(#[$meta:meta])* $name:ident = $bytes:literal, $refusal:ident, $versioned:literal;)*) => {$(
         $(#[$meta])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub struct $name;
 
         impl $crate::wire::Wire for $name {
             fn get(input: &mut $crate::wire::Input<'_>) -> Result<Self, $crate::wire::Refusal> {
-                if input.take($bytes.len())? == $bytes {
-                    Ok(Self)
-                } else {
-                    Err($crate::wire::Refusal::$refusal)
-                }
+                input.only($bytes, $versioned, $crate::wire::Refusal::$refusal)?;
+                Ok(Self)
             }
 
             fn put(&self, out: &mut Vec<u8>) {

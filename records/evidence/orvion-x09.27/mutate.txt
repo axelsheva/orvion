@@ -1,0 +1,89 @@
+# commit 0522067
+совпало: без ошибки
+поймана: «Невозможно» — то же: a_refusal_changes_nothing, a_refusal_does_not_stop_the_time, every_cell_matches_a07
+поймана: отставший реестр не меняет «Готов»: a_caught_up_mark_needs_a_poll_after_the_entry, every_cell_matches_a07, leaving_ready_stops_new_work_everywhere, n08_lag, ready_needs_a_new_poll_after_falling_behind
+поймана: «Готов» без давности: every_cell_matches_a07, n09_head_does_not_grow
+поймана: устаревшая точка оставляет «Готов»: every_cell_matches_a07, n02_n04_n06_basis_is_a_ready_answer
+поймана: остановленный узел начинает сам: every_cell_matches_a07, sleep_and_restart_lead_to_seeking
+поймана: из «Готов» опрос ждёт периода: every_cell_matches_a07, ready_needs_a_new_poll_after_falling_behind
+поймана: период опроса 11 с: numbers_match_n1
+поймана: четыре пропуска: a_question_survives_a_new_check_of_the_basis, the_last_silent_peer_is_lost, three_misses_about_one_committee_close_the_session
+поймана: два пропуска: a_question_survives_a_new_check_of_the_basis, late_repeated_and_foreign_answers_change_nothing, the_last_silent_peer_is_lost, three_misses_about_one_committee_close_the_session
+поймана: последний опрос не нужен: a_caught_up_mark_needs_a_poll_after_the_entry, n08_lag, ready_needs_a_new_poll_after_falling_behind
+поймана: порог готовности не включён: n08_growing_network, n21_two_committees, validator_grows_without_parts
+поймана: порог готовности больше: n08_growing_network, validator_grows_without_parts
+поймана: порог отставания не включён: n08_lag
+поймана: порог отставания больше: a_caught_up_mark_needs_a_poll_after_the_entry, n08_lag
+поймана: отставший остаётся догнанным: a_caught_up_mark_needs_a_poll_after_the_entry, leaving_ready_stops_new_work_everywhere, n21_two_committees, ready_needs_a_new_poll_after_falling_behind
+поймана: работать можно и не в «Готов»: leaving_ready_stops_new_work_everywhere
+поймана: работать можно в недогнанном: a_caught_up_mark_needs_a_poll_after_the_entry, a_confirmed_committee_has_no_start, a_released_committee_is_forgotten, late_repeated_and_foreign_answers_change_nothing, leaving_ready_stops_new_work_everywhere, n21_two_committees
+поймана: голос без истории голосов: n19_validator
+поймана: голос без назначения: n19_validator
+поймана: голос без снимка: n19_validator
+поймана: голос без допуска: n19_validator
+поймана: голова убывает: a_caught_up_mark_needs_a_poll_after_the_entry, a_confirmed_committee_has_no_start, a_new_round_waits_for_its_own_pause, a_part_outside_the_basis_is_not_taken, a_refusal_changes_nothing, a_refusal_does_not_stop_the_time, a_released_committee_is_forgotten, a_remembered_head_outlives_its_peer, a_silent_part_goes_to_another_peer, late_repeated_and_foreign_answers_change_nothing, leaving_ready_stops_new_work_everywhere, n02_n04_n06_basis_is_a_ready_answer, n03_foreign_network, n07_conflict, n08_growing_network, n08_lag, n08_silent_sessions_do_not_hold_the_poll, n09_head_does_not_grow, n09_lost_peer, n10_unknown_version, n19_validator, n20_launch, n21_two_committees, nothing_outlives_its_session, one_proof_is_enough_for_a_poll, parts_go_around_the_peers, polls_follow_the_period, ready_needs_a_new_poll_after_falling_behind, sleep_and_restart_lead_to_seeking, stall_is_counted_from_the_accepted_point, three_misses_about_one_committee_close_the_session, transitions_extend_only_a_waiting_peer, validator_grows_without_parts
+поймана: доказанную голову не забывают: a_remembered_head_outlives_its_peer
+поймана: отметку не снимают: leaving_ready_stops_new_work_everywhere
+поймана: рост без части не проверяют: leaving_ready_stops_new_work_everywhere, n01_first_entry, n08_growing_network, n21_two_committees, validator_grows_without_parts
+поймана: доказанная голова уменьшается: a_remembered_head_outlives_its_peer
+поймана: периода опроса нет: a_caught_up_mark_needs_a_poll_after_the_entry, a_released_committee_is_forgotten, late_repeated_and_foreign_answers_change_nothing, leaving_ready_stops_new_work_everywhere, n01_first_entry, n02_n04_n06_basis_is_a_ready_answer, n03_foreign_network, n07_conflict, n08_lag, n09_lost_peer, n10_unknown_version, n21_two_committees, polls_follow_the_period, ready_needs_a_new_poll_after_falling_behind, stall_is_counted_from_the_accepted_point, three_misses_about_one_committee_close_the_session, transitions_extend_only_a_waiting_peer
+поймана: отдельный опрос двигает общий: polls_follow_the_period
+поймана: опросов два сразу: n08_lag
+поймана: вопрос задают дважды: a_question_survives_a_new_check_of_the_basis, polls_follow_the_period
+поймана: нового пира опрос ждёт: n08_silent_sessions_do_not_hold_the_poll, polls_follow_the_period
+поймана: ответ не обнуляет пропуски: three_misses_about_one_committee_close_the_session
+поймана: пропуски не считают: a_question_survives_a_new_check_of_the_basis, the_last_silent_peer_is_lost, three_misses_about_one_committee_close_the_session
+поймана: переход продлевает всех: transitions_extend_only_a_waiting_peer
+поймана: переход не продлевает: transitions_extend_only_a_waiting_peer
+поймана: слово «начало» затирает подтверждение: one_proof_is_enough_for_a_poll
+поймана: подтверждение не сильнее «начала»: one_proof_is_enough_for_a_poll
+поймана: «не слежу» доказывает начало: one_proof_is_enough_for_a_poll
+поймана: недоказанную голову не замечают: a_confirmed_committee_has_no_start, n08_lag, n20_launch, n21_two_committees, one_proof_is_enough_for_a_poll, transitions_extend_only_a_waiting_peer
+поймана: ответ другого сеанса берут: late_repeated_and_foreign_answers_change_nothing
+поймана: ушедшего ждут: one_proof_is_enough_for_a_poll
+поймана: последнего пира не замечают: a_confirmed_committee_has_no_start, a_question_survives_a_new_check_of_the_basis, a_remembered_head_outlives_its_peer, leaving_ready_stops_new_work_everywhere, n03_foreign_network, n09_lost_peer, the_last_silent_peer_is_lost
+поймана: отпущенный комитет держит опрос: a_released_committee_is_forgotten
+поймана: просят только при отставании на две: a_silent_part_goes_to_another_peer, late_repeated_and_foreign_answers_change_nothing, n08_lag, n21_two_committees
+поймана: просят не с той высоты: a_new_round_waits_for_its_own_pause, a_refusal_does_not_stop_the_time, a_silent_part_goes_to_another_peer, nothing_outlives_its_session, parts_go_around_the_peers
+поймана: два запроса сразу: a_new_round_waits_for_its_own_pause, a_part_below_the_own_head_is_not_saved, a_silent_part_goes_to_another_peer, late_repeated_and_foreign_answers_change_nothing, n08_lag
+поймана: паузы нет: a_new_round_waits_for_its_own_pause, nothing_outlives_its_session, parts_go_around_the_peers
+поймана: пауза не растёт: a_new_round_waits_for_its_own_pause, parts_go_around_the_peers
+поймана: пауза без предела: nothing_outlives_its_session, parts_go_around_the_peers
+поймана: круг не начинают заново: a_new_round_waits_for_its_own_pause, a_silent_part_goes_to_another_peer, parts_go_around_the_peers
+поймана: спрошенного просят снова: a_new_round_waits_for_its_own_pause, a_refusal_does_not_stop_the_time, a_silent_part_goes_to_another_peer, nothing_outlives_its_session, parts_go_around_the_peers
+поймана: сначала просят не доказавшего: parts_go_around_the_peers
+поймана: часть ушедшего ждут: a_remembered_head_outlives_its_peer, a_silent_part_goes_to_another_peer
+поймана: часть чужого сеанса берут: late_repeated_and_foreign_answers_change_nothing
+поймана: часть по чужому номеру берут: late_repeated_and_foreign_answers_change_nothing, n21_two_committees
+поймана: молчание о части не замечают: a_refusal_does_not_stop_the_time, a_silent_part_goes_to_another_peer, late_repeated_and_foreign_answers_change_nothing
+поймана: «начало» годится и при своей голове: n20_launch
+поймана: «начало» годится и названному комитету: a_confirmed_committee_has_no_start, n20_launch, n21_two_committees
+поймана: показанное подтверждение забывают: a_confirmed_committee_has_no_start, n20_launch
+поймана: слово реестра о высоте забывают: a_confirmed_committee_has_no_start
+поймана: прежний опрос годится снова: a_caught_up_mark_needs_a_poll_after_the_entry, ready_needs_a_new_poll_after_falling_behind
+поймана: выход из «Готов» забывает догнанных: a_caught_up_mark_needs_a_poll_after_the_entry, ready_needs_a_new_poll_after_falling_behind
+поймана: срок роста не начат с точки: stall_is_counted_from_the_accepted_point
+поймана: вопрос забывают без основания: a_confirmed_committee_has_no_start, a_question_survives_a_new_check_of_the_basis
+поймана: голову берут без основания: a_confirmed_committee_has_no_start, a_question_survives_a_new_check_of_the_basis
+поймана: показанное до точки забывают: a_confirmed_committee_has_no_start
+поймана: рост головы сбрасывает паузу: a_new_round_waits_for_its_own_pause
+поймана: часть без основания принимают: a_part_outside_the_basis_is_not_taken
+поймана: старую часть сохраняют: a_part_below_the_own_head_is_not_saved, a_silent_part_goes_to_another_peer
+поймана: верная часть паузу не сбрасывает: parts_go_around_the_peers
+поймана: отказ о старой части засчитан новой: a_new_round_waits_for_its_own_pause, a_part_below_the_own_head_is_not_saved
+поймана: прежняя пауза не снята: a_new_round_waits_for_its_own_pause, parts_go_around_the_peers
+поймана: часть в пути пережила сеансы: nothing_outlives_its_session
+поймана: ушедших помнят: nothing_outlives_its_session
+поймана: отпущенный комитет остался в опросе: a_released_committee_is_forgotten
+поймана: отказ отменяет и время: a_refusal_does_not_stop_the_time
+поймана: отказ оставляет след: a_refusal_changes_nothing
+поймана: время проходит после события: a_refusal_does_not_stop_the_time, late_repeated_and_foreign_answers_change_nothing, nothing_outlives_its_session
+поймана: напоминают каждый раз: n09_head_does_not_grow
+поймана: порог роста не строгий: n09_head_does_not_grow
+поймана: рост срока не начинает: n09_head_does_not_grow
+поймана: сон не замечают: a_refusal_does_not_stop_the_time, nothing_outlives_its_session, sleep_and_restart_lead_to_seeking
+поймана: сон замечают всегда: nothing_outlives_its_session, sleep_and_restart_lead_to_seeking
+поймана: сеансы после сна открыты: a_refusal_does_not_stop_the_time, n02_n04_n06_basis_is_a_ready_answer, n07_conflict, n10_unknown_version, sleep_and_restart_lead_to_seeking
+поймана: причину остановки забывают: n07_conflict
+поймана: другую сеть принимают: n03_foreign_network
+ошибок 86. ВСЁ СОВПАЛО
