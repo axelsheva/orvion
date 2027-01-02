@@ -574,12 +574,14 @@ fn an_accepted_point_forgets_only_what_it_reached() {
         (of_point(101), Admission::Unknown),
         (of_point(102), Admission::Unknown),
         (of_point(103), Admission::Yes),
+        (of_point(104), Admission::Yes),
         (of_height("REG", 1_001), Admission::Yes),
         (of_height("REG", 1_002), Admission::Unknown),
         (of_height("REG", 1_020), Admission::Unknown),
         (of_height("REG", 1_031), Admission::No),
         (of_height("REG", 1_032), Admission::Yes),
         (of_height("KA", 1_010), Admission::Yes),
+        (of_height("KA", 1_031), Admission::Yes),
     ];
     for (place, admission) in places {
         let (committee, height) = match &place {
@@ -595,7 +597,7 @@ fn an_accepted_point_forgets_only_what_it_reached() {
         let (trust, _) = entered(written(&folder, state), &line, 103);
         // Точка 103 и прежняя перед ней свои места называют сами.
         let found = match place {
-            PairPlace::Point(at) if at.number.get() > 101 => continue,
+            PairPlace::Point(at) if (102..=103).contains(&at.number.get()) => continue,
             _ => trust.admits(&committee, height, &[7; 32]),
         };
         assert_eq!(found, admission, "{place:?}");
@@ -732,6 +734,57 @@ fn every_replaced_own_point_is_compared() {
     }
 }
 
+/// Спор ниже прежней своей точки выигран: сверка с ней остаётся.
+#[test]
+fn a_won_dispute_keeps_the_comparison_above_it() {
+    let line = Line::new(105, 999, 0);
+    let fake = Line::new(105, 90, 1);
+    let (trust, _) = entered(with_own(&Folder::new(), &line, 99), &line, 105);
+    let trust = trust
+        .stop_sources(&line.point(97), &fake.point(97))
+        .unwrap();
+    let (_, accepted) = entered(trust.resume().unwrap(), &line, 105);
+    assert_eq!(accepted, Accepted::Unchecked);
+}
+
+/// Верную точку, которую назвало звено, помнят и после перезапуска, хотя ряд ещё не дошёл до конца.
+#[test]
+fn a_truth_from_the_links_is_kept() {
+    let line = Line::new(105, 999, 0);
+    let (reg, id) = (label("REG"), line.id(103));
+    let folder = Folder::new();
+    let state = State {
+        point: Some(line.point(105).proof().clone()),
+        since: n(at(105)),
+        link: List::new(vec![Target {
+            number: n(95),
+            height: n(951),
+            block: line.id(95),
+        }])
+        .unwrap(),
+        ..blank(vec![], vec![pair(of_point(103), id, [6; 32], None)])
+    };
+    let trust = written(&folder, state);
+    let (trust, linked) = trust.link(&line.bytes(104, &[])).unwrap();
+    assert_eq!(linked, Linked::More);
+    let trust = folder.restart(trust);
+    assert_eq!(trust.admits(&reg, 1_031, &id), Admission::Yes);
+}
+
+/// Открыт спор другого комитета: своя точка не растёт, и верный блок не ищут.
+#[test]
+fn an_open_dispute_stops_the_own_history() {
+    let line = Line::new(101, 999, 0);
+    let why = "спор открыт: основания нет";
+    let open = || {
+        let open = vec![pair(of_height("KA", 480), [1; 32], [2; 32], None)];
+        recorded(&Folder::new(), open, vec![])
+    };
+    assert_eq!(refused(open().advance(line.point(101))), why);
+    let settled = open().settle(&label("KA"), n(480), Some([1; 32]), &[]);
+    assert_eq!(refused(settled), why);
+}
+
 /// Сверок бывает не больше 16: следующую точку не берут, и прежнее состояние цело.
 #[test]
 fn a_seventeenth_comparison_is_refused() {
@@ -768,6 +821,10 @@ fn a_matched_older_point_ends_the_comparisons_above_it() {
         block: line.id(number),
     };
     for (number, wanted) in [(99, Some(98)), (97, Some(96)), (95, None)] {
+        let expected = match wanted {
+            Some(_) => Accepted::Unchecked,
+            None => Accepted::Checked,
+        };
         let state = State {
             point: Some(line.point(103).proof().clone()),
             since: n(at(103)),
@@ -784,9 +841,10 @@ fn a_matched_older_point_ends_the_comparisons_above_it() {
         };
         let saved = |number| Some(line.id(number));
         let folder = Folder::new();
-        let (trust, _) = written(&folder, state)
+        let (trust, accepted) = written(&folder, state)
             .accept(external(&line, number), &saved, closing)
             .unwrap();
+        assert_eq!(accepted, expected);
         let trust = folder.restart(trust);
         assert_eq!((trust.own().number, trust.wanted()), (number, wanted));
     }
