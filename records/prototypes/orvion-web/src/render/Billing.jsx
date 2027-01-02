@@ -12,6 +12,7 @@ import { useSession, Badge, Btn, Empty, Notice, Pairs, Paginator, Trend } from '
 import { saveFile } from '../../../orvion-simulator/ui/Details.jsx'
 import { cash, clock, jobId, nodeName } from '../../../orvion-simulator/ui/network/model.js'
 import { duration, frameNumber, reasons } from '../../../orvion-simulator/ui/network/render/terms.js'
+import { spent } from '../../../orvion-simulator/ui/network/inference.js'
 import { rowsCSV, route, totals, combine } from './domain.js'
 import { AppLink, Block, Head, Money, OrderPicker, Stats, Tabs } from './parts.jsx'
 import { frameLink, ruling } from './Frames.jsx'
@@ -263,11 +264,19 @@ export function Billing() {
   const orders = o ? [o] : s.data.orders
   const t = combine(orders)
   const wallet = combine(s.data.orders)
-  const { cloud, storage } = s.data
+  const { cloud, storage, inference } = s.data
+  const ai = inference?.totals
+  const inferenceDebit = ai ? ai.held + spent(ai) : 0
   const storageDebit = storage ? storage.totals.held + storage.totals.paid : 0
   const cloudDebit = cloud ? cloud.held + cloud.spent : 0
   const diff =
-    s.data.initial - wallet.expense - wallet.reserved - cloudDebit - storageDebit - s.data.account.available
+    s.data.initial -
+    wallet.expense -
+    wallet.reserved -
+    cloudDebit -
+    storageDebit -
+    inferenceDebit -
+    s.data.account.available
   const csv = () =>
     saveFile(
       new Blob([rowsCSV(orders)], { type: 'text/csv;charset=utf-8' }),
@@ -294,6 +303,12 @@ export function Billing() {
           ['Доступно', <Money n={s.data.account.available} />, s.data.account.name, WalletIcon, 'violet'],
         ]}
       />
+      {!!inference?.orders.length && !o && (
+        <Notice title="Общий кошелёк · Инференс" action={<Btn href={route('inference')}>К запускам</Btn>}>
+          В резерве {cash(ai.held)}. Расходы на инференс {cash(spent(ai))}. Сводка и CSV на этой странице
+          содержат только рендер.
+        </Notice>
+      )}
       {!!storage?.orders.length && !o && (
         <Notice title="Общий кошелёк · Хранение" action={<Btn href={route('storage')}>К файлам</Btn>}>
           На хранение в резерве {cash(storage.totals.held)}. Хранители получили {cash(storage.totals.paid)}.

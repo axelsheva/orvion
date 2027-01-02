@@ -372,9 +372,10 @@ export function Studio() {
   // Sidebar links can clear the hash query without unmounting this draft.
   // A saved address takes precedence over the current submission.
   const [submitted, remember] = useState('')
-  const ticket = r.ticket || submitted
-  const pending = (!ticket && step === 0) || ticket === s.pending?.ticket ? s.pending : null
-  const active = ticket || (!pending?.edit.approval && !pending?.edit.quote && pending?.ticket)
+  const ticket = r.ticket?.includes('-inference-') ? '' : r.ticket || submitted
+  const renderRequest = s.pending?.edit.offer || s.pending?.job
+  const pending = renderRequest && ((!ticket && step === 0) || ticket === s.pending.ticket) ? s.pending : null
+  const active = ticket || pending?.ticket
   const recorded = active && s.data.orders.find((o) => o.render?.ticket === active)
   const receipt = recorded
     ? { ticket: active, job: recorded.id, status: 'accepted' }
@@ -451,10 +452,8 @@ export function Studio() {
   if (s.pending && !pending && !ticket)
     return (
       <>
-        <Head title="Студия заказа" />
-        <Notice title="В Desktop уже есть другой запрос" action={<AppLink />}>
-          Завершите его в Desktop. Затем можно продолжить работу с этим черновиком.
-        </Notice>
+        <Head title="Студия заказа" caption="В Desktop уже есть другой запрос" />
+        <Pending />
       </>
     )
   if (pending || receipt || ticket)

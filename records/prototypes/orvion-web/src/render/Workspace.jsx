@@ -29,7 +29,7 @@ import { Session, useSession, Btn, IconBtn, Modal, Empty, Notice, picture } from
 import { address, standalone } from '../../../orvion-simulator/ui/session.jsx'
 import { usePanel } from '../../../orvion-simulator/ui/network/render/usePanel.js'
 import { outcomes } from '../../../orvion-simulator/ui/network/render/terms.js'
-import { clock, jobId } from '../../../orvion-simulator/ui/network/model.js'
+import { cash, clock, jobId } from '../../../orvion-simulator/ui/network/model.js'
 import { AppLink, Missing, Pending } from './parts.jsx'
 import { readRoute, route, pages, sceneOf } from './domain.js'
 import { Overview, Orders } from './Overview.jsx'
@@ -41,6 +41,9 @@ import './workspace.css'
 import { CloudWorkspace, CloudLinks } from '../cloud/CloudWorkspace.jsx'
 import { StorageWorkspace, StorageLinks, StorageHelp } from '../storage/StorageWorkspace.jsx'
 import { orderById, storageId } from '../../../orvion-simulator/ui/network/storage.js'
+
+import { InferenceWorkspace, InferenceLinks, InferenceHelp } from '../inference/InferenceWorkspace.jsx'
+import { runById, runId } from '../../../orvion-simulator/ui/network/inference.js'
 
 const screens = {
   overview: Overview,
@@ -65,7 +68,6 @@ function Nav({ mobile = false }) {
   const orders = s?.data?.orders || []
   const current = orders.find((o) => o.id === r.job)
   const links = [
-    ['overview', HouseIcon, 'Обзор'],
     ['orders', StackIcon, 'Заказы'],
     ['new', SlidersHorizontalIcon, 'Студия заказа'],
     ['results', FilmStripIcon, 'Результаты'],
@@ -90,6 +92,18 @@ function Nav({ mobile = false }) {
       </div>
       <nav aria-label="Разделы">
         <div className="nav-group first">
+          <a
+            className="nav-item"
+            href={route()}
+            onClick={close}
+            aria-current={r.page === 'overview' ? 'page' : undefined}
+          >
+            <HouseIcon size={20} weight={r.page === 'overview' ? 'duotone' : 'regular'} />
+            <span>Обзор</span>
+          </a>
+        </div>
+        <div className="nav-group">
+          <h2>Рендер</h2>
           {links.map(([k, Icon, name]) => {
             const active = k === r.page || (k === 'orders' && r.page === 'job')
             const id = ['results', 'billing'].includes(k) ? current?.id : undefined
@@ -110,7 +124,8 @@ function Nav({ mobile = false }) {
         </div>
         <CloudLinks />
         <StorageLinks />
-        {!r.cloud && !r.storage && orders.length > 0 && (
+        <InferenceLinks />
+        {!r.cloud && !r.storage && !r.inference && orders.length > 0 && (
           <div className="nav-group pins">
             <h2>Последние заказы</h2>
             {orders.slice(0, 3).map((o) => (
@@ -152,7 +167,7 @@ function Nav({ mobile = false }) {
           <span className="avatar">{s?.linked ? 'S1' : <DesktopIcon size={18} />}</span>
           <span>
             <b>{s?.data?.account.name || 'Orvion Web'}</b>
-            <small>{s?.linked ? 'На связи' : 'Версия 0.4 · демо'}</small>
+            <small>{s?.linked ? 'На связи' : 'Версия 0.5 · демо'}</small>
           </span>
           <CaretRightIcon size={15} />
         </button>
@@ -163,6 +178,8 @@ function Nav({ mobile = false }) {
 
 function Topbar() {
   const { s, r, show, pair, collapsed, collapse, dark, theme } = useSession()
+  const launch =
+    r.inference && r.page !== 'inferenceNew' && runById(s?.data?.inference?.orders || [], r.launch)
   const file = r.storage && r.page !== 'storageNew' && orderById(s?.data?.storage?.orders || [], r.file)
   return (
     <header className="topbar">
@@ -186,9 +203,15 @@ function Topbar() {
           <BuildingOfficeIcon size={17} />
           {s?.data?.account.name || 'Orvion Web'} <CaretRightIcon size={12} />
         </span>
-        <a href={r.page === 'job' ? route('orders') : route(r.page, r.file || r.job)}>
+        <a href={r.page === 'job' ? route('orders') : route(r.page, r.launch || r.file || r.job)}>
           {r.page === 'job' ? 'Заказы' : pages[r.page]}
         </a>
+        {launch && r.page !== 'inference' && (
+          <>
+            <CaretRightIcon size={12} />
+            <span className="current">{runId(launch.id)}</span>
+          </>
+        )}
         {r.file > 0 && file && (
           <>
             <CaretRightIcon size={12} />
@@ -205,7 +228,13 @@ function Topbar() {
       <div className="tools">
         <span className="rw-time" title="Время Simulator">
           <ClockIcon size={16} />
-          {r.storage ? (
+          {r.inference ? (
+            launch && r.page !== 'inference' ? (
+              'Высота ' + launch.height
+            ) : (
+              'Инференс · Демо'
+            )
+          ) : r.storage ? (
             <>{file ? 'Интервал ' + file.interval + ' из ' + file.intervals : 'Хранение · Демо'}</>
           ) : r.cloud ? (
             <>Cloud · {s?.data?.cloud?.hour ?? 0} ч</>
@@ -246,7 +275,7 @@ function Connection() {
   return (
     <Modal
       title={s.linked ? 'Desktop подключён' : 'Подключить Desktop'}
-      eyebrow="Orvion Web 0.4 · Демо"
+      eyebrow="Orvion Web 0.5 · Демо"
       close={close}
     >
       <div className="rw-stack">
@@ -255,7 +284,8 @@ function Connection() {
             <p>
               Web видит баланс, заказы и приложения {s.data.account.name}. В Desktop вы подтверждаете резерв,
               развёртывание, выдачу файла и отмену хранения. В Web вы принимаете интервалы и решаете споры.
-              Эти действия распределяют резерв и могут закрыть выдачу.
+              Эти действия распределяют резерв и могут закрыть выдачу. В Desktop вы выбираете вход для
+              инференса, подтверждаете получение ответа и закрытие заказа. В Web видны номера токенов.
             </p>
             <p className="rw-muted">
               Доступ до {new Date(s.until * 1000).toLocaleString('ru-RU')} или до перезапуска Simulator.
@@ -277,7 +307,9 @@ function Connection() {
                   if (!revoke) return ask(panel.stamp)
                   if (await panel.send({ type: 'revoke' })) {
                     close()
-                    location.hash = route(r.storage ? 'storage' : r.cloud ? 'cloud' : 'overview')
+                    location.hash = route(
+                      r.inference ? 'inference' : r.storage ? 'storage' : r.cloud ? 'cloud' : 'overview',
+                    )
                   }
                 }}
               >
@@ -308,8 +340,9 @@ function Connection() {
               </label>
               <p className="rw-muted">
                 Web увидит заказы, приложения и баланс студии на срок до 30 суток. В Desktop вы подтверждаете
-                резерв, выдачу файла и отмену хранения. В Web вы принимаете интервалы и решаете споры.
-                Эти действия распределяют резерв и могут закрыть выдачу.
+                резерв, выдачу файла и отмену хранения. В Web вы принимаете интервалы и решаете споры. Эти
+                действия распределяют резерв и могут закрыть выдачу. В Desktop вы выбираете вход для
+                инференса, подтверждаете получение ответа и закрытие заказа. В Web видны номера токенов.
               </p>
               <Btn
                 type="submit"
@@ -331,10 +364,11 @@ function Connection() {
 
 function Help() {
   const { close, s, pair, r } = useSession()
+  if (r.inference) return <InferenceHelp />
   if (r.storage) return <StorageHelp />
   if (r.cloud)
     return (
-      <Modal title="Первое приложение" eyebrow="Web 0.4 · Simulator 0.5" close={close}>
+      <Modal title="Первое приложение" eyebrow="Web 0.5 · Simulator 0.5" close={close}>
         <div className="rw-stack">
           <ol className="rw-guide">
             <li>Подключите Desktop по коду. Оставьте обе вкладки открытыми.</li>
@@ -364,7 +398,7 @@ function Help() {
       </Modal>
     )
   return (
-    <Modal title="Первый рендер" eyebrow="Web 0.4 · Simulator 0.5" close={close}>
+    <Modal title="Первый рендер" eyebrow="Web 0.5 · Simulator 0.5" close={close}>
       <div className="rw-stack">
         <ol className="rw-guide">
           <li>Подключите Desktop по коду. Оставьте обе вкладки открытыми.</li>
@@ -398,6 +432,7 @@ function Signals() {
   const { s, panel, r } = useSession()
   const [hidden, dismiss] = useState('')
   const receipt = s?.receipt
+  const inferenceReceipt = s?.data?.inference?.receipts.find((rec) => rec.ticket === receipt?.ticket)
   const storageReceipt = s?.data?.storage?.receipts.find((v) => v.ticket === receipt?.ticket)
   return (
     <div className="rw-signals">
@@ -419,15 +454,20 @@ function Signals() {
       {receipt &&
         hidden !== receipt.ticket &&
         r.page !== 'new' &&
-        (receipt.status !== 'accepted' || (receipt.frame && r.page === 'job') || r.page === 'overview') && (
+        (receipt.status !== 'accepted' ||
+          (receipt.frame && r.page === 'job') ||
+          r.page === 'overview' ||
+          (inferenceReceipt && r.page === 'inferenceNew' && !r.ticket)) && (
           <Notice
             tone={receipt.status === 'accepted' ? 'green' : 'orange'}
             title={
-              receipt.status === 'expired' && receipt.ticket.includes('-storage-')
-                ? 'Условия хранения изменились'
-                : receipt.status === 'expired' && receipt.ticket.endsWith('-cloud')
-                  ? 'Условия Cloud изменились'
-                  : outcomes[receipt.status]
+              receipt.status === 'expired' && receipt.ticket.includes('-inference-')
+                ? 'Условия инференса изменились'
+                : receipt.status === 'expired' && receipt.ticket.includes('-storage-')
+                  ? 'Условия хранения изменились'
+                  : receipt.status === 'expired' && receipt.ticket.endsWith('-cloud')
+                    ? 'Условия Cloud изменились'
+                    : outcomes[receipt.status]
             }
             action={<IconBtn icon={XIcon} label="Скрыть сообщение" onClick={() => dismiss(receipt.ticket)} />}
           >
@@ -445,6 +485,11 @@ function Signals() {
                   ? 'Посмотреть спор'
                   : 'Открыть ' + jobId(receipt.job)}{' '}
                 <ArrowRightIcon size={14} />
+              </a>
+            ) : inferenceReceipt ? (
+              <a className="rw-link" href={route('progress', inferenceReceipt.order)}>
+                Открыть {runId(inferenceReceipt.order)}
+                {inferenceReceipt.amount > 0 && ' · Начальный резерв ' + cash(inferenceReceipt.amount)}
               </a>
             ) : storageReceipt ? (
               <a className="rw-link" href={route('replicas', storageReceipt.order)}>
@@ -489,19 +534,22 @@ export function RenderWorkspace() {
     panel.clear()
     show('pair')
   }
-  const Screen = r.storage
-    ? StorageWorkspace
-    : r.cloud
-      ? CloudWorkspace
-      : s?.linked
-        ? screens[r.page]
-        : Overview
+  const Screen = r.inference
+    ? InferenceWorkspace
+    : r.storage
+      ? StorageWorkspace
+      : r.cloud
+        ? CloudWorkspace
+        : s?.linked
+          ? screens[r.page]
+          : Overview
   useEffect(() => {
     const onHash = () => {
       const next = readHash()
       setRoute(next)
       show(
-        next.connect || (!next.cloud && !next.storage && !s?.linked && next.page !== 'overview')
+        next.connect ||
+          (!next.inference && !next.cloud && !next.storage && !s?.linked && next.page !== 'overview')
           ? 'pair'
           : '',
       )
@@ -517,10 +565,11 @@ export function RenderWorkspace() {
     } catch {}
   }, [dark])
   useLayoutEffect(() => {
-    document.title = (s?.linked || r.cloud || r.storage ? pages[r.page] : 'Обзор') + ' · Orvion Web 0.4'
+    document.title =
+      (s?.linked || r.inference || r.cloud || r.storage ? pages[r.page] : 'Обзор') + ' · Orvion Web 0.5'
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
-  }, [r.page, r.job, s?.linked])
+  }, [r.page, r.job, r.page === 'inference' ? 0 : r.launch, s?.linked])
   useEffect(() => {
     // A different tab can complete the connection while a protected route is opening.
     if (s?.linked && dialog === 'pair') close()
@@ -565,11 +614,13 @@ export function RenderWorkspace() {
               key={[
                 s?.workspace,
                 s?.run,
-                r.storage
-                  ? [r.page, r.page === 'storage' ? 0 : r.file, s?.linked].join(':')
-                  : r.cloud
-                    ? 'cloud-' + s?.linked
-                    : r.page,
+                r.inference
+                  ? [r.page, r.page === 'inference' ? 0 : r.launch, s?.linked].join(':')
+                  : r.storage
+                    ? [r.page, r.page === 'storage' ? 0 : r.file, s?.linked].join(':')
+                    : r.cloud
+                      ? 'cloud-' + s?.linked
+                      : r.page,
                 r.job,
               ].join('-')}
             >

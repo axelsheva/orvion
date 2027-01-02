@@ -1,3 +1,5 @@
+import { InferenceHistory } from './InferenceWallet.jsx'
+import { spent } from './inference.js'
 import { StorageHistory } from './StorageWallet.jsx'
 import { CloudHistory } from './CloudNetwork.jsx'
 import { displayFrame } from './render/terms.js'
@@ -23,12 +25,14 @@ const extra = (orders) => orders.reduce((sum, o) => sum + charges(o), 0)
 const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0)
 
 function serviceTotals(s, id) {
-  // Both other services debit only Studio 01. The journal already includes
+  // All additional services debit only Studio 01. The journal already includes
   // every workload in the aggregate, so subtract only the render orders.
-  if (id !== 1 || (!s.cloud && !s.storage?.orders.length)) return { reserved: 0, spent: 0, returned: 0 }
+  const ai = s.inference?.totals
+  if (id !== 1 || (!s.cloud && !s.storage?.orders.length && !ai?.funded))
+    return { reserved: 0, spent: 0, returned: 0 }
   return {
     reserved: s.summary.balance.reserved - total(s.net.orders, 'reserved'),
-    spent: s.summary.balance.paid - total(s.net.orders, 'spent'),
+    spent: s.summary.balance.paid - total(s.net.orders, 'spent') + (ai ? spent(ai) - ai.work : 0),
     returned: s.summary.balance.returned - total(s.net.orders, 'returned'),
   }
 }
@@ -111,6 +115,10 @@ export function Wallet({ open, panel }) {
     .sort((a, b) => a.access.firstPaid.time - b.access.firstPaid.time || a.id - b.id)
   const balance = account.available
   const totals = serviceTotals(s, id)
+  const inference =
+    panel.state?.run === s.run &&
+    panel.state?.workspace === s.workspace &&
+    (panel.state?.data?.inference || panel.state?.desktopInference)
   const storage =
     panel.state?.run === s.run &&
     panel.state?.workspace === s.workspace &&
@@ -154,7 +162,7 @@ export function Wallet({ open, panel }) {
               ['Доступно', cash(s.summary.balance.available)],
               ['Резерв', cash(s.summary.balance.reserved)],
               [
-                s.storage?.orders.length
+                s.storage?.orders.length || s.inference?.orders.length
                   ? 'Выплаты за все услуги'
                   : s.cloud
                     ? 'Выплаты за рендер и Cloud'
@@ -169,7 +177,14 @@ export function Wallet({ open, panel }) {
           />
         </Card>
       </div>
-      {id === 1 && !!storage?.orders?.length && <StorageHistory key={s.run} v={storage} />}
+      {id === 1 &&
+        inference &&
+        (inference.orders.length > 0 || location.hash.startsWith('#/wallet/inference/')) && (
+          <InferenceHistory key={'inference-' + s.workspace + '-' + s.run} v={inference} panel={panel} />
+        )}
+      {id === 1 && !!storage?.orders?.length && (
+        <StorageHistory key={'storage-' + s.workspace + '-' + s.run} v={storage} />
+      )}
       {c && id === 1 && <CloudHistory c={c} />}
       {!!first.length && (
         <Card title="Первые выплаты новым нодам" extra={<small>По этому счёту в запуске</small>}>
@@ -277,14 +292,22 @@ export function Economy({ open }) {
           [
             'В резерве',
             cash(b.reserved, false),
-            s.storage?.orders.length ? 'Все услуги' : s.cloud ? 'Рендер и Cloud' : 'Действующие заказы',
+            s.storage?.orders.length || s.inference?.orders.length
+              ? 'Все услуги'
+              : s.cloud
+                ? 'Рендер и Cloud'
+                : 'Действующие заказы',
             LockKeyIcon,
             'orange',
           ],
           [
             'Выплачено',
             cash(b.paid, false),
-            s.storage?.orders.length ? 'Все услуги' : s.cloud ? 'Рендер и Cloud' : frameCount(net.stats.paid),
+            s.storage?.orders.length || s.inference?.orders.length
+              ? 'Все услуги'
+              : s.cloud
+                ? 'Рендер и Cloud'
+                : frameCount(net.stats.paid),
             CoinsIcon,
             'green',
           ],
@@ -351,6 +374,14 @@ export function Economy({ open }) {
                   ]
                 : []),
               ['Комиссии', cash(net.orders.reduce((sum, o) => sum + o.costs.fees, 0))],
+              ...(s.inference?.orders.length
+                ? [
+                    [
+                      'Проверки, споры и комиссии инференса',
+                      cash(spent(s.inference.totals) - s.inference.totals.work),
+                    ],
+                  ]
+                : []),
             ]}
           />
           <div className="nl-pair nl-divider">
@@ -374,6 +405,25 @@ export function Economy({ open }) {
           )}
         </Card>
       </div>
+      {!!s.inference?.orders.length && (
+        <Card
+          title="Инференс"
+          extra={
+            <a className="btn" href="#/inference">
+              К запускам
+            </a>
+          }
+        >
+          <Rows
+            items={[
+              ['В резерве', cash(s.inference.totals.held)],
+              ['Работа', cash(s.inference.totals.work)],
+              ['Проверки, споры и комиссии', cash(spent(s.inference.totals) - s.inference.totals.work)],
+              ['Возврат', cash(s.inference.totals.returned)],
+            ]}
+          />
+        </Card>
+      )}
       {!!s.storage?.orders.length && (
         <Card
           title="Заказы хранения"

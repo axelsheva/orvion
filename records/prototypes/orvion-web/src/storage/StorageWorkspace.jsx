@@ -67,7 +67,7 @@ export function StorageLinks() {
 export function StorageHelp() {
   const { close, s, pair } = useSession()
   return (
-    <Modal title="Вернуть файл после сбоя" eyebrow="Web 0.4 · Simulator 0.5" close={close}>
+    <Modal title="Вернуть файл после сбоя" eyebrow="Web 0.5 · Simulator 0.5" close={close}>
       <div className="rw-stack">
         <ol className="rw-guide">
           <li>Подключите Desktop. Создайте заказ на четыре интервала.</li>
