@@ -74,6 +74,8 @@ pub enum NotAccepted {
     Open,
     /// Своей точки с этим номером вызывающий не дал.
     NoOwn { number: u64 },
+    /// Незаконченных сверок уже предел: ждать старых точек или начать журнал заново.
+    TooMany,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -273,6 +275,11 @@ impl<S: Disk> Trust<S> {
         }
     }
 
+    /// Своя точка, если она не genesis.
+    pub fn point(&self) -> Option<&Point> {
+        self.own.as_ref()
+    }
+
     pub fn basis(&self, now: Option<u64>) -> Basis<'_> {
         if let Some(cause) = &self.state.halt {
             return Basis::Stopped(cause);
@@ -385,9 +392,10 @@ impl<S: Disk> Trust<S> {
                 block: own.id,
             });
         }
-        state.link = List::new(link).map_err(|_| {
-            Error::Refused("незаконченных сверок слишком много: журнал начинают заново")
-        })?;
+        let Ok(link) = List::new(link) else {
+            return Ok((self, Accepted::Not(NotAccepted::TooMany)));
+        };
+        state.link = link;
         state.since = Time::new(since)?;
         state.point = point.as_ref().map(|point| point.proof().clone());
         let accepted = match point.as_deref().map(|point| arrive(&mut state, point)) {

@@ -14,7 +14,7 @@ mod tests;
 mod world;
 
 pub use answers::Limit;
-pub use machine::{Config, Machine};
+pub use machine::{Config, Machine, SourceAt};
 
 /// После ошибки процесс завершают: что записано, покажет новый запуск.
 #[derive(Debug)]

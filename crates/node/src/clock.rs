@@ -11,7 +11,7 @@ pub const RECHECK: Duration = Duration::from_secs(3_600);
 const BLUR: Duration = Duration::from_millis(10);
 
 /// Не спало ли устройство между двумя показаниями.
-pub(crate) fn is_awake(before: Reading, now: Reading) -> bool {
+pub fn is_awake(before: Reading, now: Reading) -> bool {
     now.slept <= before.slept + BLUR
 }
 

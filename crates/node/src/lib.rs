@@ -12,7 +12,7 @@ mod states;
 mod tests;
 mod trust;
 
-pub use clock::{Clock, Doubt, RECHECK};
+pub use clock::{Clock, Doubt, RECHECK, is_awake};
 pub use heads::{
     Action, Committee, Event, FAR, HeadReply, NEAR, Node, PAUSE, PERIOD, PartReply, STALL, Voter,
 };
