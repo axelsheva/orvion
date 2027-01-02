@@ -713,6 +713,12 @@ impl Joiner {
         }
     }
 
+    /// Незаконченных сообщений других классов нет.
+    pub fn is_only(&self, class: Class) -> bool {
+        let mut others = self.0.iter().enumerate();
+        others.all(|(at, message)| message.is_none() || at == class as usize)
+    }
+
     /// Сколько байт занято под незаконченные сообщения.
     #[cfg(test)]
     pub fn memory(&self) -> usize {
