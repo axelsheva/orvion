@@ -20,6 +20,8 @@ pub struct Stats {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Experiment {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admission: Option<Box<super::admission::Live>>,
     pub plan: Plan,
     #[serde(skip)]
     pub(super) trust: super::TrustRules,
@@ -68,6 +70,7 @@ impl Experiment {
             })
             .collect();
         let mut s = Self {
+            admission: None,
             trust: super::TrustRules::default(),
             track: !batch,
             plan,
@@ -289,6 +292,9 @@ impl Experiment {
 
     // Rotate orders after each assignment. The lease freezes price and attempt.
     pub(super) fn assign(&mut self) {
+        if self.admission.is_some() {
+            return;
+        }
         // An unapproved or declined quote cannot change the classic scheduler.
         if self.plan.market.is_some()
             || self
@@ -647,6 +653,9 @@ impl Experiment {
     }
 
     pub fn advance(&mut self, seconds: u32) -> Checked<()> {
+        if self.admission.is_some() {
+            return self.advance_lab(seconds);
+        }
         for _ in 0..seconds {
             if !self.orders.iter().any(|o| o.state == Stage::Active) {
                 break;

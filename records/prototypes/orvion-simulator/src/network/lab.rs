@@ -12,6 +12,15 @@ use std::{
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Action {
+    Admission {
+        spec: admission::Spec,
+        example: bool,
+    },
+    ForkAdmission {
+        rule: admission::Rule,
+        risk: u64,
+    },
+    NextLease,
     FirstJob {
         example: bool,
     },
@@ -64,7 +73,12 @@ impl Request {
     fn permitted(&self) -> bool {
         match &self.action {
             Action::Edit { edit } => match edit {
-                Edit::Connect { .. } => self.role == Role::Desktop,
+                Edit::PrepareAdmission { .. } => false,
+                Edit::LabBid { .. } => self.role == Role::Operator,
+                Edit::LabOrder { .. } => self.role == Role::Web,
+                Edit::LabConnect | Edit::LabTest | Edit::Connect { .. } => {
+                    self.role == Role::Desktop
+                }
                 Edit::Buy { .. }
                 | Edit::Challenge { .. }
                 | Edit::Create { .. }
@@ -112,7 +126,7 @@ impl Default for Journal {
         plan.max_rate = 235_000;
         plan.scenario = Scenario::Dispute;
         Self {
-            format: 4,
+            format: 5,
             research: Default::default(),
             results: Default::default(),
             workspace: format!(
@@ -174,8 +188,8 @@ impl Lab {
         let storage = path.map(Storage::open).transpose()?;
         let saved = storage.as_ref().map(Storage::load).transpose()?.flatten();
         let fresh = saved.is_none();
-        let journal = saved.unwrap_or_default();
-        if !matches!(journal.format, 2..=4)
+        let journal: Journal = saved.unwrap_or_default();
+        if !matches!(journal.format, 2..=5)
             || journal.research.len() > 12
             || journal.results.len() > 12
             || ![1, 10, 100].contains(&journal.speed)
@@ -196,6 +210,9 @@ impl Lab {
         })
     }
 
+    pub fn workspace(&self) -> &str {
+        &self.journal.workspace
+    }
     pub fn run(&self) -> u64 {
         self.journal.record.id
     }
@@ -233,13 +250,13 @@ impl Lab {
     }
 
     fn save(&mut self) -> Checked<()> {
-        if self.journal.format < 4 {
+        if self.journal.format < 5 {
             if let Some(storage) = &self.storage {
                 storage.keep_legacy(self.journal.format).map_err(
                     |_| "Нужны обычные файлы журнала и резервной копии и поддержка жёстких ссылок.",
                 )?;
             }
-            self.journal.format = 4;
+            self.journal.format = 5;
         }
         self.journal.revision += 1;
         if let Some(storage) = &self.storage {
@@ -298,6 +315,23 @@ impl Lab {
 
     fn apply(&mut self, action: &Action, prepared: Option<Prepared>) -> Checked<()> {
         match action {
+            Action::Admission { spec, example } => {
+                self.switch(Record::admission(self.run() + 1, *spec, *example)?, false)?
+            }
+            Action::ForkAdmission { rule, risk } => {
+                let branch = self
+                    .journal
+                    .record
+                    .admission_branch(self.run() + 1, *rule, *risk)?;
+                self.switch(branch, false)?;
+            }
+            Action::NextLease => {
+                if self.playing || !self.active() || self.net.admission.is_none() {
+                    return Err("Приостановите активный заказ допуска.");
+                }
+                let l = self.net.plan.lease;
+                self.advance(l - self.net.time % l)?;
+            }
             Action::FirstJob { example } => {
                 self.switch(Record::first_job(self.run() + 1, *example)?, false)?
             }
@@ -449,8 +483,10 @@ impl Lab {
         let old_events = self.net.events.len();
         let old = self.journal.clone();
         if let Err(err) = self.apply(&request.action, prepared) {
-            if matches!(request.action, Action::Step | Action::Edit { .. })
-                && (self.net.time != old.record.time || self.net.events.len() != old_events)
+            if matches!(
+                request.action,
+                Action::Step | Action::NextLease | Action::Edit { .. }
+            ) && (self.net.time != old.record.time || self.net.events.len() != old_events)
             {
                 self.restore_after_error(old, err);
             }
@@ -515,10 +551,14 @@ impl Lab {
             .filter(|o| matches!(o.state, Stage::Declined | Stage::Cancelled))
             .map(|o| o.draft.count - o.paid)
             .sum::<u32>();
-        json!({"excludedFrames":excluded,"id":self.run(),"parent":self.journal.record.parent,"time":net.time,"plan":net.plan,
+        let mut summary = json!({"excludedFrames":excluded,"id":self.run(),"parent":self.journal.record.parent,"time":net.time,"plan":net.plan,
             "nodes":net.nodes.len(),"orders":net.orders.len(),"frames":net.orders.iter().map(|o|o.draft.count).sum::<u32>(),
             "stats":net.stats,"balance":net.balance(),"events":net.events.len(),"complete":net.complete(),
-            "balanced":net.audit().is_ok(),"inputs":self.journal.record.edits.len()})
+            "balanced":net.audit().is_ok(),"inputs":self.journal.record.edits.len()});
+        if let Some(live) = &net.admission {
+            summary["admission"] = json!(live);
+        }
+        summary
     }
 
     pub fn snapshot(&self) -> Value {

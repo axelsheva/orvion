@@ -172,7 +172,7 @@ impl Config {
     fn parse() -> Result<Self, Box<dyn std::error::Error>> {
         let mut args = env::args().skip(1);
         let bundled = env::current_exe()?.with_file_name("apps");
-        let mut port = 5190;
+        let mut port = 5191;
         let mut state = None;
         let mut volatile = false;
         let mut clock = 1000;
@@ -188,7 +188,7 @@ impl Config {
                 "--apps" => apps = Some(args.next().ok_or("missing apps folder")?.into()),
                 _ => {
                     return Err(
-                        "Usage: orvion-simulator [--port 5190] [--tick-ms 600] [--clock-ms 1000] [--apps PATH] [--state PATH | --volatile] or --replay FILE"
+                        "Usage: orvion-simulator [--port 5191] [--tick-ms 600] [--clock-ms 1000] [--apps PATH] [--state PATH | --volatile] or --replay FILE"
                             .into(),
                     );
                 }
@@ -291,6 +291,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .layer(middleware::from_fn_with_state(server.clone(), loopback))
         .with_state(server.clone());
     tokio::spawn(drive(server.clone(), config.tick));
+    tokio::spawn(network_http::run_series(server.clone()));
     tokio::spawn(network_http::drive(server.clone(), config.clock));
     println!("http://{}/", server.host);
     axum::serve(listener, app).await?;

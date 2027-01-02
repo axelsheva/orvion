@@ -6,7 +6,7 @@ const query = new URLSearchParams(location.search)
 export const native = location.protocol === 'tauri:' || location.hostname === 'tauri.localhost'
 const local = native || location.hostname === '127.0.0.1'
 export const legacy = query.get('b101') === '1'
-export const endpoint = marker ? location.origin : 'http://127.0.0.1:5190'
+export const endpoint = marker ? location.origin : 'http://127.0.0.1:5191'
 const api = endpoint + (legacy ? '/api/' : '/api/network/')
 
 export function mode(app) {

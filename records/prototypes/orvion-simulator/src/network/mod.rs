@@ -1,5 +1,6 @@
 //! ORV-09, ORV-12. Local, deterministic mock workloads, no external jobs or keys.
 mod access;
+pub mod admission;
 pub use access::*;
 mod commands;
 pub use commands::*;

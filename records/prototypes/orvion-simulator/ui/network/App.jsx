@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import {
+  ListNumbersIcon,
+  GaugeIcon,
+  TreeStructureIcon,
+  ShieldChevronIcon,
+  SlidersHorizontalIcon,
   StorefrontIcon,
   FlagCheckeredIcon,
   UsersThreeIcon,
@@ -44,6 +49,8 @@ import { FirstJob, AccessAnalytics } from './Access.jsx'
 import { TrustLab, AbuseScenarios, PolicyComparison } from './Research.jsx'
 import './market.css'
 import './access.css'
+import { AdmissionLab } from './admission/Lab.jsx'
+import './admission/lab.css'
 
 const marketPages = {
   market: ['Рынок', StorefrontIcon, Market],
@@ -52,6 +59,12 @@ const marketPages = {
   checks: ['Проверки', ShieldCheckIcon, Checks],
 }
 
+const labPages = {
+  admission: ['Очередь допуска', ListNumbersIcon, AdmissionLab],
+  readiness: ['Готовность GPU', GaugeIcon, AdmissionLab],
+  owners: ['Владельцы', TreeStructureIcon, AdmissionLab],
+  risk: ['Риск заказчика', ShieldChevronIcon, AdmissionLab],
+}
 const simulator = {
   network: ['Обзор сети', GlobeHemisphereWestIcon, Network],
   nodes: ['Ноды', GraphicsCardIcon, Nodes],
@@ -67,6 +80,8 @@ const simulator = {
   trust: ['Доверие', FingerprintIcon, TrustLab],
   abuse: ['Сценарии риска', ShieldWarningIcon, AbuseScenarios],
   policies: ['Сравнение правил', ScalesIcon, PolicyComparison],
+  ...labPages,
+  runner: ['Серии опытов', SlidersHorizontalIcon, AdmissionLab],
 }
 const pagesByRole = {
   simulator,
@@ -75,12 +90,14 @@ const pagesByRole = {
     ...marketPages,
     economy: ['Расчёт', ReceiptIcon, Economy],
     first: simulator.first,
+    ...labPages,
     timeline: simulator.timeline,
   },
   desktop: {
     wallet: ['Кошелёк', WalletIcon, Wallet],
     approvals: ['Запросы', PaperPlaneTiltIcon, Orders],
     first: simulator.first,
+    ...labPages,
     timeline: ['Операции', ReceiptIcon, Timeline],
   },
   operator: {
@@ -90,6 +107,7 @@ const pagesByRole = {
     orders: simulator.orders,
     economy: ['Начисления', WalletIcon, Economy],
     first: simulator.first,
+    ...labPages,
     timeline: simulator.timeline,
   },
 }
@@ -146,6 +164,7 @@ export function NetworkApp() {
     return null
   }
   const [modal, setModal] = useState(readModal)
+  const [labClock, showClock] = useState(false)
   useEffect(() => {
     const change = () => {
       navigate(location.hash)
@@ -173,12 +192,22 @@ export function NetworkApp() {
     setModal(null)
   }
   return (
-    <Workspace pages={nav} page={page} toolbar={role === 'simulator' ? <Clock /> : null}>
+    <Workspace
+      pages={nav}
+      page={page}
+      toolbar={role === 'simulator' && (Screen !== AdmissionLab || labClock) ? <Clock /> : null}
+    >
       <Screen
+        page={page}
+        showClock={showClock}
+        title={pages[page][0]}
         key={
-          Object.hasOwn(marketPages, page) || ['first', 'access', 'trust', 'abuse', 'policies'].includes(page)
-            ? route
-            : page
+          Screen === AdmissionLab
+            ? 'admission-' + s.workspace + '-' + s.run
+            : Object.hasOwn(marketPages, page) ||
+                ['first', 'access', 'trust', 'abuse', 'policies'].includes(page)
+              ? route
+              : page
         }
         open={open}
         approvals={page === 'approvals'}

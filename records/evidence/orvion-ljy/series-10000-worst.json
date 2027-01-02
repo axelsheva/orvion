@@ -1,0 +1,29 @@
+{
+  "admission": {
+    "batch": 8,
+    "bid": 100000,
+    "checkCost": 2000,
+    "delayCost": 20000,
+    "device": "normal",
+    "difficulty": 2,
+    "empty": 1000,
+    "frequency": 3,
+    "honest": 20,
+    "impostors": 2,
+    "lostCost": 8000,
+    "orders": 100,
+    "records": 64,
+    "risk": 500000,
+    "rule": "j1",
+    "seed": 70303352,
+    "slots": 10,
+    "timeout": 30,
+    "tolerance": 5,
+    "topology": "single",
+    "ttl": 8,
+    "validity": 4,
+    "version": 1,
+    "workers": 10
+  },
+  "order": 1
+}

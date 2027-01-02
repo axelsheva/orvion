@@ -80,9 +80,9 @@ export function Jump({ to, children, primary = false }) {
     </a>
   )
 }
-export function More({ to, children }) {
+export function More({ to, children, onClick }) {
   return (
-    <a className="nl-jump" href={'#/' + to}>
+    <a className="nl-jump" href={'#/' + to} onClick={onClick}>
       {children}
       <ArrowRightIcon size={15} />
     </a>
@@ -180,8 +180,8 @@ export function Pager({ count, page, set, limit = 10 }) {
     </div>
   )
 }
-export function Listing({ items, limit = 10, initial=0, children, empty = 'По этим условиям ничего нет' }) {
-  const [p,set]=useState(initial)
+export function Listing({ items, limit = 10, initial = 0, children, empty = 'По этим условиям ничего нет' }) {
+  const [p, set] = useState(initial)
   const page = Math.min(p, Math.max(0, Math.ceil(items.length / limit) - 1))
   if (!items.length) return <Empty>{empty}</Empty>
   return (
@@ -271,6 +271,8 @@ export function Confirm({ close, title, children, action, label, after, danger }
 }
 const eventStyle = {
   payment: [CoinsIcon, 'green'],
+  readinessFee: [GraphicsCardIcon, 'teal'],
+  retryFee: [CoinsIcon, 'orange'],
   checkFee: [ShieldCheckIcon, 'purple'],
   panelFee: [CoinsIcon, 'purple'],
   commission: [CoinsIcon, 'teal'],

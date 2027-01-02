@@ -403,12 +403,19 @@ pub struct Point {
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Costs {
+    #[serde(default, skip_serializing_if = "free")]
+    pub readiness: u64,
+    #[serde(default, skip_serializing_if = "free")]
+    pub retries: u64,
     pub checks: u64,
     pub panels: u64,
     pub fees: u64,
 }
+fn free(n: &u64) -> bool {
+    *n == 0
+}
 impl Costs {
     pub fn total(self) -> u64 {
-        self.checks + self.panels + self.fees
+        self.checks + self.panels + self.fees + self.readiness + self.retries
     }
 }
