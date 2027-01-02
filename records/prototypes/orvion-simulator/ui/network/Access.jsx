@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { useState } from 'react'
 import {
   ArrowRightIcon,
@@ -187,7 +188,7 @@ function Journey({ node: n, open }) {
     [
       'Первая аренда',
       first
-        ? jobId(first.job) + ' · кадр ' + first.frame + ' · ' + cash(first.amount)
+        ? jobId(first.job) + ' · кадр ' + displayFrame(s.net, first) + ' · ' + cash(first.amount)
         : finishedOrders(s.net)
           ? 'В этом запуске нода не получила кадр'
           : 'Ждём результат отбора',
@@ -196,7 +197,7 @@ function Journey({ node: n, open }) {
     [
       'Проверка результата',
       reviewed
-        ? jobId(reviewed.job) + ' · кадр ' + reviewed.frame
+        ? jobId(reviewed.job) + ' · кадр ' + displayFrame(s.net, reviewed)
         : paid
           ? 'Кадр принят без повторной проверки'
           : 'У новичка проверяют каждый кадр',
@@ -204,13 +205,13 @@ function Journey({ node: n, open }) {
     ],
     [
       'Первая выплата',
-      paid ? cash(paid.amount) + ' · ' + jobId(paid.job) + ' · кадр ' + paid.frame : 'После приёмки кадра',
+      paid ? cash(paid.amount) + ' · ' + jobId(paid.job) + ' · кадр ' + displayFrame(s.net, paid) : 'После приёмки кадра',
       paid,
     ],
     [
       'Десять выплат',
       a.tenthPaid
-        ? cash(a.tenthPaid.amount) + ' · ' + jobId(a.tenthPaid.job) + ' · кадр ' + a.tenthPaid.frame
+        ? cash(a.tenthPaid.amount) + ' · ' + jobId(a.tenthPaid.job) + ' · кадр ' + displayFrame(s.net, a.tenthPaid)
         : n.paid + ' из 10 в этом запуске',
       a.tenthPaid,
     ],
@@ -238,7 +239,7 @@ function Journey({ node: n, open }) {
               <a
                 className="nl-jump"
                 href={auctionLink(point.job, point.frame, point.attempt)}
-                title={'Аукцион · ' + jobId(point.job) + ' · кадр ' + point.frame}
+                title={'Аукцион · ' + jobId(point.job) + ' · кадр ' + displayFrame(s.net, point)}
               >
                 {clock(point.time)}
                 <CaretRightIcon />
@@ -290,7 +291,7 @@ function Decision({ n }) {
           <div className="nl-pair">
             <b>{reasons[rejected]}</b>
             <small>
-              {jobId(quote.job)} · кадр {quote.frame}
+              {jobId(quote.job)} · кадр {displayFrame(s.net, quote)}
             </small>
           </div>
           <p className="mx-note">
@@ -377,7 +378,7 @@ function Decision({ n }) {
     >
       <div className="nl-pair">
         <small>
-          {jobId(point.job)} · кадр {point.frame} · {clock(point.time)}
+          {jobId(point.job)} · кадр {displayFrame(s.net, point)} · {clock(point.time)}
         </small>
         <small>{strategies[strategy]}</small>
       </div>
@@ -637,7 +638,7 @@ export function FirstJob({ open }) {
   const fresh = nodes.filter(novice).reverse()
   const n = nodes.find((n) => n.id === routeId(2)) || fresh[0] || (s.net.orders.length ? nodes[0] : null)
   const a = n?.access
-  const manual = s.net.orders.filter((o) => o.terms && o.id > s.net.plan.orders)
+  const manual = s.net.orders.filter((o) => o.terms && !o.render && o.id > s.net.plan.orders)
   const branchable = manual.filter((o) => o.state !== 'approval')
   const [selected, select] = useState(0)
   const job = branchable.find((o) => o.id === Number(selected)) || branchable.at(-1)
@@ -843,7 +844,7 @@ export function FirstJob({ open }) {
                     </div>
                     <p className="mx-note">
                       {arm && !manual.length
-                        ? 'Ветку с новым правилом можно создать для заказа из Web. В новом опыте доступен готовый пример на 100 кадров.'
+                        ? 'Для смены правила создайте заказ в разделе «Рынок GPU» в Web. В новом опыте доступен готовый пример на 100 кадров.'
                         : 'Ставка меняется в Operator. Запросы на резерв и выплаты видны в Desktop.'}
                     </p>
                     <div className="sr-actions">

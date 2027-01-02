@@ -1,0 +1,182 @@
+{
+  "commit": "b538a89bb8f9204cdd166b02965c67780168be7d",
+  "scenario": "B209",
+  "unit": "0.000001 ORV",
+  "brief": {
+    "title": "Лунный мост",
+    "scene": "bridge",
+    "blender": "4.3",
+    "first": 1,
+    "count": 100,
+    "resolution": 1080,
+    "vram": 8,
+    "deadline": 3600,
+    "budget": 25000000,
+    "risk": 20000,
+    "outage": true
+  },
+  "strategy": "value",
+  "estimate": 15621052,
+  "settlement": {
+    "budget": 20320000,
+    "paid": 100,
+    "spent": 14924000,
+    "reserved": 0,
+    "costs": {
+      "checks": 200000,
+      "panels": 5000,
+      "fees": 100000
+    },
+    "returned": 5091000
+  },
+  "wallet_available_all_studio_orders": 4946920000,
+  "frame_1_case": {
+    "reason": "difference",
+    "id": 36,
+    "job": 9,
+    "frame": 1,
+    "node": 17,
+    "attempt": 1,
+    "time": 26,
+    "due": 38,
+    "resolved": 38,
+    "rate": 151000,
+    "reviewer": 10070,
+    "panel": [
+      10087,
+      10007,
+      10024
+    ],
+    "mismatch": false,
+    "disputed": true,
+    "challenged": true,
+    "ruling": "accept",
+    "costs": {
+      "checks": 2000,
+      "panels": 5000,
+      "fees": 1000
+    },
+    "samplePct": 100
+  },
+  "frame_37_events": [
+    {
+      "id": 1918,
+      "time": 152,
+      "kind": "lease",
+      "job": 9,
+      "frame": 37,
+      "node": 5,
+      "attempt": 1,
+      "amount": 180000
+    },
+    {
+      "id": 1919,
+      "time": 152,
+      "kind": "offline",
+      "job": 9,
+      "frame": 37,
+      "node": 5,
+      "attempt": 1,
+      "amount": 0
+    },
+    {
+      "id": 2085,
+      "time": 165,
+      "kind": "expired",
+      "job": 9,
+      "frame": 37,
+      "node": 5,
+      "attempt": 1,
+      "amount": 0
+    },
+    {
+      "id": 2093,
+      "time": 165,
+      "kind": "lease",
+      "job": 9,
+      "frame": 37,
+      "node": 20,
+      "attempt": 2,
+      "amount": 119000
+    },
+    {
+      "id": 2097,
+      "time": 165,
+      "kind": "late",
+      "job": 9,
+      "frame": 37,
+      "node": 5,
+      "attempt": 1,
+      "amount": 0
+    },
+    {
+      "id": 2140,
+      "time": 168,
+      "kind": "review",
+      "job": 9,
+      "frame": 37,
+      "node": 20,
+      "attempt": 2,
+      "amount": 119000
+    },
+    {
+      "id": 2141,
+      "time": 168,
+      "kind": "checkFee",
+      "job": 9,
+      "frame": 37,
+      "node": 20,
+      "attempt": 2,
+      "amount": 2000
+    },
+    {
+      "id": 2203,
+      "time": 174,
+      "kind": "commission",
+      "job": 9,
+      "frame": 37,
+      "node": 20,
+      "attempt": 2,
+      "amount": 1000
+    },
+    {
+      "id": 2204,
+      "time": 174,
+      "kind": "payment",
+      "job": 9,
+      "frame": 37,
+      "node": 20,
+      "attempt": 2,
+      "amount": 119000
+    }
+  ],
+  "replay_all_jobs": {
+    "balance": {
+      "available": 19833217000,
+      "charges": 1961000,
+      "initial": 20000000000,
+      "paid": 145274000,
+      "reserved": 19548000,
+      "returned": 53217000
+    },
+    "events": 4934,
+    "stats": {
+      "checked": 485,
+      "disputes": 5,
+      "duplicates": 0,
+      "expired": 10,
+      "invalid": 3,
+      "late": 10,
+      "paid": 966,
+      "peak_offline": 1,
+      "submitted": 971
+    },
+    "time": 387
+  },
+  "sha256_browser_export": {
+    "render.zip": "dda166631cb6c71d4fbda9a66a4c364568fe8000e5dbd4ccd9216db69df7fbe0",
+    "range.zip": "e2a087275c40f706efc59f0042099baeab8c4d0e794c82ed0b4070b92bb6d9df",
+    "frame.svg": "016e2720e6aca95826c56ad619986389d6e63ea510a30dcc1628277d73448e11",
+    "billing.csv": "91065fefe404a9503f755c76dc9b5a830b91f1d3bd157d9eba394f8b92a6f084"
+  }
+}

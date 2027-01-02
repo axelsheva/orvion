@@ -4,6 +4,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Edit {
+    Render {
+        offer: Box<Offer>,
+        ticket: String,
+    },
+    Contest {
+        id: u32,
+        reason: Objection,
+    },
     PrepareAdmission {
         spec: admission::Spec,
     },
@@ -114,7 +122,28 @@ impl Experiment {
             Edit::LabConnect | Edit::LabTest | Edit::LabBid { .. } | Edit::LabOrder { .. } => {
                 return Err("Сначала создайте запуск допуска.");
             }
-            Edit::Challenge { id } => self.challenge(id)?,
+            Edit::Render { offer, ticket } => self.place_render(offer, ticket)?,
+            Edit::Contest { id, reason } => {
+                let case = self
+                    .cases
+                    .get(id.wrapping_sub(1) as usize)
+                    .ok_or("Проверка не найдена.")?;
+                if self.orders[case.job as usize - 1].render.is_none() {
+                    return Err("Откройте проверки в Simulator.");
+                }
+                self.challenge(id)?;
+                self.cases[id as usize - 1].reason = Some(reason);
+            }
+            Edit::Challenge { id } => {
+                if self
+                    .cases
+                    .get(id.wrapping_sub(1) as usize)
+                    .is_some_and(|c| self.orders[c.job as usize - 1].render.is_some())
+                {
+                    return Err("Для этого заказа подтвердите возражение в Desktop.");
+                }
+                self.challenge(id)?
+            }
             Edit::Rule { id, ruling } => self.rule(id, ruling)?,
             Edit::Appeal { node } => {
                 let n = self.node(node)?;

@@ -130,7 +130,11 @@ async (page) => {
     const popup = page.waitForEvent('popup')
     await page.getByRole('link', { name: 'Симулятор', exact: true }).click()
     const shared = await popup
-    await shared.locator('.sim-run[data-run]').waitFor()
+    if (role === 'web') {
+      await shared.locator('.rw-shell[data-run]').waitFor()
+      await shared.getByRole('heading', {name:'Обзор сети',exact:true}).waitFor()
+      await shared.getByRole('button',{name:'Подключить Desktop',exact:true}).waitFor()
+    } else await shared.locator('.sim-run[data-run]').waitFor()
     await shared.close()
   }
   // Seed the isolated server through its command API. The browser then drives the transitions.

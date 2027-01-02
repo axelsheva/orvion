@@ -5,6 +5,8 @@ pub use access::*;
 mod commands;
 pub use commands::*;
 mod engine;
+mod render;
+pub use render::*;
 mod journal;
 mod lab;
 mod market;

@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useEffect, useState, useId } from 'react'
+import { createContext, useContext, useRef, useEffect, useLayoutEffect, useState, useId } from 'react'
 import {
   XIcon,
   MagnifyingGlassIcon,
@@ -216,7 +216,7 @@ export function Paginator({ page, total, limit = 8, setPage, unit = '' }) {
 export function Modal({ title, eyebrow, close, children, footer, wide, className = '' }) {
   const ref = useRef(null)
   const id = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const node = ref.current
     node.showModal()
     return () => node.close()

@@ -119,6 +119,10 @@ impl Experiment {
 
     // Record the first blocked frame per order, computed only for live snapshots.
     // A busy GPU can become free. A lost novice slot stays lost for this order.
+    pub fn has_gap(&self, job: u32) -> bool {
+        self.offer_gaps().iter().any(|gap| gap.job == job)
+    }
+
     pub(super) fn offer_gaps(&self) -> Vec<OfferGap> {
         self.orders
             .iter()
@@ -272,6 +276,10 @@ impl Experiment {
             },
             novice,
         };
+        let interrupted = f.attempt == 1
+            && o.render
+                .as_ref()
+                .is_some_and(|r| r.offer.brief.outage && r.offer.brief.first + frame - 1 == 37);
         self.nodes[i].active = Some(lease);
         self.log(
             Change::Lease,
@@ -281,6 +289,19 @@ impl Experiment {
             lease.attempt,
             lease.rate,
         );
+        if interrupted {
+            let node = &mut self.nodes[i];
+            node.online = false;
+            node.outage_until = lease.expires + 2;
+            self.log(
+                Change::Offline,
+                lease.job,
+                frame,
+                i as u32 + 1,
+                lease.attempt,
+                0,
+            );
+        }
     }
 
     pub(super) fn record_price(&mut self) {

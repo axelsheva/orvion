@@ -14,6 +14,8 @@ pub enum Ruling {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Case {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<Objection>,
     pub id: u32,
     pub job: u32,
     pub frame: u32,
@@ -113,6 +115,7 @@ impl Experiment {
             );
             let pick = |offset: u32| 10_001 + (key % 97 + offset * 17) % 97;
             self.cases.push(Case {
+                reason: None,
                 id,
                 job: lease.job,
                 frame: lease.frame,

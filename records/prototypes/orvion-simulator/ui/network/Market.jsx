@@ -1,3 +1,4 @@
+import { displayFrame } from './render/terms.js'
 import { useState, useId } from 'react'
 import {
   ChartLineUpIcon,
@@ -334,7 +335,7 @@ export function Market({ open }) {
             className="nl-jump"
             href={s.net.admission ? '#/orders/' + gap.job + '/' + gap.frame : auctionLink(gap.job, gap.frame)}
           >
-            {jobId(gap.job)} · Кадр {gap.frame} <ArrowRightIcon />
+            {jobId(gap.job)} · Кадр {displayFrame(s.net, gap)} <ArrowRightIcon />
           </a>
         </div>
       )}
@@ -420,7 +421,7 @@ export function Market({ open }) {
                         }
                         className="nl-jump"
                       >
-                        {jobId(n.active.job)} · {n.active.frame}
+                        {jobId(n.active.job)} · {displayFrame(s.net, n.active)}
                         <CaretRightIcon />
                       </a>
                     ) : (

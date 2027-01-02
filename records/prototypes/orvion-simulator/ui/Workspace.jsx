@@ -264,6 +264,9 @@ export function Workspace({ pages, page, children, toolbar }) {
         </span>
       </a>
       <nav aria-label="Разделы">
+        {role === 'web' && !legacy && <a href={address('web', 'workspace')} onClick={() => setMenu(false)}>
+          <GlobeHemisphereWestIcon size={20} />Кабинет Web
+        </a>}
         {Object.entries(pages).map(([key, [name, Icon, count]]) => (
           <Fragment key={key}>
             {key === 'market' && role === 'simulator' && <h2 className="mx-nav-head">Рынок и экономика</h2>}
