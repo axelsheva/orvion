@@ -150,6 +150,11 @@ export function Demo({ v, o, disabled, advance }) {
           <span className="iw-caption">
             <FlaskIcon size={17} weight="duotone" /> Simulator · Высота {o.height}
           </span>
+          {!live && o.last && (
+            <strong>
+              Запрос №{v.count} · Текущая попытка №{o.last.id}
+            </strong>
+          )}
           <Badge value={stage(o)} />
           <span>
             В резерве <strong>{cash(o.totals.held)}</strong>

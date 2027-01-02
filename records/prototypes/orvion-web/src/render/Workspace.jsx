@@ -489,7 +489,7 @@ function Signals() {
             ) : inferenceReceipt ? (
               <a className="rw-link" href={route('progress', inferenceReceipt.order)}>
                 Открыть {runId(inferenceReceipt.order)}
-                {inferenceReceipt.amount > 0 && ' · Резерв ' + cash(inferenceReceipt.amount)}
+                {inferenceReceipt.amount > 0 && ' · Начальный резерв ' + cash(inferenceReceipt.amount)}
               </a>
             ) : storageReceipt ? (
               <a className="rw-link" href={route('replicas', storageReceipt.order)}>

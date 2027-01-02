@@ -26,6 +26,45 @@ async (page) => {
     await page.goto(base + '/web#/' + path)
   }
   const clickLink = (target, name) => target.getByRole('link', { name, exact: true }).click()
+  // Only the explicit link should change the target. A Render draft cannot adopt this ticket.
+  const inspectPending = async (path, title, amount, submit) => {
+    if (!initial.inference) return
+    const balance = async () => {
+      const s = await read()
+      return [s.net.customers[0].available, s.summary.balance.reserved].join('/')
+    }
+    const before = await balance()
+    const other = watch(await page.context().newPage())
+    await other.setViewportSize({ width: 1440, height: 960 })
+    const area = other.locator('main')
+    await other.goto(base + '/web#/workspace')
+    await see(area, title)
+    await clickLink(area, 'К запросу')
+    await other.waitForURL(base + '/web#/' + path)
+    await see(area, title)
+    await text(area, amount)
+    check(await by(area, 'Отозвать').isEnabled(), 'No withdrawal in ' + path)
+    await other.screenshot({
+      path: 'review-' + path.split('/')[0] + '-request.png',
+      animations: 'disabled',
+      fullPage: true,
+    })
+    await other.goto(base + '/web#/workspace/new')
+    await area.getByRole('heading', { name: 'Студия заказа', level: 1 }).waitFor()
+    await see(area, title)
+    check(!other.url().includes('ticket='), 'Render adopted a foreign ticket')
+    check(await by(area, 'Отозвать').isEnabled(), 'No pending request in the Render studio')
+    await other.goBack()
+    await other.waitForURL(base + '/web#/' + path)
+    await click(area, 'Отозвать')
+    await by(area, 'Отозвать').waitFor({ state: 'hidden' })
+    check((await balance()) === before, 'Withdrawal changed the wallet for ' + path)
+    await other.close()
+    await page.bringToFront()
+    await main.getByText(title, { exact: true }).waitFor({ state: 'hidden' })
+    await click(main, submit)
+    await see(main, title)
+  }
   const screen = async (p, name, width = 1440) => {
     await p.setViewportSize({ width, height: width <= 390 ? 844 : 960 })
     await p.evaluate(async () => {
@@ -60,12 +99,14 @@ async (page) => {
   await see(main, '115,488 ORV')
   await page.getByLabel('Зарезервировать, ORV').fill('120')
   await click(main, 'Передать в Desktop')
+  await inspectPending('cloud/plan', 'Cloud ждёт подтверждения', 'Внести 120,00 ORV', 'Передать в Desktop')
   await confirm('Подтвердить в Cloud')
   await see(main, 'Разместить реплики')
   await open('storage/new')
   await click(main, '2 · Расчёт')
   await see(main, '0,48 ORV')
   await click(main, 'Отправить в Desktop')
+  await inspectPending('storage', 'Хранение ждёт подтверждения', 'Резерв 0,48 ORV', 'Отправить в Desktop')
   await desk.bringToFront()
   await desk.getByLabel('Тестовый файл').selectOption('atlas')
   await desk.getByLabel('Режим данных').selectOption('encrypted')
@@ -120,6 +161,7 @@ async (page) => {
   check(now.inference.totals.held === 1810000, 'Inference hold')
   check(now.summary.balance.reserved - sum(now.net.orders) + reserve === held, 'Other studio included')
   await text(total, money(held))
+  await text(main, 'Начальный резерв 10,00 ORV')
   for (const [label, n] of [
     ['Рендер', reserve],
     ['Cloud', 120000000],

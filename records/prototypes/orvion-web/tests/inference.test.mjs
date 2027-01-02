@@ -49,6 +49,24 @@ test('only an explicit follow opens an inference ticket and retains the relevant
   assert.equal(requestRoute(null), '#/workspace/new')
 })
 
+test('a pending Cloud or Storage request opens its own workspace without a Render ticket', () => {
+  for (const [kind, page] of Object.entries({
+    deploy: 'plan',
+    topUp: 'plan',
+    refund: 'plan',
+    restore: 'data',
+    stop: 'services',
+  })) {
+    const approval = { change: { kind } }
+    assert.equal(requestRoute({ edit: { approval } }), '#/cloud/' + page)
+  }
+  for (const [kind, suffix] of Object.entries({ place: '', recover: '/recovery/4', cancel: '/billing/4' })) {
+    const quote = { order: 4, terms: { kind } }
+    assert.equal(requestRoute({ edit: { quote } }), '#/storage' + suffix)
+  }
+  assert.equal(requestRoute({ edit: { offer: {} } }), '#/workspace/new')
+})
+
 test('one studio reserve includes the four ledgers and can be inference only', () => {
   const data = { orders: [], inference: { totals: { held: 1_720_000 } } }
   assert.equal(serviceReserves(data).total, 1_720_000)

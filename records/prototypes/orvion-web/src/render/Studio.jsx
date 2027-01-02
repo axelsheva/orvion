@@ -452,10 +452,8 @@ export function Studio() {
   if (s.pending && !pending && !ticket)
     return (
       <>
-        <Head title="Студия заказа" />
-        <Notice title="В Desktop уже есть другой запрос" action={<AppLink />}>
-          Завершите его в Desktop. Затем можно продолжить работу с этим черновиком.
-        </Notice>
+        <Head title="Студия заказа" caption="В Desktop уже есть другой запрос" />
+        <Pending />
       </>
     )
   if (pending || receipt || ticket)

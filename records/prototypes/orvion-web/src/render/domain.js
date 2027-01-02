@@ -140,7 +140,15 @@ export function readRoute(hash) {
 
 // Only the submitting page or an explicit "К запросу" link should follow a wallet decision.
 export function requestRoute(pending) {
-  const run = pending?.edit.run
+  const { approval, quote, run } = pending?.edit || {}
+  if (approval) {
+    const pages = { deploy: 'plan', topUp: 'plan', refund: 'plan', restore: 'data', stop: 'services' }
+    return route(pages[approval.change.kind] || 'cloud')
+  }
+  if (quote) {
+    if (quote.terms.kind === 'place') return route('storage')
+    return route(quote.terms.kind === 'recover' ? 'recovery' : 'storageBilling', quote.order)
+  }
   if (!run) return route('new')
   const { kind, unit, attempt } = run.terms
   if (kind === 'launch') return route('inferenceNew', 0, { ticket: pending.ticket })

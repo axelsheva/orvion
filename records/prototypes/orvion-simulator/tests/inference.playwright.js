@@ -255,6 +255,7 @@ async (page) => {
   await see('Первое различие №512')
   const selected = () => main.getByLabel('Выберите запрос').locator('option:checked').innerText()
   check((await selected()).includes('Попытка №1 · Различие №512'), 'Selector used last attempt')
+  await see('Запрос №10 · Текущая попытка №2', main)
   await capture(page, 'review-first-attempt', 390)
   await resize(page, 1440)
   check(!(await by(main, 'button', 'Получить ответ №10').count()), 'Rejected result')
