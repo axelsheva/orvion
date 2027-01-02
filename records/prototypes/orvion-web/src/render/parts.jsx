@@ -18,7 +18,7 @@ import {
   tiers,
   frameNumber,
 } from '../../../orvion-simulator/ui/network/render/terms.js'
-import { route } from './domain.js'
+import { requestRoute, route } from './domain.js'
 import { storageAction, storageId } from '../../../orvion-simulator/ui/network/storage.js'
 
 import { intentName, runId } from '../../../orvion-simulator/ui/network/inference.js'
@@ -53,7 +53,7 @@ export function NewOrder({ label = 'Новый заказ' }) {
       </Btn>
     )
   return (
-    <Btn kind="primary" icon={PlusIcon} href={route('new')}>
+    <Btn kind="primary" icon={PlusIcon} href={requestRoute(s.pending)}>
       {s.pending ? 'К запросу' : label}
     </Btn>
   )

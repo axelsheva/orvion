@@ -343,7 +343,12 @@ export function DesktopPanel({ panel }) {
                 </div>
               </Card>
               {!!s.data?.inference?.orders.length && (
-                <InferenceHistory v={s.data.inference} panel={panel} compact />
+                <InferenceHistory
+                  key={s.workspace + '-' + s.run}
+                  v={s.data.inference}
+                  panel={panel}
+                  compact
+                />
               )}
               {!!s.data?.storage?.orders.length && <StorageHistory v={s.data.storage} compact />}
               {s.data?.cloud && <CloudHistory c={s.data.cloud} compact />}

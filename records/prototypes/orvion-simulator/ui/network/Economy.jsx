@@ -177,9 +177,11 @@ export function Wallet({ open, panel }) {
           />
         </Card>
       </div>
-      {id === 1 && !!inference?.orders?.length && (
-        <InferenceHistory key={'inference-' + s.workspace + '-' + s.run} v={inference} panel={panel} />
-      )}
+      {id === 1 &&
+        inference &&
+        (inference.orders.length > 0 || location.hash.startsWith('#/wallet/inference/')) && (
+          <InferenceHistory key={'inference-' + s.workspace + '-' + s.run} v={inference} panel={panel} />
+        )}
       {id === 1 && !!storage?.orders?.length && (
         <StorageHistory key={'storage-' + s.workspace + '-' + s.run} v={storage} />
       )}

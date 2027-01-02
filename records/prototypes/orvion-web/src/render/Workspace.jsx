@@ -29,7 +29,7 @@ import { Session, useSession, Btn, IconBtn, Modal, Empty, Notice, picture } from
 import { address, standalone } from '../../../orvion-simulator/ui/session.jsx'
 import { usePanel } from '../../../orvion-simulator/ui/network/render/usePanel.js'
 import { outcomes } from '../../../orvion-simulator/ui/network/render/terms.js'
-import { clock, jobId } from '../../../orvion-simulator/ui/network/model.js'
+import { cash, clock, jobId } from '../../../orvion-simulator/ui/network/model.js'
 import { AppLink, Missing, Pending } from './parts.jsx'
 import { readRoute, route, pages, sceneOf } from './domain.js'
 import { Overview, Orders } from './Overview.jsx'
@@ -454,7 +454,10 @@ function Signals() {
       {receipt &&
         hidden !== receipt.ticket &&
         r.page !== 'new' &&
-        (receipt.status !== 'accepted' || (receipt.frame && r.page === 'job') || r.page === 'overview') && (
+        (receipt.status !== 'accepted' ||
+          (receipt.frame && r.page === 'job') ||
+          r.page === 'overview' ||
+          (inferenceReceipt && r.page === 'inferenceNew' && !r.ticket)) && (
           <Notice
             tone={receipt.status === 'accepted' ? 'green' : 'orange'}
             title={
@@ -486,6 +489,7 @@ function Signals() {
             ) : inferenceReceipt ? (
               <a className="rw-link" href={route('progress', inferenceReceipt.order)}>
                 Открыть {runId(inferenceReceipt.order)}
+                {inferenceReceipt.amount > 0 && ' · Резерв ' + cash(inferenceReceipt.amount)}
               </a>
             ) : storageReceipt ? (
               <a className="rw-link" href={route('replicas', storageReceipt.order)}>

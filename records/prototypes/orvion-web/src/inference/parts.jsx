@@ -115,6 +115,7 @@ export function RunHead({ v, o }) {
 }
 
 export function Related({ o }) {
+  const { s } = useSession()
   return (
     <div className="rw-between iw-related">
       <span className="rw-muted">Общие тестовые данные · {runId(o.id)}</span>
@@ -122,7 +123,7 @@ export function Related({ o }) {
         <AppLink app="operator" page={labLink(o)}>
           Доходы в Operator
         </AppLink>
-        <AppLink page={'wallet/inference/' + o.id} icon={WalletIcon}>
+        <AppLink page={'wallet/inference/' + o.id + '?run=' + s.run} icon={WalletIcon}>
           Кошелёк Desktop
         </AppLink>
       </div>

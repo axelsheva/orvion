@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   CaretRightIcon,
   CoinsIcon,
@@ -303,6 +303,7 @@ function Runs({ v, o }) {
             <Pairs
               items={[
                 [models[o.model].name, 'Seed ' + o.passport.seed],
+                ['Запрос №' + v.count, stage(o)[0]],
                 ['Оплачено', o.paid + ' из ' + v.count],
                 ['Полезные ответы', o.useful],
                 ['В резерве', cash(o.totals.held)],
@@ -324,17 +325,24 @@ export function InferenceWorkspace() {
   const { s, r, panel, replaceRoute } = useSession()
   const v = s.data?.inference
   const o = runById(v?.orders || [], r.launch)
-  const proposed = useRef(null)
+  const proposed = r.page === 'inferenceNew' ? r.ticket : null
+  const pending = proposed && s.pending?.ticket === proposed && s.pending.edit.run?.terms.kind === 'launch'
+  const receipt =
+    proposed && v?.receipts.find((rec) => rec.ticket === proposed && rec.terms.kind === 'launch')
+  const refused = proposed && s.receipt?.ticket === proposed && s.receipt.status !== 'accepted'
   useEffect(() => {
-    if (!v || panel.uncertain || !proposed.current || r.page !== 'inferenceNew') return
-    const receipt = v.receipts.find((rec) => rec.ticket === proposed.current)
+    if (!v || panel.busy || !proposed) return
     if (receipt) replaceRoute(route('progress', receipt.order))
-  }, [v, r.page, panel.uncertain])
+    else if (refused) replaceRoute(route('inferenceNew'))
+  }, [v, proposed, panel.busy, receipt, refused])
   const disabled = panel.busy || !!s.pending
   const propose = (quote) => {
     if (disabled || !s.ticketPrefix || quote.epoch !== v.epoch) return
     const intent = crypto.randomUUID()
-    if (quote.terms.kind === 'launch') proposed.current = s.ticketPrefix + '-inference-' + intent
+    if (quote.terms.kind === 'launch') {
+      // A lost status or a reload unmounts this form. Keep its exact receipt reference in this tab's hash.
+      replaceRoute(route('inferenceNew', 0, { ticket: s.ticketPrefix + '-inference-' + intent }))
+    }
     window.scrollTo(0, 0)
     return panel.send({ type: 'inferencePropose', quote, intent })
   }
@@ -357,11 +365,16 @@ export function InferenceWorkspace() {
         <Empty title="Запуск или попытка недоступны" action={<Btn href={route('inference')}>К запускам</Btn>}>
           Проверьте номер заказа, запроса и попытки.
         </Empty>
+      ) : proposed && !pending ? (
+        panel.busy || receipt || refused ? (
+          <p role="status">Сверяем запрос с кошельком…</p>
+        ) : (
+          <Empty title="Проверьте журнал запусков" action={<Btn href={route('inference')}>К запускам</Btn>}>
+            Нет активного черновика или квитанции с этим номером. Сверьте заказы перед повторной отправкой.
+          </Empty>
+        )
       ) : r.page === 'inferenceNew' ? (
-        <NewRun
-          {...{ v, disabled, propose }}
-          own={!!proposed.current && s.pending?.ticket === proposed.current}
-        />
+        <NewRun {...{ v, disabled, propose }} own={!!pending} />
       ) : !o ? (
         <Intro v={v} />
       ) : r.page === 'inference' ? (

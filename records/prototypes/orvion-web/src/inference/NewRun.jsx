@@ -16,8 +16,10 @@ import { Profile, useInferenceRead } from './parts.jsx'
 
 export function NewRun({ v, disabled, propose, own }) {
   const { s, panel } = useSession()
-  const [model, select] = useState('lyra')
-  const [seed, edit] = useState('42')
+  const [selected, select] = useState('lyra')
+  const [draft, edit] = useState('42')
+  const model = own ? s.pending.edit.run.terms.model : selected
+  const seed = own ? String(s.pending.edit.run.terms.seed) : draft
   const valid = /^[1-9]\d{0,5}$/.test(seed)
   const terms = { kind: 'launch', model, seed: +seed }
   const closed = v.series?.closed

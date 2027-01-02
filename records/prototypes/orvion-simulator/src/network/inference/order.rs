@@ -307,7 +307,7 @@ impl Order {
         use Phase::*;
         let phase = self.phase();
         match (phase, event) {
-            (Funded, Event::Batch) => self.batch(),
+            (Funded, Event::Batch {}) => self.batch(),
             (Funded | Leased, Event::Configure { fault })
                 if self.consent.choice.sample != Sample::Broken
                     && self.last().is_none_or(|a| a.id == 1) =>
@@ -317,10 +317,10 @@ impl Order {
                     a.fault = fault
                 }
             }
-            (Disputed, Event::Resolve | Event::Expire) => {
-                self.resolve(event == Event::Expire, wallet)?
+            (Disputed, Event::Resolve {} | Event::Expire {}) => {
+                self.resolve(matches!(event, Event::Expire {}), wallet)?
             }
-            (Retry, Event::Retry) if self.can_retry() => {
+            (Retry, Event::Retry {}) if self.can_retry() => {
                 self.height += 1;
                 self.units[COUNT as usize - 1]
                     .attempts
@@ -333,27 +333,27 @@ impl Order {
                     .ok_or(STALE)?;
                 let at = self.height + 1;
                 self.height = match (phase, event) {
-                    (Leased, Event::Submit) if at <= a.assigned + LEASE => {
+                    (Leased, Event::Submit {}) if at <= a.assigned + LEASE => {
                         a.delivered = Some(at);
                         a.phase = Delivered;
                         at
                     }
-                    (Delivered, Event::Publish) if at <= a.assigned + LEASE => {
+                    (Delivered, Event::Publish {}) if at <= a.assigned + LEASE => {
                         a.available = Some(at);
                         a.phase = Submitted;
                         at
                     }
-                    (Submitted | Incompatible, Event::Verify)
+                    (Submitted | Incompatible, Event::Verify {})
                         if at <= a.available.ok_or(STALE)? + REVIEW =>
                     {
                         a.verify(at, self.pass, COUNT, self.consent.choice.sample, self.price);
                         at
                     }
-                    (Accepted, Event::Wait) => {
+                    (Accepted, Event::Wait {}) => {
                         a.phase = Payable;
                         a.verified.ok_or(STALE)? + OBJECTION
                     }
-                    (Payable, Event::Pay) if at > a.verified.ok_or(STALE)? + OBJECTION => {
+                    (Payable, Event::Pay {}) if at > a.verified.ok_or(STALE)? + OBJECTION => {
                         a.pay(at, self.price);
                         self.release(wallet);
                         at

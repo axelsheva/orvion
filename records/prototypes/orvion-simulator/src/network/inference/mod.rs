@@ -107,21 +107,22 @@ pub struct Quote {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+// Empty struct variants reject additional fields in the tagged wire representation.
 pub enum Event {
-    Batch,
-    Submit,
-    Publish,
-    Verify,
-    Resolve,
-    Retry,
-    Wait,
-    Pay,
+    Batch {},
+    Submit {},
+    Publish {},
+    Verify {},
+    Resolve {},
+    Retry {},
+    Wait {},
+    Pay {},
     Configure { fault: Fault },
-    Expire,
+    Expire {},
 }
 impl Event {
     pub fn lab_only(self) -> bool {
-        matches!(self, Self::Configure { .. } | Self::Expire)
+        matches!(self, Self::Configure { .. } | Self::Expire {})
     }
 }
 

@@ -136,6 +136,43 @@
 .iw .iw-tokens tbody tr[aria-current] th {
   box-shadow: inset 3px 0 var(--link);
 }
+.iw-map {
+  container-type: inline-size;
+}
+.iw .iw-map .iw-ribbon {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+}
+@container (min-width: 474px) {
+  .iw .iw-map .iw-ribbon {
+    grid-template-columns: repeat(16, minmax(0, 1fr));
+  }
+}
+@container (min-width: 954px) {
+  .iw .iw-map .iw-ribbon {
+    grid-template-columns: repeat(32, minmax(0, 1fr));
+  }
+}
+@media (pointer: coarse) {
+  .iw .iw-map .iw-ribbon > button {
+    height: 44px;
+  }
+  @container (max-width: 393px) {
+    .iw .iw-map .iw-ribbon {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @container (min-width: 394px) and (max-width: 793px) {
+    .iw .iw-map .iw-ribbon {
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+    }
+  }
+  @container (min-width: 794px) and (max-width: 1593px) {
+    .iw .iw-map .iw-ribbon {
+      grid-template-columns: repeat(16, minmax(0, 1fr));
+    }
+  }
+}
 .iw-map .rw-between {
   margin-top: 9px;
 }
@@ -379,8 +416,16 @@
 .iw-ledger > * > :first-child {
   text-align: left;
 }
-.iw-ledger a > :not(:first-child) small {
-  display: none;
+/* Retain each amount's name in the accessible text of the row link. */
+@media (width > 720px) {
+  .iw-ledger a > :not(:first-child) small {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .iw-related {
   border-top: 1px solid var(--break);
@@ -414,7 +459,6 @@
 }
 @media (max-width: 900px) {
   .iw-current {
-    grid-row: 1;
     scroll-margin-top: calc(var(--bar) + 15px);
   }
 }

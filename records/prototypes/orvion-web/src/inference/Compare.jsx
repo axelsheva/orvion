@@ -204,6 +204,7 @@ function Evidence({ o, u, a }) {
 }
 
 function Collect({ o, u, a, disabled, propose }) {
+  const { s } = useSession()
   const eligible = a && !a.invalid && ['accepted', 'payable', 'paid'].includes(a.phase)
   const { result, error, retry } = useInferenceRead(
     eligible && !u.received
@@ -217,7 +218,7 @@ function Collect({ o, u, a, disabled, propose }) {
         {u.received ? (
           <>
             <p>Ответ сохранён в Desktop. В кошельке можно скачать JSON с номерами токенов.</p>
-            <AppLink page={'wallet/inference/' + o.id}>К ответу в Desktop</AppLink>
+            <AppLink page={'wallet/inference/' + o.id + '?run=' + s.run}>К ответу в Desktop</AppLink>
           </>
         ) : (
           <>
@@ -255,7 +256,9 @@ export function Compare({ v, o, disabled, propose }) {
           >
             {o.units.map((row) => (
               <option key={row.id} value={row.id}>
-                Запрос {unitId(row.id)} · {outcome(row.attempts.at(-1))}
+                {row === u && a && row.attempts.length > 1
+                  ? unitId(row.id) + ' · Попытка №' + a.id + ' · ' + outcome(a)
+                  : 'Запрос ' + unitId(row.id) + (row === u && a ? ' · ' + outcome(a) : '')}
               </option>
             ))}
           </Select>

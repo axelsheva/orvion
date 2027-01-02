@@ -14,7 +14,7 @@ import {
   spent,
   stage,
 } from '../../orvion-simulator/ui/network/inference.js'
-import { readRoute, route } from '../src/render/domain.js'
+import { readRoute, requestRoute, route } from '../src/render/domain.js'
 
 test('inference URLs preserve run, unit and attempt without opening another service', () => {
   for (const [screen, slug] of Object.entries({
@@ -35,6 +35,18 @@ test('inference URLs preserve run, unit and attempt without opening another serv
   assert.equal(readRoute('#/workspace/settlement').page, 'overview')
   assert.equal(readRoute('#/storage/billing/6').file, 6)
   assert.equal(readRoute('#/workspace/billing/7').job, 7)
+})
+
+test('only an explicit follow opens an inference ticket and retains the relevant order and attempt', () => {
+  const target = (kind) =>
+    requestRoute({
+      ticket: 'W1-2-inference-test',
+      edit: { run: { order: 3, terms: { kind, unit: 10, attempt: 2 } } },
+    })
+  assert.equal(readRoute(target('launch')).ticket, 'W1-2-inference-test')
+  assert.equal(target('collect'), '#/inference/compare/3?unit=10&attempt=2')
+  assert.equal(target('close'), '#/inference/billing/3')
+  assert.equal(requestRoute(null), '#/workspace/new')
 })
 
 test('one studio reserve includes the four ledgers and can be inference only', () => {

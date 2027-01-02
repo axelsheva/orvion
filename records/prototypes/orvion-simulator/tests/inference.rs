@@ -63,16 +63,21 @@ fn setup(fault: Fault, sample: Sample) -> Lab {
     if sample != Sample::Broken {
         step(&mut lab, Event::Configure { fault }).unwrap();
     }
-    for e in [Event::Batch, Event::Submit, Event::Publish, Event::Verify] {
+    for e in [
+        Event::Batch {},
+        Event::Submit {},
+        Event::Publish {},
+        Event::Verify {},
+    ] {
         step(&mut lab, e).unwrap()
     }
     lab
 }
 fn pay(lab: &mut Lab) {
-    assert!(step(lab, Event::Pay).is_err());
-    step(lab, Event::Wait).unwrap();
-    step(lab, Event::Pay).unwrap();
-    assert!(step(lab, Event::Pay).is_err());
+    assert!(step(lab, Event::Pay {}).is_err());
+    step(lab, Event::Wait {}).unwrap();
+    step(lab, Event::Pay {}).unwrap();
+    assert!(step(lab, Event::Pay {}).is_err());
 }
 
 #[test]
@@ -160,13 +165,18 @@ fn ten_independent_repeats_pay_after_availability_and_objection_even_without_col
 #[test]
 fn disputed_retry_preserves_fees_and_pays_only_the_new_executor() {
     let mut l = setup(Fault::Last, Sample::Brief);
-    assert!(step(&mut l, Event::Pay).is_err());
-    assert!(step(&mut l, Event::Retry).is_err());
-    step(&mut l, Event::Resolve).unwrap();
+    assert!(step(&mut l, Event::Pay {}).is_err());
+    assert!(step(&mut l, Event::Retry {}).is_err());
+    step(&mut l, Event::Resolve {}).unwrap();
     let o = &l.net.inference.orders[0];
     assert_eq!(o.totals().held - o.allocated(), 630_000);
     assert_eq!(o.last().unwrap().decision, Some(Decision::Wrong));
-    for e in [Event::Retry, Event::Submit, Event::Publish, Event::Verify] {
+    for e in [
+        Event::Retry {},
+        Event::Submit {},
+        Event::Publish {},
+        Event::Verify {},
+    ] {
         step(&mut l, e).unwrap()
     }
     pay(&mut l);
@@ -226,7 +236,7 @@ fn a_rejected_profile_has_no_fee_or_verdict_and_invalid_input_has_no_useful_outp
     assert_eq!(a.costs, Totals::default());
     assert!(a.verified.is_none() && a.comparison.is_none() && a.decision.is_none());
     assert!(l.net.inference.detail(1, 10, 1).is_err());
-    step(&mut l, Event::Verify).unwrap();
+    step(&mut l, Event::Verify {}).unwrap();
     pay(&mut l);
     let mut other = setup(Fault::Clean, Sample::Broken);
     pay(&mut other);
@@ -251,7 +261,10 @@ fn a_rejected_profile_has_no_fee_or_verdict_and_invalid_input_has_no_useful_outp
 
 #[test]
 fn closure_honors_expired_or_decided_disputes_before_one_refund() {
-    for (end, returned) in [(Event::Expire, 1_720_000), (Event::Resolve, 1_630_000)] {
+    for (end, returned) in [
+        (Event::Expire {}, 1_720_000),
+        (Event::Resolve {}, 1_630_000),
+    ] {
         let mut l = setup(Fault::Smaller, Sample::Brief);
         let close = Terms::Close { order: 1 };
         authorize(&mut l, close, Sample::Brief).unwrap();
@@ -261,7 +274,7 @@ fn closure_honors_expired_or_decided_disputes_before_one_refund() {
         assert_eq!(l.net.inference.totals().work, 7_200_000);
         assert_eq!(l.net.inference.orders[0].phase(), Phase::Refunded);
         assert!(authorize(&mut l, close, Sample::Brief).is_err());
-        assert!(step(&mut l, Event::Retry).is_err());
+        assert!(step(&mut l, Event::Retry {}).is_err());
         assert!(step(&mut l, end).is_err());
     }
 }
@@ -306,7 +319,17 @@ fn one_thousand_edits_with_duplicates_replay_the_same_receipts_and_balances() {
     for _ in 0..100 {
         authorize(&mut l, terms(), Sample::Brief).unwrap();
         for e in [
-            Batch, Submit, Publish, Verify, Resolve, Retry, Submit, Publish, Verify, Wait, Pay,
+            Batch {},
+            Submit {},
+            Publish {},
+            Verify {},
+            Resolve {},
+            Retry {},
+            Submit {},
+            Publish {},
+            Verify {},
+            Wait {},
+            Pay {},
         ] {
             step(&mut l, e).unwrap();
         }
@@ -325,4 +348,40 @@ fn one_thousand_edits_with_duplicates_replay_the_same_receipts_and_balances() {
     assert_eq!(again.customers[0].available, l.net.customers[0].available);
     assert_eq!(again.inference.totals().work, 800 * UNIT);
     assert_eq!(again.inference.view(true), l.net.inference.view(true));
+}
+
+#[test]
+#[ignore = "explicit release test at the journal limit"]
+fn inference_at_the_journal_limit_rejects_a_new_reserve_and_keeps_the_last_receipt() {
+    let mut lab = Lab::open(None).unwrap();
+    authorize(&mut lab, terms(), Sample::Brief).unwrap();
+    for i in 1..4095 {
+        step(
+            &mut lab,
+            Event::Configure {
+                fault: if i % 2 == 0 {
+                    Fault::Last
+                } else {
+                    Fault::Clean
+                },
+            },
+        )
+        .unwrap();
+    }
+    authorize(&mut lab, Terms::Close { order: 1 }, Sample::Brief).unwrap();
+    let balance = lab.net.customers[0].available;
+    let view = lab.net.inference.view(true);
+    assert_eq!(lab.net.inference.totals().held, 0);
+    assert_eq!(lab.net.inference.totals().returned, 10 * UNIT);
+    assert_eq!(lab.record(1).unwrap().edits.len(), 4096);
+    assert!(
+        authorize(&mut lab, terms(), Sample::Brief)
+            .unwrap_err()
+            .contains("предел команд")
+    );
+    assert_eq!(view, lab.net.inference.view(true));
+    assert_eq!(balance, lab.net.customers[0].available);
+    let replay = lab.record(1).unwrap().restore().unwrap();
+    assert_eq!(view, replay.inference.view(true));
+    assert_eq!(balance, replay.customers[0].available);
 }

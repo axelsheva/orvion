@@ -100,6 +100,7 @@ export function readRoute(hash) {
       page,
       job: 0,
       inference: true,
+      ...(page === 'inferenceNew' && qv.has('ticket') ? { ticket: qv.get('ticket') } : {}),
       launch,
       unit: number(qv.get('unit'), 10),
       attempt: number(qv.get('attempt'), 2),
@@ -135,6 +136,16 @@ export function readRoute(hash) {
     ticket: params.get('ticket') || '',
     connect: name === 'connect',
   }
+}
+
+// Only the submitting page or an explicit "К запросу" link should follow a wallet decision.
+export function requestRoute(pending) {
+  const run = pending?.edit.run
+  if (!run) return route('new')
+  const { kind, unit, attempt } = run.terms
+  if (kind === 'launch') return route('inferenceNew', 0, { ticket: pending.ticket })
+  if (kind === 'collect') return route('compare', run.order, { unit, attempt })
+  return route('settlement', run.order)
 }
 
 export function toMicros(value) {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   ArrowRightIcon,
   CheckCircleIcon,
@@ -66,6 +66,37 @@ export function Progress({ o, v }) {
   const current = useRef(null)
   const u = o.units[(r.unit || v.count) - 1]
   const a = u.attempts[(r.attempt || u.attempts.length) - 1]
+  const [narrow, setNarrow] = useState(() => matchMedia('(max-width:900px)').matches)
+  useEffect(() => {
+    const query = matchMedia('(max-width:900px)')
+    const resize = () => setNarrow(query.matches)
+    query.addEventListener('change', resize)
+    return () => query.removeEventListener('change', resize)
+  }, [])
+  const card = (
+    <div key="current" className="rw-stack iw-current" ref={current} tabIndex={-1}>
+      <Block title={'Запрос ' + unitId(u.id)} extra={<ClockIcon size={19} />}>
+        {u.attempts.length > 1 && (
+          <div className="iw-attempts">
+            {u.attempts.map((item) => (
+              <a
+                key={item.id}
+                href={route('progress', o.id, { unit: u.id, attempt: item.id })}
+                aria-current={a === item ? 'true' : undefined}
+              >
+                Попытка №{item.id}
+              </a>
+            ))}
+          </div>
+        )}
+        <Steps {...{ o, a, u }} />
+      </Block>
+      <details className="iw-details panel">
+        <summary>Паспорт запроса</summary>
+        <Pairs items={passRows(o.passport)} />
+      </details>
+    </div>
+  )
   return (
     <>
       <Stats
@@ -84,6 +115,7 @@ export function Progress({ o, v }) {
         ]}
       />
       <div className="rw-split">
+        {narrow && card}
         <Block title="Запросы" cls="rw-flush iw-units" extra={<small>Показаны последние попытки</small>}>
           <div className="iw-list">
             {o.units.map((row) => {
@@ -92,7 +124,7 @@ export function Progress({ o, v }) {
                 <a
                   href={route('progress', o.id, { unit: row.id })}
                   onClick={() => {
-                    if (matchMedia('(max-width:900px)').matches) current.current?.focus()
+                    if (narrow) current.current?.focus()
                   }}
                   key={row.id}
                   className="iw-unit"
@@ -115,28 +147,7 @@ export function Progress({ o, v }) {
             })}
           </div>
         </Block>
-        <div className="rw-stack iw-current" ref={current} tabIndex={-1}>
-          <Block title={'Запрос ' + unitId(u.id)} extra={<ClockIcon size={19} />}>
-            {u.attempts.length > 1 && (
-              <div className="iw-attempts">
-                {u.attempts.map((item) => (
-                  <a
-                    key={item.id}
-                    href={route('progress', o.id, { unit: u.id, attempt: item.id })}
-                    aria-current={a === item ? 'true' : undefined}
-                  >
-                    Попытка №{item.id}
-                  </a>
-                ))}
-              </div>
-            )}
-            <Steps {...{ o, a, u }} />
-          </Block>
-          <details className="iw-details panel">
-            <summary>Паспорт запроса</summary>
-            <Pairs items={passRows(o.passport)} />
-          </details>
-        </div>
+        {!narrow && card}
       </div>
     </>
   )

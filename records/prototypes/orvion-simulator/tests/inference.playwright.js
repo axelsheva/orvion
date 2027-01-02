@@ -54,6 +54,7 @@ async (page) => {
         if (!e.offsetHeight) continue
         const b = e.getBoundingClientRect()
         if (
+          (e.matches('.iw-ribbon button') && (b.width < 24 || b.height < 24)) ||
           b.left < -1 ||
           b.right > innerWidth + 1 ||
           (e.matches('button,a,.badge,.sw-file,.sw-drive,.sr-badge') && e.scrollWidth > e.clientWidth + 3)
@@ -88,6 +89,33 @@ async (page) => {
             .first()
             .waitFor()
         await capture(page, 'inference-' + name + '-' + theme, w)
+        if (name === 'settlement') {
+          const entries = main.getByRole('link', { name: /Работа.*Проверка.*Спор.*Комиссия.*Всего/ })
+          check((await entries.count()) === 10, 'Missing cost labels at ' + w)
+        }
+        if (name === 'progress' && w <= 768) {
+          const summary = main.locator('.iw-current summary')
+          await summary.focus()
+          await page.keyboard.press('Tab')
+          check(
+            await main
+              .locator('.iw-unit')
+              .first()
+              .evaluate((el) => document.activeElement === el),
+            'Forward focus ' + w,
+          )
+          await page.keyboard.press('Shift+Tab')
+          check(await summary.evaluate((el) => document.activeElement === el), 'Reverse focus ' + w)
+          await page.keyboard.press('Tab')
+          await page.keyboard.press('Enter')
+          await see('Запрос №01', main)
+          check(
+            await main.locator('.iw-current').evaluate((el) => document.activeElement === el),
+            'Selected request focus',
+          )
+          await page.goBack()
+          await see('Запрос №10', main)
+        }
         const address = page.url()
         const title = await main.getByRole('heading', { level: 1 }).innerText()
         const link = by(main, 'link', label)
@@ -205,11 +233,13 @@ async (page) => {
   await gallery('settlement')
   const operator = await popup('Доходы в Operator')
   await see('Доходы по заказу', operator)
+  await see('Проверяющий уже получил оплату. Оплата работы ждёт решения по спору.', operator)
   await see('0,90 ORV', operator)
   await capture(operator, 'inference-operator', 390)
   await capture(operator, 'inference-operator')
   const lab = await popup('Проверить срок спора')
   await see('Сценарий для запроса №10', lab)
+  await see('Проверяющий уже получил оплату. Оплата работы ждёт решения по спору.', lab)
   await capture(lab, 'inference-simulator', 390)
   await capture(lab, 'inference-simulator')
   await page.bringToFront()
@@ -223,11 +253,28 @@ async (page) => {
   await see('Совпали все токены')
   await follow('Попытка №1')
   await see('Первое различие №512')
+  const selected = () => main.getByLabel('Выберите запрос').locator('option:checked').innerText()
+  check((await selected()).includes('Попытка №1 · Различие №512'), 'Selector used last attempt')
+  await capture(page, 'review-first-attempt', 390)
+  await resize(page, 1440)
   check(!(await by(main, 'button', 'Получить ответ №10').count()), 'Rejected result')
   await follow('Попытка №2')
   await see('Совпали все токены')
+  check((await selected()).includes('Попытка №2 · Все ID совпали'), 'Second attempt outcome')
+  await capture(page, 'review-second-attempt', 390)
+  await resize(page, 1440)
+  await page.goBack()
+  await see('Первое различие №512')
+  check((await selected()).includes('Попытка №1 · Различие №512'), 'History used last attempt')
+  await page.goForward()
+  await see('Совпали все токены')
   await click('Получить ответ №10', main)
   await see('Инференс ждёт подтверждения')
+  const request = observe(await page.context().newPage())
+  await request.goto(origin + '/web#/workspace')
+  await by(request.locator('main'), 'link', 'К запросу').click()
+  await request.waitForURL('**/web#/inference/compare/1?unit=10&attempt=2')
+  await request.close()
   await accept('Подтвердить получение')
   await see('К ответу в Desktop')
   check((await snapshot()).phase === 'accepted', 'Early payment')

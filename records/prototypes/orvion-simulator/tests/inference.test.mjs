@@ -374,6 +374,11 @@ for (const [format, binary] of [
   test(
     'format ' + format + ' to 9 keeps the old bytes, handles a lost approval and restores only one reserve',
     async (t) => {
+      t.diagnostic(
+        binary
+          ? 'Reader: Web 0.' + (format - 4) + ' binary'
+          : 'Reader: current binary, compatibility with previous readers not checked',
+      )
       const api = await fixture(t, binary)
       const old = await connect(api)
       await addServices(old, format)
@@ -532,4 +537,46 @@ test('with render settled and no Cloud or storage the entire reserve belongs to 
   assert.equal(result.summary.balance.reserved, 0)
   assert.equal(result.inference.totals.returned, holds)
   assert.deepEqual(result.net.customers, state.net.customers)
+})
+test('inference steps reject nested wallet data or stale attempts before changing the ledger', async (t) => {
+  const api = await fixture(t)
+  const link = await connect(api)
+  await go(link)
+  const before = await link.status()
+  const epoch = before.data.inference.epoch
+  for (const key of [
+    'walletId',
+    'customer',
+    'requestId',
+    'deadline',
+    'limit',
+    'revision',
+    'salt',
+    'attempt',
+  ]) {
+    await link.call(
+      { type: 'inferenceStep', order: 1, epoch, event: { kind: 'batch', [key]: 99 } },
+      'web',
+      422,
+    )
+  }
+  await api.post(
+    'commands',
+    api.command(await api.get(), { type: 'edit', edit: action(epoch, 'batch', { attempt: 1 }) }, 'simulator'),
+    422,
+  )
+  assert.deepEqual((await link.status()).data, before.data)
+  for (const kind of ['batch', 'submit', 'publish', 'verify', 'resolve', 'retry']) await link.step(kind)
+  const retried = await link.status()
+  await link.call(
+    {
+      type: 'inferenceStep',
+      order: 1,
+      epoch: retried.data.inference.epoch,
+      event: { kind: 'submit', attempt: 1 },
+    },
+    'web',
+    422,
+  )
+  assert.deepEqual((await link.status()).data, retried.data)
 })

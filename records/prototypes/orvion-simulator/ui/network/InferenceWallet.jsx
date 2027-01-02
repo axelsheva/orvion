@@ -48,8 +48,12 @@ export function InferenceRequest({ panel, p, origin }) {
   const trial = s.inferenceTrial
   const [entry, set] = useState({ sample: '', mode: '' })
   const [skip, omit] = useState(false)
-  const [verified, verify] = useState(false)
+  const [approval, remember] = useState(null)
   const choice = trial?.choice || entry
+  // A trial in a second window can change the input or its visibility.
+  const termsKey = JSON.stringify([ticket, choice.sample, choice.mode, trial?.valid, skip])
+  const verified = approval === termsKey
+  const verify = (checked) => remember(checked ? termsKey : null)
   const ready = !!choice.sample && !!choice.mode
   const permitted = !launch || (ready && (trial ? trial.valid : skip) && amount <= wallet.available)
   const confirm = () => {
@@ -197,7 +201,11 @@ export function InferenceRequest({ panel, p, origin }) {
             <Rows items={costRows(o.totals)} />
             <p>
               {o.phase === 'disputed'
-                ? 'Сначала завершите спор в Simulator или Web. Система вернёт остаток после решения. Без повторного назначения.'
+                ? 'После подтверждения завершите спор в Simulator или Web. После решения арбитров вернётся ' +
+                  cash(o.totals.held - o.price.dispute) +
+                  '. Если срок истечёт без решения, вернётся ' +
+                  cash(o.totals.held) +
+                  '.'
                 : 'После подтверждения в кошелёк вернётся ' + cash(o.totals.held) + '.'}{' '}
               Новых назначений не будет. Прежние выплаты сохранятся.
             </p>
@@ -278,10 +286,41 @@ function Result({ panel, o, u }) {
 }
 
 export function InferenceHistory({ v, panel, compact = false }) {
-  const number = Number(location.hash.match(/^#\/wallet\/inference\/(\d+)$/)?.[1]) || 0
-  const [id, select] = useState(number)
-  const o = runById(v.orders, id) || v.orders.at(-1)
-  if (!o) return null
+  const [local, select] = useState(0)
+  const [path, search] = location.hash.split('?')
+  const direct = !compact && path.startsWith('#/wallet/inference/')
+  const run = new URLSearchParams(search).get('run')
+  const current = panel.state.run
+  const id = direct ? Number(path.match(/^#\/wallet\/inference\/(\d+)$/)?.[1]) : local
+  const missing = direct && (!id || (run !== null && run !== String(current)))
+  const o = missing ? null : runById(v.orders, id)
+  const choose = (e) => {
+    if (compact) select(+e.target.value)
+    else location.hash = '#/wallet/inference/' + e.target.value + '?run=' + current
+  }
+  const picker = v.orders.length > 0 && (
+    <select aria-label="Заказ инференса" value={o?.id || ''} onChange={choose}>
+      {!o && (
+        <option value="" disabled>
+          Выберите заказ
+        </option>
+      )}
+      {[...v.orders].reverse().map((row) => (
+        <option key={row.id} value={row.id}>
+          {runId(row.id)} · {models[row.model].name} · Seed {row.passport.seed}
+        </option>
+      ))}
+    </select>
+  )
+  if (!o)
+    return (
+      <Card title="Журнал инференса" cls="sn">
+        <div className="sr-stack">
+          <p role="alert">Заказ не найден в текущем запуске.</p>
+          {picker}
+        </div>
+      </Card>
+    )
   const { choice, skipTrial } = o.consent
   const received = o.units.filter((u) => u.received)
   const [title, tone] = stage(o)
@@ -292,13 +331,7 @@ export function InferenceHistory({ v, panel, compact = false }) {
       extra={<Badge tone={tone}>{title}</Badge>}
     >
       <div className="sr-stack">
-        <select aria-label="Заказ инференса" value={o.id} onChange={(e) => select(+e.target.value)}>
-          {[...v.orders].reverse().map((row) => (
-            <option key={row.id} value={row.id}>
-              {runId(row.id)} · {models[row.model].name} · Seed {row.passport.seed}
-            </option>
-          ))}
-        </select>
+        {picker}
         <Rows
           items={
             compact
@@ -334,7 +367,7 @@ export function InferenceHistory({ v, panel, compact = false }) {
           ))}
         <div className="sr-actions">
           {compact ? (
-            <a className="btn" href={'#/wallet/inference/' + o.id}>
+            <a className="btn" href={'#/wallet/inference/' + o.id + '?run=' + current}>
               Журнал и ответы
             </a>
           ) : (
