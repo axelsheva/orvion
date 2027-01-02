@@ -34,6 +34,21 @@ suite() (
     echo "$2"
   }
   case "$1" in
+    storage)
+      check_page storage STORAGE_UI_OK
+      node "$ROOT/tests/storage-copy.mjs" Atlas.rgba
+      if [ -n "${STORAGE_GALLERY:-}" ]; then
+        mkdir -p "$STORAGE_GALLERY"
+        cp ./*.png "$STORAGE_GALLERY/"
+      fi
+      ;;
+    storage-controls)
+      check_page storage-controls STORAGE_CONTROLS_OK
+      if [ -n "${STORAGE_GALLERY:-}" ]; then
+        mkdir -p "$STORAGE_GALLERY"
+        cp ./*.png "$STORAGE_GALLERY/"
+      fi
+      ;;
     budget)
       check_page cloud-budget CLOUD_BUDGET_UI_OK
       if [ -n "${CLOUD_GALLERY:-}" ]; then
@@ -80,6 +95,9 @@ suite() (
 if [ "${1:-}" = workspace ]; then suite workspace; exit; fi
 if [ "${1:-}" = budget ]; then suite budget; exit; fi
 if [ "${1:-}" = cloud ]; then suite cloud; suite budget; exit; fi
+suite storage
+suite storage-controls
+if [ "${1:-}" = storage ]; then exit; fi
 suite cloud
 suite budget
 suite workspace

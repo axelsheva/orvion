@@ -39,6 +39,8 @@ import { Results } from './Results.jsx'
 import { Billing } from './Billing.jsx'
 import './workspace.css'
 import { CloudWorkspace, CloudLinks } from '../cloud/CloudWorkspace.jsx'
+import { StorageWorkspace, StorageLinks, StorageHelp } from '../storage/StorageWorkspace.jsx'
+import { orderById, storageId } from '../../../orvion-simulator/ui/network/storage.js'
 
 const screens = {
   overview: Overview,
@@ -107,7 +109,8 @@ function Nav({ mobile = false }) {
           })}
         </div>
         <CloudLinks />
-        {!r.cloud && orders.length > 0 && (
+        <StorageLinks />
+        {!r.cloud && !r.storage && orders.length > 0 && (
           <div className="nav-group pins">
             <h2>Последние заказы</h2>
             {orders.slice(0, 3).map((o) => (
@@ -149,7 +152,7 @@ function Nav({ mobile = false }) {
           <span className="avatar">{s?.linked ? 'S1' : <DesktopIcon size={18} />}</span>
           <span>
             <b>{s?.data?.account.name || 'Orvion Web'}</b>
-            <small>{s?.linked ? 'На связи' : 'Версия 0.3 · демо'}</small>
+            <small>{s?.linked ? 'На связи' : 'Версия 0.4 · демо'}</small>
           </span>
           <CaretRightIcon size={15} />
         </button>
@@ -160,6 +163,7 @@ function Nav({ mobile = false }) {
 
 function Topbar() {
   const { s, r, show, pair, collapsed, collapse, dark, theme } = useSession()
+  const file = r.storage && r.page !== 'storageNew' && orderById(s?.data?.storage?.orders || [], r.file)
   return (
     <header className="topbar">
       <IconBtn
@@ -182,9 +186,15 @@ function Topbar() {
           <BuildingOfficeIcon size={17} />
           {s?.data?.account.name || 'Orvion Web'} <CaretRightIcon size={12} />
         </span>
-        <a href={r.page === 'job' ? route('orders') : route(r.page, r.job)}>
+        <a href={r.page === 'job' ? route('orders') : route(r.page, r.file || r.job)}>
           {r.page === 'job' ? 'Заказы' : pages[r.page]}
         </a>
+        {r.file > 0 && file && (
+          <>
+            <CaretRightIcon size={12} />
+            <span className="current">{storageId(file.id)}</span>
+          </>
+        )}
         {r.job > 0 && s?.linked && (
           <>
             <CaretRightIcon size={12} />
@@ -195,7 +205,9 @@ function Topbar() {
       <div className="tools">
         <span className="rw-time" title="Время Simulator">
           <ClockIcon size={16} />
-          {r.cloud ? (
+          {r.storage ? (
+            <>{file ? 'Интервал ' + file.interval + ' из ' + file.intervals : 'Хранение · Демо'}</>
+          ) : r.cloud ? (
             <>Cloud · {s?.data?.cloud?.hour ?? 0} ч</>
           ) : (
             <>Демо {s && <time>{clock(s.time)}</time>}</>
@@ -234,7 +246,7 @@ function Connection() {
   return (
     <Modal
       title={s.linked ? 'Desktop подключён' : 'Подключить Desktop'}
-      eyebrow="Orvion Web 0.3 · Демо"
+      eyebrow="Orvion Web 0.4 · Демо"
       close={close}
     >
       <div className="rw-stack">
@@ -242,7 +254,7 @@ function Connection() {
           <>
             <p>
               Web видит баланс, заказы и приложения {s.data.account.name}. В Desktop вы подтверждаете расходы,
-              развёртывание и восстановление снимков.
+              развёртывание, выдачу файлов и отмену хранения.
             </p>
             <p className="rw-muted">
               Доступ до {new Date(s.until * 1000).toLocaleString('ru-RU')} или до перезапуска Simulator.
@@ -264,7 +276,7 @@ function Connection() {
                   if (!revoke) return ask(panel.stamp)
                   if (await panel.send({ type: 'revoke' })) {
                     close()
-                    location.hash = route(r.cloud ? 'cloud' : 'overview')
+                    location.hash = route(r.storage ? 'storage' : r.cloud ? 'cloud' : 'overview')
                   }
                 }}
               >
@@ -317,9 +329,10 @@ function Connection() {
 
 function Help() {
   const { close, s, pair, r } = useSession()
+  if (r.storage) return <StorageHelp />
   if (r.cloud)
     return (
-      <Modal title="Первое приложение" eyebrow="Web 0.3 · Simulator 0.5" close={close}>
+      <Modal title="Первое приложение" eyebrow="Web 0.4 · Simulator 0.5" close={close}>
         <div className="rw-stack">
           <ol className="rw-guide">
             <li>Подключите Desktop по коду. Оставьте обе вкладки открытыми.</li>
@@ -349,7 +362,7 @@ function Help() {
       </Modal>
     )
   return (
-    <Modal title="Первый рендер" eyebrow="Web 0.3 · Simulator 0.5" close={close}>
+    <Modal title="Первый рендер" eyebrow="Web 0.4 · Simulator 0.5" close={close}>
       <div className="rw-stack">
         <ol className="rw-guide">
           <li>Подключите Desktop по коду. Оставьте обе вкладки открытыми.</li>
@@ -383,6 +396,7 @@ function Signals() {
   const { s, panel, r } = useSession()
   const [hidden, dismiss] = useState('')
   const receipt = s?.receipt
+  const storageReceipt = s?.data?.storage?.receipts.find((v) => v.ticket === receipt?.ticket)
   return (
     <div className="rw-signals">
       {panel.uncertain && (
@@ -407,9 +421,11 @@ function Signals() {
           <Notice
             tone={receipt.status === 'accepted' ? 'green' : 'orange'}
             title={
-              receipt.status === 'expired' && receipt.ticket.endsWith('-cloud')
-                ? 'Условия Cloud изменились'
-                : outcomes[receipt.status]
+              receipt.status === 'expired' && receipt.ticket.includes('-storage-')
+                ? 'Условия хранения изменились'
+                : receipt.status === 'expired' && receipt.ticket.endsWith('-cloud')
+                  ? 'Условия Cloud изменились'
+                  : outcomes[receipt.status]
             }
             action={<IconBtn icon={XIcon} label="Скрыть сообщение" onClick={() => dismiss(receipt.ticket)} />}
           >
@@ -427,6 +443,10 @@ function Signals() {
                   ? 'Посмотреть спор'
                   : 'Открыть ' + jobId(receipt.job)}{' '}
                 <ArrowRightIcon size={14} />
+              </a>
+            ) : storageReceipt ? (
+              <a className="rw-link" href={route('replicas', storageReceipt.order)}>
+                Открыть {storageId(storageReceipt.order)}
               </a>
             ) : receipt.ticket.endsWith('-cloud') ? (
               <a className="rw-link" href={route('cloud')}>
@@ -467,12 +487,22 @@ export function RenderWorkspace() {
     panel.clear()
     show('pair')
   }
-  const Screen = r.cloud ? CloudWorkspace : s?.linked ? screens[r.page] : Overview
+  const Screen = r.storage
+    ? StorageWorkspace
+    : r.cloud
+      ? CloudWorkspace
+      : s?.linked
+        ? screens[r.page]
+        : Overview
   useEffect(() => {
     const onHash = () => {
       const next = readHash()
       setRoute(next)
-      show(next.connect || (!next.cloud && !s?.linked && next.page !== 'overview') ? 'pair' : '')
+      show(
+        next.connect || (!next.cloud && !next.storage && !s?.linked && next.page !== 'overview')
+          ? 'pair'
+          : '',
+      )
       panel.clear()
     }
     window.addEventListener('hashchange', onHash)
@@ -485,7 +515,7 @@ export function RenderWorkspace() {
     } catch {}
   }, [dark])
   useLayoutEffect(() => {
-    document.title = (s?.linked || r.cloud ? pages[r.page] : 'Обзор') + ' · Orvion Web 0.3'
+    document.title = (s?.linked || r.cloud || r.storage ? pages[r.page] : 'Обзор') + ' · Orvion Web 0.4'
     window.scrollTo(0, 0)
     main.current?.focus({ preventScroll: true })
   }, [r.page, r.job, s?.linked])
@@ -530,7 +560,16 @@ export function RenderWorkspace() {
             <Signals />
             <div
               className="page"
-              key={[s?.workspace, s?.run, r.cloud ? 'cloud-' + s?.linked : r.page, r.job].join('-')}
+              key={[
+                s?.workspace,
+                s?.run,
+                r.storage
+                  ? [r.page, r.page === 'storage' ? 0 : r.file, s?.linked].join(':')
+                  : r.cloud
+                    ? 'cloud-' + s?.linked
+                    : r.page,
+                r.job,
+              ].join('-')}
             >
               {panel.offline ? (
                 <Empty

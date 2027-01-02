@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   PlugsConnectedIcon,
   CloudIcon,
+  HardDrivesIcon,
   ListNumbersIcon,
   GaugeIcon,
   TreeStructureIcon,
@@ -39,6 +40,7 @@ import { Workspace, usePage } from '../Workspace.jsx'
 import { clock } from './model.js'
 import { Switch } from './parts.jsx'
 import { CloudNetwork } from './CloudNetwork.jsx'
+import { StorageNetwork } from './StorageNetwork.jsx'
 import { Network } from './Network.jsx'
 import { Nodes, NodeOverlay } from './Nodes.jsx'
 import { Orders, OrderOverlay } from './Orders.jsx'
@@ -74,6 +76,7 @@ const simulator = {
   network: ['Обзор сети', GlobeHemisphereWestIcon, Network],
   nodes: ['Ноды', GraphicsCardIcon, Nodes],
   cloud: ['Cloud', CloudIcon, CloudNetwork],
+  storage: ['Хранение', HardDrivesIcon, StorageNetwork],
   orders: ['Заказы', FilmStripIcon, Orders],
   economy: ['Экономика', ChartPieSliceIcon, Economy],
   scenarios: ['Сценарии', FlaskIcon, Scenarios],
@@ -110,6 +113,7 @@ const pagesByRole = {
   operator: {
     nodes: simulator.nodes,
     cloud: simulator.cloud,
+    storage: simulator.storage,
     access: simulator.access,
     ...marketPages,
     orders: simulator.orders,
@@ -205,7 +209,10 @@ export function NetworkApp() {
       pages={nav}
       page={page}
       toolbar={
-        role === 'simulator' && Screen !== CloudNetwork && (Screen !== AdmissionLab || labClock) ? (
+        role === 'simulator' &&
+        Screen !== CloudNetwork &&
+        Screen !== StorageNetwork &&
+        (Screen !== AdmissionLab || labClock) ? (
           <Clock />
         ) : null
       }
@@ -220,7 +227,7 @@ export function NetworkApp() {
           Screen === AdmissionLab
             ? 'admission-' + s.workspace + '-' + s.run
             : Object.hasOwn(marketPages, page) ||
-                ['first', 'access', 'trust', 'abuse', 'policies'].includes(page)
+                ['first', 'access', 'trust', 'abuse', 'policies', 'storage', 'wallet'].includes(page)
               ? route
               : page
         }

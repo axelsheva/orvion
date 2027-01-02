@@ -16,6 +16,7 @@ import {
   times,
 } from './terms.js'
 import { CloudTerms, CloudHistory, cloudAction } from '../CloudNetwork.jsx'
+import { StorageHistory, StorageRequest, storageDestination } from '../StorageWallet.jsx'
 import './desktop.css'
 
 const pageAddress = (s) => s.site || address('web', 'workspace')
@@ -45,6 +46,7 @@ function Request({ panel, p }) {
   const [verified, setVerified] = useState(false)
   const o = s.data.orders.find((o) => o.id === p.job)
   const a = p.edit.offer
+  if (p.edit.quote) return <StorageRequest panel={panel} p={p} origin={pageAddress(s)} />
   const cloud = p.edit.approval
   const decide = (accept) => send({ type: 'decide', accept, ticket: p.ticket })
   const insufficient = (cloud?.amount ?? a?.draft.budget ?? 0) > s.data.account.available
@@ -203,6 +205,7 @@ export function DesktopPanel({ panel }) {
   const { state: s, uncertain, busy, send, error, offline } = panel
   const [revoke, show] = useState(null)
   const receipt = s?.receipt
+  const storageReceipt = s?.data?.storage?.receipts.find((v) => v.ticket === receipt?.ticket)
   const cloudReceipt = receipt?.ticket.endsWith('-cloud')
   return (
     <>
@@ -246,18 +249,26 @@ export function DesktopPanel({ panel }) {
                   <div role="status">
                     <strong>
                       {receipt
-                        ? cloudReceipt && receipt.status === 'expired'
-                          ? 'Условия Cloud изменились'
-                          : outcomes[receipt.status]
+                        ? receipt.ticket.includes('-storage-') && receipt.status === 'expired'
+                          ? 'Условия хранения изменились'
+                          : cloudReceipt && receipt.status === 'expired'
+                            ? 'Условия Cloud изменились'
+                            : outcomes[receipt.status]
                         : 'Открытых запросов нет'}
                     </strong>
                     <p className="sr-muted">
                       {receipt?.status === 'accepted'
-                        ? cloudReceipt
-                          ? 'Решение по shop записано. Проверьте состояние в Web.'
-                          : receipt.frame
-                            ? 'Спор передан на рассмотрение.'
-                            : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
+                        ? storageReceipt
+                          ? {
+                              place: 'Резерв подтверждён. Эталоны и две реплики готовы.',
+                              recover: 'Выдача разрешена. Вернитесь в Web, чтобы получить файл.',
+                              cancel: 'Отмена подтверждена. Текущий интервал останется в расчёте.',
+                            }[storageReceipt.terms.kind]
+                          : cloudReceipt
+                            ? 'Решение по shop записано. Проверьте состояние в Web.'
+                            : receipt.frame
+                              ? 'Спор передан на рассмотрение.'
+                              : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
                         : 'Новый запрос появится здесь. Средства останутся в кошельке до подтверждения.'}
                     </p>
                   </div>
@@ -268,7 +279,9 @@ export function DesktopPanel({ panel }) {
                       [
                         'В резерве',
                         cash(
-                          s.data.orders.reduce((sum, o) => sum + o.reserved, 0) + (s.data.cloud?.held || 0),
+                          s.data.orders.reduce((sum, o) => sum + o.reserved, 0) +
+                            (s.data.cloud?.held || 0) +
+                            (s.data.storage?.totals.held || 0),
                         ),
                       ],
                     ]}
@@ -277,9 +290,13 @@ export function DesktopPanel({ panel }) {
                     <LinkTo
                       app="web"
                       page={
-                        cloudReceipt
-                          ? 'cloud/services'
-                          : 'workspace' + (receipt?.job ? '/job/' + receipt.job : '')
+                        storageReceipt
+                          ? storageDestination(storageReceipt)
+                          : receipt?.ticket.includes('-storage-')
+                            ? 'storage'
+                            : cloudReceipt
+                              ? 'cloud/services'
+                              : 'workspace' + (receipt?.job ? '/job/' + receipt.job : '')
                       }
                     >
                       Вернуться в Web
@@ -292,7 +309,7 @@ export function DesktopPanel({ panel }) {
               <Card title="Доступ страницы" extra={<PlugsConnectedIcon size={22} />}>
                 <div className="sr-stack">
                   <div>
-                    <strong>Orvion Web 0.3</strong>
+                    <strong>Orvion Web 0.4</strong>
                     <p className="sr-muted">{pageAddress(s)}</p>
                   </div>
                   <p>
@@ -312,6 +329,7 @@ export function DesktopPanel({ panel }) {
                   )}
                 </div>
               </Card>
+              {!!s.data?.storage?.orders.length && <StorageHistory v={s.data.storage} compact />}
               {s.data?.cloud && <CloudHistory c={s.data.cloud} compact />}
             </div>
           </div>

@@ -23,7 +23,22 @@ export const cloudPages = {
   services: 'Сервисы и мониторинг',
   data: 'Данные и доступ',
 }
+export const storagePages = {
+  storage: 'Файлы',
+  storageNew: 'Новый заказ',
+  replicas: 'Реплики и проверки',
+  recovery: 'Восстановление',
+  storageBilling: 'Расходы и отмена',
+}
+const storageRoutes = {
+  storage: '',
+  storageNew: 'new',
+  replicas: 'replicas',
+  recovery: 'recovery',
+  storageBilling: 'billing',
+}
 export const pages = {
+  ...storagePages,
   ...cloudPages,
   overview: 'Обзор',
   orders: 'Заказы',
@@ -34,6 +49,11 @@ export const pages = {
 }
 export function route(page = 'overview', job = 0, fields = {}) {
   if (Object.hasOwn(cloudPages, page)) return '#/cloud' + (page === 'cloud' ? '' : '/' + page)
+  if (Object.hasOwn(storageRoutes, page)) {
+    if (page === 'storage' && fields.file) return '#/storage?file=' + fields.file
+    const name = storageRoutes[page]
+    return '#/storage' + (name ? '/' + name : '') + (job && name && name !== 'new' ? '/' + job : '')
+  }
   const base = '#/workspace' + (page === 'overview' ? '' : '/' + page) + (job ? '/' + job : '')
   const q = new URLSearchParams(Object.entries(fields).filter(([, v]) => v))
   return base + (q.size ? '?' + q : '')
@@ -43,7 +63,23 @@ export function readRoute(hash) {
   const [path, q] = hash.split('?')
   const [, area, name, n] = path.split('/')
   if (area === 'cloud') return { page: Object.hasOwn(cloudPages, name) ? name : 'cloud', job: 0, cloud: true }
-  const page = Object.hasOwn(pages, name) && !Object.hasOwn(cloudPages, name) ? name : 'overview'
+  if (area === 'storage') {
+    const page = Object.keys(storageRoutes).find((k) => storageRoutes[k] === name) || 'storage'
+    const selected = new URLSearchParams(q).get('file')
+    const file =
+      page === 'storage' && selected
+        ? id(selected, 1e6) || -1
+        : page === 'storage' || page === 'storageNew' || !n
+          ? 0
+          : path.split('/').length === 4
+            ? id(n, 1e6) || -1
+            : -1
+    return { page, job: 0, storage: true, file }
+  }
+  const page =
+    Object.hasOwn(pages, name) && !Object.hasOwn(cloudPages, name) && !Object.hasOwn(storagePages, name)
+      ? name
+      : 'overview'
   const params = new URLSearchParams(q)
   return {
     page,

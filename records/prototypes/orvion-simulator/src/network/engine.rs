@@ -22,6 +22,8 @@ pub struct Stats {
 pub struct Experiment {
     #[serde(skip)]
     pub cloud: Box<super::cloud::Cloud>,
+    #[serde(skip)]
+    pub storage: Box<super::storage::Vault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admission: Option<Box<super::admission::Live>>,
     pub plan: Plan,
@@ -73,6 +75,7 @@ impl Experiment {
             .collect();
         let mut s = Self {
             cloud: Default::default(),
+            storage: Default::default(),
             admission: None,
             trust: super::TrustRules::default(),
             track: !batch,
@@ -227,13 +230,20 @@ impl Experiment {
     }
 
     pub fn balance(&self) -> Balance {
+        let storage = self.storage.totals();
         Balance {
             initial: self.plan.funds * self.customers.len() as u64,
             available: self.customers.iter().map(|c| c.available).sum(),
-            reserved: self.orders.iter().map(|o| o.reserved).sum::<u64>() + self.cloud.held(),
+            reserved: self.orders.iter().map(|o| o.reserved).sum::<u64>()
+                + self.cloud.held()
+                + storage.held,
             charges: self.orders.iter().map(|o| o.costs.total()).sum(),
-            paid: self.nodes.iter().map(|n| n.earned).sum::<u64>() + self.cloud.spent,
-            returned: self.orders.iter().map(|o| o.returned).sum::<u64>() + self.cloud.refunded,
+            paid: self.nodes.iter().map(|n| n.earned).sum::<u64>()
+                + self.cloud.spent
+                + storage.paid,
+            returned: self.orders.iter().map(|o| o.returned).sum::<u64>()
+                + self.cloud.refunded
+                + storage.returned,
         }
     }
 

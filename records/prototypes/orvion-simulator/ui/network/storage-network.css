@@ -1,0 +1,89 @@
+.sn,
+.sn .sr-stack {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sn .sr-rows > div,
+.sn .sr-actions,
+.sn-row,
+.sn-journal > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.sn .sr-rows dd,
+.sn .sr-actions .btn {
+  white-space: normal;
+}
+.sn .sr-actions {
+  justify-content: flex-start;
+}
+.sn .sr-actions .btn {
+  height: auto;
+  min-height: 36px;
+  padding-block: 8px;
+}
+.sn select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+}
+.sn label:not(.wp-check) {
+  display: grid;
+  gap: 6px;
+  font-weight: 570;
+}
+.sn details {
+  padding: 14px;
+  background: var(--wash);
+  border-radius: 9px;
+}
+.sn summary {
+  cursor: pointer;
+  font-weight: 560;
+}
+.sn details small,
+.sn details code {
+  display: block;
+  word-break: break-word;
+}
+.sn details small {
+  margin: 14px 0 4px;
+  color: var(--soft);
+}
+.sn details code {
+  font: 0.88rem/1.6 var(--mono);
+  overflow-wrap: anywhere;
+}
+.sn-faults {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.sn-faults > div {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  background: var(--wash);
+  border-radius: 12px;
+}
+.sn-journal {
+  max-height: 300px;
+  overflow: auto;
+}
+.sn-journal > div {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+@media (max-width: 820px) {
+  .sn-faults {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sn .sr-actions .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}

@@ -3,6 +3,7 @@
 //! operations are committed by Lab, which also owns retries and replay.
 use super::*;
 use network::cloud::{self, ChangeRequest, Manage, Pulse};
+use network::storage::{self, FileKind};
 use network::{Action, Brief, Checked, Edit, Milestone, Objection, Offer, Role};
 use serde::Deserialize;
 use serde_json::Value;
@@ -48,6 +49,25 @@ enum Call {
     Revoke {
         #[serde(flatten)]
         stamp: Stamp,
+    },
+    StorageQuote {
+        #[serde(flatten)]
+        stamp: Stamp,
+        terms: storage::Terms,
+    },
+    StoragePropose {
+        #[serde(flatten)]
+        stamp: Stamp,
+        terms: storage::Terms,
+        epoch: u32,
+        intent: String,
+    },
+    StorageAdvance {
+        #[serde(flatten)]
+        stamp: Stamp,
+        order: u32,
+        epoch: u32,
+        event: storage::EventAction,
     },
     CloudQuote {
         #[serde(flatten)]
@@ -116,6 +136,7 @@ enum Call {
         stamp: Stamp,
         ticket: String,
         accept: bool,
+        file: Option<FileKind>,
     },
     Advance {
         #[serde(flatten)]
@@ -166,6 +187,18 @@ pub(super) struct Panel {
     receipt: Option<Value>,
 }
 
+fn validate_intent(intent: &str) -> Checked<()> {
+    if (1..=36).contains(&intent.len())
+        && intent
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    {
+        Ok(())
+    } else {
+        Err("Проверьте номер запроса.")
+    }
+}
+
 impl Panel {
     pub(super) fn new() -> Self {
         let serial = SystemTime::now()
@@ -204,6 +237,9 @@ impl Panel {
             self.clear();
         }
         let expired = self.pending.as_ref().is_some_and(|p| {
+            if let Edit::Storage { quote, .. } = &p.edit {
+                return quote.epoch != lab.net.storage.epoch;
+            }
             if let Edit::Cloud { approval, .. } = &p.edit {
                 return approval.epoch != lab.net.cloud.epoch;
             }
@@ -229,7 +265,14 @@ impl Panel {
         format!("W{}-{}", self.run, self.serial)
     }
 
-    fn resolve(&mut self, lab: &mut Lab, ticket: &str, accept: bool, status: &str) -> Checked<()> {
+    fn resolve(
+        &mut self,
+        lab: &mut Lab,
+        ticket: &str,
+        accept: bool,
+        status: &str,
+        file: Option<FileKind>,
+    ) -> Checked<()> {
         let p = self
             .pending
             .as_ref()
@@ -237,13 +280,13 @@ impl Panel {
             .ok_or(STALE)?;
         let mut job = p.job;
         if accept {
-            let command = lab.command(
-                Role::Desktop,
-                Action::Edit {
-                    edit: p.edit.clone(),
-                },
-                ticket,
-            );
+            let mut edit = p.edit.clone();
+            if let Edit::Storage { file: selected, .. } = &mut edit {
+                *selected = file;
+            } else if file.is_some() {
+                return Err("Файл относится только к заказу хранения.");
+            }
+            let command = lab.command(Role::Desktop, Action::Edit { edit }, ticket);
             lab.submit(command)?;
             if matches!(p.edit, Edit::Render { .. }) {
                 job = lab.net.orders.last().map(|o| o.id);
@@ -293,6 +336,9 @@ impl Panel {
             action => {
                 let stamp = match &action {
                     Call::Revoke { stamp }
+                    | Call::StorageQuote { stamp, .. }
+                    | Call::StoragePropose { stamp, .. }
+                    | Call::StorageAdvance { stamp, .. }
                     | Call::CloudQuote { stamp, .. }
                     | Call::CloudPropose { stamp, .. }
                     | Call::CloudAdvance { stamp, .. }
@@ -323,6 +369,61 @@ impl Panel {
                     Call::Revoke { .. } => {
                         self.link = None;
                         self.clear();
+                    }
+                    Call::StorageQuote { terms, .. } if !desktop => {
+                        if lab.net.admission.is_some() {
+                            return Err("Создайте обычный запуск вне Admission Lab.");
+                        }
+                        return Ok(json!(lab.net.storage.quote(terms)?));
+                    }
+                    Call::StoragePropose {
+                        terms,
+                        epoch,
+                        intent,
+                        ..
+                    } if !desktop && self.pending.is_none() => {
+                        if lab.net.admission.is_some() {
+                            return Err("Создайте обычный запуск вне Admission Lab.");
+                        }
+                        validate_intent(&intent)?;
+                        if epoch != lab.net.storage.epoch {
+                            return Err(storage::STALE);
+                        }
+                        let quote = lab.net.storage.quote(terms)?;
+                        if quote.amount > lab.net.customers[0].available {
+                            return Err("Недостаточно средств для резерва хранения.");
+                        }
+                        let ticket = format!("{}-storage-{intent}", self.next_ticket());
+                        self.pending = Some(Pending {
+                            ticket: ticket.clone(),
+                            edit: Edit::Storage {
+                                quote,
+                                file: None,
+                                ticket,
+                            },
+                            job: None,
+                            frame: None,
+                            due: None,
+                        });
+                        self.receipt = None;
+                        self.serial += 1;
+                    }
+                    Call::StorageAdvance {
+                        order,
+                        epoch,
+                        event,
+                        ..
+                    } if !desktop && !event.fault() => {
+                        if epoch != lab.net.storage.epoch {
+                            return Err(storage::STALE);
+                        }
+                        let edit = Edit::StorageTime { order, event };
+                        lab.submit(lab.command(
+                            Role::Simulator,
+                            Action::Edit { edit },
+                            &self.next_ticket(),
+                        ))?;
+                        self.serial += 1;
                     }
                     Call::CloudQuote { change, .. } if !desktop => {
                         if lab.net.admission.is_some() {
@@ -417,13 +518,7 @@ impl Panel {
                         intent,
                         ..
                     } if !desktop && self.pending.is_none() => {
-                        if !(1..=36).contains(&intent.len())
-                            || !intent
-                                .bytes()
-                                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                        {
-                            return Err("Проверьте номер запроса.");
-                        }
+                        validate_intent(&intent)?;
                         let expected = offer.brief.trial();
                         if trial != self.trials || trial.iter().any(|proof| proof != &expected) {
                             return Err(
@@ -466,13 +561,19 @@ impl Panel {
                         self.serial += 1;
                     }
                     Call::Withdraw { ticket, .. } if !desktop => {
-                        self.resolve(lab, &ticket, false, "withdrawn")?
+                        self.resolve(lab, &ticket, false, "withdrawn", None)?
                     }
-                    Call::Decide { ticket, accept, .. } if desktop => self.resolve(
+                    Call::Decide {
+                        ticket,
+                        accept,
+                        file,
+                        ..
+                    } if desktop => self.resolve(
                         lab,
                         &ticket,
                         accept,
                         if accept { "accepted" } else { "declined" },
+                        file,
                     )?,
                     Call::Advance { job, stop, .. } if !desktop => {
                         lab.submit(lab.command(
@@ -496,7 +597,10 @@ impl Panel {
                     Call::Files { job, numbers, .. } if !desktop => {
                         return files::batch(lab, job, numbers);
                     }
-                    Call::CloudPropose { .. } | Call::Propose { .. } | Call::Object { .. }
+                    Call::StoragePropose { .. }
+                    | Call::CloudPropose { .. }
+                    | Call::Propose { .. }
+                    | Call::Object { .. }
                         if !desktop =>
                     {
                         return Err("Сначала завершите предыдущий запрос в Desktop.");
@@ -513,9 +617,10 @@ impl Panel {
         let mut out = json!({"workspace":lab.workspace(),"run":lab.run(),"serial":self.serial,
             "revision":lab.revision(),"now":now,"time":lab.net.time,"linked":linked,
             "playing":lab.playing(),"speed":lab.speed(),"persistent":lab.persistent(),
-            "cloudVersion":1,"public":view::public(&lab.net)});
+            "cloudVersion":1,"storageVersion":1,"public":view::public(&lab.net)});
         if desktop && !linked {
             out["desktopCloud"] = lab.net.cloud.view();
+            out["desktopStorage"] = lab.net.storage.view(true);
         }
         if desktop && let Some((code, end)) = &self.code {
             out["code"] = json!(code);
@@ -536,6 +641,7 @@ impl Panel {
             let (job, frame, period) = focus.unwrap_or_default();
             out["data"] = view::projection(&lab.net, job, frame, period);
             out["data"]["cloud"] = lab.net.cloud.view();
+            out["data"]["storage"] = lab.net.storage.view(desktop);
         }
         Ok(out)
     }

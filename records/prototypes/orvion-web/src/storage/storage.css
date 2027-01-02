@@ -1,0 +1,446 @@
+/* Storage uses the Cloud grid, the shared workspace controls and theme. */
+.sw {
+  --sw-dot: color-mix(in srgb, var(--blue) 16%, transparent);
+  --sw-fill: color-mix(in srgb, var(--blue-wash) 36%, var(--surface));
+}
+.sw :is(.sw-input, .sw-file, .sw-drive, .sw-title, .sw-clock, .sw-legend span, .sw-file-row, .sw-source) {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.sw .sw-title {
+  gap: 9px;
+  font-weight: 560;
+}
+.sw-clock {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 16px var(--rw-pad);
+}
+.sw strong + small,
+.sw strong + p {
+  margin-top: 4px;
+}
+.sw p + :is(p, small, .btn) {
+  margin-top: 12px;
+}
+.sw-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 39px;
+  height: 39px;
+  width: 39px;
+  border-radius: 10px;
+  background: var(--blue-wash);
+  color: var(--blue-text);
+}
+.sw-icon.halo,
+.sw-related a:first-child .sw-icon {
+  background: var(--purple-wash);
+  color: var(--purple-text);
+}
+.sw-related a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+}
+.sw-related a:hover {
+  border-color: var(--hover-line);
+  color: var(--link);
+}
+.sw-related a > svg {
+  color: var(--soft);
+}
+.sw-files,
+.sw-statement {
+  min-width: 0;
+}
+.sw .sw-file-row,
+.sw .sw-input,
+.sw .sw-source {
+  width: 100%;
+  text-align: left;
+  padding: 16px var(--rw-pad);
+  border-top: 1px solid var(--break);
+  color: var(--body);
+  background: var(--surface);
+}
+.sw-file-row span:last-child,
+.sw-source .badge {
+  margin-left: auto;
+}
+.sw-file-row span:last-child {
+  text-align: right;
+}
+.sw .sw-file-row:hover,
+.sw .sw-source:enabled:hover {
+  background: var(--hover);
+}
+.sw .sw-file-row[aria-pressed='true'] {
+  background: var(--sw-fill);
+  box-shadow: inset 3px 0 var(--blue);
+}
+.sw-file-row:focus-visible {
+  outline-offset: -4px;
+}
+.sw-flow {
+  display: grid;
+  grid-template-columns: minmax(134px, 164px) minmax(30px, 1fr) minmax(147px, 192px);
+  align-content: center;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(22px, 3vw, 48px);
+  min-height: 248px;
+  background:
+    radial-gradient(var(--sw-dot) 0.9px, transparent 1.1px) 0 0 / 15px 15px,
+    var(--sw-fill);
+  border-block: 1px solid var(--line);
+}
+.cw-intro .sw-flow {
+  border-block: 0;
+  border-left: 1px solid var(--line);
+}
+.sw-flow > svg {
+  width: 100%;
+  height: 120px;
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.25;
+  overflow: visible;
+}
+.sw-flow path {
+  vector-effect: non-scaling-stroke;
+}
+.sw-drives {
+  display: grid;
+  gap: 26px;
+}
+.sw .sw-drive,
+.sw .sw-file {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 12px;
+  gap: 10px;
+  min-height: 66px;
+  position: relative;
+}
+.sw .sw-drive > svg {
+  flex-shrink: 0;
+  color: var(--state);
+}
+.sw .sw-drive:before {
+  content: '';
+  position: absolute;
+  width: 3px;
+  height: 22px;
+  left: -2px;
+  border-radius: 3px;
+  background: var(--state);
+}
+.sw-green {
+  --state: var(--green);
+}
+.sw-grey {
+  --state: var(--muted);
+}
+.sw-blue {
+  --state: var(--blue);
+}
+.sw-red {
+  --state: var(--red);
+}
+.sw-orange {
+  --state: var(--orange);
+}
+.sw-flow small,
+.sw-flow strong {
+  font-size: 0.91rem;
+}
+.sw-amount b {
+  font-size: 1.93rem;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+  font-weight: 620;
+  display: block;
+  margin: 5px 0;
+}
+.sw .btn[aria-pressed='true'],
+.sw .sw-source[aria-pressed='true'] {
+  color: var(--blue-text);
+  background: var(--sw-fill);
+  border-color: var(--blue);
+}
+.sw .sw-source {
+  border: 1px solid var(--control);
+  border-radius: 10px;
+  padding: 14px;
+  flex-wrap: wrap;
+}
+.sw .sw-source:disabled {
+  cursor: default;
+  opacity: 1;
+}
+.sw-sources {
+  display: grid;
+  gap: 10px;
+}
+.sw .sw-map {
+  display: grid;
+  grid-template-columns: minmax(188px, 1.15fr) minmax(190px, 1fr);
+  gap: var(--rw-pad);
+  align-items: center;
+}
+.sw-grid {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 3px;
+  max-width: 370px;
+  margin: 0 auto;
+}
+.sw-grid button,
+.sw-legend span:before,
+.sw-progress i {
+  background: color-mix(in srgb, var(--line) 80%, var(--soft) 20%);
+  border-radius: 3px;
+}
+.sw-grid button {
+  padding: 0;
+  aspect-ratio: 1;
+  width: 100%;
+  border: none;
+  min-width: 0;
+  min-height: 0;
+}
+.sw-grid .selected,
+.sw-legend .selected:before {
+  background: var(--blue);
+}
+.sw-grid .lost,
+.sw-legend .lost:before {
+  background: linear-gradient(135deg, var(--red) 41%, var(--red-wash) 41% 59%, var(--red) 59%);
+}
+.sw-grid button:is(:hover, [aria-pressed='true']) {
+  box-shadow:
+    0 0 0 1px var(--surface),
+    0 0 0 2px var(--ink);
+  z-index: 1;
+}
+.sw-cell {
+  font-size: 0.88rem;
+  text-align: center;
+  margin-top: 12px;
+  color: var(--soft);
+}
+.sw-legend {
+  display: grid;
+  gap: 9px;
+}
+.sw-legend span {
+  font-size: 0.91rem;
+  gap: 8px;
+}
+.sw-legend span:before {
+  content: '';
+  width: 13px;
+  height: 13px;
+}
+.sw-map code {
+  font-family: var(--mono);
+}
+.sw-transfer {
+  border-radius: 10px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+}
+.sw-transfer svg {
+  color: var(--state);
+}
+.sw-progress {
+  display: flex;
+  gap: 3px;
+  height: 34px;
+  margin: 24px 0 14px;
+}
+.sw-progress i {
+  flex: 1;
+}
+.sw-progress .on {
+  background: var(--state);
+}
+.sw-match {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--break);
+}
+.sw-history,
+.sw-line {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  grid-template-columns: 1.2fr 1.6fr 1.6fr 1.2fr;
+  padding: 15px var(--rw-pad);
+  border-top: 1px solid var(--break);
+  font-variant-numeric: tabular-nums;
+}
+.sw-history {
+  padding-inline: 0;
+  grid-template-columns: 1fr 1.7fr 0.85fr 1.2fr;
+}
+.sw-history .badge {
+  justify-self: end;
+}
+.sw-keys,
+.sw-total {
+  background: var(--wash);
+  font-weight: 580;
+}
+.sw-keys {
+  font-size: 0.9rem;
+  color: var(--soft);
+}
+
+.sw-line span {
+  text-align: right;
+}
+.sw-line small {
+  margin-top: 3px;
+}
+@media (max-width: 1140px) {
+  .sw-flow {
+    padding-inline: 18px;
+  }
+  .sw .sw-map {
+    gap: 14px;
+  }
+  .sw .sw-drive,
+  .sw .sw-file {
+    padding: 10px;
+    gap: 7px;
+  }
+}
+@media (max-width: 840px) {
+  .cw-intro .sw-flow {
+    border-left: none;
+    border-top: 1px solid var(--line);
+  }
+  .sw-flow {
+    grid-template-columns: minmax(134px, 1fr) minmax(30px, 108px) minmax(147px, 1fr);
+  }
+  .sw .sw-clock .button-row {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 600px) {
+  .sw .sw-map {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sw-grid {
+    gap: 3px;
+  }
+  .sw .sw-input,
+  .sw .sw-file-row {
+    flex-wrap: wrap;
+  }
+  .sw-file-row span:last-child {
+    margin-left: 51px;
+    text-align: left;
+    flex: 1 1 100%;
+  }
+  .sw-history {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sw .sw-line {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .sw .sw-keys {
+    display: none;
+  }
+  .sw-line [data-key] {
+    display: grid;
+    gap: 1px 6px;
+    grid-template-columns: 1fr 1.4fr;
+  }
+  .sw-line [data-key]:before {
+    content: attr(data-key);
+    text-align: left;
+    color: var(--soft);
+  }
+  .sw-line [data-key] small {
+    grid-column: 2;
+  }
+  .sw-line strong {
+    display: flex;
+    justify-content: space-between;
+  }
+  .sw-line strong:before {
+    content: 'Интервал';
+    margin-right: 6px;
+  }
+  .sw-line strong small {
+    margin: 0 0 0 auto;
+  }
+
+  .sw-total strong:before {
+    display: none;
+  }
+  .sw .sw-clock .btn,
+  .sw .button-row > .btn {
+    flex: auto;
+    justify-content: center;
+  }
+}
+@media (max-width: 450px) {
+  .sw-flow {
+    grid-template-columns: minmax(102px, 1fr) minmax(26px, 0.35fr) minmax(109px, 1fr);
+    padding-inline: 11px;
+  }
+  .sw .sw-flow .sw-file,
+  .sw .sw-flow .sw-drive {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 3px;
+    padding: 8px 3px;
+  }
+  .sw-flow .sw-icon {
+    height: 28px;
+    width: 28px;
+  }
+  .sw-flow small,
+  .sw-flow strong {
+    font-size: 0.84rem;
+  }
+  .sw .sw-sources .sw-source {
+    display: grid;
+    grid-template-columns: 39px 1fr;
+    padding: 11px;
+    gap: 6px 10px;
+  }
+  .sw .sw-source .badge {
+    grid-column: 2;
+    margin: 0;
+    justify-self: start;
+  }
+  .sw-transfer {
+    padding: 12px;
+  }
+  .sw-transfer .sw-title {
+    gap: 4px;
+  }
+  .sw-progress {
+    gap: 2px;
+  }
+}
+
+/* Keep the source at the left on desktop. On a narrow screen the
+   receipt or progress comes first once a transfer has started. */
+@media (min-width: 966px) {
+  .sw-recovery > .sw-choice {
+    grid-area: 1 / 1;
+  }
+}

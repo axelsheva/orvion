@@ -1,3 +1,4 @@
+import { StorageHistory } from './StorageWallet.jsx'
 import { CloudHistory } from './CloudNetwork.jsx'
 import { displayFrame } from './render/terms.js'
 import { frameCount } from '../scenario.js'
@@ -21,13 +22,13 @@ import { cash, pct, number, financial, jobId } from './model.js'
 const extra = (orders) => orders.reduce((sum, o) => sum + charges(o), 0)
 const total = (items, key) => items.reduce((sum, item) => sum + item[key], 0)
 
-function cloudTotals(s, id) {
-  // The network ledger reconciles both workloads. Attribute only the Cloud
-  // portion to Studio 01, leaving the original render orders untouched.
-  if (id !== 1 || !s.cloud) return { reserved: 0, spent: 0, returned: 0 }
+function serviceTotals(s, id) {
+  // Both other services debit only Studio 01. The journal already includes
+  // every workload in the aggregate, so subtract only the render orders.
+  if (id !== 1 || (!s.cloud && !s.storage?.orders.length)) return { reserved: 0, spent: 0, returned: 0 }
   return {
     reserved: s.summary.balance.reserved - total(s.net.orders, 'reserved'),
-    spent: s.cloud.hostingPaid + s.cloud.copiesPaid,
+    spent: s.summary.balance.paid - total(s.net.orders, 'spent'),
     returned: s.summary.balance.returned - total(s.net.orders, 'returned'),
   }
 }
@@ -46,7 +47,7 @@ function AccountList({ net }) {
               <span>Возврат</span>
             </div>
             {customers.map((c) => {
-              const totals = cloudTotals(s, c.id)
+              const totals = serviceTotals(s, c.id)
               const own = net.orders.filter((o) => o.customer === c.id)
               return (
                 <div key={c.id} className="nl-grid-row nl-customer">
@@ -109,7 +110,11 @@ export function Wallet({ open, panel }) {
     )
     .sort((a, b) => a.access.firstPaid.time - b.access.firstPaid.time || a.id - b.id)
   const balance = account.available
-  const totals = cloudTotals(s, id)
+  const totals = serviceTotals(s, id)
+  const storage =
+    panel.state?.run === s.run &&
+    panel.state?.workspace === s.workspace &&
+    (panel.state?.data?.storage || panel.state?.desktopStorage)
   const c = panel.state?.run === s.run && (panel.state?.data?.cloud || panel.state?.desktopCloud)
   return (
     <>
@@ -148,7 +153,14 @@ export function Wallet({ open, panel }) {
               ['Начальная сумма', cash(s.summary.balance.initial)],
               ['Доступно', cash(s.summary.balance.available)],
               ['Резерв', cash(s.summary.balance.reserved)],
-              [s.cloud ? 'Выплаты за рендер и Cloud' : 'Исполнителям', cash(s.summary.balance.paid)],
+              [
+                s.storage?.orders.length
+                  ? 'Выплаты за все услуги'
+                  : s.cloud
+                    ? 'Выплаты за рендер и Cloud'
+                    : 'Исполнителям',
+                cash(s.summary.balance.paid),
+              ],
               [
                 s.net.admission ? 'Пробы, срывы, проверки и комиссии' : 'Проверки, споры, комиссии',
                 cash(s.summary.balance.charges || 0),
@@ -157,6 +169,7 @@ export function Wallet({ open, panel }) {
           />
         </Card>
       </div>
+      {id === 1 && !!storage?.orders?.length && <StorageHistory key={s.run} v={storage} />}
       {c && id === 1 && <CloudHistory c={c} />}
       {!!first.length && (
         <Card title="Первые выплаты новым нодам" extra={<small>По этому счёту в запуске</small>}>
@@ -264,14 +277,14 @@ export function Economy({ open }) {
           [
             'В резерве',
             cash(b.reserved, false),
-            s.cloud ? 'Рендер и Cloud' : 'Действующие заказы',
+            s.storage?.orders.length ? 'Все услуги' : s.cloud ? 'Рендер и Cloud' : 'Действующие заказы',
             LockKeyIcon,
             'orange',
           ],
           [
             'Выплачено',
             cash(b.paid, false),
-            s.cloud ? 'Рендер и Cloud' : frameCount(net.stats.paid),
+            s.storage?.orders.length ? 'Все услуги' : s.cloud ? 'Рендер и Cloud' : frameCount(net.stats.paid),
             CoinsIcon,
             'green',
           ],
@@ -361,6 +374,24 @@ export function Economy({ open }) {
           )}
         </Card>
       </div>
+      {!!s.storage?.orders.length && (
+        <Card
+          title="Заказы хранения"
+          extra={
+            <a className="btn" href="#/storage">
+              Открыть хранение
+            </a>
+          }
+        >
+          <Rows
+            items={[
+              ['В резерве', cash(s.storage.totals.held)],
+              ['Хранителям', cash(s.storage.totals.paid)],
+              ['Возврат', cash(s.storage.totals.returned)],
+            ]}
+          />
+        </Card>
+      )}
       {s.cloud && (
         <Card
           title="Выплаты Cloud"

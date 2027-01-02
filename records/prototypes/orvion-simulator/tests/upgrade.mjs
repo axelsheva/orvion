@@ -47,7 +47,7 @@ async function act(s, action, requestId = randomUUID()) {
   assert.equal(r.status, 200)
   return r.json()
 }
-async function confirmPanel(cloud = false) {
+async function confirmPanel(cloud = false, storage = false) {
   const send = async (role, action) => {
     const reply = await fetch(url + 'panel', {
       method: 'POST',
@@ -74,7 +74,14 @@ async function confirmPanel(cloud = false) {
     outage: true,
   }
   let intent
-  if (cloud) {
+  if (storage) {
+    intent = await web({
+      type: 'storagePropose',
+      terms: { kind: 'place', intervals: 2 },
+      epoch: 0,
+      intent: randomUUID(),
+    })
+  } else if (cloud) {
     const spec = {
       replicas: 3,
       image: 1,
@@ -105,6 +112,7 @@ async function confirmPanel(cloud = false) {
   const result = await send('desktop', {
     type: 'decide',
     ticket: intent.pending.ticket,
+    ...(storage ? { file: 'atlas' } : {}),
     accept: true,
     workspace,
     run,
@@ -187,9 +195,22 @@ try {
   assert.deepEqual(app.net.orders, imported.net.orders)
   assert.deepEqual((await get('report/' + old.run)).events, original.events)
   await stop()
+  const storage = join(temp, 'storage.json')
+  await copyFile(backup, storage)
+  assert.deepEqual((await boot(current, storage)).summary, old.summary)
+  await confirmPanel(false, true)
+  await stop()
+  assert.deepEqual(await readFile(storage + '.v' + format + '.bak'), before)
+  assert.equal(JSON.parse(await readFile(storage)).format, 8)
+  const stored = await boot(current, storage)
+  assert.equal(stored.storage.totals.held, 480000)
+  assert.equal(stored.net.customers[0].available, old.net.customers[0].available - 480000)
+  assert.deepEqual(stored.net.orders, imported.net.orders)
+  assert.deepEqual((await get('report/' + old.run)).events, original.events)
+  await stop()
   await copyFile(previous, copy)
   assert.deepEqual(await boot(older, copy), old)
-  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6, 7')
+  console.log('VERSION_RESTORE_OK', old.net.time, original.events.length, 'direct', format, '-> 6, 7, 8')
 } finally {
   await stop()
   await rm(temp, { recursive: true, force: true })

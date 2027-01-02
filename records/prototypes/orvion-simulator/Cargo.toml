@@ -15,3 +15,4 @@ serde_json = "1.0"
 tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tokio-stream = { version = "0.1", features = ["sync"] }
 zip = { version = "9.10.1", default-features = false }
+ring = "0.17.14"
