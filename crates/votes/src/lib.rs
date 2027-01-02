@@ -29,7 +29,7 @@ use format::votes::{
 use format::{Num, Valid, write};
 use std::io;
 use std::mem;
-use store::Journal;
+use store::{Journal, Place};
 
 /// Эти имена ждут общие модули тестов.
 #[cfg(test)]
@@ -148,7 +148,7 @@ impl<J: Disk, K: Disk> VoteLog<J, K> {
 
     fn resume(
         mut keys: K,
-        open: impl FnOnce(Hash, &mut dyn FnMut(u64, VoteData)) -> Result<Journal<VoteData, J>, Error>,
+        open: impl FnOnce(Hash, &mut dyn FnMut(Place, VoteData)) -> Result<Journal<VoteData, J>, Error>,
     ) -> Result<Self, Error> {
         let names = keys.list().map_err(Error::Unread)?;
         if !names.iter().any(|name| name == NUMBER) {
@@ -160,7 +160,7 @@ impl<J: Disk, K: Disk> VoteLog<J, K> {
         // Ошибка каталога ключа номер не отнимает: журнал цел, подписи ещё не было.
         keys.sync_dir()?;
         let mut state: Result<Option<State>, &'static str> = Ok(None);
-        let journal = open(number, &mut |part, data| {
+        let journal = open(number, &mut |Place { part, .. }, data| {
             state = match (mem::replace(&mut state, Ok(None)), data) {
                 (Ok(None), VoteData::Summary(summary)) => Ok(Some(State::new(part, *summary))),
                 (Ok(None), _) => Err("первая запись — не сводка"),

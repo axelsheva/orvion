@@ -58,6 +58,17 @@ impl From<Refusal> for Error {
     }
 }
 
+/// Где лежит запись: по нему её читают снова.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Place {
+    /// Номер части.
+    pub part: u64,
+    at: usize,
+    length: usize,
+    /// Хеш записи перед ней.
+    before: Hash,
+}
+
 /// Открытый журнал. `D` — данные записи: [`format::node::NodeData`] или [`format::votes::VoteData`].
 pub struct Journal<D, S> {
     disk: S,
@@ -65,6 +76,8 @@ pub struct Journal<D, S> {
     boundary: Boundary,
     /// Нужные части и хеш записи перед каждой.
     parts: Vec<(u64, Hash)>,
+    /// Место последней записи.
+    last: Option<Place>,
     size: usize,
     data: PhantomData<D>,
 }
@@ -170,6 +183,7 @@ where
             disk,
             boundary,
             parts: vec![(1, number)],
+            last: None,
             size,
             data: PhantomData,
         })
@@ -177,8 +191,8 @@ where
 
     /// Открыть журнал после любой остановки. `number` — ожидаемый номер журнала, если он известен.
     ///
-    /// `each` получает номер части и запись, по порядку. Верить им можно, только когда функция вернула журнал.
-    pub fn open(disk: S, number: Option<Hash>, each: impl FnMut(u64, D)) -> Result<Self, Error> {
+    /// `each` получает место и запись, по порядку. Верить им можно, только когда функция вернула журнал.
+    pub fn open(disk: S, number: Option<Hash>, each: impl FnMut(Place, D)) -> Result<Self, Error> {
         Self::open_sized(disk, number, PART, each)
     }
 
@@ -187,7 +201,7 @@ where
         disk: S,
         number: Option<Hash>,
         size: usize,
-        mut each: impl FnMut(u64, D),
+        mut each: impl FnMut(Place, D),
     ) -> Result<Self, Error> {
         let (boundary, order) = choose(copy(&disk, COPIES[0]), copy(&disk, COPIES[1]))?;
         if number.is_some_and(|number| number != boundary.journal) {
@@ -196,6 +210,7 @@ where
         let mut journal = Self {
             disk,
             parts: Vec::new(),
+            last: None,
             boundary,
             size,
             data: PhantomData,
@@ -207,7 +222,7 @@ where
     }
 
     /// Проверить цепочку от первого нужного файла до границы.
-    fn check(&mut self, each: &mut impl FnMut(u64, D)) -> Result<(), Error> {
+    fn check(&mut self, each: &mut impl FnMut(Place, D)) -> Result<(), Error> {
         let boundary = &self.boundary;
         let (first, last) = (boundary.first_file.get(), boundary.end_file.get());
         let mut hash = boundary.before_first;
@@ -252,10 +267,17 @@ where
                 {
                     return Err(Error::Lost("цепочка записей не сошлась"));
                 }
+                let place = Place {
+                    part,
+                    at,
+                    length: FRAME + length as usize,
+                    before: hash,
+                };
                 hash = frame.hash;
                 number = Some(frame.number.get());
-                at += FRAME + length as usize;
-                each(part, frame.data);
+                at += place.length;
+                self.last = Some(place);
+                each(place, frame.data);
             }
             if part == last && (at != end || !is_zero(&bytes[end..end.next_multiple_of(BLOCK)])) {
                 return Err(Error::Lost("место конца не то"));
@@ -382,6 +404,24 @@ where
         self.boundary.end_file.get()
     }
 
+    /// Место последней записи. Пока записей нет — `None`.
+    pub fn last(&self) -> Option<Place> {
+        self.last
+    }
+
+    /// Прочитать принятую запись ещё раз. Её часть ещё не удалена: за этим следит вызывающий.
+    pub fn read(&self, place: &Place) -> Result<D, Error> {
+        let bytes = self
+            .disk
+            .read_at(&part_name(place.part), place.at as u64, place.length)
+            .map_err(Error::Unread)?;
+        read::<Frame<D>>(&bytes)
+            .ok()
+            .filter(|frame| frame.hash == frame.expected_hash(&place.before))
+            .map(|frame| frame.data)
+            .ok_or(Error::Lost("запись по месту не читается"))
+    }
+
     /// Записать байты снимка. Действует он после группы с записью «снимок».
     pub fn save_snapshot(mut self, height: u64, bytes: &[u8]) -> Result<Self, Error> {
         self.disk.create(TEMPORARY, bytes)?;
@@ -410,6 +450,7 @@ where
     fn lay(&self, group: &[D]) -> Result<Layout, Error> {
         let mut bytes = Vec::new();
         let (mut number, mut hash) = (self.boundary.last.get(), self.boundary.last_hash);
+        let (mut start, mut before) = (0, hash);
         for data in group {
             number += 1;
             let mut frame = Frame {
@@ -418,14 +459,17 @@ where
                 hash,
             };
             frame.hash = frame.expected_hash(&hash);
-            hash = frame.hash;
+            (before, hash) = (hash, frame.hash);
             bytes.resize(record_start(bytes.len()), 0);
+            start = bytes.len();
             bytes.extend(write(&frame));
         }
         let end = bytes.len();
         bytes.resize(end.next_multiple_of(BLOCK), 0);
         Ok(Layout {
             bytes,
+            start,
+            before,
             end,
             last: Num::new(number)?,
             hash,
@@ -438,6 +482,12 @@ where
         let end = part_name(self.part());
         self.disk.write(&end, start as u64, &layout.bytes)?;
         self.disk.sync(&end)?;
+        self.last = Some(Place {
+            part: self.part(),
+            at: start + layout.start,
+            length: layout.end - layout.start,
+            before: layout.before,
+        });
         self.accept(Boundary {
             last: layout.last,
             last_hash: layout.hash,
@@ -481,6 +531,9 @@ where
 
 struct Layout {
     bytes: Vec<u8>,
+    /// Начало последней записи и хеш записи перед ней.
+    start: usize,
+    before: Hash,
     /// Конец последней записи от начала группы.
     end: usize,
     last: Number,

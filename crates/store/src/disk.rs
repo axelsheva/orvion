@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::hash::{BuildHasher, RandomState};
-use std::io::{self, Seek, SeekFrom, Write};
+use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::thread::{self, JoinHandle};
@@ -13,6 +13,14 @@ use std::time::{Duration, Instant};
 pub trait Disk {
     fn list(&self) -> io::Result<Vec<String>>;
     fn read(&self, name: &str) -> io::Result<Vec<u8>>;
+    /// Ровно `length` байтов с места `at`.
+    fn read_at(&self, name: &str, at: u64, length: usize) -> io::Result<Vec<u8>> {
+        let bytes = self.read(name)?;
+        let found = bytes.get(at as usize..).and_then(|rest| rest.get(..length));
+        found
+            .map(<[u8]>::to_vec)
+            .ok_or_else(|| io::ErrorKind::UnexpectedEof.into())
+    }
     /// Создать новый файл, записать и зафиксировать его. Имя в каталоге фиксирует [`Disk::sync_dir`].
     fn create(&mut self, name: &str, bytes: &[u8]) -> io::Result<()>;
     /// Записать байты в существующий файл. На диск их переносит [`Disk::sync`].
@@ -151,6 +159,14 @@ impl Disk for Dir {
 
     fn read(&self, name: &str) -> io::Result<Vec<u8>> {
         fs::read(self.path.join(name))
+    }
+
+    fn read_at(&self, name: &str, at: u64, length: usize) -> io::Result<Vec<u8>> {
+        let mut file = File::open(self.path.join(name))?;
+        file.seek(SeekFrom::Start(at))?;
+        let mut bytes = vec![0; length];
+        file.read_exact(&mut bytes)?;
+        Ok(bytes)
     }
 
     fn create(&mut self, name: &str, bytes: &[u8]) -> io::Result<()> {

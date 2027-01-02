@@ -3,7 +3,7 @@
 use crate::disk::pause;
 use crate::model::{Extra, Model, State, explore};
 use crate::{
-    BLOCK, BOUNDARY, COPIES, Dir, Disk, Error, FRAME, Journal, SPARE, TEMPORARY, part_name,
+    BLOCK, BOUNDARY, COPIES, Dir, Disk, Error, FRAME, Journal, Place, SPARE, TEMPORARY, part_name,
 };
 use format::node::{Boundary, NodeData, Snapshot};
 use format::record::{Hash, Version};
@@ -60,11 +60,16 @@ struct Opened<D> {
 macro_rules! open {
     ($model:expr, $height:expr) => {{
         let model: &Model = $model;
-        let mut seen = Vec::new();
-        let journal = Journal::open_sized(model.clone(), Some(NUMBER), SIZE, |part, data| {
-            seen.push((part, $height(&data)));
+        let (mut seen, mut last) = (Vec::new(), None);
+        let journal = Journal::open_sized(model.clone(), Some(NUMBER), SIZE, |place, data| {
+            seen.push((place.part, $height(&data)));
+            last = Some((place, data));
         })?;
         check(model, &seen);
+        assert_eq!(journal.last(), last.as_ref().map(|(place, _)| *place));
+        if let Some((place, data)) = last {
+            assert_eq!(journal.read(&place)?, data);
+        }
         Opened { journal, seen }
     }};
 }
@@ -106,6 +111,8 @@ macro_rules! commit {
             opening.iter().map(|height| $make(*height)).collect()
         })?;
         model.log(|log| log.sent.append(&mut log.trying));
+        let last = journal.read(&journal.last().unwrap())?;
+        assert_eq!(last, $make(*group.last().unwrap()));
         let part = journal.part();
         if part != before {
             seen.extend(opening.iter().map(|height| (part, *height)));
@@ -725,17 +732,40 @@ fn real_files_match_the_model() {
         .save_snapshot(9, b"new")
         .unwrap();
 
-    let mut seen = Vec::new();
+    let (mut seen, mut places) = (Vec::new(), Vec::new());
     let journal = Journal::open_sized(
         Dir::open(&path).unwrap(),
         Some(NUMBER),
         SIZE,
-        |part, data| {
-            seen.push((part, node_height(&data)));
+        |place, data| {
+            seen.push((place.part, node_height(&data)));
+            places.push(place);
         },
     )
     .unwrap();
     assert_eq!(journal.snapshot(9).unwrap(), b"new");
+    for (place, (_, height)) in places.iter().zip(&seen) {
+        assert_eq!(node_height(&journal.read(place).unwrap()), *height);
+    }
+    // Часть удалили, место не от этой записи, место за концом файла.
+    let place = places[3];
+    for (wrong, is_lost) in [
+        (Place { part: 1, ..place }, false),
+        (
+            Place {
+                before: places[4].before,
+                ..place
+            },
+            true,
+        ),
+        (Place { at: SIZE, ..place }, false),
+    ] {
+        match journal.read(&wrong).unwrap_err() {
+            Error::Lost(_) => assert!(is_lost),
+            Error::Unread(_) => assert!(!is_lost),
+            other => panic!("{other:?}"),
+        }
+    }
     let want: Vec<_> = [500]
         .into_iter()
         .chain(81..121)
