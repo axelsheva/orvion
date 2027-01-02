@@ -7,12 +7,13 @@ use chain::{
     starts,
 };
 use format::block::{
-    Block, Confirmation, Entry, Quorum, RecordPath, Signed, Source, Status, Submit, VoteKind,
+    Block, Confirmation, Entry, Header, Place, Quorum, RecordPath, Signed, Source, Status, Submit,
+    VoteKind,
 };
 use format::proof::{self, Purpose};
 use format::record::{
-    Algorithm, Basis, Content, Funds, Hash, Intent, Kind, Method, Mode, OpId, Position, Priority,
-    RequestId, RequestKey, Version,
+    Algorithm, Basis, Binding, Content, Funds, Hash, Intent, Kind, Method, Mode, OpId, Outcome,
+    Position, Prepare, Priority, Record, RequestId, RequestKey, Side, Version,
 };
 use format::registry::genesis_id;
 use format::root::{BalanceKey, BalanceName, Key, SpentKey};
@@ -126,6 +127,10 @@ fn siblings(leaves: &[Hash], at: usize) -> Vec<Hash> {
 
 /// Сертификат с чужими подписями: настоящие проверяет orvion-x09.30.
 fn certificate(block: &Block) -> Quorum {
+    signed(&block.header)
+}
+
+fn signed(header: &Header) -> Quorum {
     let signed = |index| Signed {
         index: n(index),
         signature: Box::new([index as u8; 3_309]),
@@ -134,9 +139,9 @@ fn certificate(block: &Block) -> Quorum {
         version: Version,
         kind: VoteKind::Precommit,
         algorithm: Algorithm,
-        place: block.header.place.clone(),
+        place: header.place.clone(),
         round: n(0),
-        block: proof::block_id(&block.header),
+        block: proof::block_id(header),
         signatures: Valid::new(List::new((0..3).map(signed).collect()).unwrap()).unwrap(),
     }
 }
@@ -146,6 +151,14 @@ fn caller(act: impl FnOnce(&mut Caller<'_>) -> Answer) -> Answer {
         certified: Some(&|_| true),
         proceed: &mut || Ok(()),
     })
+}
+
+fn caller_build(state: &State, time: u64) -> Result<Built, Answer> {
+    let mut caller = Caller {
+        certified: None,
+        proceed: &mut || Ok(()),
+    };
+    state.build(n(time), &[], &mut caller)
 }
 
 fn build(state: &State, time: u64, candidates: &[Candidate]) -> Built {
@@ -598,7 +611,45 @@ fn every_broken_rule_is_named() {
             b.header.records = n(b.header.records.get() + 1)
         }),
     ];
-    let body: [(&str, Spoil); 8] = [
+    let body: [(&str, Spoil); 12] = [
+        ("метод не «подача»", |b| {
+            edit(&mut b.body.entries, |all| {
+                let Some(Entry::Submit(submit)) = all.last_mut() else {
+                    panic!()
+                };
+                submit.request.method = Method::Status;
+            });
+        }),
+        (
+            "ключ запроса не с позиции отправителя",
+            |b| {
+                edit(&mut b.body.entries, |all| {
+                    let Some(Entry::Submit(submit)) = all.last_mut() else {
+                        panic!()
+                    };
+                    submit.request.request_id.position.right[0] ^= 1;
+                });
+            },
+        ),
+        ("подал не отправитель", |b| {
+            edit(&mut b.body.entries, |all| {
+                let Some(Entry::Submit(submit)) = all.last_mut() else {
+                    panic!()
+                };
+                submit.appeal = proof::permit(Purpose::Appeal, &[99; 32], b"").unwrap();
+                submit.request.authority = proof::right(&submit.appeal.key);
+            });
+        }),
+        ("право другого комитета", |b| {
+            edit(&mut b.body.entries, |all| {
+                let Some(Entry::Submit(submit)) = all.last_mut() else {
+                    panic!()
+                };
+                // Такого права у KA и KB нет: его ведёт KC.
+                submit.intent.source = [0xee; 32];
+                submit.request.request_id.position.right = [0xee; 32];
+            });
+        }),
         ("другие записи", |b| {
             edit(&mut b.body.records, |all| all.swap(1, 2))
         }),
@@ -678,6 +729,360 @@ fn every_broken_rule_is_named() {
         assert_eq!(form(&version), format::Refusal::Version);
         assert_eq!(form(&good[..good.len() - 1]), format::Refusal::Cut);
         assert_eq!(form(&[&good[..], &[0]].concat()), format::Refusal::Extra);
+    }
+}
+
+/// Запись чужого блока, в котором она одна. Хеши и путь верны, сертификату верит вызывающий.
+fn brought(story: &Story, owner: &str, epoch: u64, content: Content) -> Confirmation {
+    let (before, zero) = ([0; 32], [0; 32]);
+    let record = Record {
+        store_v: Version,
+        owner: label(owner),
+        seq: n(1),
+        content,
+    };
+    let root = proof::record_root(&[proof::record_leaf(&record)]);
+    let header = Header {
+        version: Version,
+        place: Place {
+            genesis_id: story.genesis_id,
+            chain_id: label("TESTNET"),
+            committee: label(owner),
+            epoch: n(epoch),
+            rules_v: Version,
+            height: n(1),
+        },
+        parent: zero,
+        time: n(START),
+        root: zero,
+        journal: proof::journal_hash(&before, 1, &root),
+        records: n(1),
+        body: zero,
+    };
+    let certificate = signed(&header);
+    Confirmation {
+        version: Version,
+        source: Valid::new(Source {
+            header,
+            certificate,
+        })
+        .unwrap(),
+        path: RecordPath {
+            before,
+            place: n(0),
+            siblings: List::new(Vec::new()).unwrap(),
+            record,
+        },
+    }
+}
+
+/// Чужая запись с верным путём и неверным смыслом. `None` — запись верна.
+#[test]
+fn a_foreign_record_must_fit() {
+    let mut story = Story::new(1);
+    let (client, intent) = plain(&story, 25, 9, 0);
+    let request = story.request(client, Method::Submit, intent.source);
+    let submit = story.submit(client, &intent, &request);
+    let fresh = story.states["KB"].clone();
+    let bound = build(&story.states["KA"], START + 1, &[submit]).checked;
+    let records = bound.block().body.records.as_slice();
+    let Content::Bind(bind) = &records[1].content else {
+        panic!()
+    };
+    let bound = bound.state();
+    let good = &**bind;
+    let bind = |spoil: fn(&mut Binding)| {
+        let mut bind = good.clone();
+        spoil(&mut bind.binding);
+        Content::Bind(Box::new(bind))
+    };
+    let result = || {
+        Content::Outcome(Box::new(Outcome {
+            op_id: good.binding.op_id.clone(),
+            basis: Basis::Complete,
+            height: n(1),
+        }))
+    };
+    let prepare = |side, spoil: fn(&mut Binding)| {
+        let mut binding = good.binding.clone();
+        spoil(&mut binding);
+        let amount = binding.intent.amount;
+        Content::Prepare(Box::new(Prepare {
+            side,
+            binding,
+            amount,
+        }))
+    };
+    let other = bind(|_| ());
+    let Content::Bind(mut other) = other else {
+        panic!()
+    };
+    other.binding.intent.chain_id = label("OTHER");
+    other.binding.op_id = proof::op_id(&story.genesis_id, &other.binding.intent);
+    let first = [Candidate::Confirm(Box::new(brought(
+        &story,
+        "KA",
+        0,
+        bind(|_| ()),
+    )))];
+    let prepared = build(&fresh, START + 2, &first).checked;
+    let prepared = prepared.state();
+    let (kc, height) = (&story.states["KC"], records[0].content.clone());
+    let (from, to) = (Side::Sender, Side::Recipient);
+    for (state, owner, epoch, content, why) in [
+        (&fresh, "KA", 0, bind(|_| ()), None),
+        // Эпоху привязки сверяют с эпохой её блока, а не со своей.
+        (&fresh, "KA", 1, bind(|b| b.epoch = n(1)), None),
+        (&fresh, "KA", 1, bind(|_| ()), Some("привязка не по карте")),
+        (
+            &fresh,
+            "KA",
+            0,
+            bind(|b| b.bound_map = n(7)),
+            Some("привязка не по карте"),
+        ),
+        (
+            &fresh,
+            "KA",
+            0,
+            bind(|b| b.op_id.link[0] ^= 1),
+            Some("X не от этого намерения"),
+        ),
+        (
+            &fresh,
+            "KC",
+            0,
+            bind(|_| ()),
+            Some("привязал не комитет отправителя"),
+        ),
+        (
+            &fresh,
+            "KA",
+            0,
+            Content::Bind(other),
+            Some("намерение другой сети"),
+        ),
+        (kc, "KA", 0, bind(|_| ()), Some("этот комитет не участник")),
+        (
+            &fresh,
+            "KB",
+            0,
+            bind(|_| ()),
+            Some("подтверждение своей записи"),
+        ),
+        (
+            &fresh,
+            "KA",
+            0,
+            height,
+            Some("запись, которая сюда не ведёт"),
+        ),
+        (&fresh, "KA", 0, result(), Some("итог без привязки")),
+        (prepared, "KC", 0, result(), Some("итог не от D")),
+        (prepared, "KA", 0, result(), None),
+        (prepared, "KA", 0, bind(|_| ()), Some("вход не дал записи")),
+        (bound, "KB", 0, prepare(to, |_| ()), None),
+        (bound, "KB", 0, prepare(from, |_| ()), Some("сторона не та")),
+        (
+            bound,
+            "KC",
+            0,
+            prepare(to, |_| ()),
+            Some("свидетель не участник"),
+        ),
+        (
+            bound,
+            "KB",
+            0,
+            prepare(to, |b| b.bound_map = n(7)),
+            Some("свидетельство о другой X"),
+        ),
+        (
+            &fresh,
+            "KA",
+            0,
+            prepare(from, |_| ()),
+            Some("свидетельство без привязки"),
+        ),
+    ] {
+        let one = Candidate::Confirm(Box::new(brought(&story, owner, epoch, content)));
+        let left = build(state, START + 9, &[one]).left;
+        let found = left.get(&0).map(|fault| fault.unwrap());
+        assert_eq!(found, why.map(|why| Fault::Rule(2, why)));
+    }
+}
+
+/// Запрос статуса: чужой метод, чужая позиция и чужое право.
+#[test]
+fn a_wrong_status_is_named() {
+    type Spoil = fn(&mut Status);
+    let mut story = Story::new(1);
+    let (client, intent) = plain(&story, 25, 9, 0);
+    let op_id = proof::op_id(&story.genesis_id, &intent);
+    let Candidate::Client(Entry::Status(good)) = story.status(client, op_id) else {
+        panic!()
+    };
+    let cases: [(Option<&str>, Spoil); 4] = [
+        (None, |_| ()),
+        (Some("метод не «статус»"), |s| {
+            s.request.method = Method::Submit
+        }),
+        (
+            Some("ключ запроса не с позиции X"),
+            |s| {
+                s.op_id.position.right[0] ^= 1;
+            },
+        ),
+        (Some("право другого комитета"), |s| {
+            s.op_id.position.right = [0xee; 32];
+            s.request.request_id.position.right = [0xee; 32];
+        }),
+    ];
+    for (why, spoil) in cases {
+        let mut status = good.clone();
+        spoil(&mut status);
+        let one = Candidate::Client(Entry::Status(status));
+        let left = build(&story.states["KA"], START + 1, &[one]).left;
+        let found = left.get(&0).map(|fault| fault.unwrap());
+        assert_eq!(found, why.map(|why| Fault::Rule(2, why)));
+    }
+}
+
+/// Полный блок: пара «привязка, ABORT» не рвётся так, чтобы блок стал неверным, а работа растёт с очередью
+/// линейно. Сертификат каждого источника проверяют один раз.
+#[test]
+fn a_full_block_stays_valid() {
+    let mut story = Story::new(1);
+    let mut all = Vec::new();
+    for replay in 0..60 {
+        let (client, intent) = plain(&story, 1, if replay == 0 { 2 } else { 50 }, replay);
+        let request = story.request(client, Method::Submit, intent.source);
+        all.push(story.submit(client, &intent, &request));
+        story.sent.push((client, intent, request));
+    }
+    for _ in 0..3 {
+        story.time += 1;
+        let built = build(&story.states["KA"], story.time, &all).checked;
+        story.send("KA", &built);
+        story.states.insert("KA", built.state().clone());
+        all.clear();
+    }
+    // 60 привязок из блока 1 и итог по сроку из блока 3: у него свой источник.
+    let confirms = story.waiting.remove("KB").unwrap();
+    assert_eq!(confirms.len(), 61);
+    let confirms = confirms.into_iter().map(Box::new).map(Candidate::Confirm);
+    let confirms: Vec<_> = confirms.collect();
+    let who = (NEW..SENDERS).find(|who| story.home(&story.rights[usize::from(*who)]) == "KB");
+    let client = who.unwrap();
+    let recipient = [0xee; 32];
+    let fillers: Vec<_> = (0..90)
+        .map(|replay| {
+            let source = story.rights[usize::from(client)];
+            let (_, intent) = plain(&story, 1, 50, replay);
+            let intent = Intent {
+                source,
+                recipient,
+                ..intent
+            };
+            let request = story.request(client, Method::Submit, source);
+            story.submit(client, &intent, &request)
+        })
+        .collect();
+    let state = &story.states["KB"];
+    let mut waited = 0;
+    for count in 75..=90 {
+        let mut pair = fillers[..count].to_vec();
+        pair.extend([confirms[0].clone(), confirms[60].clone()]);
+        let mut queue = fillers[..count].to_vec();
+        queue.extend(confirms.clone());
+        for candidates in [pair, queue] {
+            let (mut asked, certified) = (0, std::cell::Cell::new(0));
+            let mut caller = Caller {
+                certified: Some(&|_| {
+                    certified.set(certified.get() + 1);
+                    true
+                }),
+                proceed: &mut || {
+                    asked += 1;
+                    Ok(())
+                },
+            };
+            let built = state.build(n(story.time), &candidates, &mut caller);
+            let built = built.unwrap();
+            assert!(asked <= 8 * candidates.len(), "{count}: {asked}");
+            assert!(certified.get() <= 2, "{count}: {}", certified.get());
+            assert!(built.left.values().all(Option::is_none), "{:?}", built.left);
+            waited += built.left.len();
+            let bytes = write(built.checked.block());
+            assert_eq!(valid(check(state, &bytes)).block(), built.checked.block());
+        }
+    }
+    assert!(waited > 0);
+}
+
+/// Отказ одного подтверждения не заставляет собирать блок заново, если он ни на что не влиял.
+#[test]
+fn stale_confirmations_cost_one_pass() {
+    let mut story = Story::new(1);
+    let mut all = Vec::new();
+    for replay in 0..40 {
+        let (client, intent) = plain(&story, 1, 50, replay);
+        let request = story.request(client, Method::Submit, intent.source);
+        all.push(story.submit(client, &intent, &request));
+        story.sent.push((client, intent, request));
+    }
+    let built = build(&story.states["KA"], START + 1, &all).checked;
+    story.send("KA", &built);
+    let confirms = story.waiting.remove("KB").unwrap().into_iter();
+    let confirms: Vec<_> = confirms.map(Box::new).map(Candidate::Confirm).collect();
+    let taken = build(&story.states["KB"], START + 2, &confirms).checked;
+    let mut asked = 0;
+    let mut caller = Caller {
+        certified: Some(&|_| true),
+        proceed: &mut || {
+            asked += 1;
+            Ok(())
+        },
+    };
+    let built = taken.state().build(n(START + 3), &confirms, &mut caller);
+    assert_eq!(built.unwrap().left.len(), 40);
+    assert!(asked <= 2 * 40 + 1, "{asked}");
+}
+
+/// Права с одним ожидаемым зачислением в корне ещё нет.
+#[test]
+fn a_right_appears_with_its_money() {
+    let mut story = Story::new(1);
+    let (client, intent) = plain(&story, 1, 9, 0);
+    // Этого права нет в genesis, его ведёт KB.
+    let recipient = [0x60; 32];
+    let intent = Intent {
+        recipient,
+        ..intent
+    };
+    let request = story.request(client, Method::Submit, intent.source);
+    let mut next = vec![story.submit(client, &intent, &request)];
+    story.sent.push((client, intent, request));
+    let key = Key::Balance(BalanceKey {
+        position: Position {
+            code: Funds,
+            right: recipient,
+        },
+        name: BalanceName::Free,
+    });
+    for (committee, is_there) in [("KA", false), ("KB", false), ("KA", false), ("KB", true)] {
+        story.time += 1;
+        let built = build(&story.states[committee], story.time, &next).checked;
+        story.send(committee, &built);
+        story.states.insert(committee, built.state().clone());
+        let to = if committee == "KA" { "KB" } else { "KA" };
+        let sent = story.waiting.remove(to).unwrap_or_default().into_iter();
+        next = sent.map(Box::new).map(Candidate::Confirm).collect();
+        let state = &story.states["KB"];
+        let proof = state.prove(key.clone()).unwrap();
+        assert_eq!(proof::check_key(&proof, &key, &state.root()), Ok(()));
+        let found = format!("{:?}", proof.end()).contains("Value(");
+        assert_eq!(found, is_there);
     }
 }
 
@@ -870,6 +1275,18 @@ fn a_binding_beside_its_abort_is_silent() {
         let built = build(&story.states["KB"], START + 2, &both);
         assert!(built.left.is_empty(), "{:?}", built.left);
         assert_eq!(names(&built.checked), ["Height", "Apply"]);
+        // Вторая такая же привязка лишняя.
+        let bytes = spoiled(built.checked.block(), |block| {
+            edit(&mut block.body.entries, |all| {
+                let at = all.iter().position(|entry| match entry {
+                    Entry::Confirm(one) => matches!(one.path.record.content, Content::Bind(_)),
+                    _ => false,
+                });
+                all.push(all[at.unwrap()].clone());
+            });
+        });
+        let answer = rule(check(&story.states["KB"], &bytes));
+        assert_eq!(answer, (2, "вход не дал записи"));
     }
 }
 
@@ -1097,7 +1514,16 @@ fn only_the_next_block_is_accepted() {
     assert!(node().accept(*second, quorum).is_err());
     let mut place = certificate(first.block());
     place.place.height = n(2);
-    assert!(node().accept(*first, place).is_err());
+    assert!(node().accept(*first.clone(), place).is_err());
+    // Журнал другого начала не открывают, а время не идёт назад.
+    let disk = Memory::default();
+    let node = Node::create(disk.clone(), JOURNAL, state.clone()).unwrap();
+    let quorum = certificate(first.block());
+    drop(node.accept(*first.clone(), quorum).unwrap());
+    let other = Story::new(1).states.remove("KB").unwrap();
+    assert!(Node::open(disk, Some(JOURNAL), other).is_err());
+    let late = caller_build(first.state(), START + 1);
+    assert_eq!(rule(late.unwrap_err()), (3, "время не больше прежнего"));
 }
 
 const FOLDER: &str = "ORVION_CHAIN_TEST_FOLDER";

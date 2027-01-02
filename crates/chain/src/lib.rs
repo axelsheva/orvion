@@ -30,7 +30,7 @@ use format::{List, Num, Refusal, Valid, write};
 use ledger::intake::Settings;
 use ledger::state::{self, Ledger, Role, Stop};
 use run::{Aborted, Halt, Run};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use store::{Disk, Journal};
 use types::Label;
@@ -529,10 +529,10 @@ impl State {
         if time <= self.time {
             return Err(Answer::Invalid(Fault::Rule(3, "время не больше прежнего")));
         }
-        let mut left = BTreeMap::new();
+        let (mut left, mut proved) = (BTreeMap::new(), BTreeSet::new());
         loop {
             if let Some(checked) = self
-                .attempt(time, candidates, &mut left, caller)
+                .attempt(time, candidates, &mut left, &mut proved, caller)
                 .map_err(answer)?
             {
                 let checked = Box::new(checked);
@@ -541,12 +541,14 @@ impl State {
         }
     }
 
-    /// Один проход. `None` — вход сломал состояние посреди записи, его отложили и начинают заново.
+    /// Один проход. `None` — отложенный вход успел повлиять на другие, начинают заново.
+    /// `proved` — места входов, чей сертификат и путь уже проверены.
     fn attempt(
         &self,
         time: Time,
         candidates: &[Candidate],
         left: &mut BTreeMap<usize, Option<Fault>>,
+        proved: &mut BTreeSet<usize>,
         caller: &mut Caller<'_>,
     ) -> Result<Option<Checked>, Halt> {
         // Длины тела без входов и записей, заголовка и записей, которые даст один вход.
@@ -567,7 +569,8 @@ impl State {
                 .map(|(_, (entry, source))| (entry, source.as_deref())),
         )?;
         let mut used = AROUND + run::size(&run.records);
-        for (place, (entry, source)) in chosen {
+        let mut chosen = chosen.into_iter();
+        while let Some((place, (entry, source))) = chosen.next() {
             caller.proceed()?;
             let known = source
                 .as_ref()
@@ -575,20 +578,24 @@ impl State {
             let more = length(&entry, source.as_ref().filter(|_| known.is_none()));
             if used + more + YIELD > BLOCK_MAX {
                 left.insert(place, None);
-                // Без парного входа привязка или ABORT значили бы другое.
+                // Без парного входа привязка или ABORT значили бы другое. Ждут и все следующие подтверждения:
+                // по одному на проход работа росла бы как квадрат очереди.
                 if source.is_some() && !aborted.is_empty() {
+                    let rest = chosen.filter(|(_, (_, source))| source.is_some());
+                    left.extend(rest.map(|(place, _)| (place, None)));
                     return Ok(None);
                 }
                 continue;
             }
             let before = run.records.len();
             let done = match (&entry, &source) {
+                (Entry::Confirm(_), Some(_)) if proved.contains(&place) => Ok(()),
                 (Entry::Confirm(confirm), Some(source)) => if known.is_none() {
-                    caller.certifies(source)
+                    caller.certifies(source).map(|()| proved.insert(place))
                 } else {
-                    Ok(())
+                    Ok(false)
                 }
-                .and_then(|()| run::proven(self, source, confirm)),
+                .and_then(|_| run::proven(self, source, confirm)),
                 (Entry::Confirm(_), None) => Err(Fault::Rule(2, "вход 3 без источника").into()),
                 _ => Ok(()),
             }
@@ -598,7 +605,7 @@ impl State {
                 Err(Halt::Lack(lack)) => return Err(lack.into()),
                 Err(Halt::Fault(fault)) => {
                     left.insert(place, Some(fault));
-                    if run.records.len() > before || source.is_some() {
+                    if run.records.len() > before || run::is_paired(&entry, &aborted) {
                         return Ok(None);
                     }
                     continue;

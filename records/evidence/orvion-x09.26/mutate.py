@@ -69,6 +69,42 @@ BUGS = [
     ("нехватка при сборке как «неверен»", [(LIB, "            Halt::Lack(lack) => Answer::Unchecked(lack),", "            Halt::Lack(_) => Answer::Invalid(Fault::Rule(2, \"нехватка\")),")]),
     # Файл опыта.
     ("пометку TEST не требуют", [(FILE, "            _ => self.wrong(\"нет пометки TEST\"),", "            _ => Ok(()),")]),
+    # Из чтения проверяющего: запрос клиента.
+    ("метод подачи любой", always(RUN, "request.method == Method::Submit")),
+    ("метод статуса любой", always(RUN, "request.method == Method::Status")),
+    ("позиция подачи любая", always(RUN, "\n            request.request_id.position == position(intent.source)")),
+    ("позиция статуса любая", always(RUN, "\n            request.request_id.position == status.op_id.position")),
+    ("право другого комитета берут", always(RUN, "home == *self.ledger()?.owner()")),
+    ("подал не отправитель", always(RUN, "request.authority == intent.source")),
+    # Чужая запись.
+    ("своя запись как подтверждение", always(RUN, "\n            *brought.owner != *self.ledger()?.owner()")),
+    ("итог не от D", always(RUN, "binding.decider == *brought.owner")),
+    ("X не от намерения", always(RUN, "op_id == binding.op_id")),
+    ("привязал не комитет отправителя", always(RUN, "home == *brought.owner")),
+    ("намерение другой сети", always(RUN, "\n            intent.fields().chain_id == settings.chain_id")),
+    ("привязка не по карте", always(RUN, "binding_in(binding)? == expected")),
+    ("комитет не участник", always(RUN, "\n            expected.members.as_slice().contains(self.ledger()?.owner())")),
+    ("свидетельство о другой X", always(RUN, "binding_in(binding)? == *known")),
+    ("свидетель не участник", always(RUN, "members.contains(brought.owner)")),
+    ("сторона не та", always(RUN, "side(members, brought.owner) == given")),
+    ("эпоху привязки берут свою", [(RUN, "epoch: number(brought.epoch)?", "epoch: state.settings.epoch")]),
+    ("привязка рядом с ABORT молчит дважды", [(RUN, "return Ok(self.silent.insert(binding.op_id));", "return Ok(true);")]),
+    # Сборка.
+    ("полный блок не останавливает сборку", [(LIB, "if used + more + YIELD > BLOCK_MAX {", "if false {")]),
+    ("полный блок рвёт пару", [(LIB, "if source.is_some() && !aborted.is_empty() {", "if false {")]),
+    ("следующие подтверждения не ждут", [(LIB, "left.extend(rest.map(|(place, _)| (place, None)));", "let _ = rest;")]),
+    ("каждый отказ начинает сборку заново", [(LIB, "|| run::is_paired(&entry, &aborted) {", "|| source.is_some() {")]),
+    ("отказ пары не начинает сборку заново", [(LIB, " || run::is_paired(&entry, &aborted) {", " {")]),
+    ("сертификат проверяют в каждом проходе", [(LIB, "if proved.contains(&place) => Ok(()),", "if false => Ok(()),")]),
+    ("источник по всем байтам, а не по блоку", [(LIB, "sources.iter().position(|k| k.header == s.header)", "sources.iter().position(|k| k == s)")]),
+    ("время сборки любое", [(LIB, "if time <= self.time {", "if false {")]),
+    # Состояние и файл.
+    ("право без денег в корне", [(LIB, "if !account.exists {", "if false {")]),
+    ("израсходованный ключ не в корне", [(LIB, "pairs.push((*right, Key::Spent(spent), op_id));", "let _ = (spent, op_id);")]),
+    ("место сертификата не сверяют", [(LIB, " || certificate.place != block.header.place", "")]),
+    ("отказ повтора при запуске не замечают", [(LIB, "_ => Err(store::Error::Lost(\"принятый блок не исполняется\")),", "_ => Ok(self.clone()),")]),
+    ("второй раздел genesis берут", [(FILE, "if section.0.any(|(_, line)| line == \"[genesis]\") {", "if false {")]),
+    ("лишние нули берут", [(FILE, ".filter(|n: &u64| n.to_string() == word)", ".filter(|_: &u64| true)")]),
 ]
 
 

@@ -17,7 +17,7 @@ use ledger::message::{FromDecider, ToDecider, ToParticipant};
 use ledger::record::{self as rules, Binding, Verdict};
 use ledger::state::{Ledger, Role, Stop};
 use ledger::{decision, participant};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use types::{Label, Outcome, Request};
 
 /// Столько итогов по сроку несёт один блок, остальные — следующий. Без предела X с одним сроком
@@ -67,6 +67,8 @@ pub(crate) struct Run<'a> {
     /// Нет только после остановки внутри записи: дальше исполнять нечего.
     ledger: Option<Ledger<Bytes>>,
     pub records: Vec<Record>,
+    /// Привязки рядом с ABORT, которые уже промолчали: у одной X такая одна.
+    silent: BTreeSet<[u8; 65]>,
 }
 
 /// Запись чужого журнала, которую принёс вход 3.
@@ -84,6 +86,7 @@ impl<'a> Run<'a> {
             state,
             ledger: Some(state.ledger.clone()),
             records: Vec::new(),
+            silent: BTreeSet::new(),
         };
         let height = crate::convert::height(height.get())?;
         let step = decision::step(
@@ -268,6 +271,7 @@ impl<'a> Run<'a> {
             proof::right(&submit.permit.key) == intent.source,
             "разрешил не отправитель",
         )?;
+        need(request.authority == intent.source, "подал не отправитель")?;
         let action = proof::action(genesis_id, intent);
         check(Purpose::Action, &submit.permit, &action, caller)?;
         let appeal = proof::appeal(genesis_id, request, &op_id, intent.expiry);
@@ -372,7 +376,7 @@ impl<'a> Run<'a> {
             Content::Bind(bind) => {
                 let binding = self.foreign_binding(&bind.binding, &brought)?;
                 if aborted.contains_key(&binding.op_id) {
-                    return Ok(true);
+                    return Ok(self.silent.insert(binding.op_id));
                 }
                 let members = binding.members.clone();
                 let message = ToParticipant::Prepare(Box::new(binding));
@@ -488,6 +492,18 @@ impl<'a> Run<'a> {
             .filter(|binding| ended.contains(&binding.op_id) && !known.contains_key(&binding.op_id))
             .map(|binding| (binding.op_id, binding))
             .collect())
+    }
+}
+
+/// Меняет ли этот вход ответ [`Run::aborted`].
+pub(crate) fn is_paired(entry: &Entry, aborted: &Aborted) -> bool {
+    let Entry::Confirm(confirm) = entry else {
+        return false;
+    };
+    match &confirm.path.record.content {
+        Content::Bind(bind) => aborted.contains_key(&op_in(&bind.binding.op_id)),
+        Content::Outcome(result) => aborted.contains_key(&op_in(&result.op_id)),
+        _ => false,
     }
 }
 
