@@ -21,7 +21,10 @@ pub fn closed(error: io::Error) -> Closed {
         | ErrorKind::ConnectionReset
         | ErrorKind::ConnectionAborted
         | ErrorKind::BrokenPipe
-        | ErrorKind::NotConnected => Closed::Cut,
+        | ErrorKind::NotConnected
+        | ErrorKind::HostUnreachable
+        | ErrorKind::NetworkUnreachable
+        | ErrorKind::NetworkDown => Closed::Cut,
         other => Closed::Io(other),
     }
 }
@@ -63,7 +66,7 @@ fn left(end: Option<Instant>) -> Result<Option<Duration>, Closed> {
 }
 
 /// Вызов прервал сигнал или вышло время ожидания: его повторяют, срок проверит [`left`].
-fn again(result: io::Result<usize>) -> Result<Option<usize>, Closed> {
+pub fn again(result: io::Result<usize>) -> Result<Option<usize>, Closed> {
     match result {
         Ok(count) => Ok(Some(count)),
         Err(error) if [ErrorKind::Interrupted, ErrorKind::WouldBlock].contains(&error.kind()) => {
@@ -71,6 +74,31 @@ fn again(result: io::Result<usize>) -> Result<Option<usize>, Closed> {
         }
         Err(error) => Err(closed(error)),
     }
+}
+
+/// Отдать TLS байты пира и дописать открытый текст в `plain`. `true` — пир попрощался.
+pub fn absorb(tls: &mut Connection, mut bytes: &[u8], plain: &mut Vec<u8>) -> Result<bool, Closed> {
+    while !bytes.is_empty() {
+        tls.read_tls(&mut bytes).map_err(closed)?;
+        let state = tls.process_new_packets().map_err(refused)?;
+        // Текст забирают сразу: полный буфер остановил бы чтение.
+        let at = plain.len();
+        plain.resize(at + state.plaintext_bytes_to_read(), 0);
+        tls.reader().read_exact(&mut plain[at..]).map_err(closed)?;
+        if state.peer_has_closed() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Что TLS приготовил для сокета.
+pub fn pending(tls: &mut Connection) -> Result<Vec<u8>, Closed> {
+    let mut bytes = Vec::new();
+    while tls.wants_write() {
+        tls.write_tls(&mut bytes).map_err(closed)?;
+    }
+    Ok(bytes)
 }
 
 impl Link {
@@ -81,6 +109,11 @@ impl Link {
             plain: Vec::new(),
             is_ended: false,
         }
+    }
+
+    /// Для двух потоков: сокет, TLS, неразобранный текст и кончил ли пир.
+    pub fn into_parts(self) -> (TcpStream, Connection, Vec<u8>, bool) {
+        (self.socket, self.tls, self.plain, self.is_ended)
     }
 
     pub fn handshake(&mut self, end: Option<Instant>) -> Result<(), Closed> {
@@ -116,10 +149,7 @@ impl Link {
     }
 
     fn flush(&mut self, end: Option<Instant>) -> Result<(), Closed> {
-        let mut bytes = Vec::new();
-        while self.tls.wants_write() {
-            self.tls.write_tls(&mut bytes).map_err(closed)?;
-        }
+        let bytes = pending(&mut self.tls)?;
         let mut rest = &bytes[..];
         while !rest.is_empty() {
             self.socket.set_write_timeout(left(end)?).map_err(unset)?;
@@ -144,25 +174,12 @@ impl Link {
                 break count;
             }
         };
-        self.is_ended = count == 0;
-        let mut rest = &bytes[..count];
-        while !rest.is_empty() && !self.is_ended {
-            self.tls.read_tls(&mut rest).map_err(closed)?;
-            let state = match self.tls.process_new_packets() {
-                Ok(state) => state,
-                Err(error) => {
-                    // TLS уже приготовил пиру своё предупреждение. Уйдёт ли оно, на отказ не влияет.
-                    let _ = self.flush(end);
-                    return Err(refused(error));
-                }
-            };
-            // Текст забирают сразу: полный буфер остановил бы чтение.
-            let at = self.plain.len();
-            self.plain.resize(at + state.plaintext_bytes_to_read(), 0);
-            let text = &mut self.plain[at..];
-            self.tls.reader().read_exact(text).map_err(closed)?;
-            self.is_ended = state.peer_has_closed();
-        }
+        let is_goodbye =
+            absorb(&mut self.tls, &bytes[..count], &mut self.plain).inspect_err(|_| {
+                // TLS уже приготовил пиру своё предупреждение. Уйдёт ли оно, на отказ не влияет.
+                let _ = self.flush(end);
+            })?;
+        self.is_ended = count == 0 || is_goodbye;
         // TLS мог приготовить ответ, например на смену ключей.
         if self.is_ended {
             Ok(())

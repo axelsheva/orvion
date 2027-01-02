@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use types::Label;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 /// Пределы одной очереди: docs/d3/a07-network.md#n1.
 pub(crate) const MESSAGES: usize = 64;
