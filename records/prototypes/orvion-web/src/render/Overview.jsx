@@ -301,7 +301,7 @@ function Personal() {
           [
             'В резерве',
             <Money n={combine(orders).reserved} />,
-            'по всем заказам',
+            s.data.cloud ? 'по заказам рендера' : 'по всем заказам',
             VaultIcon,
             'violet',
             route('billing', 0, { tab: 'reserves' }),
@@ -309,7 +309,7 @@ function Personal() {
           [
             'Расходы',
             <Money n={sum(spend)} />,
-            period ? 'за ' + period + ' с' : 'за запуск',
+            (s.data.cloud ? 'рендер · ' : '') + (period ? 'за ' + period + ' с' : 'за запуск'),
             ReceiptIcon,
             'orange',
             route('billing'),

@@ -263,7 +263,9 @@ export function Billing() {
   const orders = o ? [o] : s.data.orders
   const t = combine(orders)
   const wallet = combine(s.data.orders)
-  const diff = s.data.initial - wallet.expense - wallet.reserved - s.data.account.available
+  const { cloud } = s.data
+  const cloudDebit = cloud ? cloud.held + cloud.spent : 0
+  const diff = s.data.initial - wallet.expense - wallet.reserved - cloudDebit - s.data.account.available
   const csv = () =>
     saveFile(
       new Blob([rowsCSV(orders)], { type: 'text/csv;charset=utf-8' }),
@@ -290,6 +292,12 @@ export function Billing() {
           ['Доступно', <Money n={s.data.account.available} />, s.data.account.name, WalletIcon, 'violet'],
         ]}
       />
+      {cloud && !o && (
+        <Notice title="Общий кошелёк · Cloud" action={<Btn href={route('cloud')}>К приложению</Btn>}>
+          В резерве shop {cash(cloud.held)}. Расходы Cloud {cash(cloud.spent)}. Сводка заказов и CSV содержат
+          только рендер.
+        </Notice>
+      )}
       <Tabs items={tabs} value={tab} to={(k) => route('billing', r.job, { tab: k })} />
       <div className="rw-stack">
         {diff !== 0 && (

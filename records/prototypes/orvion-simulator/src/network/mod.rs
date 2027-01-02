@@ -2,6 +2,7 @@
 mod access;
 pub mod admission;
 pub use access::*;
+pub mod cloud;
 mod commands;
 pub use commands::*;
 mod engine;

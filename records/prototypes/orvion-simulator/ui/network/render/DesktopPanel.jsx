@@ -15,6 +15,7 @@ import {
   tiers,
   times,
 } from './terms.js'
+import { CloudTerms, CloudHistory, cloudAction } from '../CloudNetwork.jsx'
 import './desktop.css'
 
 const pageAddress = (s) => s.site || address('web', 'workspace')
@@ -44,19 +45,26 @@ function Request({ panel, p }) {
   const [verified, setVerified] = useState(false)
   const o = s.data.orders.find((o) => o.id === p.job)
   const a = p.edit.offer
+  const cloud = p.edit.approval
   const decide = (accept) => send({ type: 'decide', accept, ticket: p.ticket })
-  const insufficient = a && a.draft.budget > s.data.account.available
+  const insufficient = (cloud?.amount ?? a?.draft.budget ?? 0) > s.data.account.available
   return (
     <Card
-      title={a ? 'Резерв для заказа' : 'Возражение по кадру'}
+      title={
+        cloud ? 'Cloud · ' + cloudAction[cloud.change.kind] : a ? 'Резерв для заказа' : 'Возражение по кадру'
+      }
       extra={<Badge tone="orange">Ждёт решения</Badge>}
     >
       <div className="sr-stack">
         <div>
-          <strong>{a ? a.brief.title : o?.title + ' · ' + jobId(p.job)}</strong>
+          <strong>
+            {cloud ? 'shop · Ревизия ' + cloud.revision : a ? a.brief.title : o?.title + ' · ' + jobId(p.job)}
+          </strong>
           <p className="sr-muted">Источник · {pageAddress(s)}</p>
         </div>
-        {a ? (
+        {cloud ? (
+          <CloudTerms cloud={cloud} wallet={s.data.account} current={s.data.cloud} />
+        ) : a ? (
           <>
             <Rows
               items={[
@@ -128,7 +136,7 @@ function Request({ panel, p }) {
             onClick={() => decide(true)}
           >
             <CheckIcon size={17} />
-            {a ? 'Подтвердить резерв' : 'Подтвердить возражение'}
+            {cloud ? 'Подтвердить в Cloud' : a ? 'Подтвердить резерв' : 'Подтвердить возражение'}
           </button>
         </div>
         {panel.error && <div role="alert">{panel.error}</div>}
@@ -195,6 +203,7 @@ export function DesktopPanel({ panel }) {
   const { state: s, uncertain, busy, send, error, offline } = panel
   const [revoke, show] = useState(null)
   const receipt = s?.receipt
+  const cloudReceipt = receipt?.ticket.endsWith('-cloud')
   return (
     <>
       <Header title="Связь с Web" subtitle="Подключение и запросы заказчика · макет Simulator 0.5">
@@ -235,12 +244,20 @@ export function DesktopPanel({ panel }) {
               <Card title="Запросы Web" extra={<Badge tone="green">На связи</Badge>}>
                 <div className="sr-stack">
                   <div role="status">
-                    <strong>{receipt ? outcomes[receipt.status] : 'Открытых запросов нет'}</strong>
+                    <strong>
+                      {receipt
+                        ? cloudReceipt && receipt.status === 'expired'
+                          ? 'Условия Cloud изменились'
+                          : outcomes[receipt.status]
+                        : 'Открытых запросов нет'}
+                    </strong>
                     <p className="sr-muted">
                       {receipt?.status === 'accepted'
-                        ? receipt.frame
-                          ? 'Спор передан на рассмотрение.'
-                          : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
+                        ? cloudReceipt
+                          ? 'Решение по shop записано. Проверьте состояние в Web.'
+                          : receipt.frame
+                            ? 'Спор передан на рассмотрение.'
+                            : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
                         : 'Новый запрос появится здесь. Средства останутся в кошельке до подтверждения.'}
                     </p>
                   </div>
@@ -248,11 +265,23 @@ export function DesktopPanel({ panel }) {
                     items={[
                       ['Заказчик', s.data.account.name],
                       ['Доступно', cash(s.data.account.available)],
-                      ['В резерве', cash(s.data.orders.reduce((sum, o) => sum + o.reserved, 0))],
+                      [
+                        'В резерве',
+                        cash(
+                          s.data.orders.reduce((sum, o) => sum + o.reserved, 0) + (s.data.cloud?.held || 0),
+                        ),
+                      ],
                     ]}
                   />
                   <div className="sr-actions">
-                    <LinkTo app="web" page={'workspace' + (receipt?.job ? '/job/' + receipt.job : '')}>
+                    <LinkTo
+                      app="web"
+                      page={
+                        cloudReceipt
+                          ? 'cloud/services'
+                          : 'workspace' + (receipt?.job ? '/job/' + receipt.job : '')
+                      }
+                    >
                       Вернуться в Web
                     </LinkTo>
                   </div>
@@ -263,12 +292,12 @@ export function DesktopPanel({ panel }) {
               <Card title="Доступ страницы" extra={<PlugsConnectedIcon size={22} />}>
                 <div className="sr-stack">
                   <div>
-                    <strong>Orvion Web 0.2</strong>
+                    <strong>Orvion Web 0.3</strong>
                     <p className="sr-muted">{pageAddress(s)}</p>
                   </div>
                   <p>
-                    Страница увидит остатки, заказы и расходы Studio 01. Она сможет отправлять по одному
-                    черновику. Подтверждение останется в Desktop.
+                    Страница увидит остатки, заказы, приложения и расходы Studio 01. Она сможет отправлять по
+                    одному черновику. Подтверждение останется в Desktop.
                   </p>
                   <p className="sr-muted">
                     {s.linked
@@ -283,6 +312,7 @@ export function DesktopPanel({ panel }) {
                   )}
                 </div>
               </Card>
+              {s.data?.cloud && <CloudHistory c={s.data.cloud} compact />}
             </div>
           </div>
           {s.linked && revoke === panel.stamp && (

@@ -4,6 +4,12 @@
 2. Передайте агенту AGENTS.md вместе с ТЗ.
 3. Начните с ORV-01, когда владелец разрешит код: [решение D5](docs/d5/decision.md). Первая проверка — T02 из раздела 12.
 
+## Orvion Web 0.3 · Cloud Workspace
+
+[Пять экранов Cloud](records/prototypes/orvion-web/cloud-workspace.md) используют тот же кошелёк Studio 01, что и рендер.
+Разверните тестовый магазин из YAML. Отключите ноду базы, проверьте восстановление и выгрузите данные.
+Второй опыт показывает остановку при нехватке денег и срок выдачи тома.
+
 ## Orvion Web 0.2 · Render Workspace
 
 [Кабинет заказчика](records/prototypes/orvion-web/render-workspace.md) использует общий запуск Simulator 0.5.
@@ -12,7 +18,7 @@
 ## Orvion Simulator 0.5 · Admission Lab
 
 [Симулятор](records/prototypes/orvion-simulator/README.md) связывает Web, Desktop и Operator через локальный сервер на Rust.
-Версия 0.5 содержит 22 экрана. На пяти новых экранах можно проверить [допуск новичков при наплыве заявок](records/prototypes/orvion-simulator/admission.md).
+Версия 0.5 содержит 22 экрана и дополнительный экран Cloud в пакете с Web 0.3. На пяти новых экранах можно проверить [допуск новичков при наплыве заявок](records/prototypes/orvion-simulator/admission.md).
 Подключите и проверьте GPU в Desktop. Задайте ставку в Operator. Создайте заказ Blender в Web. Подтвердите резерв в Desktop.
 В Simulator разберите сорванную аренду и повторную выдачу кадра. Сравните семь правил в серии с одинаковыми seed.
 Серия работает на копиях условий. Она не меняет баланс общего заказа.

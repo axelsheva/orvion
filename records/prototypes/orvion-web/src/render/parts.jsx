@@ -217,7 +217,13 @@ export function Pending() {
   return (
     <Notice
       tone="orange"
-      title={p.job ? 'Возражение ждёт подтверждения' : 'Заказ ждёт подтверждения'}
+      title={
+        p.edit.approval
+          ? 'Cloud ждёт подтверждения'
+          : p.job
+            ? 'Возражение ждёт подтверждения'
+            : 'Заказ ждёт подтверждения'
+      }
       action={
         <div className="button-row">
           <Btn disabled={panel.busy} onClick={() => panel.send({ type: 'withdraw', ticket: p.ticket })}>
@@ -234,7 +240,9 @@ export function Pending() {
           ' · До конца срока ' +
           duration(Math.max(0, p.due - s.time)) +
           '. Спор ещё не открыт.'
-        : p.edit.offer.brief.title + ' · Резерв пока не создан.'}
+        : p.edit.approval
+          ? 'shop · Проверьте условия в Desktop. Открыт один запрос.'
+          : p.edit.offer.brief.title + ' · Резерв пока не создан.'}
     </Notice>
   )
 }

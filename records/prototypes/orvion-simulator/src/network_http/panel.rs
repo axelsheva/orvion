@@ -2,6 +2,7 @@
 //! A grant and one unsigned intent live only in this process. Economic
 //! operations are committed by Lab, which also owns retries and replay.
 use super::*;
+use network::cloud::{self, ChangeRequest, Manage, Pulse};
 use network::{Action, Brief, Checked, Edit, Milestone, Objection, Offer, Role};
 use serde::Deserialize;
 use serde_json::Value;
@@ -45,6 +46,38 @@ enum Call {
         code: String,
     },
     Revoke {
+        #[serde(flatten)]
+        stamp: Stamp,
+    },
+    CloudQuote {
+        #[serde(flatten)]
+        stamp: Stamp,
+        change: ChangeRequest,
+    },
+    CloudPropose {
+        #[serde(flatten)]
+        stamp: Stamp,
+        change: ChangeRequest,
+        epoch: u32,
+    },
+    CloudReplay {
+        #[serde(flatten)]
+        stamp: Stamp,
+        number: u32,
+    },
+    CloudAdvance {
+        #[serde(flatten)]
+        stamp: Stamp,
+        hours: u32,
+        epoch: u32,
+    },
+    CloudManage {
+        #[serde(flatten)]
+        stamp: Stamp,
+        command: Manage,
+        epoch: u32,
+    },
+    CloudExport {
         #[serde(flatten)]
         stamp: Stamp,
     },
@@ -171,6 +204,9 @@ impl Panel {
             self.clear();
         }
         let expired = self.pending.as_ref().is_some_and(|p| {
+            if let Edit::Cloud { approval, .. } = &p.edit {
+                return approval.epoch != lab.net.cloud.epoch;
+            }
             let Edit::Contest { id, .. } = p.edit else {
                 return false;
             };
@@ -257,6 +293,12 @@ impl Panel {
             action => {
                 let stamp = match &action {
                     Call::Revoke { stamp }
+                    | Call::CloudQuote { stamp, .. }
+                    | Call::CloudPropose { stamp, .. }
+                    | Call::CloudAdvance { stamp, .. }
+                    | Call::CloudReplay { stamp, .. }
+                    | Call::CloudManage { stamp, .. }
+                    | Call::CloudExport { stamp }
                     | Call::Trial { stamp, .. }
                     | Call::Estimate { stamp, .. }
                     | Call::Propose { stamp, .. }
@@ -281,6 +323,75 @@ impl Panel {
                     Call::Revoke { .. } => {
                         self.link = None;
                         self.clear();
+                    }
+                    Call::CloudQuote { change, .. } if !desktop => {
+                        if lab.net.admission.is_some() {
+                            return Err("Создайте обычный запуск вне Admission Lab.");
+                        }
+                        return Ok(json!(lab.net.cloud.quote(change)?));
+                    }
+                    Call::CloudPropose { change, epoch, .. }
+                        if !desktop && self.pending.is_none() =>
+                    {
+                        if lab.net.admission.is_some() {
+                            return Err("Создайте обычный запуск вне Admission Lab.");
+                        }
+                        if epoch != lab.net.cloud.epoch {
+                            return Err(cloud::STALE);
+                        }
+                        let approval = lab.net.cloud.quote(change)?;
+                        if let Some(reason) = approval.problem {
+                            return Err(reason.message());
+                        }
+                        let ticket = format!("{}-cloud", self.next_ticket());
+                        self.pending = Some(Pending {
+                            ticket: ticket.clone(),
+                            edit: Edit::Cloud {
+                                approval: Box::new(approval),
+                                ticket,
+                            },
+                            job: None,
+                            frame: None,
+                            due: None,
+                        });
+                        self.receipt = None;
+                        self.serial += 1;
+                    }
+                    Call::CloudReplay { number, .. } if !desktop => {
+                        let revision = lab.net.cloud.repeat(number)?;
+                        return Ok(
+                            json!({"original":revision.number,"current":lab.net.cloud.revision(),"ticket":revision.ticket}),
+                        );
+                    }
+                    Call::CloudExport { .. } if !desktop => return lab.net.cloud.export(),
+                    Call::CloudManage { command, epoch, .. } if !desktop => {
+                        if epoch != lab.net.cloud.epoch {
+                            return Err(cloud::STALE);
+                        }
+                        let edit = Edit::CloudManage { command };
+                        lab.submit(lab.command(
+                            Role::Web,
+                            Action::Edit { edit },
+                            &self.next_ticket(),
+                        ))?;
+                        self.serial += 1;
+                    }
+                    Call::CloudAdvance { hours, epoch, .. } if !desktop => {
+                        if epoch != lab.net.cloud.epoch {
+                            return Err(cloud::STALE);
+                        }
+                        let event = if hours == 0 {
+                            Pulse::Step
+                        } else {
+                            Pulse::Tick { hours }
+                        };
+                        let edit = Edit::CloudTime { event };
+                        lab.submit(lab.command(
+                            Role::Simulator,
+                            Action::Edit { edit },
+                            &self.next_ticket(),
+                        ))?;
+                        self.serial += 1;
                     }
                     Call::Trial { brief, altered, .. } if !desktop => {
                         brief.validate()?;
@@ -385,7 +496,9 @@ impl Panel {
                     Call::Files { job, numbers, .. } if !desktop => {
                         return files::batch(lab, job, numbers);
                     }
-                    Call::Propose { .. } | Call::Object { .. } if !desktop => {
+                    Call::CloudPropose { .. } | Call::Propose { .. } | Call::Object { .. }
+                        if !desktop =>
+                    {
                         return Err("Сначала завершите предыдущий запрос в Desktop.");
                     }
                     _ => return Err(ROLE),
@@ -400,7 +513,10 @@ impl Panel {
         let mut out = json!({"workspace":lab.workspace(),"run":lab.run(),"serial":self.serial,
             "revision":lab.revision(),"now":now,"time":lab.net.time,"linked":linked,
             "playing":lab.playing(),"speed":lab.speed(),"persistent":lab.persistent(),
-            "public":view::public(&lab.net)});
+            "cloudVersion":1,"public":view::public(&lab.net)});
+        if desktop && !linked {
+            out["desktopCloud"] = lab.net.cloud.view();
+        }
         if desktop && let Some((code, end)) = &self.code {
             out["code"] = json!(code);
             out["codeUntil"] = json!(end);
@@ -419,6 +535,7 @@ impl Panel {
             out["receipt"] = json!(self.receipt);
             let (job, frame, period) = focus.unwrap_or_default();
             out["data"] = view::projection(&lab.net, job, frame, period);
+            out["data"]["cloud"] = lab.net.cloud.view();
         }
         Ok(out)
     }

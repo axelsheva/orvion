@@ -10,7 +10,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 
 export const exe = process.env.SIM_BINARY || './target/debug/orvion-simulator'
 
-export async function fixture(t) {
+export async function fixture(t, firstBinary = exe) {
   const dir = await mkdtemp(join(tmpdir(), 'orvion-lab-'))
   let child, url
   const stop = async () => {
@@ -24,8 +24,8 @@ export async function fixture(t) {
     await stop()
     await rm(dir, { recursive: true, force: true })
   })
-  async function boot() {
-    child = spawn(exe, ['--port', '0', '--clock-ms', '120', '--state', join(dir, 'runs.json')], {
+  async function boot(binary = exe) {
+    child = spawn(binary, ['--port', '0', '--clock-ms', '120', '--state', join(dir, 'runs.json')], {
       stdio: ['ignore', 'pipe', 'inherit'],
     })
     url = await new Promise((resolve, reject) => {
@@ -64,7 +64,7 @@ export async function fixture(t) {
     }
     throw new Error('Clock did not reach expected state')
   }
-  await boot()
+  await boot(firstBinary)
   const post = async (path, data, code = 200) => {
     const response = await fetch(url + path, {
       method: 'POST',
