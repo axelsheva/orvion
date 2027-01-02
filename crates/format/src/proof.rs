@@ -7,13 +7,17 @@ use crate::block::{
 use crate::hash;
 use crate::moves::SnapshotHead;
 use crate::record::{
-    Algorithm, Content, Funds, Hash, Intent, OpId, Position, Positive, PublicKey, Record,
-    RequestKey, Right,
+    Algorithm, Content, Funds, Hash, Intent, OpId, Permit, Position, Positive, PublicKey, Record,
+    RequestKey, Right, Signature, Version,
 };
-use crate::root::{Key, KeyProof, Roots, Row, Tail, Value};
+use crate::root::{Key, KeyProof, OtherLeaf, ProofHead, Roots, Row, Tail, Value};
 use crate::votes::Stop;
-use crate::wire::{Valid, Wire, write};
+use crate::wire::{List, Refusal, Valid, Wire, write};
 use aws_lc_rs::digest::{Context, SHA256};
+use aws_lc_rs::error::Unspecified;
+use aws_lc_rs::signature::{
+    KeyPair, ML_DSA_65, ML_DSA_65_SIGNING, ParsedPublicKey, PqdsaKeyPair, PqdsaVerifier,
+};
 use types::Label;
 
 const EMPTY: Hash = [0; 32];
@@ -47,6 +51,32 @@ pub fn context(purpose: Purpose) -> [u8; 8] {
     let mut out = *b"ORVION\0\x01";
     out[6] = purpose as u8;
     out
+}
+
+/// Верна ли подпись ML-DSA-65 под `message`. Чьё это право, говорит [`right`].
+pub fn signed(purpose: Purpose, key: &PublicKey, message: &[u8], signature: &Signature) -> bool {
+    let check = || {
+        let key = ParsedPublicKey::new(&ML_DSA_65, &key[..]).ok()?;
+        let verifier = PqdsaVerifier::new(&key).ok()?;
+        let context = context(purpose);
+        verifier
+            .verify_with_context(message, &context, &signature[..])
+            .ok()
+    };
+    check().is_some()
+}
+
+/// Подпись клиента ключом из затравки. Кто хранит затравку, решает вызывающий.
+pub fn permit(purpose: Purpose, seed: &[u8; 32], message: &[u8]) -> Result<Permit, Unspecified> {
+    let pair = PqdsaKeyPair::from_seed(&ML_DSA_65_SIGNING, seed).map_err(|_| Unspecified)?;
+    let mut signature = Box::new([0; 3_309]);
+    pair.sign_with_context(message, &context(purpose), &mut signature[..])?;
+    let key = pair.public_key().as_ref().try_into();
+    Ok(Permit {
+        algorithm: Algorithm,
+        key: Box::new(key.map_err(|_| Unspecified)?),
+        signature,
+    })
 }
 
 pub fn right(key: &PublicKey) -> Right {
@@ -300,6 +330,46 @@ fn subtree(leaves: &[Leaf], depth: usize) -> Hash {
             pair(0x13, &subtree(left, depth + 1), &subtree(right, depth + 1))
         }
     }
+}
+
+/// Доказать ключ: есть он в дереве или его там нет. `leaves` — пары дерева, где ключу место, `value` — его
+/// значение, `roots` — корни комитета. Верно ли доказательство, говорит [`check_key`].
+pub fn prove(
+    mut leaves: Vec<Leaf>,
+    key: Key,
+    value: Option<Value>,
+    roots: Roots,
+) -> Result<KeyProof, Refusal> {
+    leaves.sort_unstable_by_key(|leaf| leaf.path);
+    let way = hash(0x10, &write(&key));
+    let (mut rest, mut siblings) = (&leaves[..], Vec::new());
+    while rest.len() > 1 {
+        let depth = siblings.len();
+        let ones = rest.partition_point(|leaf| !bit(&leaf.path, depth));
+        let (zero, one) = rest.split_at(ones);
+        let (near, far) = if bit(&way, depth) {
+            (one, zero)
+        } else {
+            (zero, one)
+        };
+        siblings.push(subtree(far, depth + 1));
+        rest = near;
+    }
+    let tail = match rest.first() {
+        None => Tail::Empty,
+        Some(leaf) if leaf.path == way => Tail::Value(value.ok_or(Refusal::Link)?),
+        Some(leaf) => Tail::Other(OtherLeaf {
+            path: leaf.path,
+            value: leaf.value,
+        }),
+    };
+    let head = ProofHead {
+        version: Version,
+        key,
+        roots,
+        siblings: List::new(siblings)?,
+    };
+    KeyProof::of(head, tail)
 }
 
 /// Первый неверный шаг проверки доказательства: docs/adr/0003-node-journal-root.md#root.

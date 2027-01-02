@@ -574,7 +574,11 @@ def make():
             names = dict(free=free, reserved=reserved, order_reserved=0, pledged=0, accrued_fee=0)
             return [pair(["остаток", {"позиция": p, "имя": n}], v) for n, v in names.items()] + [pair(["израсходован", {"позиция": p, "replay_key": k}], v) for k, v in spent]
 
-        whole = lambda pairs: dict(строки=[dict(начало="00" * 33, конец="ff" * 33, корень=state_tree(pairs).hex())], **{"служебное дерево": service(0)})
+        # Карта одна: KA ведёт позиции до middle, KB — остальные.
+        middle = "0150" + "00" * 31
+        assert A < middle[2:] < B
+        side_of = lambda start, end: lambda pairs: dict(строки=[dict(начало=start, конец=end, корень=state_tree(pairs).hex())], **{"служебное дерево": service(0)})
+        in_ka, in_kb = side_of("00" * 33, middle), side_of(middle, "ff" * 33)
         pos_b = {"код": 1, "право": B}
         blocks = {}
 
@@ -591,23 +595,23 @@ def make():
 
         own = lambda n: ["своя", {"seq": n}]
         t0 = 1_798_329_600_000
-        ka40 = solve("KA", 2, 40, text("KA block 39"), text("KA journal 39"), t0, whole(money(pos, 75, 25)), [],
+        ka40 = solve("KA", 2, 40, text("KA block 39"), text("KA journal 39"), t0, in_ka(money(pos, 75, 25)), [],
                      [["подача", dict(запрос=R, намерение=i, разрешение=allow, обращение=ask_r)]],
                      [rec("KA", 101, "HEIGHT", прежняя=39, новая=40, epoch=2), rec("KA", 102, "BIND", запрос=R, привязка=bound),
                       rec("KA", 103, "PREPARE", сторона="отправитель", привязка=bound, сумма=25),
                       rec("KA", 104, "EVIDENCE", op_id=x, сторона="отправитель", verdict="PREPARED", основание=own(103), height=40)])
         s1, p1 = evidence("KA", 40, 1)
-        kb7 = solve("KB", 2, 7, text("KB block 6"), text("KB journal 6"), t0 + 700, whole(money(pos_b, 7)), [s1], [["подтверждение", dict(источник=0, путь=p1)]],
+        kb7 = solve("KB", 2, 7, text("KB block 6"), text("KB journal 6"), t0 + 700, in_kb(money(pos_b, 7)), [s1], [["подтверждение", dict(источник=0, путь=p1)]],
                     [rec("KB", 21, "HEIGHT", прежняя=6, новая=7, epoch=2), rec("KB", 22, "PREPARE", сторона="получатель", привязка=bound, сумма=25)])
         s2, p2 = evidence("KB", 7, 1)
-        done = whole(money(pos, 75, 0, [(i["replay_key"], x)]))
+        done = in_ka(money(pos, 75, 0, [(i["replay_key"], x)]))
         ka41 = solve("KA", 2, 41, ka40, blocks["KA", 40]["заголовок"]["хеш журнала"], t0 + 1500, done, [s2], [["подтверждение", dict(источник=0, путь=p2)]],
                      [rec("KA", 105, "HEIGHT", прежняя=40, новая=41, epoch=2),
                       rec("KA", 106, "EVIDENCE", op_id=x, сторона="получатель", verdict="PREPARED", основание=["чужая", {"комитет": "KB", "блок": kb7, "место": 1}], height=41),
                       rec("KA", 107, "RESULT", op_id=x, основание="набор полон", height=41),
                       rec("KA", 108, "APPLY", op_id=x, сторона="отправитель", итог=own(107), проводка=["списание", dict(released=25, accrued=0, burned=0)])])
         s3, p3 = evidence("KA", 41, 2)
-        solve("KB", 2, 8, kb7, blocks["KB", 7]["заголовок"]["хеш журнала"], t0 + 2200, whole(money(pos_b, 32)), [s3], [["подтверждение", dict(источник=0, путь=p3)]],
+        solve("KB", 2, 8, kb7, blocks["KB", 7]["заголовок"]["хеш журнала"], t0 + 2200, in_kb(money(pos_b, 32)), [s3], [["подтверждение", dict(источник=0, путь=p3)]],
               [rec("KB", 23, "HEIGHT", прежняя=7, новая=8, epoch=2),
                rec("KB", 24, "APPLY", op_id=x, сторона="получатель", итог=["чужая", {"комитет": "KA", "блок": ka41, "место": 2}], проводка=["зачисление", {"amount": 25}])])
         for (c, h), k in blocks.items():
