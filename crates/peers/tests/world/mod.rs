@@ -3,14 +3,20 @@
 #![allow(dead_code)]
 
 use chain::{Caller, Candidate, State, read_genesis, starts};
-use format::block::{Entry, Quorum, Signed, Source, Submit, VoteKind};
-use format::node::Decided;
-use format::proof::{self, Purpose, block_id, permit};
-use format::record::{
-    Algorithm, Funds, Hash, Intent, Kind, Method, Mode, Position, Priority, PublicKey, RequestId,
-    RequestKey, Version,
+use format::block::{
+    Confirmation, Entry, Header, Place, Quorum, RecordPath, Signed, Source, Submit, VoteKind,
 };
-use format::registry::{Genesis, genesis_id};
+use format::net::{
+    CheckpointProof, Halted, LastCheckpoint, NamedCheckpoint, SignedAnswer, SourceAnswer,
+    SourceMessage, SourceQuestion, TimeNow,
+};
+use format::node::Decided;
+use format::proof::{self, Purpose, block_id, journal_hash, permit, record_leaf, record_root};
+use format::record::{
+    Algorithm, Content, Funds, Hash, Intent, Kind, Method, Mode, Position, Priority, PublicKey,
+    Record, RequestId, RequestKey, Version,
+};
+use format::registry::{Checkpoint, Genesis, genesis_id};
 use format::{List, Num, Valid, write};
 use node::{Clock, Network};
 use std::collections::BTreeMap;
@@ -29,6 +35,10 @@ pub const VOTES: [(&str, u8); 2] = [(MONEY, 11), (REGISTRY, 1)];
 pub const NODES: u8 = 101;
 /// Затравки клиентов.
 pub const CLIENTS: [u8; 2] = [61, 62];
+/// Затравки источников: ключи сеанса и ключи ответов, по шесть. В genesis их нет.
+pub const SESSIONS: u8 = 121;
+pub const ANSWERS: u8 = 201;
+const HOUR: u64 = 3_600_000;
 
 pub fn label(text: &str) -> Label {
     Label::new(text).unwrap()
@@ -109,11 +119,15 @@ pub fn clock(time: u64) -> Clock {
 
 /// Подписи первых трёх валидаторов: больше 2/3 веса.
 pub fn certificate(decided: &format::block::Block) -> Quorum {
-    certificate_at(decided, decided.header.place.clone())
+    certificate_of(&decided.header, decided.header.place.clone())
 }
 
 /// Настоящие голоса за этот блок, но, может быть, на другом месте.
-pub fn certificate_at(decided: &format::block::Block, place: format::block::Place) -> Quorum {
+pub fn certificate_at(decided: &format::block::Block, place: Place) -> Quorum {
+    certificate_of(&decided.header, place)
+}
+
+fn certificate_of(header: &Header, place: Place) -> Quorum {
     let named = |(name, _): &&(&str, u8)| *name == place.committee.as_str();
     let (_, first) = *VOTES.iter().find(named).unwrap();
     let mut quorum = Quorum {
@@ -122,7 +136,7 @@ pub fn certificate_at(decided: &format::block::Block, place: format::block::Plac
         algorithm: Algorithm,
         place,
         round: n(0),
-        block: block_id(&decided.header),
+        block: block_id(header),
         signatures: Valid::new(List::new(vec![signed(0, [0; 3_309])]).unwrap()).unwrap(),
     };
     let message = write(&quorum.message());
@@ -272,6 +286,170 @@ fn transfer(genesis: &Valid<Genesis>, height: u64) -> Candidate {
         request,
         intent,
     })))
+}
+
+/// Ответ источника из затравки `seed`.
+pub fn reply(
+    genesis: &Valid<Genesis>,
+    seed: u8,
+    nonce: Hash,
+    question: SourceQuestion,
+    answer: SourceAnswer,
+) -> SignedAnswer {
+    let message = SourceMessage {
+        kind: format::net::SourceKind::Source,
+        algorithm: Algorithm,
+        genesis_id: genesis_id(genesis),
+        nonce,
+        question,
+        answer,
+    };
+    let permit = permit(Purpose::Source, &[seed; 32], &write(&message)).unwrap();
+    SignedAnswer {
+        message,
+        signature: permit.signature,
+    }
+}
+
+/// Ряд точек реестра: точка номер k — эпоха k, высота 10k + 1, время k часов от запуска.
+/// `salt` отличает точки с номера `from`: так расходятся две истории.
+#[derive(Clone)]
+pub struct Row {
+    genesis: Valid<Genesis>,
+    /// Место в списке — номер точки. Нулевая — genesis.
+    headers: Vec<(Header, Record)>,
+    pub ids: Vec<Hash>,
+}
+
+impl Row {
+    pub fn new(genesis: &Valid<Genesis>, last: u64, from: u64, salt: u8) -> Self {
+        let registry = genesis.committees.as_slice().iter();
+        let registry = registry.filter(|named| named.committee == genesis.registry);
+        let members = registry.map(|named| named.members.clone()).next().unwrap();
+        let mut row = Self {
+            genesis: genesis.clone(),
+            headers: Vec::new(),
+            ids: vec![genesis_id(genesis)],
+        };
+        for number in 1..=last {
+            let content = Content::Checkpoint(Box::new(Checkpoint {
+                number: n(number),
+                before: *row.ids.last().unwrap(),
+                map: n(0),
+                members: members.clone(),
+                rules_v: Version,
+                wire_v: Version,
+                protection_v: Version,
+            }));
+            let record = Record {
+                store_v: Version,
+                owner: genesis.registry.clone(),
+                seq: n(number),
+                content,
+            };
+            let root = record_root(&[record_leaf(&record)]);
+            let header = Header {
+                version: Version,
+                place: Place {
+                    genesis_id: genesis_id(genesis),
+                    chain_id: genesis.chain_id.clone(),
+                    committee: genesis.registry.clone(),
+                    epoch: n(number),
+                    rules_v: Version,
+                    height: n(10 * number + 1),
+                },
+                parent: [0; 32],
+                time: n(genesis.time.get() + HOUR * number),
+                root: [if number >= from { salt } else { 0 }; 32],
+                journal: journal_hash(&[9; 32], 1, &root),
+                records: n(1),
+                body: [0; 32],
+            };
+            row.ids.push(block_id(&header));
+            row.headers.push((header, record));
+        }
+        row
+    }
+
+    /// Точка с настоящими подписями трёх валидаторов реестра из четырёх.
+    pub fn point(&self, number: u64) -> Valid<CheckpointProof> {
+        let (header, record) = &self.headers[number as usize - 1];
+        let source = Source {
+            header: header.clone(),
+            certificate: certificate_of(header, header.place.clone()),
+        };
+        let confirmation = Confirmation {
+            version: Version,
+            source: Valid::new(source).unwrap(),
+            path: RecordPath {
+                before: [9; 32],
+                place: n(0),
+                siblings: List::new(Vec::new()).unwrap(),
+                record: record.clone(),
+            },
+        };
+        Valid::new(CheckpointProof { confirmation }).unwrap()
+    }
+}
+
+/// Что знает источник. Время — часы от запуска сети.
+#[derive(Clone, Default)]
+pub struct Say {
+    pub operator: &'static str,
+    pub time: Option<f64>,
+    pub row: Option<&'static Row>,
+    pub last: u64,
+    /// Оператор заявил, что сеть стоит, в этот час.
+    pub halted: Option<u64>,
+}
+
+impl Say {
+    pub fn new(operator: &'static str, time: f64) -> Self {
+        Self {
+            operator,
+            time: Some(time),
+            ..Self::default()
+        }
+    }
+
+    pub fn knows(mut self, row: &'static Row, last: u64) -> Self {
+        (self.row, self.last) = (Some(row), last);
+        self
+    }
+
+    pub fn halted(mut self, hour: u64) -> Self {
+        self.halted = Some(hour);
+        self
+    }
+
+    /// `launch` — запуск сети, `now` — сколько миллисекунд прошло.
+    pub fn answer(&self, launch: u64, question: &SourceQuestion, now: u64) -> Option<SourceAnswer> {
+        let named = |number: u64| {
+            let block = self.row.map(|row| row.ids[number as usize])?;
+            Some(SourceAnswer::Checkpoint(NamedCheckpoint {
+                number: n(number),
+                block,
+            }))
+        };
+        match question {
+            SourceQuestion::Time(_) => self.time.map(|hours| {
+                let time = launch + (hours * HOUR as f64) as u64 + now;
+                SourceAnswer::Time(TimeNow { time: n(time) })
+            }),
+            SourceQuestion::Checkpoint(asked) if asked.number.get() > self.last => {
+                Some(SourceAnswer::Missing(LastCheckpoint { last: n(self.last) }))
+            }
+            SourceQuestion::Checkpoint(asked) => named(asked.number.get()),
+            SourceQuestion::Halted(_) if self.halted.is_some() => {
+                Some(SourceAnswer::Halted(Halted {
+                    number: n(self.last),
+                    block: self.row?.ids[self.last as usize],
+                    time: n(launch + self.halted? * HOUR),
+                }))
+            }
+            _ => named(self.last),
+        }
+    }
 }
 
 /// Свой временный каталог. Его удаляет конец значения.

@@ -806,8 +806,10 @@ fn a_seventeenth_comparison_is_refused() {
     assert_eq!(accepted, Accepted::Unchecked);
     let folder = Folder::new();
     let full = written(&folder, targets(16));
-    let why = refused(full.accept(external(&line, 105), &|_| None, NO_CLOSING));
-    assert!(why.starts_with("незаконченных сверок"), "{why}");
+    let (full, accepted) = entered(full, &line, 105);
+    assert_eq!(accepted, Accepted::Not(NotAccepted::TooMany));
+    assert_eq!(full.own().number, 103);
+    drop(full);
     assert_eq!(folder.open().own().number, 103);
 }
 

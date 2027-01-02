@@ -9,7 +9,7 @@ use format::record::{Hash, PublicKey};
 use format::registry::Genesis;
 use format::trust::Cause;
 use net::{Closed, Outgoing, Pause, Received, Running};
-use node::{Basis, Clock, Network, State as Phase};
+use node::{Basis, Clock, Known, Network, Source, State as Phase};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener, TcpStream};
@@ -35,6 +35,8 @@ const PENALTY: Duration = Duration::from_secs(600);
 /// отрезали бы узел от сети.
 // shortcut: пределов на префикс, на ключ и места комитета нет, они в orvion-x09.24.
 const OUTGOING: usize = 8;
+/// Двое из исходящих — всегда пиры.
+const SOURCES: usize = OUTGOING - 2;
 const INCOMING: usize = 24;
 const INCOMING_OPENINGS: usize = 8;
 
@@ -50,11 +52,22 @@ pub struct Config {
     pub listener: TcpListener,
     /// Кому звонить и чей ключ там ждать.
     pub peers: Vec<(SocketAddr, PublicKey)>,
-    /// Подтверждённое время.
+    /// У кого спрашивать точку и время: docs/d3/a07-network.md#source-session. Пусто — ни у кого.
+    pub sources: Vec<SourceAt>,
+    /// Время, которое вызывающий уже подтвердил. Его узел перепроверяет у источников.
     pub clock: Clock,
     /// Каждый раз новые 32 случайных байта.
     pub random: Box<dyn FnMut() -> Hash>,
     pub limit: Limit,
+}
+
+/// Источник, которого ввёл оператор узла.
+pub struct SourceAt {
+    /// Имя оператора источника и ключ его ответов.
+    pub source: Source,
+    pub at: SocketAddr,
+    /// Ключ сеанса.
+    pub session: PublicKey,
 }
 
 enum Dial {
@@ -69,6 +82,8 @@ struct Address {
     key: PublicKey,
     dial: Dial,
     pause: Pause,
+    /// Место источника в списке, у пира пусто.
+    source: Option<usize>,
 }
 
 struct Link {
@@ -98,8 +113,28 @@ pub struct Machine {
     sender: Sender<Input>,
     inputs: Receiver<Input>,
     ticked: Option<Instant>,
-    random: Box<dyn FnMut() -> Hash>,
     limit: Limit,
+}
+
+/// Годится ли список источников. Длину ключа держит тип, других негодных ключей ML-DSA нет.
+fn check_sources(sources: &[SourceAt]) -> Result<(), Error> {
+    if sources.len() > SOURCES {
+        return Err(Error::Setup("источников больше шести"));
+    }
+    // «А» и «А » сошли бы за двух операторов.
+    let is_wrong = |name: &str| name.is_empty() || name.trim() != name;
+    if sources.iter().any(|one| is_wrong(&one.source.operator)) {
+        return Err(Error::Setup(
+            "имя оператора источника пусто или с пробелом на краю",
+        ));
+    }
+    let count = |key: fn(&SourceAt) -> &PublicKey| sources.iter().map(key).collect::<BTreeSet<_>>();
+    if count(|one| &one.source.key).len() < sources.len()
+        || count(|one| &one.session).len() < sources.len()
+    {
+        return Err(Error::Setup("ключ источника записан дважды"));
+    }
+    Ok(())
 }
 
 /// Закрыт ли сеанс за нарушение: строки 1–4 и 7 docs/d3/a07-network.md#receive.
@@ -120,10 +155,12 @@ impl Machine {
             key,
             listener,
             peers,
+            sources,
             clock,
             mut random,
             limit,
         } = config;
+        check_sources(&sources)?;
         let trusted = network.trusted().clone();
         let net = net::Node::new(trusted.genesis_id, trusted.chain_id, &key)
             .ok_or(Error::Setup("ключ узла не читается"))?;
@@ -142,20 +179,26 @@ impl Machine {
         }
         listener.set_nonblocking(true)?;
         let files = files::open(folder, network, wanted, &mut random)?;
-        let core = Core::new(files, &genesis, follow, clock, time::machine::read());
+        let asked = sources.iter().map(|one| one.source.clone()).collect();
+        let begun = time::machine::read();
+        let core = Core::new(files, &genesis, follow, clock, begun, asked, random);
         let now = Instant::now();
-        let address = |(at, key)| Address {
+        let address = |(at, key, source)| Address {
             at,
             key,
             dial: Dial::Wait(now),
             pause: Pause::default(),
+            source,
         };
+        let sources = sources.into_iter().enumerate();
+        let sources = sources.map(|(who, one)| (one.at, one.session, Some(who)));
+        let peers = peers.into_iter().map(|(at, key)| (at, key, None));
         let (sender, inputs) = channel();
         Ok(Self {
             core,
             net: Arc::new(net),
             listener,
-            addresses: peers.into_iter().map(address).collect(),
+            addresses: sources.chain(peers).map(address).collect(),
             links: BTreeMap::new(),
             incoming: BTreeSet::new(),
             banned: BTreeMap::new(),
@@ -163,7 +206,6 @@ impl Machine {
             sender,
             inputs,
             ticked: None,
-            random,
             limit,
         })
     }
@@ -175,6 +217,11 @@ impl Machine {
     /// Состояние комитета после последнего принятого блока.
     pub fn chain(&self, committee: &Label) -> Option<&State> {
         self.core.chain(committee)
+    }
+
+    /// Своя точка или genesis.
+    pub fn point(&self) -> Known<'_> {
+        self.core.trust().own()
     }
 
     /// Почему узел остановлен.
@@ -218,7 +265,10 @@ impl Machine {
             };
             match received {
                 Ok(None) => continue,
-                Ok(Some(Received { message, mark })) => self.core.received(peer, &message, mark)?,
+                Ok(Some(Received { message, mark })) => {
+                    self.core
+                        .received(peer, &message, mark, time::machine::read())?;
+                }
                 Err(why) => {
                     self.core.told.push(format!("пир {peer}: {why}"));
                     self.drop_link(peer, is_violation(&why));
@@ -296,14 +346,21 @@ impl Machine {
         }
     }
 
+    /// Есть ли место исходящего. Места источников держат за ними, даже когда сеанса нет.
+    fn has_place(&self, at: usize) -> bool {
+        let is_taken =
+            |address: &&Address| address.source.is_some() || matches!(address.dial, Dial::Busy(_));
+        self.addresses[at].source.is_some()
+            || self.addresses.iter().filter(is_taken).count() < OUTGOING
+    }
+
     fn dial(&mut self, now: Instant) {
         if self.phase() == Phase::Stopped {
             return;
         }
         self.banned.retain(|_, until| *until > now);
         for at in 0..self.addresses.len() {
-            let is_busy = |address: &&Address| matches!(address.dial, Dial::Busy(_));
-            if self.addresses.iter().filter(is_busy).count() >= OUTGOING {
+            if !self.has_place(at) {
                 return;
             }
             let Address {
@@ -328,10 +385,16 @@ impl Machine {
         self.incoming.remove(&peer);
         let is_it = |address: &&mut Address| matches!(address.dial, Dial::Busy(own) if own == peer);
         if let Some(address) = self.addresses.iter_mut().find(is_it) {
-            let [chance, ..] = (self.random)();
+            let [chance, ..] = (self.core.random)();
             let pause = address.pause.next(chance.into());
             address.dial = Dial::Wait(Instant::now() + pause);
         }
+    }
+
+    /// Какой источник на этом сеансе.
+    fn source(&self, peer: u64) -> Option<usize> {
+        let is_it = |address: &&Address| matches!(address.dial, Dial::Busy(own) if own == peer);
+        self.addresses.iter().find(is_it)?.source
     }
 
     fn opened(&mut self, peer: u64, opened: Result<Link, Closed>) -> Result<(), Error> {
@@ -341,7 +404,10 @@ impl Machine {
                 self.core
                     .told
                     .push(format!("пир {peer}: сеанс не открыт, {why}"));
+                let source = self.source(peer);
                 match why {
+                    // Источник не пир: узел о нём не знает.
+                    _ if source.is_some() => {}
                     Closed::OtherNetwork => self.core.refused(peer, true)?,
                     Closed::NoVersion => self.core.refused(peer, false)?,
                     _ => {}
@@ -361,7 +427,12 @@ impl Machine {
                 return Ok(());
             }
         };
-        if self.banned.contains_key(&link.key) || !self.core.opened(peer)? {
+        let is_wanted = !self.banned.contains_key(&link.key)
+            && match self.source(peer) {
+                Some(who) => self.core.source_opened(peer, who)?,
+                None => self.core.opened(peer)?,
+            };
+        if !is_wanted {
             self.release(peer);
             return Ok(());
         }

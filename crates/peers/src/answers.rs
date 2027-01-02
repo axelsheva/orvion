@@ -7,12 +7,12 @@ use format::block::{Header, Quorum, Source};
 use format::net::{Head, HeadSource, History, HistoryRequest, LastHeight, Message, Method};
 use format::node::Decided;
 use format::proof::{block_id, quorum};
-use format::record::{Nothing, Positive};
+use format::record::{Hash, Nothing, Positive};
 use format::registry::{Committee as Members, Genesis, OfCommittee};
 use format::{Num, Valid, write};
 use node::{
     Action, Admission, Basis, Clock, Committee, Conflict, Event, HeadReply, Kept, Node, Order,
-    PartReply, State as Phase, Trust,
+    PartReply, State as Phase, Trust, is_awake,
 };
 use std::cell::Cell;
 use std::collections::BTreeMap;
@@ -21,6 +21,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use store::Dir;
 use time::Reading;
 use types::Label;
+
+mod sources;
+
+use sources::{OWN, Sources};
 
 /// Предел работы над блоком. Его спрашивают из потока проверки: docs/d3/a08-consensus.md#block.
 pub type Limit = Arc<dyn Fn() -> Result<(), Lack> + Send + Sync>;
@@ -104,6 +108,9 @@ pub(crate) struct Core {
     jobs: BTreeMap<Label, Arc<AtomicBool>>,
     /// Проверенный блок, пока узел решает, сохранить ли его.
     ready: Option<(Label, Checked, Quorum)>,
+    sources: Sources,
+    /// Каждый раз новые 32 случайных байта.
+    pub random: Box<dyn FnMut() -> Hash>,
     pub out: Vec<Out>,
     /// Что показать оператору.
     pub told: Vec<String>,
@@ -191,7 +198,15 @@ fn source(decided: &Decided) -> Result<Valid<Source>, Error> {
 
 impl Core {
     /// `follow` — комитет денег, за которым следят вместе с реестром.
-    pub fn new(files: Files, genesis: &Genesis, follow: Label, clock: Clock, now: Reading) -> Self {
+    pub fn new(
+        files: Files,
+        genesis: &Genesis,
+        follow: Label,
+        clock: Clock,
+        now: Reading,
+        sources: Vec<node::Source>,
+        random: Box<dyn FnMut() -> Hash>,
+    ) -> Self {
         let Files { trust, chains } = files;
         let trusted = trust.network().trusted();
         let is_stopped = matches!(trust.basis(None), Basis::Stopped(_));
@@ -218,6 +233,8 @@ impl Core {
             wanted: BTreeMap::new(),
             jobs: BTreeMap::new(),
             ready: None,
+            sources: Sources::new(sources),
+            random,
             out: Vec::new(),
             told: Vec::new(),
         };
@@ -250,7 +267,10 @@ impl Core {
             match action {
                 Action::Do(Order::SavePart) => self.save()?,
                 Action::Do(order) => self.told.push(format!("поручение {order:?}")),
-                Action::Close { peer } => self.close(peer, false),
+                Action::Close { peer } => {
+                    self.sources.left(peer);
+                    self.close(peer, false);
+                }
                 Action::Exclude { peer } => self.out.push(Out::Exclude { peer }),
                 Action::AskHead {
                     peer,
@@ -278,6 +298,9 @@ impl Core {
                     self.ask_block(peer, question, committee, from, asked);
                 }
             }
+        }
+        if self.phase() == Phase::Stopped {
+            self.close_sources();
         }
         Ok(possible.is_ok())
     }
@@ -330,6 +353,9 @@ impl Core {
 
     /// Прошло время: сроки узла и возраст основания.
     pub fn tick(&mut self, now: Reading) -> Result<(), Error> {
+        if !is_awake(self.now, now) {
+            self.close_sources();
+        }
         self.now = now;
         self.event(Event::Tick)?;
         let phase = self.phase();
@@ -337,9 +363,7 @@ impl Core {
             self.lack = None;
         }
         let event = match (phase, self.trust().basis(self.clock.time(now))) {
-            (Phase::Checking, Basis::Enough { .. }) => Event::Enough {
-                height: self.trust().own().height,
-            },
+            (Phase::Checking, Basis::Enough { .. }) => return self.enter(),
             (Phase::Checking, Basis::Lack(lack)) if self.lack != Some(lack) => {
                 self.lack = Some(lack);
                 self.told.push(format!("основания нет: {lack:?}"));
@@ -349,20 +373,34 @@ impl Core {
                 self.told.push(format!("основание устарело: {lack:?}"));
                 Event::Stale
             }
-            _ => return Ok(()),
+            _ => return self.ask_sources(),
         };
         self.event(event)?;
+        self.ask_sources()
+    }
+
+    /// Своей точки достаточно.
+    fn enter(&mut self) -> Result<(), Error> {
+        let height = self.trust().own().height;
+        self.event(Event::Enough { height })?;
         Ok(())
     }
 
     /// Открыт сеанс. `false` — узлу он не нужен, его закрывают.
     pub fn opened(&mut self, peer: u64) -> Result<bool, Error> {
-        self.event(Event::Session { peer })
+        let is_needed = self.event(Event::Session { peer })?;
+        if is_needed {
+            self.sources.joined(peer);
+            self.ask_sources()?;
+        }
+        Ok(is_needed)
     }
 
     pub fn gone(&mut self, peer: u64) -> Result<(), Error> {
         self.asked.remove(&peer);
-        self.event(Event::Gone { peer })?;
+        if !self.sources.left(peer) {
+            self.event(Event::Gone { peer })?;
+        }
         Ok(())
     }
 
@@ -382,7 +420,12 @@ impl Core {
         peer: u64,
         message: &Message,
         mark: Option<u64>,
+        now: Reading,
     ) -> Result<(), Error> {
+        // Раньше ответа: после сна он уже не годится, а круг начался до сна.
+        if !is_awake(self.now, now) {
+            self.tick(now)?;
+        }
         let number = message.envelope().number;
         match message.method() {
             Method::AskHistory(asked) => {
@@ -392,6 +435,15 @@ impl Core {
             Method::AskHead(asked) => {
                 let answer = self.head(&asked.committee).map(Method::Head);
                 self.reply(peer, number, answer)?;
+            }
+            Method::AskCheckpoint(asked) => {
+                let answer = Method::Checkpoint(self.checkpoint(asked));
+                self.reply(peer, number, Ok(answer))?;
+            }
+            // Ключа ответов у узла нет: источник — отдельная роль.
+            Method::AskSource(_) => self.reply(peer, number, Ok(Method::Overload(Nothing {})))?,
+            answer if let Some(mark) = mark.filter(|mark| (OWN..SECOND).contains(mark)) => {
+                self.source_answered(peer, mark, answer)?;
             }
             answer => {
                 let asked = mark.and_then(|mark| {

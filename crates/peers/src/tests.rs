@@ -8,10 +8,10 @@ use chain::{Caller, Lack, State};
 use format::block::{Block, Entry, Signed};
 use format::net::{
     Class, Envelope, Head, HeadSource, History, HistoryRequest, LastHeight, Message, Method,
-    NamedCheckpoint, SignedAnswer, SourceAnswer, SourceKind, SourceMessage, SourceQuestion,
+    NamedCheckpoint, SignedAnswer, SourceAnswer, SourceQuestion,
 };
 use format::node::Decided;
-use format::proof::{self, Purpose, permit};
+use format::proof;
 use format::record::{Algorithm, Hash, Nothing};
 use format::registry::{Genesis, OfCommittee, ReadyEntry, ReadyRecord, genesis_id};
 use format::trust::Cause;
@@ -21,6 +21,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use time::Reading;
+
+mod sources;
 
 const LAUNCH: u64 = 1_800_000_000_000;
 const HOUR: u64 = 3_600_000;
@@ -134,8 +136,33 @@ impl Stand {
         fill(&mut files, REGISTRY, &world.registry.blocks[..registry]);
         fill(&mut files, MONEY, &money(world));
         files.trust = prepare(files.trust, world);
-        let core = Core::new(files, &world.genesis, label(MONEY), hour(), reading(0));
-        let mut stand = Self {
+        let mut stand = Self::start(files, folder, hour(), Vec::new());
+        for peer in [1, 2] {
+            assert!(stand.core.opened(peer).unwrap());
+        }
+        stand.pass(0);
+        stand
+    }
+
+    /// Узел без пиров.
+    fn start(
+        files: files::Files,
+        folder: Folder,
+        clock: node::Clock,
+        sources: Vec<node::Source>,
+    ) -> Self {
+        let world = World::new();
+        let (genesis, follow) = (&world.genesis, label(MONEY));
+        let core = Core::new(
+            files,
+            genesis,
+            follow,
+            clock,
+            reading(0),
+            sources,
+            counter(),
+        );
+        Self {
             world,
             core,
             _folder: folder,
@@ -145,12 +172,7 @@ impl Stand {
             jobs: Vec::new(),
             replies: Vec::new(),
             told: String::new(),
-        };
-        for peer in [1, 2] {
-            assert!(stand.core.opened(peer).unwrap());
         }
-        stand.pass(0);
-        stand
     }
 
     fn act(&mut self) {
@@ -183,7 +205,8 @@ impl Stand {
 
     fn hear(&mut self, peer: u64, mark: Option<u64>, method: Method) {
         let message = message(mark, method);
-        self.core.received(peer, &message, mark).unwrap();
+        let now = reading(self.now);
+        self.core.received(peer, &message, mark, now).unwrap();
         self.act();
     }
 
@@ -659,7 +682,7 @@ fn an_unread_block_does_not_end_the_node() {
     std::fs::remove_file(&part).unwrap();
     let answer = stand
         .core
-        .received(1, &message(None, questions[0].clone()), None);
+        .received(1, &message(None, questions[0].clone()), None, reading(0));
     let error = answer.unwrap_err();
     assert!(
         matches!(error, Error::Store(store::Error::Lost(_))),
@@ -851,21 +874,12 @@ fn a_part_checked_too_late_is_not_saved() {
 
 /// Ответ источника из затравки `seed`: последняя точка — genesis.
 fn said(genesis: &Valid<Genesis>, seed: u8, nonce: Hash) -> SignedAnswer {
-    let message = SourceMessage {
-        kind: SourceKind::Source,
-        algorithm: Algorithm,
-        genesis_id: genesis_id(genesis),
-        nonce,
-        question: SourceQuestion::Latest(Nothing {}),
-        answer: SourceAnswer::Checkpoint(NamedCheckpoint {
-            number: n(0),
-            block: genesis_id(genesis),
-        }),
-    };
-    let signature = permit(Purpose::Source, &[seed; 32], &write(&message))
-        .unwrap()
-        .signature;
-    SignedAnswer { message, signature }
+    let answer = SourceAnswer::Checkpoint(NamedCheckpoint {
+        number: n(0),
+        block: genesis_id(genesis),
+    });
+    let question = SourceQuestion::Latest(Nothing {});
+    reply(genesis, seed, nonce, question, answer)
 }
 
 /// Разобранный спор двух блоков. `truth` — какой из них выбрали операторы, `None` — верный не известен.

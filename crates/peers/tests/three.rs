@@ -1,7 +1,10 @@
 //! Три процесса узла на одной машине и пиры, которых играет сам тест. Адрес только 127.0.0.1, ключи TEST,
 //! данные учебные: решение ответственного за безопасность в
-//! records/reports/2027-01-02-orvion-x09.97.md#security. Оно теряет силу 31 января 2027 года.
+//! records/reports/2027-01-02-orvion-x09.97.md#security. Для процессов-источников решение своё:
+//! records/reports/2027-01-02-orvion-x09.98.md#security. Оба теряют силу 31 января 2027 года.
 
+#[path = "three/sources.rs"]
+mod sources;
 mod world;
 
 use format::Valid;
@@ -13,7 +16,7 @@ use format::registry::{Genesis, genesis_id};
 use format::trust::Cause;
 use net::{Outgoing, Running};
 use node::State as Phase;
-use peers::{Config, Machine};
+use peers::{Config, Machine, SourceAt};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -89,11 +92,17 @@ fn node_process() {
     let folder = PathBuf::from(get(FOLDER));
     let text = std::fs::read_to_string(folder.with_file_name("experiment.txt")).unwrap();
     let genesis = chain::read_genesis(&text).unwrap();
+    if role == "источник" {
+        end_with_the_test();
+        return sources::process(&genesis, number(SEED) as u8);
+    }
     let (listener, port) = listen(number(PORT) as u16);
     println!("\nпорт {port}");
     let mut line = String::new();
     std::io::stdin().read_line(&mut line).unwrap();
-    let peers = line.split_whitespace().map(|peer| {
+    let known = sources::read(&folder.with_file_name("sources.txt"), &line);
+    let peers = line.split_whitespace().filter(|peer| !peer.contains('='));
+    let peers = peers.map(|peer| {
         let (port, seed) = peer.split_once(':').unwrap();
         let address = home(port.parse().unwrap());
         assert_eq!(address.ip(), HOME);
@@ -104,10 +113,7 @@ fn node_process() {
         let _ = std::io::stdin().read_to_string(&mut String::new());
         std::process::exit(0);
     });
-    thread::spawn(|| {
-        thread::sleep(TERM);
-        std::process::exit(9);
-    });
+    end_with_the_test();
     let slow = Duration::from_millis(number(SLOW));
     let worked = AtomicU64::new(0);
     let seed = number(SEED) as u8;
@@ -117,7 +123,12 @@ fn node_process() {
         key: private(seed),
         listener,
         peers,
-        clock: clock(LAUNCH + number(TIME)),
+        // Со списком источников время дают только они.
+        clock: match &known[..] {
+            [] => clock(LAUNCH + number(TIME)),
+            _ => node::Clock::default(),
+        },
+        sources: known,
         random: counter(),
         // За блок с одной подачей предел спрашивают четыре раза: вход, две подписи и корень.
         limit: Arc::new(move || {
@@ -146,7 +157,12 @@ fn node_process() {
         std::process::exit(code);
     }
     let (mut shown, mut longest) = (String::new(), Duration::ZERO);
+    let mut point = 0;
     loop {
+        if machine.point().number != point {
+            point = machine.point().number;
+            println!("\nточка {point} {}", hex(&machine.point().id));
+        }
         let now = status(&machine);
         if now != shown {
             println!("\n{now}");
@@ -164,6 +180,14 @@ fn node_process() {
     }
 }
 
+/// Общий срок процесса.
+fn end_with_the_test() {
+    thread::spawn(|| {
+        thread::sleep(TERM);
+        std::process::exit(9);
+    });
+}
+
 /// Состояние, комитет, высота, ID последнего блока и корень, а у остановленного — пара ID.
 fn status(machine: &Machine) -> String {
     let one = |committee: &str| {
@@ -172,11 +196,14 @@ fn status(machine: &Machine) -> String {
         format!("{committee} {height} {id} {}", hex(&state.root()))
     };
     let pair = machine.stopped().map(|cause| {
-        let Cause::Heights(pair) = cause else {
-            panic!("другая причина")
-        };
         let id = |header: &Header| hex(&block_id(header));
-        format!(" {} {}", id(&pair.ours.header), id(&pair.theirs.header))
+        match cause {
+            Cause::Heights(pair) => {
+                format!(" {} {}", id(&pair.ours.header), id(&pair.theirs.header))
+            }
+            Cause::Points(pair) => format!(" {} {}", hex(&pair.ours), hex(&pair.theirs)),
+            Cause::Version(_) => panic!("другая причина"),
+        }
     });
     format!(
         "узел {:?} {} {}{}",
@@ -249,6 +276,11 @@ struct Process {
 impl Setup {
     /// Запустить и узнать порт. Кому звонить, процесс ещё не знает.
     fn start(&self) -> Process {
+        self.start_with("")
+    }
+
+    /// `words` процесс прочтёт раньше, чем назовёт порт.
+    fn start_with(&self, words: &str) -> Process {
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "node_process", "--nocapture"])
             .env(ROLE, self.role)
@@ -276,6 +308,7 @@ impl Setup {
             setup: self.clone(),
             text: String::new(),
         };
+        process.write(words);
         let port = process.wait("порт", |line| {
             line.strip_prefix("порт ").map(|port| port.parse().unwrap())
         });
@@ -294,8 +327,12 @@ impl Process {
     fn call(&mut self, peers: &[(u16, u8)]) {
         let peers = peers.iter().map(|(port, seed)| format!("{port}:{seed} "));
         let line: String = peers.chain(["\n".into()]).collect();
+        self.write(&line);
+    }
+
+    fn write(&mut self, text: &str) {
         let input = self.child.stdin.as_mut().unwrap();
-        input.write_all(line.as_bytes()).unwrap();
+        input.write_all(text.as_bytes()).unwrap();
     }
 
     fn address(&self) -> (u16, u8) {
@@ -531,6 +568,8 @@ fn serve(session: &Running, answer: &dyn Fn(&Method) -> Option<Method>, log: &He
         let (committee, height) = match question {
             Method::AskHead(asked) => (&asked.committee, 0),
             Method::AskHistory(asked) => (&asked.committee, asked.height.get()),
+            Method::AskCheckpoint(asked) => (&label("POINT"), asked.number.get()),
+            Method::AskSource(_) => (&label("SOURCE"), 0),
             _ => continue,
         };
         let heard = (Instant::now(), committee.as_str().to_owned(), height);
@@ -928,6 +967,8 @@ fn the_security_conditions_hold() {
         votes
             .chain(nodes.clone())
             .chain(CLIENTS)
+            .chain(SESSIONS..SESSIONS + 6)
+            .chain(ANSWERS..ANSWERS + 6)
             .all(|seed| seeds.insert(seed))
     );
     assert!(NODES.iter().chain(&ACTORS).all(|seed| nodes.contains(seed)));
@@ -945,8 +986,14 @@ fn the_security_conditions_hold() {
             }
         }
     }
-    let node = ["lib", "answers", "files", "machine"].map(|name| format!("src/{name}.rs"));
-    let tests = ["src/tests.rs", "src/machine/tests.rs"].map(str::to_owned);
+    let node = ["lib", "answers", "answers/sources", "files", "machine"];
+    let node = node.map(|name| format!("src/{name}.rs"));
+    let tests = [
+        "src/tests.rs",
+        "src/tests/sources.rs",
+        "src/machine/tests.rs",
+    ];
+    let tests = tests.map(str::to_owned);
     assert_eq!(found, node.iter().chain(&tests).cloned().collect());
 
     let read = |name: &str| std::fs::read_to_string(root.join(name)).unwrap();
@@ -959,13 +1006,13 @@ fn the_security_conditions_hold() {
         let counts = node.iter().map(|name| read(name).matches(word).count());
         counts.sum()
     };
-    // Тестовых модулей три, в программу узла они не входят.
+    // Тестовых модулей три и один счётчик для теста, в программу узла они не входят.
     let world = "#[cfg(test)]\n#[path = \"../tests/world/mod.rs\"]\nmod world;";
     assert!(read("src/lib.rs").contains(world));
     for name in ["src/lib.rs", "src/machine.rs"] {
         assert!(read(name).contains("#[cfg(test)]\nmod tests;"), "{name}");
     }
-    assert_eq!((count("cfg(test)"), count("#[path")), (3, 1));
+    assert_eq!((count("cfg(test)"), count("#[path")), (4, 1));
     for name in &node {
         has_none(
             name,
@@ -1019,4 +1066,27 @@ fn the_security_conditions_hold() {
         let is_here = name == "src/machine/tests.rs";
         assert_eq!(read(name).matches("127.").count(), is_here.into(), "{name}");
     }
+    has_none(
+        "tests/three/sources.rs",
+        &[
+            "TcpStream",
+            "connect(",
+            "UdpSocket",
+            "UNSPECIFIED",
+            "Ipv4Addr",
+            "localhost",
+            "cfg_attr",
+            "Command",
+            "127.",
+            "0.0.0.0",
+            "[::]",
+            "include",
+            "#[path",
+            "permit",
+            "from_seed",
+            "VOTES",
+            "certificate(",
+            "decide(",
+        ],
+    );
 }
