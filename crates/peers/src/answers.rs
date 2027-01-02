@@ -479,19 +479,12 @@ impl Core {
         Ok(())
     }
 
-    /// Нарушение: сеанс закрывают, даже если узел этого ответа уже не ждал.
+    /// Нарушение: сеанс закрывают, даже если узел этого ответа уже не ждал. Строку «часть неверна» узлу не
+    /// называют: она закрыла бы сеанс без паузы, а часть у другого просит и потеря пира.
     fn violated(&mut self, peer: u64, why: &str) -> Result<(), Error> {
         self.told.push(format!("пир {peer}: {why}"));
         self.close(peer, true);
         self.gone(peer)
-    }
-
-    fn wrong(&mut self, part: &Part, why: &str) -> Result<(), Error> {
-        self.told.push(format!("пир {}: {why}", part.peer));
-        // Раньше события: оно закрыло бы сеанс без паузы.
-        self.close(part.peer, true);
-        self.part_event(part.peer, part.question, PartReply::Wrong)?;
-        self.gone(part.peer)
     }
 
     fn missing(&mut self, part: &Part, why: &str) -> Result<(), Error> {
@@ -609,10 +602,10 @@ impl Core {
     fn judge_part(&mut self, part: Part, from: u64, decided: &Valid<Decided>) -> Result<(), Error> {
         let header = &decided.block.header;
         match self.proof(&part.committee, header, &decided.certificate) {
-            Proof::Bad => return self.wrong(&part, "неверное подтверждение части"),
+            Proof::Bad => return self.violated(part.peer, "неверное подтверждение части"),
             Proof::Later => return self.missing(&part, "эпоха другая"),
             Proof::Good if header.place.height.get() != from => {
-                return self.wrong(&part, "часть другой высоты");
+                return self.violated(part.peer, "часть другой высоты");
             }
             Proof::Good => {}
         }
@@ -626,7 +619,7 @@ impl Core {
         }
         if header.parent != *state.parent() {
             if own == 0 {
-                return self.wrong(&part, "первый блок не от genesis");
+                return self.violated(part.peer, "первый блок не от genesis");
             }
             let asked = Asked::Own {
                 committee: part.committee.clone(),
@@ -660,20 +653,20 @@ impl Core {
     /// Блок своей высоты от пира, часть которого её не продолжает.
     fn judge_own(&mut self, part: Part, height: u64, answer: &History) -> Result<(), Error> {
         let History::Block(decided) = answer else {
-            return self.wrong(&part, "блока под своей частью не дал");
+            return self.violated(part.peer, "блока под своей частью не дал");
         };
         let header = &decided.block.header;
         match self.proof(&part.committee, header, &decided.certificate) {
-            Proof::Bad => return self.wrong(&part, "неверное подтверждение"),
+            Proof::Bad => return self.violated(part.peer, "неверное подтверждение"),
             Proof::Later => return self.missing(&part, "эпоха другая"),
             Proof::Good if header.place.height.get() != height => {
-                return self.wrong(&part, "блок другой высоты");
+                return self.violated(part.peer, "блок другой высоты");
             }
             Proof::Good => {}
         }
         match self.compare(&part.committee, &source(decided)?)? {
             Some(Conflict::Same | Conflict::Bad) => {
-                self.wrong(&part, "часть не продолжает его же блок")
+                self.violated(part.peer, "часть не продолжает его же блок")
             }
             Some(Conflict::Stopped) => self.conflict(),
             Some(Conflict::Old) => self.old(part.peer),
@@ -696,7 +689,10 @@ impl Core {
             }
             Answer::Invalid(Fault::Later(why)) => return self.missing(&part, why),
             Answer::Invalid(fault) => {
-                return self.wrong(&part, &format!("блок с подтверждением неверен: {fault:?}"));
+                return self.violated(
+                    part.peer,
+                    &format!("блок с подтверждением неверен: {fault:?}"),
+                );
             }
         };
         let height = checked.block().header.place.height.get();

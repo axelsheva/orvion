@@ -63,26 +63,26 @@ BUGS = [
     answers("опоздавшую часть проверяют", "self.wanted.get(&part.committee) != Some(&part.question) || from != own + 1", "from != own + 1"),
     answers("прежнюю проверку не отменяют", "            before.store(true, Ordering::Relaxed);", "            let _ = before;"),
     answers("отмену не замечают", "if self.is_over.load(Ordering::Relaxed) {", "if false {"),
-    answers("неверная часть без паузы", "        self.close(part.peer, true);\n        self.part_event", "        self.close(part.peer, false);\n        self.part_event"),
-    answers("о неверной части узел не знает", "        self.part_event(part.peer, part.question, PartReply::Wrong)?;\n", ""),
-    answers("нехватка — ошибка пира", "return self.missing(&part, &format!(\"проверке не хватило: {lack:?}\"));", "return self.wrong(&part, &format!(\"проверке не хватило: {lack:?}\"));"),
-    answers("вход не из P1 — ошибка пира", "Answer::Invalid(Fault::Later(why)) => return self.missing(&part, why),", "Answer::Invalid(Fault::Later(why)) => return self.wrong(&part, why),"),
+    answers("нарушение без паузы", "        self.close(peer, true);", "        self.close(peer, false);"),
+    answers("о потере нарушителя узел не знает", "        self.close(peer, true);\n        self.gone(peer)", "        self.close(peer, true);\n        Ok(())"),
+    answers("нехватка — ошибка пира", "return self.missing(&part, &format!(\"проверке не хватило: {lack:?}\"));", "return self.violated(part.peer, &format!(\"проверке не хватило: {lack:?}\"));"),
+    answers("вход не из P1 — ошибка пира", "Answer::Invalid(Fault::Later(why)) => return self.missing(&part, why),", "Answer::Invalid(Fault::Later(why)) => return self.violated(part.peer, why),"),
     answers("основание не спрашивают", "            Admission::Yes => {}\n", "            _ if true => {}\n"),
     answers("неизвестный блок пускают", "            Admission::Yes => {}\n", "            Admission::Yes | Admission::Unknown => {}\n"),
     answers("неожиданную часть записывают", "        // Узел этой части уже не ждал.\n        self.ready = None;", "        self.save()?;"),
     answers("часть не записывают", "Action::Do(Order::SavePart) => self.save()?,", "Action::Do(Order::SavePart) => {}"),
     # Блок своей высоты.
-    answers("«нет» на второй вопрос прощают", 'return self.wrong(&part, "блока под своей частью не дал");', 'return self.missing(&part, "блока под своей частью не дал");'),
+    answers("«нет» на второй вопрос прощают", 'return self.violated(part.peer, "блока под своей частью не дал");', 'return self.missing(&part, "блока под своей частью не дал");'),
     answers("высоту второго ответа не сверяют", "Proof::Good if header.place.height.get() != height => {", "Proof::Good if false => {"),
-    answers("тот же блок прощают", 'self.wrong(&part, "часть не продолжает его же блок")', 'self.missing(&part, "часть не продолжает его же блок")'),
-    answers("нерешённый спор части — нарушение", 'self.missing(&part, "спор не решён")', 'self.wrong(&part, "спор не решён")'),
+    answers("тот же блок прощают", 'self.violated(part.peer, "часть не продолжает его же блок")', 'self.missing(&part, "часть не продолжает его же блок")'),
+    answers("нерешённый спор части — нарушение", 'self.missing(&part, "спор не решён")', 'self.violated(part.peer, "спор не решён")'),
     # Время и ответы.
     answers("основание не стареет", "(Phase::CatchingUp | Phase::Ready, Basis::Lack(lack)) => {", "(Phase::Unset, Basis::Lack(lack)) => {"),
     answers("о нехватке говорят каждый раз", "                self.lack = Some(lack);\n", ""),
     answers("начало основания не принимают", "(Phase::Checking, Basis::Enough { .. }) => Event::Enough {", "(Phase::Unset, Basis::Enough { .. }) => Event::Enough {"),
     answers("своей головой называют 0", "None => History::Absent(last(chain.state().height())),", "None => History::Absent(last(0)),"),
     answers("не слежу — «начало»", "return Ok(Head::Unfollowed(Nothing {}));", "return Ok(Head::Start(Nothing {}));"),
-    answers("причину остановки после запуска забывают", "matches!(trust.basis(None), Basis::Stopped(_))", "false"),
+    ("причину остановки после запуска забывают", PROCESSES, [("crates/peers/src/answers.rs", "matches!(trust.basis(None), Basis::Stopped(_))", "false")]),
     # Каталог.
     files("остаток не удаляют", "        fs::remove_dir_all(&temporary)?;\n", ""),
     files("нехватку журнала не называют", "Err(error) if error.kind() == ErrorKind::NotFound => Err(Error::NoJournal(name.into())),", "Err(error) if false => Err(Error::NoJournal(error.to_string())),"),
@@ -138,7 +138,8 @@ def check(folder, name, tests, edits):
     text = start(copy, folder / "target", tests)
     if text is None:
         return None
-    if text.count("\nrunning ") != 1:
+    # Тест процессов печатает и вывод своих процессов, поэтому таких строк бывает больше одной.
+    if "\nrunning " not in text:
         # Правка не собралась: тесты её не ловили, значит она не поймана.
         print(f"НЕ СОБРАЛОСЬ: {name}\n{text[-1500:]}", flush=True)
         return []

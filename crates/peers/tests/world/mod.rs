@@ -107,7 +107,11 @@ pub fn clock(time: u64) -> Clock {
 
 /// Подписи первых трёх валидаторов: больше 2/3 веса.
 pub fn certificate(decided: &format::block::Block) -> Quorum {
-    let place = decided.header.place.clone();
+    certificate_at(decided, decided.header.place.clone())
+}
+
+/// Настоящие голоса за этот блок, но, может быть, на другом месте.
+pub fn certificate_at(decided: &format::block::Block, place: format::block::Place) -> Quorum {
     let named = |(name, _): &&(&str, u8)| *name == place.committee.as_str();
     let (_, first) = *VOTES.iter().find(named).unwrap();
     let mut quorum = Quorum {

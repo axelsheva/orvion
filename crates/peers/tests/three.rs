@@ -44,7 +44,7 @@ const SLOW: &str = "ORVION_PEERS_TEST_SLOW";
 /// Узлы — процессы.
 const NODES: [u8; 3] = [101, 102, 103];
 /// Пиры, которых играет тест.
-const ACTORS: [u8; 2] = [105, 106];
+const ACTORS: [u8; 3] = [105, 106, 107];
 
 fn home(port: u16) -> SocketAddr {
     SocketAddr::from((HOME, port))
@@ -426,6 +426,8 @@ struct Actor {
     /// Сколько сеансов открыли и сколько из них закрыл узел.
     opened: Arc<AtomicU64>,
     gone: Arc<AtomicU64>,
+    /// Велено бросить все сеансы.
+    hangs_up: Arc<AtomicBool>,
     is_over: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -441,11 +443,15 @@ impl Actor {
         let net = net::Node::new(genesis_id(genesis), label("TESTNET"), &private(seed)).unwrap();
         let (heard, is_over) = (Heard::default(), Arc::new(AtomicBool::new(false)));
         let (opened, gone) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicU64::new(0)));
-        let (log, over) = (heard.clone(), is_over.clone());
+        let hangs_up = Arc::new(AtomicBool::new(false));
+        let (log, over, hangs) = (heard.clone(), is_over.clone(), hangs_up.clone());
         let counts = (opened.clone(), gone.clone());
         let run = move || {
             let mut sessions: Vec<Running> = Vec::new();
             while !over.load(Ordering::Relaxed) {
+                if hangs.swap(false, Ordering::Relaxed) {
+                    sessions.clear();
+                }
                 if let Ok((socket, from)) = listener.accept() {
                     assert_eq!(from.ip(), HOME);
                     if let Ok(session) = net.accept(socket) {
@@ -469,6 +475,7 @@ impl Actor {
             heard,
             opened,
             gone,
+            hangs_up,
             is_over,
             thread: Some(thread::spawn(run)),
         }
@@ -630,6 +637,43 @@ fn a_silent_peer_and_a_slow_block_hold_nobody() {
     assert!(process.longest() < 900, "{}", process.longest());
 }
 
+/// Пир не дал часть и бросил сеанс: её сразу просят у другого, а ему звонят ещё раз.
+#[test]
+fn a_lost_peer_is_called_again() {
+    let sea = Sea::new();
+    let book = sea.book(1, 2);
+    let mut long = book.clone();
+    // Голова на одну выше: первым спросят того, кто её назвал.
+    long.money = book.money.extended(&sea.genesis, 1);
+    let lost = Actor::new(&sea.genesis, ACTORS[0], move |asked| match asked {
+        Method::AskHead(_) => long.answer(asked),
+        _ => None,
+    });
+    let honest = book.clone();
+    let friend = Actor::new(&sea.genesis, ACTORS[1], move |asked| {
+        thread::sleep(Duration::from_millis(500));
+        honest.answer(asked)
+    });
+    let _process = sea.setup(NODES[0]).run(&[lost.address(), friend.address()]);
+    // Без потери сеанса другого спросили бы через 30 с.
+    let until = |what: &str, is_it: &dyn Fn() -> bool| {
+        let end = Instant::now() + Duration::from_secs(15);
+        while !is_it() {
+            assert!(Instant::now() < end, "{what}");
+            thread::sleep(Duration::from_millis(5));
+        }
+    };
+    until("часть не просят", &|| lost.asked(1).is_some());
+    assert!(friend.asked(1).is_none());
+    lost.hangs_up.store(true, Ordering::Relaxed);
+    until("другого не спросили", &|| {
+        friend.asked(1).is_some()
+    });
+    until("не позвонили", &|| {
+        lost.opened.load(Ordering::Relaxed) == 2
+    });
+}
+
 /// Неверная часть и неверное подтверждение: пир закрыт, часть дал другой. Закрытому не звонят.
 #[test]
 fn a_lying_peer_is_closed() {
@@ -693,8 +737,22 @@ fn a_conflict_stops_the_node_for_good() {
         process.wait_state(Phase::Ready, 1, 3);
         let setup = process.kill();
         let both = [friend.address(), liar.address()];
-        let mut process = setup.run(&both);
+        // Третий начнёт рукопожатие, когда узел уже остановлен.
+        let (late, port) = listen(0);
+        let mut process = setup.run(&[both[0], both[1], (port, ACTORS[2])]);
+        let (socket, _) = late.accept().unwrap();
         let told = process.wait_state(Phase::Stopped, 1, 3);
+        let net = net::Node::new(
+            genesis_id(&sea.genesis),
+            label("TESTNET"),
+            &private(ACTORS[2]),
+        );
+        // Открыть сеанс узел успел, но не оставил.
+        let session = net.unwrap().accept(socket).unwrap().start().unwrap();
+        let end = Instant::now() + Duration::from_secs(5);
+        while let Ok(None) = session.receive(Duration::from_millis(50)) {
+            assert!(Instant::now() < end, "остановленный узел держит сеанс");
+        }
         told.is_at(&book);
         let pair = [&book.money.blocks[2], &theirs].map(|decided| hex(&id(decided)));
         assert_eq!(told.pair, pair);

@@ -1772,6 +1772,10 @@ fn a_block_is_accepted_whole_or_not_at_all() {
                     all.calls >= all.fails.take().unwrap()
                 };
                 let is_accepted = done.is_ok();
+                if let (false, Ok(node)) = (was_called, &done) {
+                    let found = node.block(2).unwrap().unwrap();
+                    assert_eq!(&found.block, second.block());
+                }
                 drop(done);
                 let node = Node::open(disk, Some(JOURNAL), state.clone()).unwrap();
                 let height = node.state().height() as usize;

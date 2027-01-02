@@ -306,7 +306,7 @@ fn bad_proofs(world: &World, decided: &Decided) -> Vec<Valid<Decided>> {
     let other = forged(decided, |block| block.header.time = n(LAUNCH + 77_777));
     let signatures = |signed: Vec<Signed>| Valid::new(List::new(signed).unwrap()).unwrap();
     vec![
-        // Подпись испорчена, веса не хватает, блок другой, место другое.
+        // Подпись испорчена, веса не хватает, блок другой, голоса верны, но за другое место.
         badly(decided, |quorum| {
             let mut all = quorum.signatures.as_slice().to_vec();
             all[0].signature[5] ^= 1;
@@ -317,7 +317,11 @@ fn bad_proofs(world: &World, decided: &Decided) -> Vec<Valid<Decided>> {
             quorum.signatures = signatures(all);
         }),
         badly(decided, |quorum| *quorum = other.certificate.clone()),
-        badly(decided, |quorum| quorum.place.height = n(9)),
+        badly(decided, |quorum| {
+            let mut place = quorum.place.clone();
+            place.height = n(9);
+            *quorum = certificate_at(&decided.block, place);
+        }),
         // Верное подтверждение, но другая сеть, другой genesis, другой комитет.
         forged(decided, |block| {
             block.header.place.chain_id = label("OTHER")
@@ -569,8 +573,8 @@ fn another_certified_head_stops_the_node() {
 fn nobody_stops_a_node_without_a_basis() {
     let mut stand = Stand::new(1, 3);
     let other = stand.world.fork.blocks[2].clone();
-    // Основание устарело: ответ на прежний вопрос остановить узел не может.
-    stand.pass(10 * HOUR);
+    // Основание устарело, а чужой блок ещё нет: ответ на прежний вопрос остановить узел не может.
+    stand.pass(9 * HOUR + 1_000);
     assert_eq!(stand.core.phase(), Phase::Checking);
     assert!(stand.told.contains("основание устарело"));
     stand.pass(0);
@@ -581,6 +585,25 @@ fn nobody_stops_a_node_without_a_basis() {
     assert!(stand.core.opened(3).unwrap());
     stand.answer_head(1, MONEY, found(&other));
     assert_eq!(stand.core.phase(), Phase::Checking);
+    // В журнале основания остановки тоже нет.
+    let basis = stand.core.trust().basis(None);
+    assert!(!matches!(basis, Basis::Stopped(_)), "{basis:?}");
+}
+
+/// «Перегрузка» — ответ: опрос не ждёт срока.
+#[test]
+fn an_overloaded_peer_does_not_hold_the_poll() {
+    let mut stand = Stand::new(1, 1);
+    let registry = stand.world.registry.blocks[0].clone();
+    for peer in [1, 2] {
+        stand.answer_head(peer, MONEY, Head::Unfollowed(Nothing {}));
+    }
+    stand.answer_head(1, REGISTRY, found(&registry));
+    assert_eq!(stand.core.phase(), Phase::CatchingUp);
+    let mark = stand.take(2, |method| matches!(method, Method::AskHead(_)));
+    stand.hear(2, mark, overload());
+    assert_eq!(stand.core.phase(), Phase::Ready);
+    assert!(stand.closed.is_empty());
 }
 
 /// Дать часть другой ветки. Метка второго вопроса: блок своей высоты.

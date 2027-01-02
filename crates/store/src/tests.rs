@@ -794,6 +794,11 @@ fn real_files_match_the_model() {
             "{name}"
         );
     }
+    // Группа легла посреди части: её место считают от начала файла.
+    let journal = journal.commit(vec![node(121)], Vec::new).unwrap();
+    let last = journal.last().unwrap();
+    assert!(last.at > places[40].at);
+    assert_eq!(node_height(&journal.read(&last).unwrap()), 121);
     drop(journal);
     fs::remove_dir_all(&path).unwrap();
 }
