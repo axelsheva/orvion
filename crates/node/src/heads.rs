@@ -177,8 +177,8 @@ struct Head {
     best: Option<u64>,
     /// Чем доказали голову в последнем завершённом опросе.
     last: Option<Proof>,
-    /// Реестр назвал высоту больше 0.
-    named: bool,
+    /// Известно, что у комитета есть подтверждённая высота: «начало» больше не доказательство.
+    started: bool,
     caught_up: bool,
     /// Последний рост, начало работы или прежнее напоминание.
     grown: Duration,
@@ -246,12 +246,12 @@ pub struct Node {
 }
 
 impl Head {
-    fn new(own: u64, named: bool, now: Duration) -> Self {
+    fn new(own: u64, started: bool, now: Duration) -> Self {
         Self {
             own,
             best: None,
             last: None,
-            named,
+            started,
             caught_up: false,
             grown: now,
             part: None,
@@ -266,7 +266,7 @@ impl Head {
     fn proven(&self) -> Option<u64> {
         match self.last? {
             Proof::Head => self.best,
-            Proof::Start => (self.own == 0 && self.best.is_none() && !self.named).then_some(0),
+            Proof::Start => (self.own == 0 && !self.started).then_some(0),
         }
     }
 
@@ -331,17 +331,20 @@ impl Node {
             && voter.admitted
     }
 
-    /// Одно событие. Сначала проходит время: поздний ответ уже не ответ. Отказ не меняет ничего.
-    pub fn handle(&mut self, now: Reading, event: Event) -> Result<Vec<Action>, Impossible> {
+    /// Одно событие. Сначала проходит время: поздний ответ уже не ответ.
+    /// Отказ отменяет только событие. Сон и сроки остаются, поэтому действия бывают и при отказе.
+    pub fn handle(&mut self, now: Reading, event: Event) -> (Vec<Action>, Result<(), Impossible>) {
+        self.now = now.count;
+        let passed = self.pass(now);
         let mut next = self.clone();
-        next.now = now.count;
-        next.pass(now)?;
-        next.take(event)?;
-        next.finish_polls()?;
-        next.ask_parts();
-        let actions = std::mem::take(&mut next.actions);
-        *self = next;
-        Ok(actions)
+        let result = passed
+            .and_then(|()| next.take(event))
+            .and_then(|()| next.finish_polls());
+        if result.is_ok() {
+            *self = next;
+        }
+        self.ask_parts();
+        (std::mem::take(&mut self.actions), result)
     }
 
     fn is_working(&self) -> bool {
@@ -445,6 +448,10 @@ impl Node {
             Event::Released(committee) => {
                 let committee = Committee::Other(committee);
                 self.heads.remove(&committee);
+                for poll in &mut self.polls {
+                    poll.committees.remove(&committee);
+                    poll.proofs.remove(&committee);
+                }
                 for pairs in self.peers.values_mut() {
                     if let Some(Pair {
                         question: Some(question),
@@ -458,7 +465,7 @@ impl Node {
             }
             Event::Named(committee) => {
                 if let Some(head) = self.heads.get_mut(&Committee::Other(committee)) {
-                    head.named = true;
+                    head.started = true;
                 }
                 return Ok(());
             }
@@ -525,25 +532,16 @@ impl Node {
             State::Unset | State::Ready => {}
             State::CatchingUp => {
                 for head in self.heads.values_mut() {
+                    head.last = None;
                     if before == State::Checking {
                         head.grown = self.now;
                     }
-                    if !head.caught_up {
-                        head.last = None;
-                    }
-                }
-                // Из «Проверяет основание» опрос начинает сама клетка, после записи точки.
-                if before == State::Ready {
-                    self.start_poll(None);
                 }
             }
             State::Checking | State::Seeking | State::Stopped => {
                 self.polls.clear();
                 self.due = None;
                 self.heads.values_mut().for_each(Head::forget);
-                for pair in self.peers.values_mut().flat_map(BTreeMap::values_mut) {
-                    pair.question = None;
-                }
                 if self.state != State::Checking {
                     for peer in std::mem::take(&mut self.peers).into_keys() {
                         self.actions.push(Action::Close { peer });
@@ -667,10 +665,15 @@ impl Node {
                 *best = proof.max(*best);
             }
         }
+        // Основания ещё нет: вопрос закрыт, но голову не учитывают.
+        if !self.is_working() {
+            return Ok(());
+        }
         let (HeadReply::Proven(height), Some(head)) = (reply, self.heads.get_mut(&committee))
         else {
             return Ok(());
         };
+        head.started = true;
         if head.best.is_none_or(|best| height > best) {
             head.best = Some(height);
             head.giver = Some(peer);
@@ -763,22 +766,24 @@ impl Node {
 
     fn part(&mut self, peer: u64, number: u64, reply: PartReply) -> Result<(), Impossible> {
         let asked = |part: &Part| part.peer == peer && part.question == number;
-        let Some((committee, head, part)) = self.heads.iter_mut().find_map(|(committee, head)| {
-            let part = head.part.filter(asked)?;
-            Some((committee.clone(), head, part))
+        let Some((committee, head)) = self.heads.iter_mut().find_map(|(committee, head)| {
+            head.part.filter(asked)?;
+            Some((committee.clone(), head))
         }) else {
             return Ok(());
         };
         match reply {
-            PartReply::Valid(height) if height >= part.from => {
+            PartReply::Valid(height) if height > head.own => {
                 head.part = None;
-                head.giver = Some(peer);
-                head.pause = PAUSE[0];
                 self.change(Change::PartValid, About::Nothing)?;
-                if self.is_working() {
-                    self.grow(&committee, height)?;
+                if !self.is_working() {
+                    return Ok(());
                 }
-                Ok(())
+                if let Some(head) = self.heads.get_mut(&committee) {
+                    head.giver = Some(peer);
+                    head.pause = PAUSE[0];
+                }
+                self.grow(&committee, height)
             }
             PartReply::Wrong => {
                 head.part = None;
@@ -788,7 +793,7 @@ impl Node {
                 self.part_failed(&committee);
                 self.change(Change::Silent, About::Nothing)
             }
-            // Часть без новой высоты — тоже «нет».
+            // Часть не выше своей головы ничего не продолжает: это тоже «нет».
             PartReply::Missing | PartReply::Valid(_) => {
                 self.part_failed(&committee);
                 Ok(())

@@ -76,7 +76,9 @@ fn deeds(words: &str) -> &'static [Deed] {
         "Сохранить обе точки" => &[Tell(Order::SavePoints)],
         "Сохранить обе ветки" => &[Tell(Order::SaveBranches)],
         "Сохранить часть, обновить точку" => &[Tell(Order::SavePart)],
-        "Начать опрос" | "Начать опрос о нём" => &[StartPoll],
+        "Начать опрос" | "Начать опрос о нём" | "Начать опрос, если общий не идёт" => {
+            &[StartPoll]
+        }
         "Искать пиров из другого списка" => &[Tell(Order::SeekPeers)],
         "Показать давность, искать пиров из другого списка" => {
             &[Tell(Order::ShowAge), Tell(Order::SeekPeers)]
@@ -101,6 +103,7 @@ fn deeds(words: &str) -> &'static [Deed] {
         | "Запомнить"
         | "Роль в нём ждёт, остальные продолжаются"
         | "Не опрашивать: основания ещё нет"
+        | "Частей не просить: основания ещё нет"
         | "Роль в нём ждёт «Готов»"
         | "Роль в нём больше не ждёт"
         | "Комитет не догнан"
@@ -284,7 +287,8 @@ impl Life {
     }
 
     fn send(&mut self, event: Event) -> Vec<Action> {
-        let actions = self.node.handle(self.now, event).unwrap();
+        let (actions, result) = self.node.handle(self.now, event);
+        result.unwrap();
         for action in &actions {
             match action.clone() {
                 Action::AskHead {
@@ -1211,10 +1215,11 @@ fn sleep_and_restart_lead_to_seeking() {
 #[test]
 fn a_refusal_changes_nothing() {
     let refused = |life: &mut Life, event: Event| {
-        life.now.count += STALL * 2;
+        life.pass(SECOND);
         let before = format!("{:?}", life.node);
-        let (state, change) = (life.state(), life.node.handle(life.now, event).unwrap_err());
-        assert_eq!(change.state, state);
+        let (actions, result) = life.node.handle(life.now, event);
+        assert_eq!(actions, []);
+        assert_eq!(result.unwrap_err().state, life.state());
         assert_eq!(format!("{:?}", life.node), before);
     };
     let need = || Event::Needed {
@@ -1251,6 +1256,162 @@ fn a_refusal_changes_nothing() {
     // В «Остановлен» комитет запоминают.
     assert_eq!(life.need("S", 7), []);
     assert_eq!(life.node.own(&s()), Some(7));
+}
+
+#[test]
+fn a_refusal_does_not_stop_the_time() {
+    // Сон заметили вместе с событием, которого в «Ищет пиров» не бывает.
+    let mut life = Life::ready(1, 500);
+    life.now.slept += SECOND;
+    let (actions, result) = life.node.handle(life.now, Event::Enough { height: 500 });
+    assert_eq!(actions, [Action::Close { peer: 1 }]);
+    assert!(result.is_err());
+    assert_eq!(life.state(), State::Seeking);
+    assert!(!life.node.may_work(&Registry));
+    // Срок части кончился: её просят у другого и при отказе.
+    let mut life = Life::catching_up(2, 500);
+    life.head(1, &Registry, HeadReply::Proven(600));
+    life.now.count += REPLY;
+    let (actions, result) = life.node.handle(life.now, Event::Lacking);
+    assert!(result.is_err());
+    assert!(
+        actions
+            .iter()
+            .any(|action| matches!(action, Action::AskPart { peer: 2, .. }))
+    );
+}
+
+#[test]
+fn a_question_survives_a_new_check_of_the_basis() {
+    let mut life = Life::catching_up(2, 500);
+    life.send(Event::Stale);
+    // Голова без основания вопрос закрывает, но не считается.
+    assert_eq!(life.head(1, &Registry, HeadReply::Proven(900)), []);
+    assert_eq!(life.state(), State::Checking);
+    assert_eq!(polls(&life.send(Event::Enough { height: 500 })), 1);
+    life.head(1, &Registry, HeadReply::Proven(500));
+    assert_eq!(life.state(), State::CatchingUp);
+    life.head(2, &Registry, HeadReply::Proven(500));
+    assert_eq!(life.state(), State::Ready);
+    // Молчание считают и там: третий пропуск закрывает сеанс.
+    let mut life = Life::catching_up(1, 500);
+    for _ in 0..2 {
+        life.pass(REPLY);
+        life.pass(PERIOD);
+    }
+    life.send(Event::Stale);
+    assert_eq!(life.pass(REPLY), [Action::Close { peer: 1 }]);
+    assert_eq!(life.state(), State::Seeking);
+}
+
+#[test]
+fn a_part_below_the_own_head_is_not_saved() {
+    let grown = |height| Event::Grown {
+        committee: Registry,
+        height,
+    };
+    let mut life = Life::catching_up(2, 500);
+    life.head(1, &Registry, HeadReply::Proven(520));
+    life.send(grown(505));
+    let actions = life.part(&Registry, PartReply::Valid(503));
+    assert!(!actions.contains(&Action::Do(Order::SavePart)));
+    // Об этой части пира ещё не спрашивали: «нет» было о прежней.
+    assert_eq!(life.asked(&Registry), Some((1, 506)));
+    life.send(grown(507));
+    assert_eq!(
+        life.part(&Registry, PartReply::Valid(510))[0],
+        Action::Do(Order::SavePart)
+    );
+    assert_eq!(life.node.own(&Registry), Some(510));
+}
+
+#[test]
+fn a_caught_up_mark_needs_a_poll_after_the_entry() {
+    let mut life = Life::ready(2, 500);
+    life.need("S", 500);
+    life.answer_all(&s(), HeadReply::Proven(500));
+    life.pass(PERIOD);
+    life.head(1, &Registry, HeadReply::Proven(601));
+    assert_eq!(life.state(), State::CatchingUp);
+    life.part(&Registry, PartReply::Valid(601));
+    life.head(1, &s(), HeadReply::Proven(602));
+    life.part(&s(), PartReply::Valid(600));
+    life.head(2, &s(), HeadReply::Proven(650));
+    life.head(2, &Registry, HeadReply::Proven(601));
+    assert_eq!(life.state(), State::Ready);
+    assert!(!life.node.may_work(&s()));
+}
+
+#[test]
+fn nothing_outlives_its_session() {
+    // Часть, которую просили до сна.
+    let mut life = Life::catching_up(1, 500);
+    life.head(1, &Registry, HeadReply::Proven(600));
+    life.now.slept += SECOND;
+    life.send(Event::Session { peer: 2 });
+    life.send(Event::Enough { height: 0 });
+    life.head(2, &Registry, HeadReply::Proven(600));
+    assert_eq!(life.asked(&Registry), Some((2, 501)));
+    // Поток сеансов, где каждый ответил «нет» и ушёл.
+    let mut life = Life::catching_up(1, 500);
+    life.head(1, &Registry, HeadReply::Proven(600));
+    life.part(&Registry, PartReply::Missing);
+    let size = |life: &Life| format!("{:?}", life.node).len();
+    let before = size(&life);
+    for peer in 1_000..2_000 {
+        life.send(Event::Session { peer });
+        assert_eq!(life.asked(&Registry), Some((peer, 501)));
+        life.part(&Registry, PartReply::Missing);
+        life.send(Event::Gone { peer });
+    }
+    assert!(size(&life) < before + 100, "{} и {before}", size(&life));
+}
+
+#[test]
+fn a_confirmed_committee_has_no_start() {
+    // Реестр назвал высоту ещё до того, как комитет понадобился.
+    let mut life = Life::ready(1, 2_000);
+    let committee = Label::new("M").unwrap();
+    life.send(Event::Needed {
+        committee,
+        own: 0,
+        named: true,
+    });
+    assert_eq!(life.head(1, &other("M"), HeadReply::Start), [SEEK]);
+    assert!(!life.node.may_work(&other("M")));
+    // Подтверждение показал пир, который потом ушёл.
+    let mut life = Life::catching_up(1, 0);
+    life.head(1, &Registry, HeadReply::Proven(9_000));
+    life.send(Event::Gone { peer: 1 });
+    life.send(Event::Session { peer: 2 });
+    life.send(Event::Enough { height: 0 });
+    assert_eq!(life.head(2, &Registry, HeadReply::Start), [SEEK]);
+    assert_eq!(life.state(), State::CatchingUp);
+}
+
+#[test]
+fn stall_is_counted_from_the_accepted_point() {
+    let mut life = Life::new();
+    life.node = Node::new(life.now, Some(G), false, 500);
+    life.pass(STALL * 3);
+    life.send(Event::Session { peer: 1 });
+    life.send(Event::Enough { height: 0 });
+    life.head(1, &Registry, HeadReply::Proven(500));
+    assert_eq!(life.pass(SECOND), []);
+}
+
+#[test]
+fn a_new_round_waits_for_its_own_pause() {
+    let mut life = Life::catching_up(1, 500);
+    life.head(1, &Registry, HeadReply::Proven(600));
+    life.part(&Registry, PartReply::Missing);
+    // Новый пир прервал паузу. После его «нет» она начата заново, уже 2 с.
+    life.send(Event::Session { peer: 2 });
+    life.part(&Registry, PartReply::Missing);
+    life.pass(PAUSE[0]);
+    assert_eq!(life.asked(&Registry), None);
+    life.pass(PAUSE[0]);
+    assert_eq!(life.asked(&Registry), Some((1, 501)));
 }
 
 #[test]
@@ -1336,4 +1497,14 @@ fn a_released_committee_is_forgotten() {
     assert_eq!(life.node.own(&s()), None);
     assert!(!life.node.may_work(&s()));
     assert_eq!(polls(&life.pass(PERIOD)), 2);
+    // Снова нужен: о нём отдельный опрос, общий его не ждёт и о нём не судит.
+    life.answer_all(&Registry, HeadReply::Proven(2_000));
+    life.need("S", 500);
+    life.pass(PERIOD);
+    life.send(Event::Released(Label::new("S").unwrap()));
+    life.heads.retain(|(_, committee), _| *committee != s());
+    assert_eq!(polls(&life.need("S", 500)), 2);
+    assert_eq!(life.answer_all(&Registry, HeadReply::Proven(2_000)), []);
+    life.answer_all(&s(), HeadReply::Proven(500));
+    assert!(life.node.may_work(&s()));
 }

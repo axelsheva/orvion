@@ -437,7 +437,7 @@ fn only_the_asked_answer_counts() {
     let time = SourceAnswer::Time(TimeNow { time: n(1) });
     let other = message([1; 32], latest.clone(), time);
     assert_eq!(hear(0, other, seed(0), 5), Err(Unheard::Unfit));
-    assert_eq!(hear(0, good.clone(), seed(0), 36), Err(Unheard::Late));
+    assert_eq!(hear(0, good.clone(), seed(0), 35), Err(Unheard::Late));
     // Устройство спало: счётчик мог стоять.
     let reply = sign(seed(0), good.clone());
     let slept = poll.hear(0, &reply, &network, reading(6, 10));
@@ -445,8 +445,8 @@ fn only_the_asked_answer_counts() {
     let mut hear = |who, message: SourceMessage, by, now| {
         poll.hear(who, &sign(by, message), &network, reading(now, 9))
     };
-    assert_eq!(hear(0, good.clone(), seed(0), 35), Ok(()));
-    assert_eq!(hear(0, good, seed(0), 35), Err(Unheard::Nonce));
+    assert_eq!(hear(0, good.clone(), seed(0), 34), Ok(()));
+    assert_eq!(hear(0, good, seed(0), 34), Err(Unheard::Nonce));
 }
 
 /// Источник ответил «нет такой точки»: второй раз о ней не спрашивают.

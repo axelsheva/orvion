@@ -129,7 +129,7 @@ impl Poll {
         if *asked_who != who {
             return Err(Unheard::Nonce);
         }
-        if now.count.saturating_sub(sent.count) > REPLY || !is_awake(sent, now) {
+        if now.count.saturating_sub(sent.count) >= REPLY || !is_awake(sent, now) {
             return Err(Unheard::Late);
         }
         if message.question != *question {

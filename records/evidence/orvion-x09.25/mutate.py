@@ -57,7 +57,7 @@ BUGS = [
     # Источники.
     one("число спрашивают дважды", SOURCES, " || self.asked.contains_key(&nonce) {", " {"),
     one("отвечает другой источник", SOURCES, "if *asked_who != who {", "if false {"),
-    one("поздний ответ берут", SOURCES, "now.count.saturating_sub(sent.count) > REPLY || ", ""),
+    one("поздний ответ берут", SOURCES, "now.count.saturating_sub(sent.count) >= REPLY || ", ""),
     one("ответ до сна берут", SOURCES, " || !is_awake(sent, now) {", " {"),
     one("ответ на другой вопрос", SOURCES, "if message.question != *question {", "if false {"),
     one("ответ другой сети", SOURCES, "if message.genesis_id != network.trusted().genesis_id {", "if false {"),

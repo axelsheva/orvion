@@ -86,6 +86,7 @@ pub enum Deed {
     Exclude,
     /// Спросить у нового пира все головы.
     AskHeads,
+    /// Общий опрос уже идёт — второй не начинают.
     StartPoll,
     /// Попросить часть или спросить о ней другого. Узел делает это после каждого события.
     AskParts,
@@ -162,9 +163,9 @@ fn row(change: Change) -> [Cell; 6] {
         C::RegistryCaughtUp => [NO, NO, NO, go(Ready, &[]), SAME, NO],
         C::OtherCaughtUp => [NO, NO, NO, SAME, SAME, NO],
         C::Unproven => [NO, NO, NO, SEEK, SEEK, NO],
-        C::Silent => [NO, NO, PARTS, PARTS, PARTS, NO],
+        C::Silent => [NO, NO, SAME, PARTS, PARTS, NO],
         C::HeadNear => [NO, NO, NO, PARTS, PARTS, NO],
-        C::RegistryFar => [NO, NO, NO, PARTS, go(CatchingUp, &[AskParts]), NO],
+        C::RegistryFar => [NO, NO, NO, PARTS, go(CatchingUp, &[StartPoll, AskParts]), NO],
         C::OtherFar => [NO, NO, NO, PARTS, PARTS, NO],
         C::Stalled => [NO, NO, NO, SEEK, same(&[Tell(O::ShowAge), Tell(O::SeekPeers)]), NO],
         C::Conflict => [NO, NO, SAME, BOTH, BOTH, NO],
