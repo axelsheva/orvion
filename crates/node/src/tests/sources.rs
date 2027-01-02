@@ -100,11 +100,11 @@ pub fn poll(said: &[Said]) -> Poll {
     let mut nonce = 0;
     let mut hear = |poll: &mut Poll, who: usize, question: SourceQuestion| {
         nonce += 1;
-        let asked = poll.ask(who, question.clone(), [nonce; 32], Duration::ZERO);
+        let asked = poll.ask(who, question.clone(), [nonce; 32], reading(0, 0));
         assert_eq!(asked.unwrap().question, question);
         let answer = said[who].answer(&question);
         let reply = sign(seed(who), message([nonce; 32], question, answer));
-        assert_eq!(poll.hear(who, &reply, &network, Duration::ZERO), Ok(()));
+        assert_eq!(poll.hear(who, &reply, &network, reading(0, 0)), Ok(()));
     };
     for who in 0..said.len() {
         hear(&mut poll, who, SourceQuestion::Latest(Nothing {}));
@@ -131,7 +131,7 @@ pub fn bodies(points: &[(&Line, u64)]) -> BTreeMap<Hash, Answer> {
     answers.collect()
 }
 
-fn nothing_settled(_: u64, _: &Hash, _: &Hash) -> bool {
+pub fn nothing_settled(_: u64, _: &Hash, _: &Hash) -> bool {
     false
 }
 
@@ -416,13 +416,13 @@ fn only_the_asked_answer_counts() {
             })
             .collect(),
     );
-    let sent = Duration::from_secs(5);
+    let sent = reading(5, 9);
     assert!(poll.ask(2, latest.clone(), [1; 32], sent).is_none());
     assert!(poll.ask(0, latest.clone(), [1; 32], sent).is_some());
     assert!(poll.ask(1, latest.clone(), [1; 32], sent).is_none());
     let good = message([1; 32], latest.clone(), point(3));
     let mut hear = |who, message: SourceMessage, by, now| {
-        poll.hear(who, &sign(by, message), &network, Duration::from_secs(now))
+        poll.hear(who, &sign(by, message), &network, reading(now, 9))
     };
     let old = message([2; 32], latest.clone(), point(3));
     assert_eq!(hear(0, old, seed(0), 5), Err(Unheard::Nonce));
@@ -438,8 +438,80 @@ fn only_the_asked_answer_counts() {
     let other = message([1; 32], latest.clone(), time);
     assert_eq!(hear(0, other, seed(0), 5), Err(Unheard::Unfit));
     assert_eq!(hear(0, good.clone(), seed(0), 36), Err(Unheard::Late));
+    // Устройство спало: счётчик мог стоять.
+    let reply = sign(seed(0), good.clone());
+    let slept = poll.hear(0, &reply, &network, reading(6, 10));
+    assert_eq!(slept, Err(Unheard::Late));
+    let mut hear = |who, message: SourceMessage, by, now| {
+        poll.hear(who, &sign(by, message), &network, reading(now, 9))
+    };
     assert_eq!(hear(0, good.clone(), seed(0), 35), Ok(()));
     assert_eq!(hear(0, good, seed(0), 35), Err(Unheard::Nonce));
+}
+
+/// Источник ответил «нет такой точки»: второй раз о ней не спрашивают.
+#[test]
+fn an_absent_point_is_asked_once() {
+    let keys = ["А", "Б"].iter().enumerate().map(|(who, operator)| Key {
+        operator: (*operator).into(),
+        key: key(seed(who)),
+    });
+    let mut poll = Poll::new(keys.collect());
+    let hear = |poll: &mut Poll, who, nonce: u8, question: SourceQuestion, answer| {
+        poll.ask(who, question.clone(), [nonce; 32], reading(0, 0))
+            .unwrap();
+        let reply = sign(seed(who), message([nonce; 32], question, answer));
+        assert_eq!(poll.hear(who, &reply, &network(), reading(0, 0)), Ok(()));
+    };
+    let point = |number: u64| SourceAnswer::Checkpoint(named((&number, &[1; 32])));
+    let latest = || SourceQuestion::Latest(Nothing {});
+    hear(&mut poll, 0, 1, latest(), point(5));
+    hear(&mut poll, 1, 2, latest(), point(3));
+    assert_eq!(poll.missing(), [(0, 3)]);
+    let asked = SourceQuestion::Checkpoint(CheckpointNumber { number: n(3) });
+    let absent = SourceAnswer::Missing(LastCheckpoint { last: n(2) });
+    hear(&mut poll, 0, 3, asked, absent);
+    assert_eq!(poll.missing(), []);
+}
+
+/// Один оператор со своими выдуманными составами назвал две верные по себе точки с большим номером.
+#[test]
+fn one_operator_alone_makes_no_conflict() {
+    let line = Line::new(105, 999, 0);
+    let fake = |salt: u8| {
+        let draft = Draft {
+            committee: "REG",
+            epoch: 900,
+            height: 90_000,
+            time: at(900),
+            parent: [0; 32],
+            records: vec![mark(900, [5; 32], 60)],
+            salt,
+        };
+        (draft.id(), write(&draft.confirm(0, 60, &QUORUM)))
+    };
+    let fakes = [fake(1), fake(2)];
+    let mut known = bodies(&[(&line, 105)]);
+    for (id, bytes) in &fakes {
+        let answer = check(bytes, &network(), None, None);
+        assert!(matches!(answer, Answer::Valid(_)));
+        known.insert(*id, answer);
+    }
+    let names = |operator, at: usize| {
+        let mut said = knows(operator, &line, 105);
+        said.points.insert(900, fakes[at].0);
+        said
+    };
+    let with = |two: [Said; 2]| {
+        let [one, other] = two;
+        let said = [knows("А", &line, 105), knows("Б", &line, 105), one, other];
+        poll(&said).judge(&known, &nothing_settled, &network(), Some(at(106)))
+    };
+    assert_eq!(number(&enough(with([names("В", 0), names("В", 1)]))), 105);
+    assert!(matches!(
+        with([names("В", 0), names("Г", 1)]),
+        Judgement::Conflict(..)
+    ));
 }
 
 #[test]
@@ -548,13 +620,13 @@ fn a_time_answer_belongs_to_the_moment_of_the_question() {
         key: key(seed(0)),
     }]);
     let question = SourceQuestion::Time(Nothing {});
-    let (sent, heard) = (Duration::from_secs(100), Duration::from_secs(120));
+    let (sent, heard) = (reading(100, 0), reading(120, 0));
     poll.ask(0, question.clone(), [1; 32], sent).unwrap();
     let time: Time = n(START);
     let answer = SourceAnswer::Time(TimeNow { time });
     let reply = sign(seed(0), message([1; 32], question, answer));
     poll.hear(0, &reply, &network(), heard).unwrap();
-    let zero = Duration::from_millis(START) - sent;
+    let zero = Duration::from_millis(START) - sent.count;
     let error = Duration::ZERO;
     assert_eq!(poll.times(), [("А", time::Answer { zero, error })]);
 }

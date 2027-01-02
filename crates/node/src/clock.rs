@@ -10,6 +10,11 @@ pub const RECHECK: Duration = Duration::from_secs(3_600);
 /// Допуск на неодновременное чтение двух счётчиков.
 const BLUR: Duration = Duration::from_millis(10);
 
+/// Не спало ли устройство между двумя показаниями.
+pub(crate) fn is_awake(before: Reading, now: Reading) -> bool {
+    now.slept <= before.slept + BLUR
+}
+
 /// Почему проверка не удалась. Прежнее время она не отменяет.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Doubt {
@@ -56,7 +61,6 @@ impl Clock {
 
     /// Сон отменяет проверку.
     fn awake(&self, now: Reading) -> Option<(Duration, Reading)> {
-        self.checked
-            .filter(|(_, begun)| now.slept <= begun.slept + BLUR)
+        self.checked.filter(|(_, begun)| is_awake(*begun, now))
     }
 }

@@ -2,7 +2,7 @@
 //! Длину, поля и байты каждого образца сверяет `samples`. Ожидаемые ответы дала программа автора описания.
 
 use crate::json::Json;
-use crate::net::{CheckpointProof, NamedCheckpoint};
+use crate::net::CheckpointProof;
 use crate::record::{Number, Positive};
 use crate::samples::{named, sample as core_sample};
 use crate::trust::*;
@@ -39,6 +39,14 @@ fn points() -> Points {
     (**points).clone()
 }
 
+fn target() -> Target {
+    Target {
+        number: Number::new(1).unwrap(),
+        height: Number::new(2).unwrap(),
+        block: [4; 32],
+    }
+}
+
 fn pair(first: u8, second: u8) -> Pair {
     Pair {
         place: PairPlace::Point(OfPoint {
@@ -58,9 +66,10 @@ fn every_field_has_the_name_of_the_description() {
         place "место", first "первый", second "второй", truth "верный",);
     named!(OfHeight { committee: Label::new("KA").unwrap(), height: Positive::new(7).unwrap() };
         committee "комитет", height "h",);
+    named!(target(); number "номер", height "h", block "блок",);
     let disputes = |byte| vec![Valid::new(pair(byte, 9)).unwrap()];
     named!(State {
-        link: Some(NamedCheckpoint { number: Number::new(1).unwrap(), block: [4; 32] }),
+        link: Some(target()),
         halt: Some(Cause::Version(Newer { point: None })),
         open: List::new(disputes(1)).unwrap(),
         closed: List::new(disputes(2)).unwrap(),

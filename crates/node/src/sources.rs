@@ -1,12 +1,14 @@
 //! Независимые источники точки: вопросы, ответы и достаточность. docs/d3/a07-network.md#checkpoint.
 
-use crate::{Answer, Lack, Network, Point, age};
+use crate::clock::is_awake;
+use crate::{Answer, Lack, Network, Point, age, independent};
 use format::net::{AskSource, SignedAnswer, SourceAnswer, SourceQuestion};
 use format::proof::{Purpose, signed};
 use format::record::{Hash, PublicKey};
 use format::write;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
+use time::Reading;
 
 /// Срок ответа N1.
 pub const REPLY: Duration = Duration::from_secs(30);
@@ -23,6 +25,7 @@ pub struct Source {
 pub enum Unheard {
     /// Такого числа не спрашивали у этого источника, или на него уже ответили.
     Nonce,
+    /// Срок прошёл или устройство спало.
     Late,
     Question,
     Network,
@@ -35,10 +38,12 @@ pub enum Unheard {
 #[derive(Debug)]
 pub struct Poll {
     sources: Vec<Source>,
-    asked: BTreeMap<Hash, (usize, SourceQuestion, Duration)>,
+    asked: BTreeMap<Hash, (usize, SourceQuestion, Reading)>,
     /// Кто какую точку назвал.
     named: BTreeSet<(usize, u64, Hash)>,
     latest: BTreeMap<usize, u64>,
+    /// Кто про какой номер ответил «нет такой точки».
+    absent: BTreeSet<(usize, u64)>,
     /// Кто заявил, что сеть стоит: точка и время заявления.
     halted: BTreeMap<usize, (u64, Hash, u64)>,
     times: BTreeMap<usize, time::Answer>,
@@ -88,6 +93,7 @@ impl Poll {
             asked: BTreeMap::new(),
             named: BTreeSet::new(),
             latest: BTreeMap::new(),
+            absent: BTreeSet::new(),
             halted: BTreeMap::new(),
             times: BTreeMap::new(),
         }
@@ -100,7 +106,7 @@ impl Poll {
         who: usize,
         question: SourceQuestion,
         nonce: Hash,
-        now: Duration,
+        now: Reading,
     ) -> Option<AskSource> {
         if who >= self.sources.len() || self.asked.contains_key(&nonce) {
             return None;
@@ -115,7 +121,7 @@ impl Poll {
         who: usize,
         reply: &SignedAnswer,
         network: &Network,
-        now: Duration,
+        now: Reading,
     ) -> Result<(), Unheard> {
         let message = &reply.message;
         let (asked_who, question, sent) = self.asked.get(&message.nonce).ok_or(Unheard::Nonce)?;
@@ -123,7 +129,7 @@ impl Poll {
         if *asked_who != who {
             return Err(Unheard::Nonce);
         }
-        if now.saturating_sub(sent) > REPLY {
+        if now.count.saturating_sub(sent.count) > REPLY || !is_awake(sent, now) {
             return Err(Unheard::Late);
         }
         if message.question != *question {
@@ -139,7 +145,10 @@ impl Poll {
         if !fits(question, &message.answer) {
             return Err(Unheard::Unfit);
         }
-        let is_latest = !matches!(question, SourceQuestion::Checkpoint(_));
+        let asked_number = match question {
+            SourceQuestion::Checkpoint(asked) => Some(asked.number.get()),
+            _ => None,
+        };
         self.asked.remove(&message.nonce);
         let point = match &message.answer {
             SourceAnswer::Checkpoint(named) => (named.number.get(), named.block),
@@ -151,15 +160,18 @@ impl Poll {
             }
             SourceAnswer::Time(answer) => {
                 // Миг вопроса раньше ответа, поэтому время выходит не меньше настоящего.
-                let zero = Duration::from_millis(answer.time.get()).saturating_sub(sent);
+                let zero = Duration::from_millis(answer.time.get()).saturating_sub(sent.count);
                 let error = Duration::ZERO;
                 self.times.insert(who, time::Answer { zero, error });
                 return Ok(());
             }
-            SourceAnswer::Missing(_) => return Ok(()),
+            SourceAnswer::Missing(_) => {
+                self.absent.extend(asked_number.map(|number| (who, number)));
+                return Ok(());
+            }
         };
         self.named.insert((who, point.0, point.1));
-        if is_latest {
+        if asked_number.is_none() {
             self.latest.insert(who, point.0);
         }
         Ok(())
@@ -180,7 +192,9 @@ impl Poll {
         let mut wanted = Vec::new();
         for (who, last) in &self.latest {
             for number in numbers.range(..=*last) {
-                if !self.named.iter().any(|(by, n, _)| by == who && n == number) {
+                if !self.absent.contains(&(*who, *number))
+                    && !self.named.iter().any(|(by, n, _)| by == who && n == number)
+                {
                     wanted.push((*who, *number));
                 }
             }
@@ -212,27 +226,31 @@ impl Poll {
             }
             _ => None,
         };
+        let operators = |number: u64, id: &Hash| {
+            let by = self
+                .named
+                .iter()
+                .filter(|(_, n, i)| *n == number && i == id);
+            by.map(|(who, ..)| self.sources[*who].operator.as_str())
+                .collect::<BTreeSet<_>>()
+        };
         for (number, first) in &named {
             for (_, second) in named
                 .range((*number, *first)..=(*number, [0xff; 32]))
                 .skip(1)
             {
+                // Обе точки выдумал бы и один источник, поэтому назвать их обязаны разные операторы.
+                let (by_first, by_second) = (operators(*number, first), operators(*number, second));
                 if let (Some(one), Some(two)) = (valid(*number, first), valid(*number, second))
+                    && independent(by_first.union(&by_second).copied())
                     && !settled(*number, first, second)
                 {
                     return Judgement::Conflict(one.clone(), two.clone());
                 }
             }
         }
-        let operators = |number: u64, id: &Hash| {
-            let by = self
-                .named
-                .iter()
-                .filter(|(_, n, i)| *n == number && i == id);
-            let by = by.map(|(who, ..)| self.sources[*who].operator.as_str());
-            by.collect::<BTreeSet<_>>().len()
-        };
-        let Some((number, id)) = named.iter().rfind(|(n, id)| operators(*n, id) >= 2) else {
+        let common = |(number, id): &&(u64, Hash)| operators(*number, id).len() >= 2;
+        let Some((number, id)) = named.iter().rfind(common) else {
             return Judgement::Lack(Lack::FewSources);
         };
         let (number, id) = (*number, *id);

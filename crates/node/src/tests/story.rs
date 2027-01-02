@@ -2,7 +2,7 @@
 
 use super::sources::{Said, enough, judge, knows};
 use super::*;
-use crate::{Accepted, Admission, Conflict, Error, Judgement, Lack, Linked, NotAccepted};
+use crate::{Accepted, Admission, Conflict, Error, Judgement, Kept, Lack, Linked, NotAccepted};
 use format::trust::{Cause, PairPlace, TrustData, TrustFrame};
 use store::Journal;
 
@@ -266,16 +266,16 @@ pub fn meet(
     ours: &Draft,
     theirs: &Draft,
     headers: &[Header],
-    mine: &dyn Fn(u64) -> Option<Hash>,
+    kept: &dyn Fn(u64, &Hash) -> Option<Kept>,
     now: u64,
 ) -> (Trust<Dir>, Conflict) {
     let (ours, theirs) = (ours.source(1, &QUORUM), theirs.source(1, &QUORUM));
     trust
-        .conflict(&committee(1), &ours, &theirs, headers, mine, now)
+        .conflict(&committee(1), &ours, &theirs, headers, kept, now)
         .unwrap()
 }
 
-pub fn nothing(_: u64) -> Option<Hash> {
+pub fn nothing(_: u64, _: &Hash) -> Option<Kept> {
     None
 }
 
@@ -353,9 +353,15 @@ fn n07_the_choice_of_a_branch() {
         [Admission::Yes, Admission::No],
     );
     assert_eq!(enter(&[("А", one), ("Б", one)]), chosen);
-    // 8 и остальные несогласные выборы.
-    let yes = [Admission::Yes; 2];
-    let open = || (Accepted::Not(NotAccepted::Open), "Проверяет основание", yes);
+    // 8 и остальные несогласные выборы. Пока спор открыт, не берут ни один из двух.
+    let wait = [Admission::Unknown; 2];
+    let open = || {
+        (
+            Accepted::Not(NotAccepted::Open),
+            "Проверяет основание",
+            wait,
+        )
+    };
     assert_eq!(enter(&[("А", one), ("Б", two)]), open());
     assert_eq!(enter(&[("А", one), ("Б", one), ("В", two)]), open());
     assert_eq!(enter(&[("А", one)]), open());
@@ -534,7 +540,7 @@ fn a_branch_from_an_own_block_is_a_new_conflict() {
     let folder = Folder::new();
     let (trust, _) = entered(resumed(&folder, &line), &line, 101);
     let fork = branch([6; 32], 1_050, 1_060, 2);
-    let mine = |height| (height == 1_049).then_some([6; 32]);
+    let mine = |height, id: &Hash| ((height, *id) == (1_049, [6; 32])).then_some(Kept::Own);
     let top = block(1_060, at(101), [8; 32], 1);
     let rival = fork.last().unwrap();
     let (trust, conflict) = meet(trust, &top, rival, &[], &mine, at(102));
@@ -724,8 +730,9 @@ fn the_largest_record_fits_the_journal() {
             genesis_id: [1; 32],
             point: Some(big(0)),
             since: n(1),
-            link: Some(format::net::NamedCheckpoint {
+            link: Some(format::trust::Target {
                 number: n(1),
+                height: n(1),
                 block: [1; 32],
             }),
             halt: Some(halt),

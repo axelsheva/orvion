@@ -1,7 +1,7 @@
 //! Журнал основания: docs/d2/format-trust.md. Одна запись несёт всё состояние.
 
 use crate::block::{Source, Time};
-use crate::net::{CheckpointProof, Data, NamedCheckpoint};
+use crate::net::{CheckpointProof, Data};
 use crate::node::Frame;
 use crate::record::{Hash, Number, Positive, Version};
 use crate::wire::{List, Refusal, Rule, Valid, link, record, variant};
@@ -27,6 +27,12 @@ record! {
         "h" height: Positive,
     }
     OfPoint { "номер" number: Number, }
+    /// Прежняя своя точка, до которой ведут ряд.
+    Target {
+        "номер" number: Number,
+        "h" height: Number,
+        "блок" block: Hash,
+    }
     /// Спор без свидетельств. `truth` — верный блок этого места, если он уже известен.
     Pair {
         "место" place: PairPlace,
@@ -39,7 +45,7 @@ record! {
         "genesis_id" genesis_id: Hash,
         "точка" point: Option<Valid<CheckpointProof>>,
         "отсчёт" since: Time,
-        "сверка" link: Option<NamedCheckpoint>,
+        "сверка" link: Option<Target>,
         "остановка" halt: Option<Cause>,
         "открытые" open: List<Valid<Pair>, 0, 16>,
         "разобранные" closed: List<Valid<Pair>, 0, 256>,

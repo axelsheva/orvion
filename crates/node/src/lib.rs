@@ -12,7 +12,9 @@ mod trust;
 pub use clock::{Clock, Doubt, RECHECK};
 pub use point::{Answer, Fault, Known, Network, NoNetwork, Point, Transition, check};
 pub use sources::{External, Judgement, Poll, REPLY, Source, Unheard, fits};
-pub use trust::{Accepted, Admission, Basis, Closing, Conflict, Error, Linked, NotAccepted, Trust};
+pub use trust::{
+    Accepted, Admission, Basis, Closing, Conflict, Error, Kept, Linked, NotAccepted, Trust,
+};
 
 use std::collections::BTreeSet;
 

@@ -5,14 +5,14 @@
 use crate::point::{bound, content};
 use crate::{External, Known, Lack, Network, Point, WINDOW, age, independent};
 use format::block::{Header, Source, Time};
-use format::net::{CheckpointProof, Data, NamedCheckpoint};
+use format::net::{CheckpointProof, Data};
 use format::proof::{PointBytes, block_id, quorum, read_point};
 use format::record::{Hash, Number, Positive, Version};
 use format::registry::Committee;
 use format::trust::{
-    Cause, Heights, Newer, OfHeight, OfPoint, Pair, PairPlace, Points, State, TrustData,
+    Cause, Heights, Newer, OfHeight, OfPoint, Pair, PairPlace, Points, State, Target, TrustData,
 };
-use format::{List, Num, Refusal, Valid};
+use format::{List, Refusal, Valid};
 use store::{Disk, Journal};
 use types::Label;
 
@@ -111,6 +111,15 @@ pub enum Conflict {
     OwnHistory,
     /// Остановлен, сохранены оба.
     Stopped,
+}
+
+/// Где у вызывающего лежит блок.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kept {
+    /// В своей проверенной истории.
+    Own,
+    /// В архиве ветки, которую разбор отверг. Пока верный блок не известен, это ещё не она.
+    Lost,
 }
 
 /// Может ли блок войти в свою историю.
@@ -259,31 +268,30 @@ impl<S: Disk> Trust<S> {
         let registry = &self.network.trusted().committee;
         let mut own = Some(self.own()).filter(|own| own.number > 0);
         let mut closed = state.closed.as_slice().to_vec();
+        let mut link = state.link.take();
         for pair in state.open.as_slice() {
             let Some(pair) = self.close(pair, (number, height, id), closing)? else {
                 return Ok((self, Accepted::Not(NotAccepted::Open)));
             };
-            let is_lost = match &pair.place {
-                // Точки разошлись: верна внешняя, своё выше общей точки уходит в архив.
-                PairPlace::Point(_) => true,
-                PairPlace::Height(at) => {
-                    at.committee == *registry
-                        && own.is_some_and(|own| own.height >= at.height.get())
-                }
+            // Верна внешняя точка. Своё не ниже спора уходит в архив, с тем, что ниже, её сверяют.
+            let is_lost = |number: u64, height: u64| match &pair.place {
+                PairPlace::Point(at) => number >= at.number.get(),
+                PairPlace::Height(at) => at.committee == *registry && height >= at.height.get(),
             };
-            if is_lost {
-                (own, state.link) = (None, None);
-            }
+            own = own.filter(|own| !is_lost(own.number, own.height));
+            link = link.filter(|link| !is_lost(link.number.get(), link.height.get()));
             closed.push(pair);
         }
         closed.drain(..closed.len().saturating_sub(PAIRS));
         state.closed = List::new(closed)?;
         state.open = List::new(Vec::new())?;
-        if let Some(own) = own
-            && number <= own.number
+        let last = own.map(|own| (own.number, own.id));
+        let last = last.or(link.as_ref().map(|link| (link.number.get(), link.block)));
+        if let Some((last, last_id)) = last
+            && number <= last
         {
-            let mine = if number == own.number {
-                Some(own.id)
+            let mine = if number == last {
+                Some(last_id)
             } else {
                 saved(number)
             };
@@ -293,21 +301,29 @@ impl<S: Disk> Trust<S> {
             if mine != id {
                 let theirs = point.ok_or(Error::Refused("своя точка 0 — не genesis"))?;
                 state.halt = Some(points(number, mine, id, vec![theirs.proof().clone()])?);
+                state.link = link;
                 return Ok((self.commit(state)?, Accepted::Stopped));
             }
-            let accepted = match &state.link {
-                Some(_) => Accepted::Unchecked,
-                None => Accepted::Checked,
-            };
-            state.since = Time::new(since.max(state.since.get()))?;
-            return Ok((self.commit(state)?, accepted));
+            if own.is_some() {
+                let accepted = match &link {
+                    Some(_) => Accepted::Unchecked,
+                    None => Accepted::Checked,
+                };
+                state.link = link;
+                state.since = Time::new(since.max(state.since.get()))?;
+                return Ok((self.commit(state)?, accepted));
+            }
+            // Своей точки уже нет, а прежняя с внешней сошлась.
+            link = None;
         }
-        if let (None, Some(own)) = (&state.link, own) {
-            state.link = Some(NamedCheckpoint {
-                number: Num::new(own.number)?,
+        state.link = match (link, own) {
+            (None, Some(own)) => Some(Target {
+                number: Number::new(own.number)?,
+                height: Number::new(own.height)?,
                 block: own.id,
-            });
-        }
+            }),
+            (link, _) => link,
+        };
         state.since = Time::new(since)?;
         state.point = point.as_ref().map(|point| point.proof().clone());
         let accepted = match point.as_deref().map(|point| arrive(&mut state, point)) {
@@ -476,13 +492,18 @@ impl<S: Disk> Trust<S> {
         };
         if let Some((place, first, second)) = pair {
             let mut open = state.open.as_slice().to_vec();
-            open.push(Valid::new(Pair {
+            let pair = Valid::new(Pair {
                 place,
                 first,
                 second,
                 truth: None,
-            })?);
-            state.open = List::new(open)?;
+            })?;
+            if !open.contains(&pair) {
+                open.push(pair);
+            }
+            state.open = List::new(open).map_err(|_| {
+                Error::Refused("открытых споров слишком много: журнал начинают заново")
+            })?;
         }
         self.commit(state)
     }
@@ -490,14 +511,14 @@ impl<S: Disk> Trust<S> {
     /// Чужое подтверждение высоты, которую узел уже проверил.
     ///
     /// `members` — состав, который назначила на неё своя история. `headers` — заголовки чужой ветки вниз
-    /// от прежнего блока, `mine` — ID своего проверенного блока по высоте.
+    /// от прежнего блока, `kept` — где у вызывающего лежит блок этой высоты с этим ID.
     pub fn conflict(
         self,
         members: &Committee,
         ours: &Valid<Source>,
         theirs: &Valid<Source>,
         headers: &[Header],
-        mine: &dyn Fn(u64) -> Option<Hash>,
+        kept: &dyn Fn(u64, &Hash) -> Option<Kept>,
         now: u64,
     ) -> Result<(Self, Conflict), Error> {
         self.undisputed()?;
@@ -525,14 +546,15 @@ impl<S: Disk> Trust<S> {
             return Ok((self, Conflict::Old));
         }
         let own = block_id(&ours.header);
-        let height = place.height.get();
-        let is_closed = self.heights(&place.committee).any(|(at, pair)| {
-            at == height && [[own, id], [id, own]].contains(&[pair.first, pair.second])
-        });
-        if is_closed {
+        // ID закрывает и место, поэтому его отдельно не сверяют.
+        let closed = self.state.closed.as_slice();
+        if closed
+            .iter()
+            .any(|pair| is_of(pair, &own) && is_of(pair, &id))
+        {
             return Ok((self, Conflict::Old));
         }
-        let answer = self.branch(&theirs.header, id, headers, mine);
+        let answer = self.branch(&theirs.header, id, headers, kept);
         if answer != Conflict::Stopped {
             return Ok((self, answer));
         }
@@ -550,68 +572,89 @@ impl<S: Disk> Trust<S> {
         header: &Header,
         id: Hash,
         headers: &[Header],
-        mine: &dyn Fn(u64) -> Option<Hash>,
+        kept: &dyn Fn(u64, &Hash) -> Option<Kept>,
     ) -> Conflict {
         let committee = &header.place.committee;
+        let is_registry = *committee == self.network.trusted().committee;
+        let pairs = || self.pairs(self.state.closed.as_slice(), committee);
+        // Высоты разобранных точек не хранят, поэтому ветку реестра с ними проходят до своего блока.
+        let goes_on = |height| {
+            pairs().any(|pair| match &pair.place {
+                PairPlace::Height(at) => at.height.get() <= height,
+                PairPlace::Point(_) => true,
+            })
+        };
+        let own = self.own();
         let top = header.place.height.get();
-        let pairs = || self.heights(committee).filter(|(at, _)| *at <= top);
         let (mut height, mut id, mut before) = (top, id, header.parent);
         let mut rest = headers.iter();
-        while pairs().any(|(at, _)| at <= height) {
-            for (_, pair) in pairs().filter(|(at, _)| *at == height) {
+        loop {
+            for pair in pairs().filter(|pair| is_of(pair, &id)) {
                 match pair.truth {
                     Some(truth) if truth == id => {}
-                    Some(_) if [pair.first, pair.second].contains(&id) => return Conflict::Old,
-                    None if [pair.first, pair.second].contains(&id) => return Conflict::OwnHistory,
-                    _ => {}
+                    Some(_) => return Conflict::Old,
+                    None => return Conflict::OwnHistory,
+                }
+            }
+            let place = kept(height, &id);
+            if place == Some(Kept::Lost) {
+                return Conflict::Old;
+            }
+            let is_point = is_registry && own.id == id;
+            if height == 0 || is_point || place == Some(Kept::Own) || !goes_on(height) {
+                return Conflict::Stopped;
+            }
+            if height < top {
+                match rest.next() {
+                    Some(header)
+                        if block_id(header) == id && header.place.height.get() == height =>
+                    {
+                        before = header.parent;
+                    }
+                    _ => return Conflict::Headers,
                 }
             }
             (height, id) = (height - 1, before);
-            let own = self.own();
-            let is_point = *committee == self.network.trusted().committee
-                && (own.height, own.id) == (height, id);
-            if is_point || mine(height) == Some(id) {
-                return Conflict::Stopped;
-            }
-            if !pairs().any(|(at, _)| at <= height) {
-                break;
-            }
-            match rest.next() {
-                Some(header) if block_id(header) == id && header.place.height.get() == height => {
-                    before = header.parent;
-                }
-                _ => return Conflict::Headers,
-            }
         }
-        Conflict::Stopped
     }
 
-    /// Разобранные пары комитета и их высоты.
-    fn heights(&self, committee: &Label) -> impl Iterator<Item = (u64, &Valid<Pair>)> {
-        self.state.closed.as_slice().iter().filter_map(move |pair| {
-            let PairPlace::Height(at) = &pair.place else {
-                return None;
-            };
-            (at.committee == *committee).then_some((at.height.get(), pair))
+    /// Споры о блоках комитета. Споры о точках — споры реестра.
+    fn pairs<'a>(
+        &'a self,
+        pairs: &'a [Valid<Pair>],
+        committee: &'a Label,
+    ) -> impl Iterator<Item = &'a Valid<Pair>> {
+        let is_registry = *committee == self.network.trusted().committee;
+        pairs.iter().filter(move |pair| match &pair.place {
+            PairPlace::Height(at) => at.committee == *committee,
+            PairPlace::Point(_) => is_registry,
         })
     }
 
-    /// Разобраны ли две точки с одним номером. Для [`crate::Poll::judge`].
+    /// Знает ли оператор о споре двух точек с одним номером. Для [`crate::Poll::judge`].
+    /// Открытый спор тоже разобран: он ждёт внешнюю точку, а не второй остановки.
     pub fn is_settled(&self, number: u64, first: &Hash, second: &Hash) -> bool {
-        self.state.closed.as_slice().iter().any(|pair| {
+        let pairs = self.state.open.as_slice().iter();
+        pairs.chain(self.state.closed.as_slice()).any(|pair| {
             matches!(&pair.place, PairPlace::Point(at) if at.number.get() == number)
-                && [pair.first, pair.second].contains(first)
-                && [pair.first, pair.second].contains(second)
+                && is_of(pair, first)
+                && is_of(pair, second)
         })
     }
 
     /// Можно ли взять блок в свою историю. Сертификат и продолжение проверяет вызывающий.
     pub fn admits(&self, committee: &Label, height: u64, id: &Hash) -> Admission {
         let mut answer = Admission::Yes;
-        for (at, pair) in self.heights(committee) {
+        let open = self.pairs(self.state.open.as_slice(), committee);
+        for pair in open.chain(self.pairs(self.state.closed.as_slice(), committee)) {
+            // Спор высоты закрывает и всё, что выше неё, спор точек — только сами точки.
+            let (is_here, is_above) = match &pair.place {
+                PairPlace::Height(at) => (at.height.get() == height, at.height.get() <= height),
+                PairPlace::Point(_) => (is_of(pair, id), is_of(pair, id)),
+            };
             match pair.truth {
-                Some(truth) if at == height && truth != *id => return Admission::No,
-                None if at <= height => answer = Admission::Unknown,
+                Some(truth) if is_here && truth != *id => return Admission::No,
+                None if is_above => answer = Admission::Unknown,
                 _ => {}
             }
         }
@@ -652,8 +695,10 @@ impl<S: Disk> Trust<S> {
         let mut state = self.state.clone();
         let mut pairs = state.closed.as_slice().to_vec();
         for pair in &mut pairs {
-            let is_it = matches!(&pair.place, PairPlace::Height(at)
-                if at.committee == *committee && at.height == height);
+            let is_it = match &pair.place {
+                PairPlace::Height(at) => at.committee == *committee && at.height == height,
+                PairPlace::Point(_) => is_of(pair, &found),
+            };
             if is_it && pair.truth.is_none() {
                 *pair = Valid::new(Pair {
                     truth: Some(found),
@@ -664,6 +709,11 @@ impl<S: Disk> Trust<S> {
         state.closed = List::new(pairs)?;
         Ok((self.commit(state)?, true))
     }
+}
+
+/// Один ли это из двух блоков спора.
+fn is_of(pair: &Pair, id: &Hash) -> bool {
+    [pair.first, pair.second].contains(id)
 }
 
 /// Что обязано стоять перед точкой.
