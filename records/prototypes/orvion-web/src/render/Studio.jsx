@@ -383,6 +383,8 @@ export function Studio() {
       : null
   const offer = quotes?.offers.find((a) => a.terms.strategy === strategy)
   const match = sameTrial(trial)
+  // Without a wallet decision the server can have rejected stale trials.
+  const repeatTrials = match && !receipt
   const go = (k) => {
     setStep(k)
     report('')
@@ -506,10 +508,11 @@ export function Studio() {
                 onClick={() => {
                   remember('')
                   replaceRoute(route('new'))
-                  go(match ? 3 : 0)
+                  if (repeatTrials) setTrial([])
+                  go(repeatTrials ? 2 : match ? 3 : 0)
                 }}
               >
-                {match ? 'Вернуться к расчёту' : 'Создать черновик'}
+                {repeatTrials ? 'Вернуться к пробам' : match ? 'Вернуться к расчёту' : 'Создать черновик'}
               </Btn>
             </div>
           )}
