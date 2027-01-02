@@ -87,14 +87,11 @@ export const eventNames = {
   denied: 'Апелляция отклонена',
 }
 export const financial = ['reserve', 'payment', 'refund', 'closed', 'readinessFee', 'retryFee', 'checkFee', 'panelFee', 'commission']
-export const unit = 1_000_000
+export { cash, unit } from './money.js'
 export const number = (n) =>
   Number(n)
     .toLocaleString('ru-RU')
     .replace(/\u00a0/g, ' ')
-export const cash = (n, currency = true) =>
-  (n / unit).toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 6 }) +
-  (currency ? ' ORV' : '')
 export const pct = (n, d) => (d ? Math.round((100 * n) / d) : 0)
 export const clock = (v) =>
   [Math.floor(v / 3600), Math.floor(v / 60) % 60, v % 60].map((d) => String(d).padStart(2, '0')).join(':')

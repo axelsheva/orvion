@@ -169,7 +169,8 @@ async fn command(State(server): State<Shared>, Json(input): Json<network::Reques
     if matches!(
         input.action,
         network::Action::Edit {
-            edit: network::Edit::Storage { .. }
+            edit: network::Edit::Inference { .. }
+                | network::Edit::Storage { .. }
                 | network::Edit::Cloud { .. }
                 | network::Edit::CloudManage { .. }
                 | network::Edit::Render { .. }
@@ -316,9 +317,36 @@ async fn auction(
 
 async fn report(State(server): State<Shared>, Path(id): Path<u64>) -> Response {
     let input = server.network.lab.lock().await.record(id).cloned();
-    match input.and_then(|r| {
+    match input.and_then(|mut r| {
         let net = r.restore()?;
+        // The public export is an economic replay. A canonical test case
+        // preserves the verdicts and payouts without exporting Desktop input,
+        // private seeds or request tickets. The local journal stays exact.
+        let mut inference_replay = None;
+        for input in &mut r.edits {
+            if let network::Edit::Inference {
+                run,
+                consent,
+                ticket,
+            } = &mut input.edit
+            {
+                use network::inference::{Mode, Sample, Terms};
+                inference_replay = Some("financial-only; synthetic input, mode, seed and tickets");
+                *ticket = format!("example-{}", run.epoch);
+                if let Terms::Launch { seed, .. } = &mut run.terms {
+                    *seed = 1;
+                }
+                if let Some(selection) = consent {
+                    selection.choice.mode = Mode::Encrypted;
+                    if selection.choice.sample != Sample::Broken {
+                        selection.choice.sample = Sample::Brief;
+                        selection.skip_trial = false;
+                    }
+                }
+            }
+        }
         let data = Report {
+            inference_replay,
             record: &r,
             events: &net.events,
             cases: &net.cases,
@@ -339,6 +367,8 @@ async fn report(State(server): State<Shared>, Path(id): Path<u64>) -> Response {
 
 #[derive(Serialize)]
 struct Report<'a> {
+    #[serde(rename = "inferenceReplay", skip_serializing_if = "Option::is_none")]
+    inference_replay: Option<&'static str>,
     record: &'a Record,
     events: &'a [network::Event],
     cases: &'a [network::Case],

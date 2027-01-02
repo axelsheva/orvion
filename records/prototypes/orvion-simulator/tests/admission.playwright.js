@@ -276,7 +276,10 @@ async (page) => {
   const nav = page.locator('.sr-side').getByRole('navigation', { name: 'Разделы' })
   const targets = await nav.getByRole('link').evaluateAll((links) => links.map((a) => a.hash))
   check(
-    targets.length === 24 && targets.includes('#/cloud') && targets.includes('#/storage'),
+    targets.length === 25 &&
+      targets.includes('#/cloud') &&
+      targets.includes('#/storage') &&
+      targets.includes('#/inference'),
     'Unexpected number of simulator screens',
   )
   for (const target of targets) {

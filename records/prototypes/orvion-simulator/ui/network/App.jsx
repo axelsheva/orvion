@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   PlugsConnectedIcon,
   CloudIcon,
+  CpuIcon,
   HardDrivesIcon,
   ListNumbersIcon,
   GaugeIcon,
@@ -40,6 +41,7 @@ import { Workspace, usePage } from '../Workspace.jsx'
 import { clock } from './model.js'
 import { Switch } from './parts.jsx'
 import { CloudNetwork } from './CloudNetwork.jsx'
+import { InferenceNetwork } from './InferenceNetwork.jsx'
 import { StorageNetwork } from './StorageNetwork.jsx'
 import { Network } from './Network.jsx'
 import { Nodes, NodeOverlay } from './Nodes.jsx'
@@ -77,6 +79,7 @@ const simulator = {
   nodes: ['Ноды', GraphicsCardIcon, Nodes],
   cloud: ['Cloud', CloudIcon, CloudNetwork],
   storage: ['Хранение', HardDrivesIcon, StorageNetwork],
+  inference: ['Инференс', CpuIcon, InferenceNetwork],
   orders: ['Заказы', FilmStripIcon, Orders],
   economy: ['Экономика', ChartPieSliceIcon, Economy],
   scenarios: ['Сценарии', FlaskIcon, Scenarios],
@@ -114,6 +117,7 @@ const pagesByRole = {
     nodes: simulator.nodes,
     cloud: simulator.cloud,
     storage: simulator.storage,
+    inference: simulator.inference,
     access: simulator.access,
     ...marketPages,
     orders: simulator.orders,
@@ -211,6 +215,7 @@ export function NetworkApp() {
       toolbar={
         role === 'simulator' &&
         Screen !== CloudNetwork &&
+        Screen !== InferenceNetwork &&
         Screen !== StorageNetwork &&
         (Screen !== AdmissionLab || labClock) ? (
           <Clock />
@@ -227,7 +232,9 @@ export function NetworkApp() {
           Screen === AdmissionLab
             ? 'admission-' + s.workspace + '-' + s.run
             : Object.hasOwn(marketPages, page) ||
-                ['first', 'access', 'trust', 'abuse', 'policies', 'storage', 'wallet'].includes(page)
+                ['first', 'access', 'trust', 'abuse', 'policies', 'storage', 'inference', 'wallet'].includes(
+                  page,
+                )
               ? route
               : page
         }

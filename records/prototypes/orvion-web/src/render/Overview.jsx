@@ -8,6 +8,9 @@ import {
   DownloadSimpleIcon,
   FilmStripIcon,
   GraphicsCardIcon,
+  CpuIcon,
+  CloudIcon,
+  HardDrivesIcon,
   ReceiptIcon,
   StackIcon,
   VaultIcon,
@@ -30,7 +33,8 @@ import {
 import { frameCount } from '../model.js'
 import { cash, clock, eventNames, jobId, number, pct } from '../../../orvion-simulator/ui/network/model.js'
 import { frameNumber } from '../../../orvion-simulator/ui/network/render/terms.js'
-import { route, combine, sceneOf, sum, totals, mark } from './domain.js'
+import { serviceReserves } from '../../../orvion-simulator/ui/network/inference.js'
+import { route, sceneOf, sum, totals, mark } from './domain.js'
 import { Block, Head, Money, NewOrder, Stats, State, Switch } from './parts.jsx'
 import { useReceipts } from './store.js'
 
@@ -274,8 +278,10 @@ export function Events({ events, byOrder = false }) {
   )
 }
 
+const reserveIcons = { orders: FilmStripIcon, cloud: CloudIcon, storage: HardDrivesIcon, inference: CpuIcon }
 function Personal() {
   const { s, period, changePeriod } = useSession()
+  const reserves = serviceReserves(s.data)
   const { account, orders, spend, disputes, activity } = s.data
   const open = orders.filter((o) => o.state === 'active')
   const issue = disputes.find((c) => c.resolved == null)
@@ -298,27 +304,39 @@ function Personal() {
       <Stats
         items={[
           ['Доступно', <Money n={account.available} />, 'в кошельке', WalletIcon, 'blue', route('billing')],
-          [
-            'В резерве',
-            <Money n={combine(orders).reserved} />,
-            s.data.cloud || s.data.storage?.orders.length ? 'по заказам рендера' : 'по всем заказам',
-            VaultIcon,
-            'violet',
-            route('billing', 0, { tab: 'reserves' }),
-          ],
+          ['В резерве', <Money n={reserves.total} />, 'по всем услугам', VaultIcon, 'violet'],
           [
             'Расходы',
             <Money n={sum(spend)} />,
-            (s.data.cloud || s.data.storage?.orders.length ? 'рендер · ' : '') +
-              (period ? 'за ' + period + ' с' : 'за запуск'),
+            'рендер · ' + (period ? 'за ' + period + ' с' : 'за запуск'),
             ReceiptIcon,
             'orange',
             route('billing'),
           ],
-          ['В работе', open.length, 'из ' + orders.length + ' заказов', StackIcon, 'green', route('orders')],
+          [
+            'В работе',
+            open.length,
+            'рендер · из ' + orders.length + ' заказов',
+            StackIcon,
+            'green',
+            route('orders'),
+          ],
         ]}
       />
       <div className="rw-stack">
+        <nav aria-label="Резерв по услугам" className="rw-reserves">
+          {reserves.rows.map(([name, held, to]) => {
+            const Icon = reserveIcons[to]
+            return (
+              <a key={to} href={to === 'orders' ? route('billing', 0, { tab: 'reserves' }) : route(to)}>
+                <Icon size={19} weight="duotone" />
+                <span>{name}</span>
+                <strong>{cash(held)}</strong>
+                <CaretRightIcon size={14} />
+              </a>
+            )
+          })}
+        </nav>
         {selected ? (
           <Notice
             tone="orange"

@@ -17,6 +17,8 @@ import {
 } from './terms.js'
 import { CloudTerms, CloudHistory, cloudAction } from '../CloudNetwork.jsx'
 import { StorageHistory, StorageRequest, storageDestination } from '../StorageWallet.jsx'
+import { InferenceRequest, InferenceHistory, inferenceDestination } from '../InferenceWallet.jsx'
+import { runId, serviceReserves } from '../inference.js'
 import './desktop.css'
 
 const pageAddress = (s) => s.site || address('web', 'workspace')
@@ -46,6 +48,7 @@ function Request({ panel, p }) {
   const [verified, setVerified] = useState(false)
   const o = s.data.orders.find((o) => o.id === p.job)
   const a = p.edit.offer
+  if (p.edit.run) return <InferenceRequest panel={panel} p={p} origin={pageAddress(s)} />
   if (p.edit.quote) return <StorageRequest panel={panel} p={p} origin={pageAddress(s)} />
   const cloud = p.edit.approval
   const decide = (accept) => send({ type: 'decide', accept, ticket: p.ticket })
@@ -205,6 +208,7 @@ export function DesktopPanel({ panel }) {
   const { state: s, uncertain, busy, send, error, offline } = panel
   const [revoke, show] = useState(null)
   const receipt = s?.receipt
+  const inferenceReceipt = s?.data?.inference?.receipts.find((rec) => rec.ticket === receipt?.ticket)
   const storageReceipt = s?.data?.storage?.receipts.find((v) => v.ticket === receipt?.ticket)
   const cloudReceipt = receipt?.ticket.endsWith('-cloud')
   return (
@@ -249,26 +253,36 @@ export function DesktopPanel({ panel }) {
                   <div role="status">
                     <strong>
                       {receipt
-                        ? receipt.ticket.includes('-storage-') && receipt.status === 'expired'
-                          ? 'Условия хранения изменились'
-                          : cloudReceipt && receipt.status === 'expired'
-                            ? 'Условия Cloud изменились'
-                            : outcomes[receipt.status]
+                        ? receipt.ticket.includes('-inference-') && receipt.status === 'expired'
+                          ? 'Условия инференса изменились'
+                          : receipt.ticket.includes('-storage-') && receipt.status === 'expired'
+                            ? 'Условия хранения изменились'
+                            : cloudReceipt && receipt.status === 'expired'
+                              ? 'Условия Cloud изменились'
+                              : outcomes[receipt.status]
                         : 'Открытых запросов нет'}
                     </strong>
                     <p className="sr-muted">
                       {receipt?.status === 'accepted'
-                        ? storageReceipt
-                          ? {
-                              place: 'Резерв подтверждён. Эталоны и две реплики готовы.',
-                              recover: 'Выдача разрешена. Вернитесь в Web, чтобы получить файл.',
-                              cancel: 'Отмена подтверждена. Текущий интервал останется в расчёте.',
-                            }[storageReceipt.terms.kind]
-                          : cloudReceipt
-                            ? 'Решение по shop записано. Проверьте состояние в Web.'
-                            : receipt.frame
-                              ? 'Спор передан на рассмотрение.'
-                              : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
+                        ? inferenceReceipt
+                          ? runId(inferenceReceipt.order) +
+                            ' · ' +
+                            {
+                              launch: 'Резерв подтверждён. Перейдите к ходу выполнения в Web.',
+                              collect: 'Ответ получен. JSON доступен в журнале кошелька.',
+                              close: 'Закрытие подтверждено. Сверьте остаток в расчёте.',
+                            }[inferenceReceipt.terms.kind]
+                          : storageReceipt
+                            ? {
+                                place: 'Резерв подтверждён. Эталоны и две реплики готовы.',
+                                recover: 'Выдача разрешена. Вернитесь в Web, чтобы получить файл.',
+                                cancel: 'Отмена подтверждена. Текущий интервал останется в расчёте.',
+                              }[storageReceipt.terms.kind]
+                            : cloudReceipt
+                              ? 'Решение по shop записано. Проверьте состояние в Web.'
+                              : receipt.frame
+                                ? 'Спор передан на рассмотрение.'
+                                : 'Заказ ' + jobId(receipt.job) + ' принят. Desktop подтвердил резерв.'
                         : 'Новый запрос появится здесь. Средства останутся в кошельке до подтверждения.'}
                     </p>
                   </div>
@@ -276,27 +290,24 @@ export function DesktopPanel({ panel }) {
                     items={[
                       ['Заказчик', s.data.account.name],
                       ['Доступно', cash(s.data.account.available)],
-                      [
-                        'В резерве',
-                        cash(
-                          s.data.orders.reduce((sum, o) => sum + o.reserved, 0) +
-                            (s.data.cloud?.held || 0) +
-                            (s.data.storage?.totals.held || 0),
-                        ),
-                      ],
+                      ['В резерве', cash(serviceReserves(s.data).total)],
                     ]}
                   />
                   <div className="sr-actions">
                     <LinkTo
                       app="web"
                       page={
-                        storageReceipt
-                          ? storageDestination(storageReceipt)
-                          : receipt?.ticket.includes('-storage-')
-                            ? 'storage'
-                            : cloudReceipt
-                              ? 'cloud/services'
-                              : 'workspace' + (receipt?.job ? '/job/' + receipt.job : '')
+                        inferenceReceipt
+                          ? inferenceDestination(inferenceReceipt)
+                          : receipt?.ticket.includes('-inference-')
+                            ? 'inference'
+                            : storageReceipt
+                              ? storageDestination(storageReceipt)
+                              : receipt?.ticket.includes('-storage-')
+                                ? 'storage'
+                                : cloudReceipt
+                                  ? 'cloud/services'
+                                  : 'workspace' + (receipt?.job ? '/job/' + receipt.job : '')
                       }
                     >
                       Вернуться в Web
@@ -309,13 +320,14 @@ export function DesktopPanel({ panel }) {
               <Card title="Доступ страницы" extra={<PlugsConnectedIcon size={22} />}>
                 <div className="sr-stack">
                   <div>
-                    <strong>Orvion Web 0.4</strong>
+                    <strong>Orvion Web 0.5</strong>
                     <p className="sr-muted">{pageAddress(s)}</p>
                   </div>
                   <p>
                     Web увидит заказы, приложения и баланс Studio 01. В Desktop вы подтверждаете резерв,
                     выдачу файла и отмену хранения. В Web вы принимаете интервалы и решаете споры. Эти
-                    действия распределяют резерв и могут закрыть выдачу.
+                    действия распределяют резерв и могут закрыть выдачу. В Desktop вы выбираете вход для
+                    инференса, подтверждаете получение ответа и закрытие заказа. В Web видны номера токенов.
                   </p>
                   <p className="sr-muted">
                     {s.linked
@@ -330,6 +342,14 @@ export function DesktopPanel({ panel }) {
                   )}
                 </div>
               </Card>
+              {!!s.data?.inference?.orders.length && (
+                <InferenceHistory
+                  key={s.workspace + '-' + s.run}
+                  v={s.data.inference}
+                  panel={panel}
+                  compact
+                />
+              )}
               {!!s.data?.storage?.orders.length && <StorageHistory v={s.data.storage} compact />}
               {s.data?.cloud && <CloudHistory c={s.data.cloud} compact />}
             </div>

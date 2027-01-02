@@ -27,6 +27,12 @@ suite() (
     i=$((i+1))
   done
   url=$(head -1 server)
+  case "$1" in
+    inference*)
+      mkdir -p .playwright
+      echo '{"browser":{"contextOptions":{"locale":"ru-RU","timezoneId":"UTC","reducedMotion":"reduce"}}}' > .playwright/cli.config.json
+      ;;
+  esac
   cli open "$url" > startup || { cat startup; exit 1; }
   check_page(){
     cli run-code --filename="$ROOT/tests/$1.playwright.js" > result || { head -30 result; exit 1; }
@@ -34,6 +40,30 @@ suite() (
     echo "$2"
   }
   case "$1" in
+    inference-overview|inference-controls)
+      if [ "$1" = inference-overview ]; then
+        if [ "${INFERENCE_BASELINE:-0}" = 1 ]; then
+          check_page inference-overview INFERENCE_OVERVIEW_BEFORE
+        else
+          check_page inference-overview INFERENCE_OVERVIEW_OK
+          node "$ROOT/tests/inference-csv.mjs" render-only.csv
+        fi
+      else
+        check_page inference-controls INFERENCE_CONTROLS_OK
+      fi
+      if [ -n "${INFERENCE_GALLERY:-}" ]; then
+        mkdir -p "$INFERENCE_GALLERY"
+        cp ./*.png "$INFERENCE_GALLERY/"
+      fi
+      ;;
+    inference)
+      check_page inference INFERENCE_UI_OK
+      node "$ROOT/tests/inference-copy.mjs" Orvion-I001-10.json
+      if [ -n "${INFERENCE_GALLERY:-}" ]; then
+        mkdir -p "$INFERENCE_GALLERY"
+        cp ./*.png "$INFERENCE_GALLERY/"
+      fi
+      ;;
     storage)
       check_page storage STORAGE_UI_OK
       node "$ROOT/tests/storage-copy.mjs" Atlas.rgba
@@ -95,6 +125,15 @@ suite() (
 if [ "${1:-}" = workspace ]; then suite workspace; exit; fi
 if [ "${1:-}" = budget ]; then suite budget; exit; fi
 if [ "${1:-}" = cloud ]; then suite cloud; suite budget; exit; fi
+case "${1:-}" in
+  inference-overview|inference-controls) suite "$1"; exit ;;
+  inference|'')
+    suite inference
+    suite inference-controls
+    suite inference-overview
+    if [ "${1:-}" = inference ]; then exit; fi
+    ;;
+esac
 suite storage
 suite storage-controls
 if [ "${1:-}" = storage ]; then exit; fi

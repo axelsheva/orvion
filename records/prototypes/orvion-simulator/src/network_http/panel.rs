@@ -3,6 +3,7 @@
 //! operations are committed by Lab, which also owns retries and replay.
 use super::*;
 use network::cloud::{self, ChangeRequest, Manage, Pulse};
+use network::inference;
 use network::storage::{self, FileKind};
 use network::{Action, Brief, Checked, Edit, Milestone, Objection, Offer, Role};
 use serde::Deserialize;
@@ -49,6 +50,43 @@ enum Call {
     Revoke {
         #[serde(flatten)]
         stamp: Stamp,
+    },
+    InferenceQuote {
+        #[serde(flatten)]
+        stamp: Stamp,
+        terms: inference::Terms,
+    },
+    InferencePropose {
+        #[serde(flatten)]
+        stamp: Stamp,
+        quote: inference::Quote,
+        intent: String,
+    },
+    InferenceTrial {
+        #[serde(flatten)]
+        stamp: Stamp,
+        ticket: String,
+        choice: inference::Choice,
+    },
+    InferenceStep {
+        #[serde(flatten)]
+        stamp: Stamp,
+        order: u32,
+        epoch: u32,
+        event: inference::Event,
+    },
+    InferenceDetail {
+        #[serde(flatten)]
+        stamp: Stamp,
+        order: u32,
+        unit: u32,
+        attempt: u32,
+    },
+    InferenceResult {
+        #[serde(flatten)]
+        stamp: Stamp,
+        order: u32,
+        unit: u32,
     },
     StorageQuote {
         #[serde(flatten)]
@@ -137,6 +175,7 @@ enum Call {
         ticket: String,
         accept: bool,
         file: Option<FileKind>,
+        consent: Option<inference::Consent>,
     },
     Advance {
         #[serde(flatten)]
@@ -169,6 +208,8 @@ enum Control {
 
 #[derive(Serialize)]
 struct Pending {
+    #[serde(skip)]
+    trial: Option<(inference::Choice, bool)>,
     ticket: String,
     edit: Edit,
     job: Option<u32>,
@@ -183,6 +224,9 @@ pub(super) struct Panel {
     serial: u64,
     run: u64,
     trials: [String; 2],
+    // The price alone cannot bind a seed or the target of a free collection.
+    // Several open tabs can each hold a valid quote for this connection.
+    estimates: std::collections::VecDeque<inference::Quote>,
     pending: Option<Pending>,
     receipt: Option<Value>,
 }
@@ -212,6 +256,7 @@ impl Panel {
             code: None,
             link: None,
             trials: Default::default(),
+            estimates: Default::default(),
             pending: None,
             receipt: None,
         }
@@ -219,6 +264,7 @@ impl Panel {
 
     fn clear(&mut self) {
         self.pending = None;
+        self.estimates.clear();
         self.trials = Default::default();
         self.receipt = None;
         self.serial += 1;
@@ -237,6 +283,9 @@ impl Panel {
             self.clear();
         }
         let expired = self.pending.as_ref().is_some_and(|p| {
+            if let Edit::Inference { run, .. } = &p.edit {
+                return run.epoch != lab.net.inference.epoch;
+            }
             if let Edit::Storage { quote, .. } = &p.edit {
                 return quote.epoch != lab.net.storage.epoch;
             }
@@ -272,6 +321,7 @@ impl Panel {
         accept: bool,
         status: &str,
         file: Option<FileKind>,
+        consent: Option<inference::Consent>,
     ) -> Checked<()> {
         let p = self
             .pending
@@ -281,6 +331,32 @@ impl Panel {
         let mut job = p.job;
         if accept {
             let mut edit = p.edit.clone();
+            if let Edit::Inference {
+                run,
+                consent: selection,
+                ..
+            } = &mut edit
+            {
+                if run.terms.passport().is_some() {
+                    let selection = consent.ok_or("Проверьте вход и режим в Desktop.")?;
+                    match p.trial {
+                        Some((_, false)) => {
+                            return Err("Проба не прошла. Отклоните запрос и исправьте вход.");
+                        }
+                        Some((choice, true))
+                            if choice == selection.choice && !selection.skip_trial => {}
+                        None if selection.skip_trial => {}
+                        _ => {
+                            return Err(
+                                "Проведите пробу выбранного входа или отдельно подтвердите пропуск до пробы.",
+                            );
+                        }
+                    }
+                }
+                *selection = consent;
+            } else if consent.is_some() {
+                return Err(ROLE);
+            }
             if let Edit::Storage { file: selected, .. } = &mut edit {
                 *selected = file;
             } else if file.is_some() {
@@ -336,6 +412,12 @@ impl Panel {
             action => {
                 let stamp = match &action {
                     Call::Revoke { stamp }
+                    | Call::InferenceQuote { stamp, .. }
+                    | Call::InferencePropose { stamp, .. }
+                    | Call::InferenceTrial { stamp, .. }
+                    | Call::InferenceDetail { stamp, .. }
+                    | Call::InferenceStep { stamp, .. }
+                    | Call::InferenceResult { stamp, .. }
                     | Call::StorageQuote { stamp, .. }
                     | Call::StoragePropose { stamp, .. }
                     | Call::StorageAdvance { stamp, .. }
@@ -370,6 +452,94 @@ impl Panel {
                         self.link = None;
                         self.clear();
                     }
+                    Call::InferenceQuote { terms, .. } if !desktop => {
+                        if lab.net.admission.is_some() {
+                            return Err("Создайте обычный запуск вне Admission Lab.");
+                        }
+                        let quote = lab.net.inference.quote(terms)?;
+                        self.estimates
+                            .retain(|q| q.epoch == quote.epoch && q != &quote);
+                        if self.estimates.len() >= 64 {
+                            self.estimates.pop_front();
+                        }
+                        self.estimates.push_back(quote);
+                        return Ok(json!(quote));
+                    }
+                    Call::InferencePropose { quote, intent, .. }
+                        if !desktop && self.pending.is_none() =>
+                    {
+                        if lab.net.admission.is_some() {
+                            return Err("Создайте обычный запуск вне Admission Lab.");
+                        }
+                        validate_intent(&intent)?;
+                        let service = &lab.net.inference;
+                        if !self.estimates.contains(&quote)
+                            || quote != service.quote(quote.terms)?
+                            || service.has_intent(&intent)
+                        {
+                            return Err(inference::STALE);
+                        }
+                        if quote.amount > lab.net.customers[0].available {
+                            return Err("Недостаточно средств для резерва инференса.");
+                        }
+                        let ticket = format!("{}-inference-{intent}", self.next_ticket());
+                        self.pending = Some(Pending {
+                            trial: None,
+                            ticket: ticket.clone(),
+                            edit: Edit::Inference {
+                                run: quote,
+                                consent: None,
+                                ticket,
+                            },
+                            job: None,
+                            frame: None,
+                            due: None,
+                        });
+                        self.receipt = None;
+                        self.serial += 1;
+                    }
+                    Call::InferenceTrial { ticket, choice, .. } if desktop => {
+                        let pending = self
+                            .pending
+                            .as_mut()
+                            .filter(|p| p.ticket == ticket && p.trial.is_none())
+                            .ok_or(STALE)?;
+                        let Edit::Inference { run, .. } = pending.edit else {
+                            return Err(ROLE);
+                        };
+                        let pass = run.terms.passport().ok_or(ROLE)?;
+                        pending.trial = Some((choice, pass.trial(choice.sample)));
+                        self.serial += 1;
+                    }
+                    Call::InferenceStep {
+                        order,
+                        epoch,
+                        event,
+                        ..
+                    } if !desktop && !event.lab_only() && self.pending.is_none() => {
+                        let edit = Edit::InferenceTime {
+                            order,
+                            epoch,
+                            event,
+                        };
+                        lab.submit(lab.command(
+                            Role::Simulator,
+                            Action::Edit { edit },
+                            &self.next_ticket(),
+                        ))?;
+                        self.serial += 1;
+                    }
+                    Call::InferenceDetail {
+                        order,
+                        unit,
+                        attempt,
+                        ..
+                    } if !desktop => {
+                        return lab.net.inference.detail(order, unit, attempt);
+                    }
+                    Call::InferenceResult { order, unit, .. } if desktop => {
+                        return lab.net.inference.result(order, unit);
+                    }
                     Call::StorageQuote { terms, .. } if !desktop => {
                         if lab.net.admission.is_some() {
                             return Err("Создайте обычный запуск вне Admission Lab.");
@@ -395,6 +565,7 @@ impl Panel {
                         }
                         let ticket = format!("{}-storage-{intent}", self.next_ticket());
                         self.pending = Some(Pending {
+                            trial: None,
                             ticket: ticket.clone(),
                             edit: Edit::Storage {
                                 quote,
@@ -446,6 +617,7 @@ impl Panel {
                         }
                         let ticket = format!("{}-cloud", self.next_ticket());
                         self.pending = Some(Pending {
+                            trial: None,
                             ticket: ticket.clone(),
                             edit: Edit::Cloud {
                                 approval: Box::new(approval),
@@ -530,6 +702,7 @@ impl Panel {
                         }
                         let ticket = format!("{}-{intent}", self.next_ticket());
                         self.pending = Some(Pending {
+                            trial: None,
                             ticket: ticket.clone(),
                             edit: Edit::Render { offer, ticket },
                             job: None,
@@ -551,6 +724,7 @@ impl Panel {
                             return Err("Откройте проверку в Simulator.");
                         }
                         self.pending = Some(Pending {
+                            trial: None,
                             ticket: self.next_ticket(),
                             edit: Edit::Contest { id, reason },
                             job: Some(c.job),
@@ -561,12 +735,13 @@ impl Panel {
                         self.serial += 1;
                     }
                     Call::Withdraw { ticket, .. } if !desktop => {
-                        self.resolve(lab, &ticket, false, "withdrawn", None)?
+                        self.resolve(lab, &ticket, false, "withdrawn", None, None)?
                     }
                     Call::Decide {
                         ticket,
                         accept,
                         file,
+                        consent,
                         ..
                     } if desktop => self.resolve(
                         lab,
@@ -574,6 +749,7 @@ impl Panel {
                         accept,
                         if accept { "accepted" } else { "declined" },
                         file,
+                        consent,
                     )?,
                     Call::Advance { job, stop, .. } if !desktop => {
                         lab.submit(lab.command(
@@ -597,7 +773,8 @@ impl Panel {
                     Call::Files { job, numbers, .. } if !desktop => {
                         return files::batch(lab, job, numbers);
                     }
-                    Call::StoragePropose { .. }
+                    Call::InferencePropose { .. }
+                    | Call::StoragePropose { .. }
                     | Call::CloudPropose { .. }
                     | Call::Propose { .. }
                     | Call::Object { .. }
@@ -617,9 +794,10 @@ impl Panel {
         let mut out = json!({"workspace":lab.workspace(),"run":lab.run(),"serial":self.serial,
             "revision":lab.revision(),"now":now,"time":lab.net.time,"linked":linked,
             "playing":lab.playing(),"speed":lab.speed(),"persistent":lab.persistent(),
-            "cloudVersion":1,"storageVersion":1,"public":view::public(&lab.net)});
+            "cloudVersion":1,"storageVersion":1,"inferenceVersion":1,"public":view::public(&lab.net)});
         if desktop && !linked {
             out["desktopCloud"] = lab.net.cloud.view();
+            out["desktopInference"] = lab.net.inference.view(true);
             out["desktopStorage"] = lab.net.storage.view(true);
         }
         if desktop && let Some((code, end)) = &self.code {
@@ -629,6 +807,9 @@ impl Panel {
         if linked {
             if desktop {
                 out["site"] = json!(self.site);
+                if let Some((choice, valid)) = self.pending.as_ref().and_then(|p| p.trial) {
+                    out["inferenceTrial"] = json!({"choice":choice,"valid":valid});
+                }
             }
             out["until"] = json!(self.link.as_ref().unwrap().1);
             if !desktop && self.pending.is_none() {
@@ -641,6 +822,7 @@ impl Panel {
             let (job, frame, period) = focus.unwrap_or_default();
             out["data"] = view::projection(&lab.net, job, frame, period);
             out["data"]["cloud"] = lab.net.cloud.view();
+            out["data"]["inference"] = lab.net.inference.view(desktop);
             out["data"]["storage"] = lab.net.storage.view(desktop);
         }
         Ok(out)
