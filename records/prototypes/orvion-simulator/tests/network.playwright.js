@@ -47,7 +47,8 @@ async (page) => {
   const old = (await snapshot()).run
   const nodeLink = dialog(page).getByRole('link', { name: 'Открыть в Operator' })
   const nodePath = await nodeLink.getAttribute('href')
-  const web = await newTab('web'),
+  // This suite operates the original network lab. The default Web route is covered by workspace.
+  const web = await newTab('web#/orders'),
     desktop = await newTab('desktop'),
     operator = await newTab(nodePath.slice(url.length))
   await all(old)

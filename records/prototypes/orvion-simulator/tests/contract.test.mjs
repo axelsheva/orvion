@@ -11,7 +11,8 @@ test('network routes in the guide match the server', () => {
   const implemented = [...source.matchAll(/\.route\(\s*"(\/api\/network\/[^"]+)",\s*(get|post)\(/g)]
     .map(([, path, method]) => method.toUpperCase() + ' ' + path)
     .sort()
-  assert.equal(implemented.length, 18)
+  assert.equal(implemented.length, 19)
+  assert.ok(implemented.includes('POST /api/network/panel'))
   assert.deepEqual(matches(guide, /\x60((?:GET|POST) \/api\/network\/[^\x60]+)\x60/g), implemented)
 })
 
