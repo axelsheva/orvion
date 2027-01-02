@@ -379,6 +379,17 @@ fn old_violations_are_forgotten() {
         assert_eq!((judge(0, 0), judge(1, 300)), (Ok(true), Ok(true)));
         assert_eq!(judge(2, third), expected, "{third}");
     }
+
+    // Истекло одно нарушение — остальные ещё в счёте. Три в один миг тоже закрывают сеанс.
+    for (seconds, last) in [(&[0, 300, 600, 700][..], 3), (&[0, 0, 0], 2)] {
+        let mut end = End::new();
+        end.fill(&any(K2), seconds.len());
+        for (at, received) in end.received().iter().enumerate() {
+            let now = start + Duration::from_secs(seconds[at]);
+            let got = end.exchange.judge(received, Verdict::NotPermitted, now);
+            assert_eq!(got.is_err(), at == last, "{seconds:?} {at}");
+        }
+    }
 }
 
 /// N15, приём К1 и К6.
@@ -458,6 +469,17 @@ fn n15_a_full_queue_stops_only_its_class() {
     }
     assert!(!end.put(&any(K2)));
     assert_eq!(end.sent().len(), MESSAGES);
+
+    // Ответ К2 и К3 не поместился: «перегрузки» нет, вызывающий повторит сам.
+    for (question, answer) in [(any(K2), "К2 свидетельство"), (any(K3), "К3 ответ записью")]
+    {
+        let mut end = End::new();
+        for _ in 0..MESSAGES {
+            assert!(end.put(&question));
+        }
+        assert!(!end.put(&reply(answer, 1)));
+        assert_eq!(end.sent().len(), MESSAGES, "{answer}");
+    }
 }
 
 /// N16 · а и б. N16 · в исполняет вызывающий: счётчик не знает, что записано в журнале, и не кончается.
@@ -563,6 +585,23 @@ fn queues_are_served_by_the_table() {
         };
         assert_eq!(CLASSES.map(count), [15, 1, 1, 1, 1, 1]);
     }
+
+    // Круги сторон отдельны: при чередовании каждая проходит свой.
+    let mut end = End::new();
+    for class in CLASSES {
+        end.fill(&any(class), 20);
+        for _ in 0..20 {
+            assert!(end.put(&any(class)));
+        }
+    }
+    let mut counts = [[0; 6]; 2];
+    for _ in 0..20 {
+        let got = end.exchange.receive().unwrap().message.class();
+        let piece = end.exchange.next_piece().unwrap().unwrap();
+        counts[0][place(got)] += 1;
+        counts[1][usize::from(piece[0]) - 1] += 1;
+    }
+    assert_eq!(counts, [[15, 1, 1, 1, 1, 1]; 2]);
 }
 
 /// 2 МиБ кончаются раньше 64 сообщений, а 64 сообщения — раньше 2 МиБ. Пределы сторон отдельны.
@@ -779,6 +818,14 @@ fn votes_that_are_still_needed_stay() {
     }
     assert!(!end.put(&vote("KA", 499)));
     assert_eq!(heights(end.sent())[0], 501);
+    let all = [vec![499], vec![501; 63], vec![498]].concat();
+    for height in &all {
+        assert!(end.put(&vote("KA", *height)));
+        end.give(&vote("KA", *height)).unwrap();
+    }
+    assert_eq!(heights(end.sent()), all[1..]);
+    let received = end.received().into_iter().map(|received| received.message);
+    assert_eq!(heights(received), all[1..]);
 
     // Готовность и нарушение высоты не имеют: решёнными не бывают.
     for name in ["К1 готовность", "К1 нарушение, голоса"] {
@@ -945,7 +992,7 @@ fn a_reply_finds_its_question() {
     let answer = |number| reply("К3 ответ записью", number);
 
     let mut end = End::new();
-    ask(&mut end, 70);
+    ask(&mut end, 0);
     ask(&mut end, 71);
     end.give(&answer(3)).unwrap();
     end.give(&reply("К3 срез", 2)).unwrap();
@@ -953,7 +1000,7 @@ fn a_reply_finds_its_question() {
     end.give(&answer(2)).unwrap();
     end.give(&answer(2)).unwrap();
     end.give(&answer(1)).unwrap();
-    assert_eq!(marks(&mut end), [Some(71), Some(70)]);
+    assert_eq!(marks(&mut end), [Some(71), Some(0)]);
     assert_eq!(end.sent(), []);
 
     // Ответ не поместился: вопрос остался, и повтор дойдёт.
@@ -974,6 +1021,39 @@ fn a_reply_finds_its_question() {
     end.give(&answer(2)).unwrap();
     end.give(&answer(65)).unwrap();
     assert_eq!(marks(&mut end), [Some(2), Some(65)]);
+
+    // Память у каждого класса своя: 64 вопроса К3 не вытеснили вопрос К2, и наоборот.
+    let mut end = End::new();
+    let prepare = with(&any(K2), 80, false);
+    assert_eq!(end.exchange.put(prepare), Ok(true));
+    end.sent();
+    for mark in 1..=64 {
+        ask(&mut end, mark);
+    }
+    end.give(&answer(2)).unwrap();
+    end.give(&reply("К2 STALE_MAP", 1)).unwrap();
+    assert_eq!(marks(&mut end), [Some(80), Some(1)]);
+
+    // Свидетельство — и ответ, и вопрос. Итог на него доходит с его меткой.
+    let witness = |number| reply("К2 свидетельство", number);
+    let mut end = End::new();
+    let asked = with(&witness(9), 81, false);
+    assert_eq!(end.exchange.put(asked), Ok(true));
+    end.sent();
+    end.give(&reply("К2 итог", 1)).unwrap();
+    assert_eq!(marks(&mut end), [Some(81)]);
+
+    // Ему не нашлось места: «перегрузка» называет его номер, а вопрос, на который оно отвечает, остался.
+    let mut end = End::new();
+    let prepare = with(&any(K2), 82, false);
+    assert_eq!(end.exchange.put(prepare), Ok(true));
+    end.sent();
+    end.fill(&any(K2), MESSAGES);
+    end.give(&witness(1)).unwrap();
+    assert_eq!(end.replies(), [(OVERLOAD, 65)]);
+    assert_eq!(marks(&mut end), [None; MESSAGES]);
+    end.give(&witness(1)).unwrap();
+    assert_eq!(marks(&mut end), [Some(82)]);
 
     // Голос ответа не ждёт, и «перегрузка» на данные К5 тоже ничья.
     let mut end = End::new();

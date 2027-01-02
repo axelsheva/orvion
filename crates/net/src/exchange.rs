@@ -193,7 +193,8 @@ pub enum Verdict {
 /// Сообщение в очереди. Лежит байтами: разобранное занимает в памяти в несколько раз больше, и предел
 /// в 2 МиБ о ней ничего бы не говорил.
 struct Waiting {
-    bytes: Vec<u8>,
+    /// Не `Vec`: он держал бы ещё и запас ёмкости.
+    bytes: Box<[u8]>,
     height: Option<(Label, Positive)>,
     mark: Option<u64>,
     is_own_vote: bool,
@@ -285,7 +286,7 @@ impl Exchange {
         let message = Message::new(class, envelope, method)?;
         let is_notice = matches!(message.method(), Method::Overload(_));
         let waiting = Waiting {
-            bytes: message.write(),
+            bytes: message.write().into(),
             height: height(message.method()),
             mark: Some(mark),
             is_own_vote,
@@ -386,7 +387,7 @@ impl Exchange {
             }
         };
         let waiting = Waiting {
-            bytes: bytes.to_vec(),
+            bytes: bytes.into(),
             height: height(method),
             mark: question.and_then(|at| questions[at].mark),
             is_own_vote: false,

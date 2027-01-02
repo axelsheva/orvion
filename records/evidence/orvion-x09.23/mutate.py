@@ -110,6 +110,21 @@ BUGS = [
     ("пауза меняется только вниз", [(CODE, "900 + chance % 201", "900 + chance % 101")]),
     ("к подготовке не подходит 31", [(FORMAT, "Self::Prepare(_) => &[31, 34, 36]", "Self::Prepare(_) => &[34, 36]")]),
     ("к подготовке подходит 35", [(FORMAT, "Self::Prepare(_) => &[31, 34, 36]", "Self::Prepare(_) => &[31, 34, 35, 36]")]),
+    ("приём берёт место из круга отправки", [(CODE, "            .receive_turn\n", "            .send_turn\n")]),
+    ("истёкшее нарушение сбрасывает весь счёт", [(CODE, "self.wrong.pop_front();", "self.wrong.clear();")]),
+    ("три нарушения в один миг прощают", [(CODE, "if self.wrong.len() < WRONG {", "if self.wrong.len() < WRONG || self.wrong.iter().all(|at| *at == now) {")]),
+    ("«перегрузка» называет чужой номер", [(CODE, "self.overload(class, number).map_err", "let number = envelope.reply_to.unwrap_or(number);\n            self.overload(class, number).map_err")]),
+    ("вопрос снимает и свидетельство без места", [(CODE, "        } else if is_question && matches!",
+        "        } else if let (true, Some(at)) = (is_question, question) {\n            questions.remove(at);\n            self.overload(class, number).map_err(Closed::Form)?;\n        } else if is_question && matches!")]),
+    ("вопрос, посланный ответом, не помнят", [(CODE, "            if !answers.is_empty() {\n", "            if !answers.is_empty() && message.envelope().reply_to.is_none() {\n")]),
+    ("64 вопроса на все классы", [(CODE, "                let questions = &mut self.questions[at];\n                if questions.len() == QUESTIONS {",
+        "                let all: usize = self.questions.iter().map(VecDeque::len).sum();\n                let questions = &mut self.questions[at];\n                if all >= QUESTIONS {")]),
+    ("метка 0 теряется", [(CODE, "mark: question.and_then(|at| questions[at].mark)", "mark: question.and_then(|at| questions[at].mark).filter(|mark| *mark > 0)")]),
+    ("решённое не вытесняет решённое в отправке", [(CODE, "(is_needed || !is_old_needed)", "is_needed")]),
+    ("решённое не вытесняет решённое в приёме", [(CODE, "                is_over(finalized, old).then_some(0)\n", "                (is_over(finalized, old) && !is_stale).then_some(0)\n"),
+        (CODE, "            let finalized = &self.finalized;\n            line.put(waiting, bytes.len()", "            let finalized = &self.finalized;\n            let is_stale = is_over(finalized, &waiting);\n            line.put(waiting, bytes.len()")]),
+    ("«перегрузка» на ответ К2 без места", [(CODE, "(false, K4 | K5, Some(question))", "(false, K2 | K4 | K5, Some(question))")]),
+    ("«перегрузка» на ответ К3 без места", [(CODE, "(false, K4 | K5, Some(question))", "(false, K3 | K4 | K5, Some(question))")]),
 ]
 
 
