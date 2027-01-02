@@ -3,7 +3,7 @@
 use super::*;
 use crate::exchange::tests::{any, bulk, n, sample, vote, with};
 use crate::hostile::Peer;
-use crate::tests::{FRIEND, OWN, against, greet, introduction, meet, node, shaken};
+use crate::tests::{FRIEND, OWN, against, greet, introduction, local, meet, node, shaken};
 use format::net::{Class, Envelope, Message, Method};
 use format::{Num, write as write_value};
 use std::sync::mpsc::channel;
@@ -75,7 +75,7 @@ fn wait_closed(running: &Running) {
 /// Ставить, пока очередь не останется полной: значит, пишущий поток ждёт сокета.
 fn stuff(running: &Running) {
     let end = Instant::now() + LONG;
-    let big = bulk(1_000_000);
+    let big = bulk(16_000);
     loop {
         while put(running, &big) {
             assert!(Instant::now() < end, "пир читает");
@@ -371,6 +371,47 @@ fn small_messages_are_not_held_back() {
         for is_client in [true, false] {
             let (own, _peer) = pair(is_client);
             assert!(own.shared.socket.nodelay().unwrap(), "{is_client}");
+        }
+    });
+}
+
+/// Сколько байт возьмёт ядро у сокета без предела, пока пир не читает.
+fn kernel_takes() -> usize {
+    let (listener, address) = local();
+    let mut own = TcpStream::connect(address).unwrap();
+    let _peer = listener.accept().unwrap();
+    own.set_nonblocking(true).unwrap();
+    let (mut count, mut refused) = (0, 0);
+    // Ядро растит буферы не сразу.
+    while refused < 20 {
+        match own.write(&[7; 16_384]) {
+            Ok(more) => count += more,
+            Err(_) => {
+                refused += 1;
+                sleep(SHORT / 5);
+            }
+        }
+    }
+    count
+}
+
+/// Пир не читает, К5 стоит и в очереди, и у ядра. Ядро держит мало, остальное голос обгоняет.
+#[test]
+fn a_vote_passes_what_the_kernel_did_not_take() {
+    within(2 * LONG, || {
+        let unlimited = kernel_takes();
+        for is_client in [true, false] {
+            let (own, mut peer) = pair(is_client);
+            stuff(&own);
+            assert!(put(&own, &any(K1)));
+            let mut before = 0;
+            loop {
+                match peer.receive().unwrap() {
+                    (K1, _) => break,
+                    (_, bytes) => before += bytes.len(),
+                }
+            }
+            assert!(before + 65_536 < unlimited, "{before}, {unlimited}");
         }
     });
 }

@@ -47,6 +47,8 @@ batch() { # по четыре рядом: ядер четыре
   for line in "$@"; do cat "${line%% *}.txt"; done
 }
 batch "d10 10" "d20 20" "d50 50" "d100 100"
-batch "low20 20 net.ipv4.tcp_notsent_lowat=16384" "low100 100 net.ipv4.tcp_notsent_lowat=16384" \
-  "low50 50 net.ipv4.tcp_notsent_lowat=16384" "low10 10 net.ipv4.tcp_notsent_lowat=16384"
+# Для сравнения: другой способ ядра выбирать скорость, он не принимает случайную потерю за перегрузку.
+sudo modprobe tcp_bbr
+bbr="net.ipv4.tcp_congestion_control=bbr"
+batch "b10 10 $bbr" "b20 20 $bbr" "b50 50 $bbr" "b100 100 $bbr"
 echo "ВСЁ СОВПАЛО"

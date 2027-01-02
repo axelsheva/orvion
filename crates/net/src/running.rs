@@ -3,7 +3,7 @@
 //! Один читает сокет, другой пишет. TLS и очереди общие, под одной блокировкой. Сокет под ней не трогают.
 
 use crate::link::{absorb, again, closed, pending, unset};
-use crate::{Closed, Exchange, Outgoing, Received, Session, Verdict};
+use crate::{Closed, Exchange, Outgoing, Received, Session, Verdict, unsent};
 use format::Refusal;
 use format::net::Joiner;
 use format::record::Positive;
@@ -217,6 +217,8 @@ fn read(
 
 fn write(shared: &Shared) -> Result<(), Closed> {
     loop {
+        // Класс выбирают, когда ядру есть куда писать: что уже у ядра, голос не обгонит.
+        while again(unsent::wait(&shared.socket))?.is_none() {}
         let mut state = shared.lock();
         let bytes = loop {
             if state.closed.is_some() {

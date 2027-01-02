@@ -21,6 +21,8 @@ BUGS = [
     ("закрытие не будит пишущий поток", [(CODE, "        self.to_send.notify_all();\n", "")]),
     ("второе приветствие пропускают", [(CODE, "            exchange.accept(", "            if class == format::net::Class::Hello {\n                continue;\n            }\n            exchange.accept(")]),
     ("остаётся последняя причина", [(CODE, "state.closed.get_or_insert(why);", "state.closed = Some(why);")]),
+    ("ядро держит сколько хочет", [(LIB, "    unsent::limit(&socket).map_err(link::unset)?;\n", "")]),
+    ("класс выбирают, не дождавшись ядра", [(CODE, "        while again(unsent::wait(&shared.socket))?.is_none() {}\n", "")]),
     ("TCP_NODELAY не включён", [(LIB, "    socket.set_nodelay(true).map_err(link::unset)?;\n", "")]),
     ("закрытие не трогает сокет", [(CODE, "        let _ = self.socket.shutdown(Shutdown::Both);\n", "        let _ = Shutdown::Both;\n")]),
     ("закрытие не будит вызывающего", [(CODE, "        self.to_take.notify_all();\n    }\n}", "    }\n}")]),

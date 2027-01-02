@@ -8,6 +8,7 @@ mod greeting;
 mod link;
 mod running;
 mod tls;
+mod unsent;
 
 #[cfg(test)]
 mod hostile;
@@ -200,6 +201,7 @@ fn open(
     socket.set_nonblocking(false).map_err(link::unset)?;
     // Голос не ждёт, пока ядро соберёт полный пакет.
     socket.set_nodelay(true).map_err(link::unset)?;
+    unsent::limit(&socket).map_err(link::unset)?;
     let mut link = Link::new(socket, tls);
     link.handshake(end)?;
     let actual = tls::protection(&link.tls).ok_or(Closed::Mismatch)?;
